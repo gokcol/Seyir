@@ -69,6 +69,7 @@ impl Layout {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Preferences {
     pub layout: Layout,
+    pub appearance: egui::ThemePreference,
     pub folder: Option<bool>,
     pub image_info: bool,
     pub browse_transition: TransitionStyle,
@@ -129,6 +130,13 @@ impl Preferences {
                     .find(|style| style.id() == value)
             };
             match key {
+                "appearance" => {
+                    preferences.appearance = match value {
+                        "light" => egui::ThemePreference::Light,
+                        "dark" => egui::ThemePreference::Dark,
+                        _ => egui::ThemePreference::System,
+                    };
+                }
                 "folder" => preferences.folder = show_or_hide(value),
                 "image-info" => preferences.image_info = show_or_hide(value).unwrap_or(false),
                 "browse-transition" => {
@@ -162,6 +170,12 @@ impl Preferences {
         fs::create_dir_all(parent)?;
         let mut replacement = tempfile::NamedTempFile::new_in(parent)?;
         writeln!(replacement, "{}", self.layout.id())?;
+        let appearance = match self.appearance {
+            egui::ThemePreference::System => "system",
+            egui::ThemePreference::Light => "light",
+            egui::ThemePreference::Dark => "dark",
+        };
+        writeln!(replacement, "appearance={appearance}")?;
         if let Some(visible) = self.folder {
             writeln!(
                 replacement,
@@ -343,6 +357,7 @@ mod tests {
         for layout in Layout::ALL {
             let preferences = Preferences {
                 layout,
+                appearance: eframe::egui::ThemePreference::Dark,
                 folder: Some(false),
                 image_info: true,
                 browse_transition: crate::canvas::TransitionStyle::Wipe,
@@ -363,6 +378,11 @@ mod tests {
                 ..Preferences::default()
             }
         );
+        std::fs::write(&setting, "filmstrip\nappearance=unknown\nfolder=hide").unwrap();
+        let recovered = Preferences::load_at(&setting);
+        assert_eq!(recovered.appearance, eframe::egui::ThemePreference::System);
+        assert_eq!(recovered.layout, Layout::Filmstrip);
+        assert_eq!(recovered.folder, Some(false));
         std::fs::write(&setting, "unknown layout").unwrap();
         assert_eq!(Preferences::load_at(&setting), Preferences::default());
     }

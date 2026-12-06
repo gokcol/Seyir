@@ -159,7 +159,7 @@ impl CropSelection {
         }
 
         let painter = ui.painter();
-        painter.rect_filled(stage, 8, Color32::from_rgb(29, 36, 40));
+        painter.rect_filled(stage, 8, theme::canvas(ui.ctx()));
         painter.image(
             texture,
             image,

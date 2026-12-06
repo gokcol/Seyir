@@ -2,7 +2,31 @@
 use crate::layout::Layout;
 use eframe::egui::{self, Color32, Stroke};
 
-pub(crate) const CANVAS_INK: Color32 = Color32::from_rgb(219, 224, 236);
+pub(crate) fn set_appearance(ctx: &egui::Context, appearance: egui::ThemePreference) {
+    ctx.set_theme(appearance);
+    let native = match appearance {
+        egui::ThemePreference::System => egui::SystemTheme::SystemDefault,
+        egui::ThemePreference::Light => egui::SystemTheme::Light,
+        egui::ThemePreference::Dark => egui::SystemTheme::Dark,
+    };
+    ctx.send_viewport_cmd(egui::ViewportCommand::SetTheme(native));
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn mac_system_theme() -> Option<egui::Theme> {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication};
+    use objc2_foundation::NSArray;
+
+    let app = NSApplication::sharedApplication(MainThreadMarker::new()?);
+    // Both appearance constants are available on every supported macOS version.
+    let (light, dark) = unsafe { (NSAppearanceNameAqua, NSAppearanceNameDarkAqua) };
+    let names = NSArray::from_slice(&[light, dark]);
+    let matched = app
+        .effectiveAppearance()
+        .bestMatchFromAppearancesWithNames(&names)?;
+    Some(egui::Theme::from_dark_mode(&*matched == dark))
+}
 
 pub(crate) fn install_ui_font(ctx: &egui::Context) {
     #[cfg(target_os = "macos")]
@@ -39,44 +63,44 @@ pub(crate) fn selected_tool_colors(
     )
 }
 
-fn palette(layout: Layout, dark: bool) -> [Color32; 8] {
+fn palette(layout: Layout, dark: bool) -> [Color32; 7] {
     let colors = match (layout, dark) {
-        // Panel, card, secondary text, border, accent, selection, text, canvas.
+        // Panel, card, secondary text, border, accent, selection, text.
         (Layout::StudioDesk, false) => [
-            0xf6f6f2, 0xfcfcf9, 0x56675c, 0xdadfd6, 0x2f6957, 0xe0eee6, 0x26362d, 0x344038,
+            0xf6f6f2, 0xfcfcf9, 0x56675c, 0xdadfd6, 0x2f6957, 0xe0eee6, 0x26362d,
         ],
         (Layout::StudioDesk, true) => [
-            0x232724, 0x2b332d, 0xa8b7ab, 0x424c43, 0x9bd7be, 0x354d40, 0xf0f5ee, 0x171e1a,
+            0x232724, 0x2b332d, 0xa8b7ab, 0x424c43, 0x9bd7be, 0x354d40, 0xf0f5ee,
         ],
         (Layout::Filmstrip, false) => [
-            0xf3f6fa, 0xffffff, 0x53637a, 0xd4dce8, 0x127f86, 0xd9efef, 0x1e2d43, 0x191b20,
+            0xf3f6fa, 0xffffff, 0x53637a, 0xd4dce8, 0x127f86, 0xd9efef, 0x1e2d43,
         ],
         (Layout::Filmstrip, true) => [
-            0x181e28, 0x232d3b, 0x9faec3, 0x38475c, 0x63dbd3, 0x24454e, 0xf1f6ff, 0x191b20,
+            0x181e28, 0x232d3b, 0x9faec3, 0x38475c, 0x63dbd3, 0x24454e, 0xf1f6ff,
         ],
         (Layout::ContactSheet, false) => [
-            0xf5efe8, 0xfbf8f3, 0x795b43, 0xe2d5c5, 0x96501d, 0xf8e9d8, 0x402e23, 0x393129,
+            0xf5efe8, 0xfbf8f3, 0x795b43, 0xe2d5c5, 0x96501d, 0xf8e9d8, 0x402e23,
         ],
         (Layout::ContactSheet, true) => [
-            0x2b251f, 0x322b23, 0xc2aa96, 0x554639, 0xf4ba88, 0x4e3c30, 0xfaf0e7, 0x1d1914,
+            0x2b251f, 0x322b23, 0xc2aa96, 0x554639, 0xf4ba88, 0x4e3c30, 0xfaf0e7,
         ],
         (Layout::FocusMode, false) => [
-            0xeef2fb, 0xf8faff, 0x526782, 0xd1ddef, 0x265eae, 0xe4edfc, 0x1c2c44, 0x111720,
+            0xeef2fb, 0xf8faff, 0x526782, 0xd1ddef, 0x265eae, 0xe4edfc, 0x1c2c44,
         ],
         (Layout::FocusMode, true) => [
-            0x202a3b, 0x273348, 0xa5b5ce, 0x3f526f, 0xadcaff, 0x2c4062, 0xf0f5ff, 0x111720,
+            0x202a3b, 0x273348, 0xa5b5ce, 0x3f526f, 0xadcaff, 0x2c4062, 0xf0f5ff,
         ],
         (Layout::ToolRail, false) => [
-            0xf1eef6, 0xfaf8fc, 0x67587b, 0xded7e9, 0x603dc2, 0xebe4fb, 0x332643, 0x292636,
+            0xf1eef6, 0xfaf8fc, 0x67587b, 0xded7e9, 0x603dc2, 0xebe4fb, 0x332643,
         ],
         (Layout::ToolRail, true) => [
-            0x251f2e, 0x2c2638, 0xb9a9cc, 0x4e435b, 0xd1baff, 0x45355e, 0xf6efff, 0x18151f,
+            0x251f2e, 0x2c2638, 0xb9a9cc, 0x4e435b, 0xd1baff, 0x45355e, 0xf6efff,
         ],
         (Layout::FloatingControls, false) => [
-            0xf4f6f8, 0xfcfdff, 0x56677a, 0xd3dce6, 0x325d91, 0xe2ebf6, 0x21354d, 0x1d2530,
+            0xf4f6f8, 0xfcfdff, 0x56677a, 0xd3dce6, 0x325d91, 0xe2ebf6, 0x21354d,
         ],
         (Layout::FloatingControls, true) => [
-            0x202934, 0x283443, 0xa9bacd, 0x435468, 0xa8cefb, 0x344b64, 0xf0f6ff, 0x151b24,
+            0x202934, 0x283443, 0xa9bacd, 0x435468, 0xa8cefb, 0x344b64, 0xf0f6ff,
         ],
     };
     colors.map(rgb)
@@ -86,7 +110,7 @@ pub(crate) fn apply(ctx: &egui::Context, layout: Layout) {
     ctx.all_styles_mut(|style| {
         style.spacing.menu_margin = egui::Margin::same(5);
         let visual = &mut style.visuals;
-        let [panel, surface, muted, border, accent, selection, ink, _] =
+        let [panel, surface, muted, border, accent, selection, ink] =
             palette(layout, visual.dark_mode);
         visual.panel_fill = panel;
         visual.window_fill = surface;
@@ -130,8 +154,12 @@ pub(crate) fn apply(ctx: &egui::Context, layout: Layout) {
     });
 }
 
-pub(crate) fn canvas(ctx: &egui::Context, layout: Layout) -> Color32 {
-    palette(layout, ctx.style().visuals.dark_mode)[7]
+pub(crate) fn canvas(ctx: &egui::Context) -> Color32 {
+    Color32::from_gray(if ctx.style().visuals.dark_mode {
+        25
+    } else {
+        216
+    })
 }
 
 pub(crate) fn bar(ctx: &egui::Context, margin: i8) -> egui::Frame {
@@ -157,4 +185,33 @@ pub(crate) fn menu_style(style: &mut egui::Style) {
 
 fn rgb(hex: u32) -> Color32 {
     Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Theme, ThemePreference};
+
+    #[test]
+    fn system_tracks_changes_and_explicit_modes_override_them() {
+        let ctx = egui::Context::default();
+        apply(&ctx, Layout::StudioDesk);
+        let frame = |system_theme, expected| {
+            let input = egui::RawInput {
+                system_theme: Some(system_theme),
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| assert_eq!(ctx.theme(), expected));
+        };
+
+        set_appearance(&ctx, ThemePreference::System);
+        frame(Theme::Dark, Theme::Dark);
+        frame(Theme::Light, Theme::Light);
+        set_appearance(&ctx, ThemePreference::Dark);
+        frame(Theme::Light, Theme::Dark);
+        set_appearance(&ctx, ThemePreference::Light);
+        frame(Theme::Dark, Theme::Light);
+        set_appearance(&ctx, ThemePreference::System);
+        frame(Theme::Dark, Theme::Dark);
+    }
 }

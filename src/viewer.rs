@@ -190,6 +190,7 @@ pub struct Viewer {
     canvas: Canvas,
     app_icon: egui::TextureHandle,
     layout: Layout,
+    appearance: egui::ThemePreference,
     next_layout: Option<Layout>,
     settings_open: bool,
     settings_tab: SettingsTab,
@@ -219,6 +220,7 @@ impl Viewer {
         ctx.options_mut(|options| options.zoom_with_keyboard = false);
         let preferences = Preferences::load();
         let layout = preferences.layout;
+        crate::theme::set_appearance(ctx, preferences.appearance);
         crate::theme::apply(ctx, layout);
         let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/seyir.png"))
             .expect("Seyir icon");
@@ -314,6 +316,7 @@ impl Viewer {
             canvas: Canvas::default(),
             app_icon,
             layout,
+            appearance: preferences.appearance,
             next_layout: None,
             settings_open: false,
             settings_tab: SettingsTab::Interface,
@@ -680,6 +683,7 @@ impl Viewer {
     fn persist_settings(&mut self) {
         let preferences = Preferences {
             layout: self.layout,
+            appearance: self.appearance,
             folder: self.folder_preference,
             image_info: self.info.visible,
             browse_transition: self.browse_transition_default,
@@ -1239,14 +1243,16 @@ impl Viewer {
         {
             return;
         }
-        if self.slideshow.is_none() && ctx.input(|input| input.viewport().fullscreen == Some(true))
-        {
-            if !egui::Popup::is_any_open(ctx)
-                && ctx.input(|input| {
-                    input.key_pressed(egui::Key::Escape) || input.key_pressed(egui::Key::F11)
-                })
-            {
+        let fullscreen = ctx.input(|input| input.viewport().fullscreen == Some(true));
+        let pressed = |key| ctx.input(|input| input.key_pressed(key));
+        if fullscreen && self.slideshow.is_none() {
+            if self.settings_open || egui::Popup::is_any_open(ctx) {
+                return;
+            }
+            if pressed(egui::Key::Escape) || pressed(egui::Key::F11) {
                 self.toggle_fullscreen(ctx);
+            } else {
+                self.browse_with_arrows(ctx);
             }
             return;
         }
@@ -1264,16 +1270,13 @@ impl Viewer {
         if text_focused || egui::Popup::is_any_open(ctx) {
             return;
         }
-        let pressed = |key| ctx.input(|input| input.key_pressed(key));
         if self.slideshow.is_some() {
             if pressed(egui::Key::Escape) {
                 self.stop_slideshow(ctx);
             } else if pressed(egui::Key::Space) && focused.is_none() {
                 self.toggle_slideshow_pause();
-            } else if pressed(egui::Key::ArrowLeft) {
-                self.navigate(false);
-            } else if pressed(egui::Key::ArrowRight) {
-                self.navigate(true);
+            } else {
+                self.browse_with_arrows(ctx);
             }
             return;
         }
@@ -1297,12 +1300,7 @@ impl Viewer {
         } else if command(egui::Key::S) {
             self.confirm_save_image();
         }
-        if pressed(egui::Key::ArrowLeft) {
-            self.navigate(false);
-        }
-        if pressed(egui::Key::ArrowRight) {
-            self.navigate(true);
-        }
+        self.browse_with_arrows(ctx);
         if pressed(egui::Key::Plus) || pressed(egui::Key::Equals) {
             self.canvas.step_zoom(1.25);
         }
@@ -1323,6 +1321,14 @@ impl Viewer {
         }
     }
 
+    fn browse_with_arrows(&mut self, ctx: &egui::Context) {
+        if ctx.input(|input| input.key_pressed(egui::Key::ArrowLeft)) {
+            self.navigate(false);
+        } else if ctx.input(|input| input.key_pressed(egui::Key::ArrowRight)) {
+            self.navigate(true);
+        }
+    }
+
     fn toggle_fullscreen(&mut self, ctx: &egui::Context) {
         let full = ctx.input(|input| input.viewport().fullscreen == Some(true));
         ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!full));
@@ -1331,6 +1337,7 @@ impl Viewer {
     fn settings(&mut self, ctx: &egui::Context, app_frame: &eframe::Frame) {
         use panel_ui::{Glyph, dialog_button, dialog_tab, dialog_title, setting_switch};
         let frame = crate::theme::floating(ctx).inner_margin(egui::Margin::same(16));
+        let mut appearance = self.appearance;
         let mut browser = self.browser;
         let mut image_info = self.info.visible;
         let mut browse_transition = self.browse_transition_default;
@@ -1392,6 +1399,16 @@ impl Viewer {
                             setting_switch(ui, Glyph::Refresh, "Loop", &mut slideshow.repeat);
                             return None;
                         }
+                        ui.strong("Appearance");
+                        ui.horizontal(|ui| {
+                            use egui::ThemePreference::{Dark, Light, System};
+                            for (choice, label) in
+                                [(System, "System"), (Light, "Light"), (Dark, "Dark")]
+                            {
+                                ui.selectable_value(&mut appearance, choice, label);
+                            }
+                        });
+                        ui.separator();
                         ui.strong("Layout");
                         ui.add_space(3.);
                         let selected = layout::choices(ui, self.layout);
@@ -1412,6 +1429,11 @@ impl Viewer {
                 });
                 selected
             });
+        if self.appearance != appearance {
+            self.appearance = appearance;
+            crate::theme::set_appearance(ctx, appearance);
+            self.persist_settings();
+        }
         self.set_browser_visible(browser);
         self.set_info_visible(image_info);
         if browse_transition != self.browse_transition_default
@@ -2048,6 +2070,26 @@ impl Viewer {
 }
 
 impl eframe::App for Viewer {
+    #[cfg(target_os = "macos")]
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
+        // AppKit can suppress window theme events while a window has a forced appearance.
+        if self.appearance == egui::ThemePreference::System
+            && let Some(theme) = crate::theme::mac_system_theme()
+        {
+            input.system_theme = Some(theme);
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    fn raw_input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        // Windows refreshes the title bar when its app color mode changes.
+        if self.appearance != egui::ThemePreference::System
+            && input.system_theme != ctx.system_theme()
+        {
+            crate::theme::set_appearance(ctx, self.appearance);
+        }
+    }
+
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         if let Some(layout) = self.next_layout.take() {
             self.change_layout(ctx, layout);
@@ -2105,7 +2147,7 @@ impl Viewer {
                     .show(ctx, |ui| self.slideshow_bar(ui));
             }
             egui::CentralPanel::default()
-                .frame(egui::Frame::new().fill(theme::canvas(ctx, layout)))
+                .frame(egui::Frame::new().fill(theme::canvas(ctx)))
                 .show(ctx, |ui| self.image_stage(ui, !playing));
             return;
         }
@@ -2176,7 +2218,7 @@ impl Viewer {
                 .show(ctx, |ui| self.inspector(ui, false));
         }
 
-        let mut canvas_frame = egui::Frame::new().fill(theme::canvas(ctx, layout));
+        let mut canvas_frame = egui::Frame::new().fill(theme::canvas(ctx));
         if layout == Layout::FocusMode {
             canvas_frame = canvas_frame.inner_margin(egui::Margin {
                 bottom: if ctx.content_rect().width() < 654. {
@@ -2654,28 +2696,19 @@ impl Viewer {
             ui.vertical_centered(|ui| {
                 if self.loading {
                     ui.spinner();
-                    ui.label(RichText::new("Opening image…").color(crate::theme::CANVAS_INK));
+                    ui.label("Opening image…");
                 } else if self.error && self.file.is_some() {
-                    ui.label(RichText::new(&self.status).color(crate::theme::CANVAS_INK));
+                    ui.label(&self.status);
                 } else {
                     ui.image((self.app_icon.id(), Vec2::splat(76.)));
                     ui.add_space(8.);
-                    let open = egui::Button::new(
-                        RichText::new("Open an image")
-                            .strong()
-                            .color(Color32::from_rgb(219, 254, 251)),
-                    )
-                    .fill(Color32::from_rgb(36, 73, 86))
-                    .corner_radius(8)
-                    .min_size(egui::vec2(136., 36.));
+                    let open = egui::Button::new(RichText::new("Open an image").strong())
+                        .corner_radius(8)
+                        .min_size(egui::vec2(136., 36.));
                     if ui.add(open).clicked() {
                         self.pick(PickKind::Image);
                     }
-                    ui.label(
-                        RichText::new("or drop it here")
-                            .color(crate::theme::CANVAS_INK)
-                            .size(12.),
-                    );
+                    ui.label(RichText::new("or drop it here").size(12.));
                 }
             });
         }
@@ -3026,6 +3059,44 @@ fn reveal(path: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fullscreen_arrows_browse_neighbors_and_respect_settings() {
+        let ctx = egui::Context::default();
+        let creation = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut viewer = Viewer::new(&creation, OpenQueue::default());
+        let folder = tempfile::tempdir().unwrap();
+        let first = folder.path().join("1.png");
+        let second = folder.path().join("2.png");
+        for path in [&first, &second] {
+            RgbaImage::new(1, 1).save(path).unwrap();
+        }
+        viewer.folder = Some(folder.path().to_owned());
+        viewer.entries = work::folder(folder.path()).unwrap();
+        viewer.file = Some(first.clone());
+
+        let mut press = |key, settings_open| {
+            let mut input = egui::RawInput::default();
+            input
+                .viewports
+                .get_mut(&egui::ViewportId::ROOT)
+                .unwrap()
+                .fullscreen = Some(true);
+            input.events.push(egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            });
+            viewer.settings_open = settings_open;
+            let _ = ctx.run(input, |ctx| viewer.shortcuts(ctx));
+            viewer.file.clone().unwrap()
+        };
+        assert_eq!(press(egui::Key::ArrowRight, false), second);
+        assert_eq!(press(egui::Key::ArrowLeft, true), second);
+        assert_eq!(press(egui::Key::ArrowLeft, false), first);
+    }
 
     #[test]
     fn floating_folder_is_compact_and_scrolls_through_rows() {
