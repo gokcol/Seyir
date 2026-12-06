@@ -11,6 +11,8 @@ use std::{
 pub(super) struct Favourites {
     store: Option<PathBuf>,
     paths: Vec<PathBuf>,
+    search: String,
+    pub(super) showing_saved: bool,
 }
 
 impl Favourites {
@@ -32,6 +34,7 @@ impl Favourites {
         Self {
             store: Some(store),
             paths,
+            ..Default::default()
         }
     }
 
@@ -59,6 +62,63 @@ impl Favourites {
     }
 }
 
+const ROW_HEIGHT: f32 = 40.;
+const VISIBLE_ROWS: usize = 4;
+
+fn folder_choice(ui: &mut egui::Ui, path: &Path, selected: bool, width: f32) -> egui::Response {
+    let name = path_name(path);
+    let full_path = work::display_name(path.as_os_str());
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(width, ROW_HEIGHT), egui::Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::WidgetType::SelectableLabel,
+            ui.is_enabled(),
+            selected,
+            &full_path,
+        )
+    });
+    let style = ui.style().interact_selectable(&response, selected);
+    let visual = ui.visuals();
+    if selected || response.hovered() || response.has_focus() {
+        ui.painter().rect(
+            rect,
+            5,
+            style.weak_bg_fill,
+            style.bg_stroke,
+            egui::StrokeKind::Inside,
+        );
+    }
+    let icon = egui::Rect::from_center_size(
+        rect.left_center() + egui::vec2(16., 0.),
+        egui::Vec2::splat(18.),
+    );
+    panel_ui::glyph(
+        ui,
+        icon,
+        panel_ui::Glyph::Folder,
+        visual.selection.stroke.color,
+    );
+    let mut label = rect.shrink2(egui::vec2(6., 3.));
+    label.min.x = icon.right() + 8.;
+    if let Some(parent) = path.parent() {
+        let mut detail = label;
+        detail.min.y = rect.center().y;
+        label.max.y = detail.min.y;
+        panel_ui::clipped_text(
+            ui,
+            detail,
+            &work::display_name(parent.as_os_str()),
+            11.,
+            visual.weak_text_color(),
+        );
+    }
+    panel_ui::clipped_text(ui, label, &name, 13., visual.text_color());
+    response
+        .on_hover_text(full_path)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 impl Viewer {
     pub(super) fn favourite_star(&mut self, ui: &mut egui::Ui) {
         let Some(folder) = &self.folder else { return };
@@ -75,55 +135,136 @@ impl Viewer {
         }
     }
 
-    pub(super) fn favourites_section(&mut self, ui: &mut egui::Ui) {
-        egui::CollapsingHeader::new("Favourites")
-            .default_open(true)
-            .show(ui, |ui| self.favourites_list(ui));
+    /// Draw the shared sidebar tabs. Only the active tab takes up panel space.
+    pub(super) fn favourites_tabs(&mut self, ui: &mut egui::Ui) -> bool {
+        let count = self.favourites.paths.len();
+        let show_count = ui.available_width() >= 205.;
+        let label = if show_count {
+            format!("Favourites ({count})")
+        } else {
+            "Favourites".into()
+        };
+        ui.horizontal(|ui| {
+            let width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
+            for (saved, title) in [(false, "Browse"), (true, label.as_str())] {
+                let active = self.favourites.showing_saved == saved;
+                let tab = ui.add_sized(
+                    [width, 28.],
+                    egui::Button::selectable(active, title).truncate(),
+                );
+                if active {
+                    let line = tab.rect.shrink2(egui::vec2(4., 1.));
+                    ui.painter().line_segment(
+                        [line.left_bottom(), line.right_bottom()],
+                        egui::Stroke::new(2_f32, ui.visuals().selection.stroke.color),
+                    );
+                }
+                if tab.clicked() {
+                    self.favourites.showing_saved = saved;
+                    self.favourites.search.clear();
+                }
+            }
+        });
+        let saved = self.favourites.showing_saved;
+        if saved {
+            ui.add_space(5.);
+            self.favourites_list(ui, false);
+        }
+        saved
     }
 
-    pub(super) fn favourites_list(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn favourites_menu(&mut self, ui: &mut egui::Ui) {
+        let count = self.favourites.paths.len();
+        let label = format!("Favourites ({count}) ▾");
+        let button = panel_ui::action(
+            ui,
+            panel_ui::Glyph::Star(count > 0),
+            "Open favourite folders",
+            Some(&label),
+            false,
+        );
+        let menu = egui::Popup::menu(&button)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .frame(crate::theme::floating(ui.ctx()))
+            .show(|ui| {
+                ui.set_width(264.);
+                self.favourites_list(ui, true);
+            });
+        if menu.is_none() {
+            self.favourites.search.clear();
+        }
+    }
+
+    fn favourites_list(&mut self, ui: &mut egui::Ui, popup: bool) {
         if self.favourites.paths.is_empty() {
             ui.small("Star a folder to save it here.");
             return;
         }
         let mut open = None;
         let mut remove = None;
-        egui::ScrollArea::vertical()
-            .id_salt("favourite-folders")
-            .max_height((ui.available_height() * 0.3).clamp(34., 150.))
-            .show_rows(ui, 28., self.favourites.paths.len(), |ui, rows| {
-                for path in &self.favourites.paths[rows] {
-                    ui.push_id(path, |ui| {
-                        ui.horizontal(|ui| {
-                            let width =
-                                (ui.available_width() - 28. - ui.spacing().item_spacing.x).max(1.);
-                            let button = egui::Button::selectable(
-                                self.folder.as_ref() == Some(path),
-                                path_name(path),
-                            )
-                            .truncate();
-                            if ui
-                                .add_sized([width, 28.], button)
-                                .on_hover_text(work::display_name(path.as_os_str()))
-                                .clicked()
-                            {
-                                open = Some(path.clone());
-                            }
-                            if panel_ui::action(
-                                ui,
-                                panel_ui::Glyph::Close,
-                                "Remove from Favourites",
-                                None,
-                                false,
-                            )
+        let mut scroll = egui::ScrollArea::vertical().id_salt("favourite-folders");
+        if popup {
+            scroll = scroll.max_height(
+                ROW_HEIGHT * VISIBLE_ROWS as f32
+                    + ui.spacing().item_spacing.y * (VISIBLE_ROWS - 1) as f32,
+            );
+        } else {
+            scroll = scroll.auto_shrink([false, false]);
+        }
+        if self.favourites.paths.len() > VISIBLE_ROWS {
+            let field = ui.add(
+                egui::TextEdit::singleline(&mut self.favourites.search)
+                    .hint_text("Search folders…")
+                    .desired_width(f32::INFINITY),
+            );
+            if field.changed() {
+                scroll = scroll.vertical_scroll_offset(0.);
+            }
+        } else {
+            self.favourites.search.clear();
+        }
+        let query = self.favourites.search.trim().to_lowercase();
+        let matches: Vec<_> = self
+            .favourites
+            .paths
+            .iter()
+            .filter(|path| {
+                query.is_empty()
+                    || work::display_name(path.as_os_str())
+                        .to_lowercase()
+                        .contains(&query)
+            })
+            .collect();
+        if matches.is_empty() {
+            ui.weak("No matching folders");
+            return;
+        }
+        scroll.show_rows(ui, ROW_HEIGHT, matches.len(), |ui, rows| {
+            for &path in &matches[rows] {
+                ui.push_id(path, |ui| {
+                    ui.horizontal(|ui| {
+                        let width =
+                            (ui.available_width() - 28. - ui.spacing().item_spacing.x).max(1.);
+                        if folder_choice(ui, path, self.folder.as_ref() == Some(path), width)
                             .clicked()
-                            {
-                                remove = Some(path.clone());
-                            }
-                        })
-                    });
-                }
-            });
+                        {
+                            open = Some(path.clone());
+                        }
+                        if panel_ui::action(
+                            ui,
+                            panel_ui::Glyph::Close,
+                            "Remove from Favourites",
+                            None,
+                            false,
+                        )
+                        .clicked()
+                        {
+                            remove = Some(path.clone());
+                        }
+                    })
+                });
+            }
+        });
         if let Some(path) = remove
             && let Err(error) = self.favourites.set(&path, false)
         {
@@ -132,11 +273,11 @@ impl Viewer {
         if let Some(path) = open {
             if path.is_dir() {
                 self.open_folder(path);
+                if popup {
+                    ui.close();
+                }
             } else {
                 self.report(Err(format!("Folder unavailable: {}", path.display())));
-            }
-            if self.layout == crate::layout::Layout::Filmstrip {
-                ui.close();
             }
         }
     }
@@ -298,7 +439,7 @@ mod tests {
                 egui::CentralPanel::default().show(ctx, |ui| {
                     star = ui.next_widget_position() + egui::vec2(14., 14.);
                     viewer.favourite_star(ui);
-                    viewer.favourites_section(ui);
+                    viewer.favourites_menu(ui);
                 });
             });
             (star, output)
@@ -321,16 +462,23 @@ mod tests {
         );
         viewer.folder = Some(temp.path().to_owned());
         let (_, output) = frame(&mut viewer, vec![]);
-        let row = output
-            .shapes
-            .iter()
-            .find_map(|s| match &s.shape {
-                egui::Shape::Text(t) if t.galley.job.text == "Travel Photos" => {
+        let text_at = |out: &egui::FullOutput, text: &str| {
+            out.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.job.text == text => {
                     Some(t.pos + t.galley.size() * 0.5)
                 }
                 _ => None,
             })
-            .expect("saved folder row");
+        };
+        assert!(text_at(&output, "Travel Photos").is_none());
+        let menu = text_at(&output, "Favourites (1) ▾").unwrap();
+        frame(
+            &mut viewer,
+            vec![egui::Event::PointerMoved(menu), click(menu, true)],
+        );
+        frame(&mut viewer, vec![click(menu, false)]);
+        let (_, output) = frame(&mut viewer, vec![]);
+        let row = text_at(&output, "Travel Photos").expect("saved folder row");
         frame(
             &mut viewer,
             vec![egui::Event::PointerMoved(row), click(row, true)],
@@ -343,6 +491,78 @@ mod tests {
         );
         frame(&mut viewer, vec![click(star, false)]);
         assert!(Favourites::at(store).paths.is_empty());
+    }
+
+    #[test]
+    fn sidebar_search_opens_a_matching_folder_and_returns_to_browse() {
+        let temp = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let mut viewer = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        viewer.favourites = Favourites::at(temp.path().join("saved"));
+        for number in 0..15 {
+            let path = temp.path().join(format!("Archive {number}")).join("Photos");
+            std::fs::create_dir_all(&path).unwrap();
+            viewer.favourites.set(&path, true).unwrap();
+        }
+        let frame = |v: &mut Viewer, events| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(260., 340.),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        if !v.favourites_tabs(ui) {
+                            ui.label("Folder contents");
+                        }
+                    });
+                },
+            )
+        };
+        let position = |out: &egui::FullOutput, text: &str| {
+            out.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.job.text == text => {
+                    Some(t.pos + t.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+        };
+        let click = |v: &mut Viewer, pos| {
+            frame(v, vec![egui::Event::PointerMoved(pos)]);
+            for pressed in [true, false] {
+                frame(
+                    v,
+                    vec![egui::Event::PointerButton {
+                        pos,
+                        pressed,
+                        button: egui::PointerButton::Primary,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                );
+            }
+        };
+        let out = frame(&mut viewer, vec![]);
+        assert!(position(&out, "Folder contents").is_some());
+        assert!(position(&out, "Photos").is_none());
+        click(&mut viewer, position(&out, "Favourites (15)").unwrap());
+        let out = frame(&mut viewer, vec![]);
+        assert!(position(&out, "Folder contents").is_none());
+        click(&mut viewer, position(&out, "Search folders…").unwrap());
+        frame(&mut viewer, vec![egui::Event::Text("ARCHIVE 14".into())]);
+        let out = frame(&mut viewer, vec![]);
+        click(&mut viewer, position(&out, "Photos").unwrap());
+        assert_eq!(
+            viewer.folder.as_ref(),
+            Some(&temp.path().join("Archive 14").join("Photos"))
+        );
+        assert!(position(&frame(&mut viewer, vec![]), "Folder contents").is_some());
     }
 
     #[test]

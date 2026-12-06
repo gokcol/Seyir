@@ -575,6 +575,7 @@ impl Viewer {
     }
 
     fn open_folder(&mut self, path: PathBuf) {
+        self.favourites.showing_saved = false;
         self.set_browser_visible(true);
         if self.folder.as_ref() == Some(&path) && self.file.is_some() {
             self.refresh_folder();
@@ -1725,7 +1726,9 @@ impl Viewer {
             self.set_browser_visible(false);
             return;
         }
-        self.favourites_section(ui);
+        if self.favourites_tabs(ui) {
+            return;
+        }
         ui.add_space(if compact { 4. } else { 9. });
         if self.folder.is_none() {
             ui.weak("Open a folder to browse its images.");
@@ -1889,7 +1892,9 @@ impl Viewer {
     fn thumbnail_browser(&mut self, ui: &mut egui::Ui, grid: bool) {
         if grid {
             self.folder_header(ui, false);
-            self.favourites_section(ui);
+            if self.favourites_tabs(ui) {
+                return;
+            }
             ui.add_space(9.);
             if let Some(parent) = self.folder_actions(ui) {
                 self.open_folder(parent);
@@ -1905,10 +1910,7 @@ impl Viewer {
                 )
                 .on_hover_text(&name);
                 self.favourite_star(ui);
-                ui.menu_button("Favourites", |ui| {
-                    ui.set_width(230.);
-                    self.favourites_list(ui);
-                });
+                self.favourites_menu(ui);
                 self.folder_actions(ui)
             });
             if let Some(parent) = actions.inner {
