@@ -17,6 +17,7 @@ pub(crate) enum Icon {
     Save,
     SaveAs,
     Print,
+    Trash,
     FolderPane,
     Previous,
     Next,
@@ -26,10 +27,12 @@ pub(crate) enum Icon {
     ZoomIn,
     Rotate,
     RotateLeft,
+    LightColor,
     Crop,
     FlipHorizontal,
     FlipVertical,
     Undo,
+    Redo,
     Copy,
     CopyResized,
     Edit,
@@ -37,45 +40,106 @@ pub(crate) enum Icon {
     Fullscreen,
     Play,
     Stop,
-    Transition,
     More,
     Settings,
 }
 
-pub(crate) enum TransformAction {
+pub(crate) enum EditAction {
+    LightColor,
     Crop,
     FlipHorizontal,
     FlipVertical,
     Undo,
+    Redo,
+    OpenInBediz { rendered: bool },
+    CopyToBediz,
 }
 
 #[derive(Clone, Copy, Default)]
-pub(crate) struct TransformTools {
-    pub enabled: bool,
-    pub can_undo: bool,
+pub(crate) enum BedizCommand {
+    #[default]
+    Unavailable,
+    Clipboard {
+        busy: bool,
+    },
+    File {
+        can_open_original: bool,
+    },
 }
 
-impl TransformTools {
-    pub(crate) fn show(self, ui: &mut Ui) -> Option<TransformAction> {
+impl BedizCommand {
+    fn show(self, ui: &mut Ui, angle: f32) -> Option<EditAction> {
+        match self {
+            Self::Unavailable => {
+                menu_button(ui, Icon::Edit, "Edit in Bediz", false, "")
+                    .on_disabled_hover_text("Bediz is not installed");
+                None
+            }
+            Self::Clipboard { busy } => menu_item(ui, Icon::Edit, "Copy and Open Bediz", !busy, "")
+                .then_some(EditAction::CopyToBediz),
+            Self::File {
+                can_open_original: true,
+            } if angle == 0. => menu_item(ui, Icon::Edit, "Edit in Bediz", true, "")
+                .then_some(EditAction::OpenInBediz { rendered: false }),
+            Self::File {
+                can_open_original: false,
+            } => menu_item(ui, Icon::Edit, "Edit in Bediz", true, "")
+                .then_some(EditAction::OpenInBediz { rendered: true }),
+            Self::File { .. } => submenu(ui, Icon::Edit, "Edit in Bediz", |ui| {
+                if menu_item(ui, Icon::OpenImage, "Open original", true, "") {
+                    return Some(EditAction::OpenInBediz { rendered: false });
+                }
+                menu_item(ui, Icon::Edit, "Open rendered PNG copy", true, "")
+                    .then_some(EditAction::OpenInBediz { rendered: true })
+            })
+            .flatten(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct EditTools {
+    pub enabled: bool,
+    pub can_undo: bool,
+    pub can_redo: bool,
+    pub bediz: BedizCommand,
+}
+
+impl EditTools {
+    fn history_menu(self, ui: &mut Ui) -> Option<EditAction> {
+        let shortcut = |modifiers, key| {
+            ui.ctx()
+                .format_shortcut(&egui::KeyboardShortcut::new(modifiers, key))
+        };
+        let undo = shortcut(egui::Modifiers::COMMAND, egui::Key::Z);
+        let redo = if cfg!(target_os = "macos") {
+            shortcut(
+                egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+                egui::Key::Z,
+            )
+        } else {
+            shortcut(egui::Modifiers::COMMAND, egui::Key::Y)
+        };
+        if menu_item(ui, Icon::Undo, "Undo", self.enabled && self.can_undo, &undo) {
+            return Some(EditAction::Undo);
+        }
+        menu_item(ui, Icon::Redo, "Redo", self.enabled && self.can_redo, &redo)
+            .then_some(EditAction::Redo)
+    }
+
+    pub(crate) fn show(self, ui: &mut Ui) -> Option<EditAction> {
         [
-            (Icon::Crop, "Crop…", self.enabled, TransformAction::Crop),
             (
                 Icon::FlipHorizontal,
                 "Flip Horizontal",
                 self.enabled,
-                TransformAction::FlipHorizontal,
+                EditAction::FlipHorizontal,
             ),
             (
                 Icon::FlipVertical,
                 "Flip Vertical",
                 self.enabled,
-                TransformAction::FlipVertical,
-            ),
-            (
-                Icon::Undo,
-                "Undo Image Edit",
-                self.can_undo,
-                TransformAction::Undo,
+                EditAction::FlipVertical,
             ),
         ]
         .into_iter()
@@ -92,7 +156,6 @@ pub(crate) struct Tile<'a> {
     enabled: bool,
     selected: Option<bool>,
     caption: bool,
-    dropdown: bool,
     min_width: f32,
 }
 
@@ -105,7 +168,6 @@ impl<'a> Tile<'a> {
             enabled: true,
             selected: None,
             caption: false,
-            dropdown: false,
             min_width: 0.,
         }
     }
@@ -127,11 +189,6 @@ impl<'a> Tile<'a> {
 
     pub(crate) fn hint(mut self, hint: &'a str) -> Self {
         self.hint = Some(hint);
-        self
-    }
-
-    pub(crate) fn dropdown(mut self) -> Self {
-        self.dropdown = true;
         self
     }
 
@@ -160,7 +217,6 @@ impl<'a> Tile<'a> {
             )
         });
         let caption_width = galley.as_ref().map_or(0., |label| label.size().x + 6.);
-        let dropdown_width = if self.dropdown { 10. } else { 0. };
         let icon_width = if self.caption {
             28.
         } else if settings {
@@ -170,7 +226,7 @@ impl<'a> Tile<'a> {
         };
         let width = icon_width + caption_width;
         let height = if settings { 26. } else { TILE_SIZE };
-        let size = vec2((width + dropdown_width).max(self.min_width), height);
+        let size = vec2(width.max(self.min_width), height);
         let response = ui
             .add_enabled_ui(self.enabled, |ui| {
                 ui.allocate_exact_size(size, Sense::click())
@@ -218,7 +274,7 @@ impl<'a> Tile<'a> {
                     response.rect.center().y,
                 )
             } else {
-                response.rect.center() - vec2(dropdown_width * 0.5, 0.)
+                response.rect.center()
             };
             let nudge = if pressed { 0.5 } else { 0. };
             self.icon.paint(painter, center + vec2(0., nudge), ink);
@@ -235,18 +291,6 @@ impl<'a> Tile<'a> {
                     surface.lerp_to_gamma(visuals.weak_text_color(), 0.52)
                 };
                 painter.galley_with_override_text_color(at, label, label_ink);
-            }
-            if self.dropdown {
-                let x = face.max.x - 10.;
-                let y = center.y;
-                painter.add(Shape::line(
-                    vec![
-                        pos2(x - 2.8, y - 1.2),
-                        pos2(x, y + 1.5),
-                        pos2(x + 2.8, y - 1.2),
-                    ],
-                    Stroke::new(1.3_f32, ink),
-                ));
             }
         }
         response.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -352,6 +396,11 @@ pub(crate) fn menu_item(
     } else {
         false
     }
+}
+
+pub(crate) fn focus_first_menu_item(ui: &Ui) {
+    let id = ui.id().with("focus-first-menu-item");
+    ui.data_mut(|data| data.insert_temp(id, true));
 }
 
 fn menu_button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool, shortcut: &str) -> Response {
@@ -461,127 +510,6 @@ fn menu_button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool, shortcut: &s
 
 const COMPACT_MENU_WIDTH: f32 = 152.;
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum FloatingTool {
-    File,
-    Rotate,
-}
-
-impl FloatingTool {
-    fn width(self) -> f32 {
-        match self {
-            Self::File => COMPACT_MENU_WIDTH,
-            Self::Rotate => ROTATION_WIDTH,
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-struct FloatingToolState {
-    tool: FloatingTool,
-    pinned: bool,
-}
-
-pub(crate) fn floating_tool_popup<R>(
-    toggle: &Response,
-    parent_id: egui::Id,
-    parent: Option<egui::InnerResponse<[Response; 2]>>,
-    content: impl FnOnce(&mut Ui, FloatingTool, bool) -> R,
-) -> Option<R> {
-    let ctx = &toggle.ctx;
-    let state_id = parent_id.with("active-tool");
-    let Some(parent) = parent.filter(|parent| !parent.response.should_close()) else {
-        ctx.data_mut(|data| data.remove::<FloatingToolState>(state_id));
-        return None;
-    };
-    let [file, rotate] = &parent.inner;
-    let popup = |tool: FloatingTool| {
-        let trigger = match tool {
-            FloatingTool::File => file,
-            FloatingTool::Rotate => rotate,
-        };
-        egui::Popup::menu(trigger)
-            .id(parent_id.with(tool))
-            .open(true)
-            .anchor(pos2(trigger.rect.center().x, parent.response.rect.top()))
-            .align(egui::RectAlign::TOP)
-            .align_alternatives(&[])
-            .gap(8.)
-            .close_behavior(egui::PopupCloseBehavior::IgnoreClicks)
-            .width(tool.width())
-            .frame(egui::Frame::new())
-            .style(theme::menu_style)
-    };
-    let triggers = [(FloatingTool::File, file), (FloatingTool::Rotate, rotate)];
-    let previous = ctx.data(|data| data.get_temp::<FloatingToolState>(state_id));
-    let clicked = triggers.iter().find(|(_, trigger)| trigger.clicked());
-    let hovered = triggers.iter().find(|(_, trigger)| trigger.hovered());
-    let next = if let Some(&(tool, _)) = clicked {
-        Some(FloatingToolState { tool, pinned: true })
-    } else if let Some(&(tool, _)) = hovered {
-        Some(FloatingToolState {
-            tool,
-            pinned: previous.is_some_and(|state| state.tool == tool && state.pinned),
-        })
-    } else {
-        previous.filter(|state| {
-            let trigger = match state.tool {
-                FloatingTool::File => file,
-                FloatingTool::Rotate => rotate,
-            };
-            trigger.enabled()
-                && (state.pinned
-                    || popup(state.tool).get_popup_rect().is_some_and(|panel| {
-                        floating_tool_contains_pointer(ctx, trigger.rect, panel)
-                    })
-                    || pointer_at_submenu(ctx, parent_id.with(state.tool)))
-        })
-    };
-    let result = next.and_then(|state| {
-        let focus_first =
-            clicked.is_some_and(|(_, trigger)| !trigger.clicked_by(egui::PointerButton::Primary));
-        popup(state.tool).show(|ui| {
-            // During the first visible sizing pass an area can grow below its bottom pivot.
-            let mut clip = ui.clip_rect();
-            clip.max.y = clip.max.y.min(parent.response.rect.top() - 2.);
-            ui.set_clip_rect(clip);
-            theme::menu_frame(ui.style())
-                .show(ui, |ui| {
-                    ui.set_width(state.tool.width());
-                    if state.tool == FloatingTool::File && focus_first {
-                        let focus_id = ui.id().with("focus-first-menu-item");
-                        ui.data_mut(|data| data.insert_temp(focus_id, true));
-                    }
-                    content(ui, state.tool, focus_first)
-                })
-                .inner
-        })
-    });
-    let clicked_elsewhere = !toggle.clicked()
-        && parent.response.clicked_elsewhere()
-        && result
-            .as_ref()
-            .is_none_or(|popup| popup.response.clicked_elsewhere())
-        && !next.is_some_and(|state| pointer_at_submenu(ctx, parent_id.with(state.tool)));
-    if clicked_elsewhere
-        || result
-            .as_ref()
-            .is_some_and(|popup| popup.response.should_close())
-    {
-        egui::Popup::close_id(ctx, parent_id);
-        ctx.data_mut(|data| data.remove::<FloatingToolState>(state_id));
-    } else {
-        ctx.data_mut(|data| {
-            if let Some(state) = next {
-                data.insert_temp(state_id, state);
-            } else {
-                data.remove::<FloatingToolState>(state_id);
-            }
-        });
-    }
-    result.map(|popup| popup.inner)
-}
-
 fn pointer_at_submenu(ctx: &egui::Context, menu_id: egui::Id) -> bool {
     use egui::containers::menu::MenuState;
 
@@ -596,34 +524,6 @@ fn pointer_at_submenu(ctx: &egui::Context, menu_id: egui::Id) -> bool {
         })
 }
 
-fn floating_tool_contains_pointer(ctx: &egui::Context, trigger: Rect, panel: Rect) -> bool {
-    let bridge = Rect::from_min_max(
-        pos2(trigger.left().min(panel.left()), panel.bottom()),
-        pos2(trigger.right().max(panel.right()), trigger.top()),
-    );
-    ctx.input(|input| {
-        input
-            .pointer
-            .hover_pos()
-            .is_some_and(|pos| trigger.contains(pos) || panel.contains(pos) || bridge.contains(pos))
-            || (input.pointer.any_down()
-                && input
-                    .pointer
-                    .press_origin()
-                    .is_some_and(|start| panel.contains(start)))
-    })
-}
-
-pub(crate) fn floating_rotation_panel(
-    ui: &mut Ui,
-    canvas: &mut Canvas,
-    tools: TransformTools,
-    focus_first: bool,
-) -> Option<TransformAction> {
-    let accent = Icon::Rotate.ink(ui);
-    rotation_panel(ui, canvas, accent, focus_first, tools)
-}
-
 pub(crate) fn submenu<R>(
     ui: &mut Ui,
     icon: Icon,
@@ -636,123 +536,183 @@ pub(crate) fn submenu<R>(
         .config(config)
         .show(ui, &row, |ui| {
             ui.set_width(COMPACT_MENU_WIDTH);
+            if row.clicked() && !row.clicked_by(egui::PointerButton::Primary) {
+                focus_first_menu_item(ui);
+            }
             content(ui)
         })
         .map(|popup| popup.inner)
 }
 
-pub(crate) fn rotation_item(
+const EDIT_IMAGE: &str = "Edit image";
+
+pub(crate) fn edit_menu_commands(
     ui: &mut Ui,
     canvas: &mut Canvas,
     enabled: bool,
-    tools: TransformTools,
-) -> Option<TransformAction> {
-    let row = menu_button(ui, Icon::Rotate, "Rotate and Edit", enabled, "›");
-    rotation_submenu(ui, &row, canvas, tools)
-}
-
-pub(crate) fn rotation_submenu(
-    ui: &mut Ui,
-    row: &Response,
-    canvas: &mut Canvas,
-    tools: TransformTools,
-) -> Option<TransformAction> {
-    if !row.enabled() {
+    tools: EditTools,
+) -> Option<EditAction> {
+    use egui::containers::menu::{MenuState, SubMenu};
+    if let Some(action) = tools.history_menu(ui) {
+        return Some(action);
+    }
+    let row = menu_button(ui, Icon::Crop, EDIT_IMAGE, enabled, "›");
+    if !enabled {
         return None;
     }
-    let accent = Icon::Rotate.ink(ui);
+    let shortcut = edit_shortcut(ui, row.has_focus());
+    if shortcut {
+        let id = SubMenu::id_from_widget_id(row.id);
+        MenuState::mark_shown(ui.ctx(), id);
+        MenuState::from_ui(ui, |state, _| state.open_item = Some(id));
+    }
+    let focus = shortcut || (row.clicked() && !row.clicked_by(egui::PointerButton::Primary));
     let config = egui::containers::menu::MenuConfig::new()
         .style(theme::menu_style)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
     egui::containers::menu::SubMenu::new()
         .config(config)
-        .show(ui, row, |ui| {
-            rotation_panel(ui, canvas, accent, false, tools)
-        })
+        .show(ui, &row, |ui| edit_panel(ui, canvas, tools, focus))
         .and_then(|response| response.inner)
 }
 
-pub(crate) fn rotation(
+fn edit_buttons(
     ui: &mut Ui,
     canvas: &mut Canvas,
     enabled: bool,
-    tools: TransformTools,
-) -> (Response, Option<TransformAction>) {
-    let rotate = Tile::new(Icon::Rotate, "Rotate right 90°")
-        .enabled(enabled)
-        .button(ui);
-    if rotate.clicked() {
-        canvas.rotate_by(90.);
+    can_rotate: bool,
+    compact: bool,
+) -> [Response; 2] {
+    let vertical = ui.layout().is_vertical();
+    let compact = compact || vertical;
+    let mut draw = |ui: &mut Ui| {
+        let rotate = Tile::new(Icon::Rotate, "Rotate right 90°")
+            .enabled(enabled && can_rotate)
+            .show(ui);
+        if rotate.clicked() {
+            canvas.rotate_by(90.);
+        }
+        let text = if compact { "▾" } else { "Edit image ▾" };
+        let edit = ui.add_enabled(
+            enabled,
+            egui::Button::new(text).min_size(vec2(19., TILE_SIZE)),
+        );
+        edit.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, EDIT_IMAGE));
+        [rotate, edit.on_hover_text(EDIT_IMAGE)]
+    };
+    if vertical {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 1.;
+            draw(ui)
+        })
+        .inner
+    } else {
+        draw(ui)
     }
-    if !enabled {
-        return (rotate, None);
-    }
+}
 
-    let accent = Icon::Rotate.ink(ui);
-    let frame = theme::menu_frame(ui.style()).inner_margin(9);
+fn edit_shortcut(ui: &Ui, focused: bool) -> bool {
+    focused && ui.input_mut(|input| input.consume_key(egui::Modifiers::SHIFT, egui::Key::F10))
+}
+
+pub(crate) fn edit_dropdown(
+    ui: &mut Ui,
+    canvas: &mut Canvas,
+    enabled: bool,
+    compact: bool,
+    tools: EditTools,
+) -> Option<EditAction> {
+    let [rotate, edit] = edit_buttons(ui, canvas, enabled, tools.enabled, compact);
+    if !enabled {
+        return None;
+    }
+    let keyboard = edit_shortcut(ui, rotate.has_focus() || edit.has_focus());
     let align = if ui.layout().is_vertical() {
         egui::RectAlign::RIGHT_START
     } else {
         egui::RectAlign::BOTTOM_START
     };
-    let keyboard = rotate.has_focus()
-        && ui.input_mut(|input| input.consume_key(egui::Modifiers::SHIFT, egui::Key::F10));
-    let keyboard_popup = egui::Popup::from_response(&rotate)
-        .open_memory(keyboard.then_some(egui::SetOpenCommand::Bool(true)))
+    let mut popup = egui::Popup::menu(&edit)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .align(align)
         .gap(3.)
-        .frame(frame);
-    if let Some(popup) =
-        keyboard_popup.show(|ui| rotation_panel(ui, canvas, accent, keyboard, tools))
-    {
-        return (rotate, popup.inner);
+        .frame(theme::menu_frame(ui.style()).inner_margin(9));
+    if keyboard {
+        popup = popup.open_memory(egui::SetOpenCommand::Bool(true));
     }
-    let mut tooltip = egui::Tooltip::for_enabled(&rotate).width(ROTATION_WIDTH);
-    tooltip.popup = tooltip.popup.frame(frame).align(align).gap(3.);
-    let action = tooltip
-        .show(|ui| rotation_panel(ui, canvas, accent, false, tools))
-        .and_then(|response| response.inner);
-    (rotate, action)
+    let focus = keyboard || (edit.clicked() && !edit.clicked_by(egui::PointerButton::Primary));
+    popup
+        .show(|ui| {
+            ui.set_width(EDIT_MENU_WIDTH);
+            if let Some(action) = tools.history_menu(ui) {
+                return Some(action);
+            }
+            ui.separator();
+            edit_panel(ui, canvas, tools, focus)
+        })
+        .and_then(|popup| popup.inner)
 }
 
-const ROTATION_WIDTH: f32 = 169.;
+const EDIT_MENU_WIDTH: f32 = 169.;
 
-fn rotation_panel(
+fn edit_panel(
     ui: &mut Ui,
     canvas: &mut Canvas,
-    accent: Color32,
-    focus_left: bool,
-    tools: TransformTools,
-) -> Option<TransformAction> {
-    ui.set_width(ROTATION_WIDTH);
+    tools: EditTools,
+    focus_first: bool,
+) -> Option<EditAction> {
+    let accent = Icon::Rotate.ink(ui);
+    ui.set_width(EDIT_MENU_WIDTH);
     ui.spacing_mut().item_spacing = vec2(5., 4.);
-    ui.horizontal(|ui| {
-        ui.label(egui::RichText::new("Rotation").strong().size(14.));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let reset = ui.add_enabled(
-                canvas.angle != 0.,
-                egui::Button::new("Reset rotation").frame(false),
-            );
-            if reset.clicked() {
-                canvas.angle = 0.;
-            }
-        });
-    });
+    let crop = menu_button(ui, Icon::Crop, "Crop…", tools.enabled, "");
+    if focus_first && tools.enabled {
+        crop.request_focus();
+    }
+    if crop.clicked() {
+        ui.close();
+        return Some(EditAction::Crop);
+    }
+    if menu_item(ui, Icon::LightColor, "Light & Color…", tools.enabled, "") {
+        return Some(EditAction::LightColor);
+    }
+    let action = ui
+        .with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
+            ui.spacing_mut().item_spacing.y = 2.;
+            tools.show(ui)
+        })
+        .inner;
+    ui.separator();
+    let rotation_label = ui
+        .horizontal(|ui| {
+            let label = ui.label(egui::RichText::new("Rotation").strong().size(14.));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let reset = ui.add_enabled(
+                    tools.enabled && canvas.angle != 0.,
+                    egui::Button::new("Reset rotation").frame(false),
+                );
+                if reset.clicked() {
+                    canvas.angle = 0.;
+                }
+            });
+            label.id
+        })
+        .inner;
 
-    let button_width = (ROTATION_WIDTH - ui.spacing().item_spacing.x) * 0.5;
+    let button_width = (EDIT_MENU_WIDTH - ui.spacing().item_spacing.x) * 0.5;
     ui.horizontal(|ui| {
         let left = Tile::new(Icon::RotateLeft, "90° left")
+            .enabled(tools.enabled)
             .caption(true)
             .min_width(button_width)
             .button(ui);
-        if focus_left {
+        if focus_first && !tools.enabled {
             left.request_focus();
         }
         if left.clicked() {
             canvas.rotate_by(-90.);
         }
         if Tile::new(Icon::Rotate, "90° right")
+            .enabled(tools.enabled)
             .caption(true)
             .min_width(button_width)
             .button(ui)
@@ -762,38 +722,35 @@ fn rotation_panel(
         }
     });
 
-    let angle_label = ui
-        .horizontal(|ui| {
-            let angle_label = ui.label(egui::RichText::new("Fine angle").weak()).id;
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_sized(
-                    [62., 24.],
-                    egui::DragValue::new(&mut canvas.angle)
-                        .range(-180.0..=180.0)
-                        .speed(0.2)
-                        .fixed_decimals(1)
-                        .suffix("°"),
-                )
-                .labelled_by(angle_label);
-            });
-            angle_label
-        })
-        .inner;
-    ui.spacing_mut().slider_width = ROTATION_WIDTH;
-    ui.visuals_mut().selection.bg_fill = ui.visuals().window_fill().lerp_to_gamma(accent, 0.43);
-    ui.add(
-        egui::Slider::new(&mut canvas.angle, -180.0..=180.0)
-            .fixed_decimals(1)
-            .show_value(false)
-            .trailing_fill(true),
-    )
-    .labelled_by(angle_label);
+    ui.horizontal(|ui| {
+        if !tools.enabled {
+            ui.disable();
+        }
+        let value_size = vec2(62., 24.);
+        ui.spacing_mut().interact_size.y = value_size.y;
+        ui.spacing_mut().slider_width =
+            ui.available_width() - value_size.x - ui.spacing().item_spacing.x;
+        ui.visuals_mut().selection.bg_fill = ui.visuals().window_fill().lerp_to_gamma(accent, 0.43);
+        ui.add(
+            egui::Slider::new(&mut canvas.angle, -180.0..=180.0)
+                .fixed_decimals(1)
+                .show_value(false)
+                .trailing_fill(true),
+        )
+        .labelled_by(rotation_label);
+        ui.add_sized(
+            value_size,
+            egui::DragValue::new(&mut canvas.angle)
+                .range(-180.0..=180.0)
+                .update_while_editing(false)
+                .speed(0.2)
+                .fixed_decimals(1)
+                .suffix("°"),
+        )
+        .labelled_by(rotation_label);
+    });
     ui.separator();
-    ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
-        ui.spacing_mut().item_spacing.y = 2.;
-        tools.show(ui)
-    })
-    .inner
+    action.or_else(|| tools.bediz.show(ui, canvas.angle))
 }
 
 impl Icon {
@@ -802,6 +759,7 @@ impl Icon {
             Self::OpenFolder | Self::FolderPane | Self::Edit | Self::Save | Self::SaveAs => {
                 ([130, 77, 14], [255, 193, 106])
             }
+            Self::Trash => ([155, 55, 55], [247, 158, 158]),
             Self::ZoomOut
             | Self::ZoomIn
             | Self::Fit
@@ -809,17 +767,18 @@ impl Icon {
             | Self::Fullscreen
             | Self::Print
             | Self::Play
-            | Self::Stop
-            | Self::Transition => ([10, 108, 106], [116, 229, 215]),
+            | Self::Stop => ([10, 108, 106], [116, 229, 215]),
             Self::Previous | Self::Next | Self::More | Self::Settings => {
                 ([58, 78, 123], [170, 190, 235])
             }
             Self::Rotate
             | Self::RotateLeft
+            | Self::LightColor
             | Self::Crop
             | Self::FlipHorizontal
             | Self::FlipVertical
-            | Self::Undo => ([107, 61, 166], [203, 167, 255]),
+            | Self::Undo
+            | Self::Redo => ([107, 61, 166], [203, 167, 255]),
             Self::File | Self::OpenImage | Self::Copy | Self::CopyResized | Self::Info => {
                 ([44, 84, 166], [149, 188, 255])
             }
@@ -829,7 +788,7 @@ impl Icon {
     }
 
     fn paint(self, painter: &Painter, center: Pos2, ink: Color32) {
-        let direction = if matches!(self, Self::RotateLeft) {
+        let direction = if matches!(self, Self::RotateLeft | Self::Redo) {
             -1.
         } else {
             1.
@@ -948,11 +907,6 @@ impl Icon {
                     ink,
                 );
             }
-            Self::Transition => {
-                line(&[(10., 16.), (3.5, 16.), (3.5, 5.5), (16.5, 5.5), (16.5, 8.)]);
-                outline(8., 9.5, 21., 20.);
-                line(&[(16.5, 12.2), (19., 14.75), (16.5, 17.3)]);
-            }
             Self::More => {
                 dot(5., 12., 1.45);
                 dot(12., 12., 1.45);
@@ -994,6 +948,17 @@ impl Icon {
                 line(&[(12.1, 6.2), tip, (16.7, 2.8)]);
                 dot(12., 12., 1.6);
             }
+            Self::LightColor => {
+                circle(12., 12., 4.);
+                for (dx, dy) in [(0., 1.), (1., 0.), (0.707, 0.707), (0.707, -0.707)] {
+                    for sign in [-1., 1.] {
+                        line(&[
+                            (12. + 6.2 * dx * sign, 12. + 6.2 * dy * sign),
+                            (12. + 9. * dx * sign, 12. + 9. * dy * sign),
+                        ]);
+                    }
+                }
+            }
             Self::Crop => {
                 line(&[(7., 3.), (7., 17.), (21., 17.)]);
                 line(&[(3., 7.), (17., 7.), (17., 21.)]);
@@ -1017,7 +982,14 @@ impl Icon {
                     line(&[(12., y), (12., y + 1.5)].map(transform));
                 }
             }
-            Self::Undo => {
+            Self::Trash => {
+                line(&[(4., 6.), (20., 6.)]);
+                line(&[(9., 5.), (9., 3.5), (15., 3.5), (15., 5.)]);
+                line(&[(6., 8.), (7., 20.), (17., 20.), (18., 8.)]);
+                line(&[(10., 9.), (10.5, 17.)]);
+                line(&[(14., 9.), (13.5, 17.)]);
+            }
+            Self::Undo | Self::Redo => {
                 line(&[(9., 4.5), (4., 9.5), (9., 14.5)]);
                 line(&[
                     (4., 9.5),
@@ -1106,7 +1078,7 @@ mod tests {
                 Icon::ZoomIn,
                 Icon::Rotate,
             ],
-            &[Icon::Copy, Icon::Edit],
+            &[Icon::Copy],
             &[Icon::Info, Icon::Fullscreen, Icon::Play],
         ];
         let input = egui::RawInput {
@@ -1121,11 +1093,7 @@ mod tests {
                     for tools in groups {
                         group(ui, |ui| {
                             for icon in tools.iter().copied() {
-                                let mut tile = Tile::new(icon, "Test button");
-                                if matches!(icon, Icon::Edit) {
-                                    tile = tile.dropdown();
-                                }
-                                let rect = tile.button(ui).rect;
+                                let rect = Tile::new(icon, "Test button").button(ui).rect;
                                 let button = rect.center().y;
                                 assert!(
                                     (logo - button).abs() <= 0.5,
@@ -1223,14 +1191,7 @@ mod tests {
                 menu_item(ui, Icon::OpenFolder, "Open Folder…", true, "");
             });
             let rotate = frame.show(ui, |ui| {
-                let accent = Icon::Rotate.ink(ui);
-                rotation_panel(
-                    ui,
-                    &mut Canvas::default(),
-                    accent,
-                    false,
-                    TransformTools::default(),
-                );
+                edit_panel(ui, &mut Canvas::default(), EditTools::default(), false);
             });
             for width in [zoom.response.rect.width(), file.response.rect.width()] {
                 assert!((150. ..=180.).contains(&width), "submenu width {width}");
@@ -1241,30 +1202,103 @@ mod tests {
     }
 
     #[test]
-    fn rotation_panel_opens_on_hover_and_accepts_pointer_clicks() {
+    fn rotated_image_offers_original_and_rendered_bediz_handoffs_inside_edit() {
         let ctx = egui::Context::default();
         let mut canvas = Canvas::default();
-        let frame = |canvas: &mut Canvas, time, events| {
-            let mut anchor = Rect::NOTHING;
+        canvas.rotate_by(90.);
+        let mut frame = |events| {
             let mut action = None;
             let output = ctx.run(
                 egui::RawInput {
-                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(640., 480.))),
-                    time: Some(time),
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(680., 420.))),
                     events,
                     ..Default::default()
                 },
                 |ctx| {
-                    egui::TopBottomPanel::top("rotation-test").show(ctx, |ui| {
-                        ui.horizontal(|ui| {
-                            let tools = TransformTools {
-                                enabled: true,
-                                can_undo: false,
-                            };
-                            let (response, chosen) = rotation(ui, canvas, true, tools);
-                            anchor = response.rect;
-                            action = chosen;
+                    egui::TopBottomPanel::top("bediz-test").show(ctx, |ui| {
+                        let anchor = ui.button("Edit image");
+                        egui::Popup::menu(&anchor).open(true).show(|ui| {
+                            action = edit_panel(
+                                ui,
+                                &mut canvas,
+                                EditTools {
+                                    enabled: true,
+                                    bediz: BedizCommand::File {
+                                        can_open_original: true,
+                                    },
+                                    ..Default::default()
+                                },
+                                false,
+                            );
                         });
+                    });
+                },
+            );
+            (output, action)
+        };
+        let position = |output: &egui::FullOutput, label: &str| {
+            output
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    Shape::Text(t) if t.galley.job.text == label => {
+                        Some(t.pos + t.galley.size() * 0.5)
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("missing {label}"))
+        };
+        frame(vec![]);
+        let bediz = position(&frame(vec![]).0, "Edit in Bediz");
+        frame(vec![egui::Event::PointerMoved(bediz)]);
+        frame(vec![]);
+        let output = frame(vec![]).0;
+        position(&output, "Open original");
+        let copy = position(&output, "Open rendered PNG copy");
+        let click = |pressed| egui::Event::PointerButton {
+            pos: copy,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![egui::Event::PointerMoved(copy), click(true)]);
+        assert!(matches!(
+            frame(vec![click(false)]).1,
+            Some(EditAction::OpenInBediz { rendered: true })
+        ));
+    }
+
+    #[test]
+    fn edit_dropdown_opens_without_rotating_and_rotate_is_a_single_click() {
+        let ctx = egui::Context::default();
+        let mut canvas = Canvas::default();
+        let frame = |canvas: &mut Canvas, events| {
+            let mut action = None;
+            let mut rotate = Pos2::ZERO;
+            let output = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(900., 480.))),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::TopBottomPanel::top("edit-test").show(ctx, |ui| {
+                        let row = ui
+                            .horizontal(|ui| {
+                                action = edit_dropdown(
+                                    ui,
+                                    canvas,
+                                    true,
+                                    false,
+                                    EditTools {
+                                        enabled: true,
+                                        ..Default::default()
+                                    },
+                                );
+                            })
+                            .response
+                            .rect;
+                        rotate = row.left_center() + vec2(TILE_SIZE / 2., 0.);
                     });
                 },
             );
@@ -1276,7 +1310,12 @@ mod tests {
                     _ => None,
                 })
             };
-            (anchor.center(), label("90° left"), label("Crop…"), action)
+            (
+                rotate,
+                label("Edit image ▾").unwrap(),
+                label("Crop…"),
+                action,
+            )
         };
         let click = |pos, pressed| egui::Event::PointerButton {
             pos,
@@ -1284,40 +1323,30 @@ mod tests {
             pressed,
             modifiers: egui::Modifiers::NONE,
         };
-
-        let (rotate, left, _, _) = frame(&mut canvas, 0., vec![]);
-        assert!(left.is_none());
-        frame(&mut canvas, 0.2, vec![egui::Event::PointerMoved(rotate)]);
-        let _ = frame(&mut canvas, 0.9, vec![]);
-        let (_, left, crop, _) = frame(&mut canvas, 1., vec![]);
-        let left = left.expect("dwelling over Rotate should show the left turn");
-        assert!(crop.is_some(), "Crop shares the rotation panel");
-        assert_eq!(canvas.angle, 0.);
-
-        let (_, open, _, _) = frame(&mut canvas, 1.1, vec![egui::Event::PointerMoved(left)]);
-        assert!(open.is_some(), "moving into the panel must keep it open");
-        frame(&mut canvas, 1.2, vec![click(left, true)]);
-        frame(&mut canvas, 1.25, vec![click(left, false)]);
-        assert_eq!(canvas.angle, -90.);
-
-        frame(&mut canvas, 1.4, vec![egui::Event::PointerMoved(rotate)]);
-        frame(&mut canvas, 1.5, vec![click(rotate, true)]);
-        let (_, open, _, _) = frame(&mut canvas, 1.55, vec![click(rotate, false)]);
-        assert_eq!(canvas.angle, 0.);
-        assert!(open.is_none(), "a normal click only rotates the image");
+        frame(&mut canvas, vec![]);
+        let (rotate, edit, crop, _) = frame(&mut canvas, vec![]);
+        assert!(crop.is_none());
+        frame(
+            &mut canvas,
+            vec![egui::Event::PointerMoved(rotate), click(rotate, true)],
+        );
+        let (_, _, crop, _) = frame(&mut canvas, vec![click(rotate, false)]);
+        assert_eq!(canvas.angle, 90.);
+        assert!(crop.is_none());
 
         frame(
             &mut canvas,
-            1.7,
-            vec![egui::Event::PointerMoved(rotate + vec2(90., 0.))],
+            vec![egui::Event::PointerMoved(edit), click(edit, true)],
         );
-        frame(&mut canvas, 1.9, vec![egui::Event::PointerMoved(rotate)]);
-        frame(&mut canvas, 2.6, vec![]);
-        let (_, _, crop, _) = frame(&mut canvas, 2.7, vec![]);
-        let crop = crop.expect("hovering again restores the transform actions");
-        frame(&mut canvas, 2.8, vec![egui::Event::PointerMoved(crop)]);
-        frame(&mut canvas, 2.9, vec![click(crop, true)]);
-        let (_, _, _, action) = frame(&mut canvas, 2.95, vec![click(crop, false)]);
-        assert!(matches!(action, Some(TransformAction::Crop)));
+        frame(&mut canvas, vec![click(edit, false)]);
+        let (_, _, crop, _) = frame(&mut canvas, vec![]);
+        assert_eq!(canvas.angle, 90.);
+        let crop = crop.expect("clicking Edit image opens the edit commands");
+        frame(
+            &mut canvas,
+            vec![egui::Event::PointerMoved(crop), click(crop, true)],
+        );
+        let (_, _, _, action) = frame(&mut canvas, vec![click(crop, false)]);
+        assert!(matches!(action, Some(EditAction::Crop)));
     }
 }

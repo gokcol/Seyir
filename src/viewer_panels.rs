@@ -4,6 +4,7 @@ use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, S
 #[derive(Clone, Copy)]
 pub(crate) enum Glyph {
     Folder,
+    Star(bool),
     Image,
     Info,
     Up,
@@ -42,6 +43,27 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
                 (-8., 6.),
             ]);
             line(&[(-8., -1.), (8., -1.)]);
+        }
+        Glyph::Star(saved) => {
+            let points: Vec<_> = (0..10)
+                .map(|i| {
+                    let angle = std::f32::consts::PI * (i as f32 / 5. - 0.5);
+                    let radius = if i % 2 == 0 { 9. } else { 4.1 };
+                    pos(radius * angle.cos(), radius * angle.sin())
+                })
+                .collect();
+            if saved {
+                let mut mesh = egui::Mesh::default();
+                mesh.colored_vertex(rect.center(), ink);
+                for &point in &points {
+                    mesh.colored_vertex(point, ink);
+                }
+                for i in 0..10 {
+                    mesh.add_triangle(0, i + 1, (i + 1) % 10 + 1);
+                }
+                painter.add(mesh);
+            }
+            painter.add(egui::Shape::closed_line(points, stroke));
         }
         Glyph::Image => {
             painter.rect_stroke(

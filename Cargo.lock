@@ -2791,7 +2791,7 @@ dependencies = [
 
 [[package]]
 name = "seyir"
-version = "1.0.3"
+version = "2.0.0"
 dependencies = [
  "arboard",
  "chrono",
@@ -2801,6 +2801,7 @@ dependencies = [
  "embed-resource",
  "flate2",
  "image",
+ "libc",
  "objc2 0.6.4",
  "objc2-app-kit 0.3.2",
  "objc2-core-foundation",
@@ -2817,6 +2818,7 @@ dependencies = [
  "ureq",
  "wgpu",
  "windows 0.61.3",
+ "windows-core 0.61.2",
  "winit",
 ]
 

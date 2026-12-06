@@ -1,0 +1,474 @@
+use super::{Reply, Viewer, path_name, post};
+use crate::{
+    chrome::{Icon, menu_item},
+    file_ops::{self, Transfer, Trashed},
+};
+use eframe::egui;
+use std::{
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+
+struct Rename {
+    path: PathBuf,
+    stem: String,
+    focus: bool,
+}
+
+#[derive(Default)]
+pub(super) struct Controls {
+    rename: Option<Rename>,
+    destination: Option<(Transfer, PathBuf)>,
+    busy: bool,
+    error: Option<String>,
+    undo: Vec<Trashed>,
+    notice: Option<Instant>,
+}
+
+impl Controls {
+    pub(super) fn modal_open(&self) -> bool {
+        self.busy || self.destination.is_some() || self.rename.is_some() || self.error.is_some()
+    }
+}
+
+pub(super) enum Change {
+    Relocated(PathBuf, PathBuf),
+    Copied(PathBuf),
+    Duplicated { source: PathBuf, copy: PathBuf },
+    Trashed(Trashed),
+    Restored(PathBuf),
+}
+
+impl Viewer {
+    pub(super) fn file_management_actions(&mut self, ui: &mut egui::Ui) {
+        let enabled = self.picture.is_some()
+            && self.file.is_some()
+            && self.picker.is_none()
+            && !self.saving_image
+            && !self.info.saving
+            && !self.editing_image
+            && !self.file_controls.modal_open();
+        if menu_item(ui, Icon::Edit, "Rename…", enabled, "")
+            && let Some(path) = self.file.clone()
+        {
+            self.stop_slideshow(ui.ctx());
+            let stem = path
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            self.file_controls.rename = Some(Rename {
+                path,
+                stem,
+                focus: true,
+            });
+        }
+        for (action, icon) in [
+            (Transfer::Copy, Icon::Copy),
+            (Transfer::Move, Icon::OpenFolder),
+        ] {
+            if menu_item(ui, icon, action.label(), enabled, "")
+                && let Some(path) = self.file.clone()
+            {
+                self.stop_slideshow(ui.ctx());
+                self.file_controls.destination = Some((action, path));
+            }
+        }
+        if menu_item(ui, Icon::Copy, "Duplicate", enabled, "")
+            && let Some(source) = self.file.clone()
+        {
+            self.run_file_operation(ui.ctx(), move || {
+                let copy = file_ops::duplicate(&source)
+                    .map_err(|e| format!("Could not duplicate the image: {e}"))?;
+                Ok(Change::Duplicated { source, copy })
+            });
+        }
+        if menu_item(ui, Icon::Trash, "Move to Trash", enabled, "")
+            && let Some(path) = self.file.clone()
+        {
+            self.run_file_operation(ui.ctx(), move || {
+                file_ops::trash(&path).map(Change::Trashed)
+            });
+        }
+        if !self.file_controls.undo.is_empty()
+            && menu_item(
+                ui,
+                Icon::Undo,
+                "Undo Move to Trash",
+                !self.file_controls.busy,
+                "",
+            )
+        {
+            self.undo_trash(ui.ctx());
+        }
+    }
+
+    pub(super) fn transfer_to_folder(&mut self, ctx: &egui::Context, folder: PathBuf) {
+        let Some((action, source)) = self.file_controls.destination.clone() else {
+            return;
+        };
+        self.run_file_operation(ctx, move || {
+            let target = action.to_folder(&source, &folder)?;
+            Ok(match action {
+                Transfer::Copy => Change::Copied(target),
+                Transfer::Move => Change::Relocated(source, target),
+            })
+        });
+    }
+
+    fn destination_picker(&mut self, ctx: &egui::Context) {
+        let Some((action, source)) = &self.file_controls.destination else {
+            return;
+        };
+        let mut selected = None;
+        let mut browse = false;
+        let response = egui::Modal::new("file-destination".into())
+            .frame(crate::theme::floating(ctx).inner_margin(egui::Margin::same(16)))
+            .show(ctx, |ui| {
+                ui.set_width(340.);
+                if self.picker.is_some() {
+                    ui.disable();
+                }
+                ui.heading(action.label());
+                ui.add(egui::Label::new(path_name(source)).truncate())
+                    .on_hover_text(source.display().to_string());
+                ui.add_space(8.);
+                ui.strong("Favourite folders");
+                let folders = self.favourites.folders();
+                if folders.is_empty() {
+                    ui.weak("No favourite folders yet.");
+                } else {
+                    egui::ScrollArea::vertical()
+                        .max_height((ctx.content_rect().height() * 0.4).min(240.))
+                        .show_rows(ui, 30., folders.len(), |ui, rows| {
+                            for folder in &folders[rows] {
+                                let full_path = crate::work::display_name(folder.as_os_str());
+                                let label = match folder.parent() {
+                                    Some(parent) => {
+                                        format!("{}  ·  {}", path_name(folder), parent.display())
+                                    }
+                                    None => full_path.clone(),
+                                };
+                                if ui
+                                    .add_sized(
+                                        [ui.available_width(), 30.],
+                                        egui::Button::new(&label).truncate(),
+                                    )
+                                    .on_hover_text(&full_path)
+                                    .clicked()
+                                {
+                                    selected = Some(folder.clone());
+                                }
+                            }
+                        });
+                }
+                if let Some(error) = &self.file_controls.error {
+                    ui.colored_label(ui.visuals().error_fg_color, error);
+                }
+                ui.separator();
+                ui.horizontal(|ui| {
+                    browse = ui.button("Browse for folder…").clicked();
+                    if ui.button("Cancel").clicked() {
+                        ui.close();
+                    }
+                });
+            });
+        if self.picker.is_some() {
+            return;
+        }
+        if let Some(folder) = selected {
+            self.transfer_to_folder(ctx, folder);
+        } else if browse {
+            self.pick(super::PickKind::Destination);
+        } else if response.should_close() {
+            self.file_controls.destination = None;
+            self.file_controls.error = None;
+        }
+    }
+
+    fn run_file_operation(
+        &mut self,
+        ctx: &egui::Context,
+        job: impl FnOnce() -> Result<Change, String> + Send + 'static,
+    ) {
+        self.stop_slideshow(ctx);
+        self.file_controls.busy = true;
+        self.file_controls.error = None;
+        let post = post(self.sender.clone(), ctx.clone());
+        std::thread::spawn(move || post(Reply::FileOperation(job())));
+    }
+
+    fn undo_trash(&mut self, ctx: &egui::Context) {
+        if let Some(item) = self.file_controls.undo.last().cloned() {
+            self.run_file_operation(ctx, move || {
+                item.restore()?;
+                Ok(Change::Restored(item.original))
+            });
+        }
+    }
+
+    pub(super) fn finish_file_operation(&mut self, result: Result<Change, String>) {
+        self.file_controls.busy = false;
+        let change = match result {
+            Ok(change) => change,
+            Err(error) => {
+                self.file_controls.error = Some(error);
+                return;
+            }
+        };
+        self.file_controls.destination = None;
+        match change {
+            Change::Copied(path) => {
+                if self.folder.as_deref() == path.parent() {
+                    self.refresh_folder();
+                }
+                self.report(Ok(format!("Copied to {}", path.display())));
+            }
+            Change::Duplicated { source, copy } => {
+                let has_draft = self.info.draft.as_ref()
+                    != self
+                        .info
+                        .loaded
+                        .as_ref()
+                        .and_then(|info| info.editable.as_ref());
+                if self.file.as_ref() == Some(&source)
+                    && self.picture.is_some()
+                    && (self.has_pixel_edits() || self.canvas.angle != 0. || has_draft)
+                {
+                    self.retarget_loaded_image(&copy);
+                } else {
+                    self.open_file(copy);
+                }
+                self.refresh_folder();
+            }
+            Change::Relocated(old, new) => {
+                self.file_controls.rename = None;
+                if old == new {
+                    return;
+                }
+                self.forget_file(&old);
+                let changed_folder = old.parent() != new.parent();
+                if self.file.as_ref() == Some(&old) && self.picture.is_none() {
+                    self.open_file(new.clone());
+                } else if self.file.as_ref() == Some(&old) {
+                    if changed_folder && let Some(folder) = new.parent() {
+                        self.index_folder(folder.to_owned());
+                    }
+                    self.retarget_loaded_image(&new);
+                }
+                if self.folder.as_deref() == old.parent() {
+                    self.refresh_folder();
+                }
+                if changed_folder {
+                    self.report(Ok(format!("Moved to {}", new.display())));
+                }
+                self.focus_folder_file = true;
+            }
+            Change::Trashed(item) => {
+                self.after_trashing(&item.original);
+                self.file_controls.undo.push(item);
+                self.file_controls.notice = Some(Instant::now());
+            }
+            Change::Restored(path) => {
+                self.file_controls.undo.pop();
+                self.file_controls.notice = None;
+                self.open_file(path);
+                self.refresh_folder();
+            }
+        }
+    }
+
+    fn retarget_loaded_image(&mut self, path: &Path) {
+        // Keep the zoom, rotation and unsaved pixel edits attached to this image.
+        self.file = Some(path.to_owned());
+        self.image_request = self.image_request.wrapping_add(1);
+        self.caption_since = Instant::now();
+        let edited_draft = self.info.draft.take().filter(|draft| {
+            self.info
+                .loaded
+                .as_ref()
+                .and_then(|info| info.editable.as_ref())
+                != Some(draft)
+        });
+        self.clear_info();
+        self.info.draft = edited_draft;
+        if self.info.visible {
+            self.read_info();
+        }
+        if let Err(e) = self.recents.record(path) {
+            eprintln!("Could not save recent images: {e}");
+        }
+        self.boundary_hint = None;
+        self.focus_folder_file = true;
+    }
+
+    fn forget_file(&mut self, path: &Path) {
+        self.thumbnails.images.remove(path);
+        self.thumbnails.order.retain(|p| p != path);
+        if let Err(e) = self.recents.forget(path) {
+            eprintln!("Could not update recent images: {e}");
+        }
+    }
+
+    fn after_trashing(&mut self, path: &Path) {
+        self.forget_file(path);
+        if self.file.as_deref() == Some(path) {
+            let next = self.neighbor(true).or_else(|| self.neighbor(false));
+            if let Some(next) = next {
+                self.open_file(next);
+            } else {
+                self.file = None;
+                self.picture = None;
+                self.clear_image_edits();
+                self.clear_info();
+                self.transition = None;
+                self.image_request = self.image_request.wrapping_add(1);
+                self.loading = false;
+                self.error = false;
+                self.status.clear();
+                self.preview_first_file = true;
+            }
+        }
+        if self.folder.as_deref() == path.parent() {
+            self.entries.retain(|entry| entry.path != path);
+            self.refresh_folder();
+        }
+    }
+
+    pub(super) fn show_file_controls(&mut self, ctx: &egui::Context) {
+        let controls = &mut self.file_controls;
+        if controls.busy {
+            egui::Modal::new("source-file-busy".into()).show(ctx, |ui| {
+                ui.spinner();
+            });
+        } else if controls.destination.is_some() {
+            self.destination_picker(ctx);
+        } else if let Some(rename) = &mut controls.rename {
+            let response = egui::Modal::new("rename-image".into()).show(ctx, |ui| {
+                ui.set_width(300.);
+                ui.heading("Rename image");
+                let field = egui::TextEdit::singleline(&mut rename.stem)
+                    .desired_width(225.)
+                    .show(ui);
+                if rename.focus {
+                    rename.focus = false;
+                    field.response.request_focus();
+                    let mut state = field.state;
+                    state
+                        .cursor
+                        .set_char_range(Some(egui::text::CCursorRange::select_all(&field.galley)));
+                    state.store(ctx, field.response.id);
+                }
+                if let Some(ext) = rename.path.extension() {
+                    ui.weak(format!(
+                        "The .{} extension will be kept.",
+                        ext.to_string_lossy()
+                    ));
+                }
+                if let Some(error) = &controls.error {
+                    ui.colored_label(ui.visuals().error_fg_color, error);
+                }
+                ui.horizontal(|ui| {
+                    let submit = ui.button("Rename").clicked()
+                        || (field.response.lost_focus()
+                            && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+                    if ui.button("Cancel").clicked() {
+                        ui.close();
+                    }
+                    submit
+                })
+                .inner
+            });
+            if response.inner {
+                let old = rename.path.clone();
+                let stem = rename.stem.clone();
+                self.run_file_operation(ctx, move || {
+                    file_ops::rename(&old, &stem).map(|new| Change::Relocated(old, new))
+                });
+            } else if response.should_close() {
+                controls.rename = None;
+                controls.error = None;
+            }
+        } else if let Some(error) = &controls.error {
+            let response = egui::Modal::new("source-file-error".into()).show(ctx, |ui| {
+                ui.set_max_width(320.);
+                ui.label(error);
+                if ui.button("Close").clicked() {
+                    ui.close();
+                }
+            });
+            if response.should_close() {
+                controls.error = None;
+            }
+        } else if let Some(since) = controls.notice {
+            let duration = Duration::from_secs(8);
+            if since.elapsed() >= duration {
+                controls.notice = None;
+            } else if let Some(item) = controls.undo.last() {
+                let undo = egui::Area::new("trash-undo-notice".into())
+                    .order(egui::Order::Foreground)
+                    .anchor(egui::Align2::CENTER_TOP, [0., 12.])
+                    .show(ctx, |ui| {
+                        crate::theme::floating(ctx)
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.set_max_width(
+                                        (ctx.content_rect().width() - 40.).clamp(150., 480.),
+                                    );
+                                    ui.add(
+                                        egui::Label::new(format!(
+                                            "Moved {} to Trash",
+                                            path_name(&item.original)
+                                        ))
+                                        .truncate(),
+                                    );
+                                    ui.button("Undo").clicked()
+                                })
+                                .inner
+                            })
+                            .inner
+                    })
+                    .inner;
+                ctx.request_repaint_after(duration.saturating_sub(since.elapsed()));
+                if undo {
+                    self.undo_trash(ctx);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{OpenQueue, work};
+
+    #[test]
+    fn removing_an_image_follows_sort_order_and_handles_folder_boundaries() {
+        let dir = tempfile::tempdir().unwrap();
+        let [a, b, c] = ["A.png", "B.png", "C.png"].map(|name| dir.path().join(name));
+        for file in [&a, &b, &c] {
+            image::RgbaImage::new(1, 1).save(file).unwrap();
+        }
+        let ctx = egui::Context::default();
+        let creation = eframe::CreationContext::_new_kittest(ctx);
+        let mut viewer = Viewer::new(&creation, OpenQueue::default());
+        viewer.recents = Default::default();
+        viewer.folder = Some(dir.path().to_path_buf());
+        for (old, looping, expected) in [(&b, false, &c), (&c, false, &b), (&c, true, &a)] {
+            viewer.entries = work::folder(dir.path()).unwrap();
+            viewer.file = Some(old.clone());
+            viewer.loop_browsing = looping;
+            viewer.after_trashing(old);
+            assert_eq!(viewer.file.as_ref(), Some(expected));
+            assert!(viewer.entries.iter().all(|e| e.path != *old));
+        }
+        viewer.entries.retain(|e| e.path == a);
+        viewer.after_trashing(&a);
+        assert!(viewer.file.is_none());
+        assert!(viewer.picture.is_none());
+        assert!(!viewer.loading);
+        viewer.finish_file_operation(Ok(Change::Restored(a.clone())));
+        assert_eq!(viewer.file, Some(a));
+    }
+}

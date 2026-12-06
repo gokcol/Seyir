@@ -157,6 +157,55 @@ impl Transition<'_> {
     }
 }
 
+/// Image and viewport dimensions in screen points, before zoom and transition effects.
+struct ImageView {
+    view: Rect,
+    image: Vec2,
+    rotated: Vec2,
+    sin: f32,
+    cos: f32,
+}
+
+impl ImageView {
+    fn new(view: Rect, size: [u32; 2], pixels_per_point: f32, angle: f32) -> Self {
+        let image = egui::vec2(size[0] as f32, size[1] as f32) / pixels_per_point;
+        let (sin, cos) = f64::from(angle).to_radians().sin_cos();
+        let (sin, cos) = (sin as f32, cos as f32);
+        let rotated = egui::vec2(
+            image.x * cos.abs() + image.y * sin.abs(),
+            image.x * sin.abs() + image.y * cos.abs(),
+        );
+        Self {
+            view,
+            image,
+            rotated,
+            sin,
+            cos,
+        }
+    }
+
+    fn fit_zoom(&self) -> f32 {
+        ((self.view.size() - Vec2::splat(24.)).max(Vec2::splat(1.)) / self.rotated)
+            .min_elem()
+            .min(1.)
+    }
+
+    fn pan_limit(&self, zoom: f32) -> Vec2 {
+        (self.rotated * zoom - self.view.size()).max(Vec2::ZERO) * 0.5
+    }
+
+    fn quad(&self, canvas: &Canvas, layer: Layer) -> Quad {
+        let zoom = canvas.zoom.unwrap_or_else(|| self.fit_zoom());
+        let limit = self.pan_limit(zoom);
+        Quad {
+            center: self.view.center() + canvas.offset.clamp(-limit, limit) + layer.offset,
+            half: self.image * (zoom * 0.5 * layer.scale),
+            sin: self.sin,
+            cos: self.cos,
+        }
+    }
+}
+
 struct Quad {
     center: Pos2,
     half: Vec2,
@@ -240,10 +289,9 @@ impl Canvas {
             ui.available_size().max(Vec2::splat(1.)),
             egui::Sense::hover(),
         );
-        let image = egui::vec2(size[0] as f32, size[1] as f32);
+        let image = ImageView::new(view, size, ui.ctx().pixels_per_point(), self.angle);
         let layer = Layer::new(view);
-        self.quad(view, image, ui.ctx().pixels_per_point(), layer)
-            .draw(ui, texture, layer);
+        image.quad(self, layer).draw(ui, texture, layer);
     }
 
     pub(crate) fn paint(
@@ -258,9 +306,12 @@ impl Canvas {
             ui.available_size().max(Vec2::splat(1.)),
             egui::Sense::click_and_drag(),
         );
-        let image = egui::vec2(size[0] as f32, size[1] as f32);
         let ratio = ui.ctx().pixels_per_point();
-        self.display_zoom = self.fit_zoom(view, image, ratio);
+        let image = ImageView::new(view, size, ratio, self.angle);
+        self.display_zoom = image.fit_zoom();
+        // Window, DPI, zoom and rotation can change between input events.
+        let limit = image.pan_limit(self.zoom_ratio());
+        self.offset = self.offset.clamp(-limit, limit);
         let native_touch = ui.input(|input| {
             input.any_touches()
                 || input
@@ -270,26 +321,32 @@ impl Canvas {
         });
         let swipe = if native_touch {
             // winit also supplies mouse events for the first finger.
-            self.touch_input(ui, &response, view, touch_allowed)
+            self.touch_input(ui, &response, view, touch_allowed, limit != Vec2::ZERO)
         } else {
             self.touch = TouchGesture::Idle;
             self.pointer_input(ui, &response, view);
             None
         };
+        let limit = image.pan_limit(self.zoom_ratio());
+        self.offset = self.offset.clamp(-limit, limit);
+        if !native_touch && limit != Vec2::ZERO {
+            if response.dragged_by(egui::PointerButton::Primary) {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            } else if response.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+            }
+        }
+
         let layer = if let Some(transition) = transition {
             let (outgoing, incoming) = transition.layers(view);
-            let [width, height] = transition.size;
-            let image = egui::vec2(width as f32, height as f32);
-            transition.previous.quad(view, image, ratio, outgoing).draw(
-                ui,
-                transition.texture,
-                outgoing,
-            );
+            ImageView::new(view, transition.size, ratio, transition.previous.angle)
+                .quad(transition.previous, outgoing)
+                .draw(ui, transition.texture, outgoing);
             incoming
         } else {
             Layer::new(view)
         };
-        let quad = self.quad(view, image, ratio, layer);
+        let quad = image.quad(self, layer);
         quad.draw(ui, texture, layer);
 
         let image_secondary_click = response.secondary_clicked()
@@ -324,9 +381,6 @@ impl Canvas {
         }
         if response.dragged_by(egui::PointerButton::Primary) {
             self.offset += response.drag_delta();
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-        } else if response.hovered() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         }
     }
 
@@ -348,6 +402,7 @@ impl Canvas {
         response: &egui::Response,
         view: Rect,
         touch_allowed: bool,
+        can_pan: bool,
     ) -> Option<Swipe> {
         let (active, focused, now, pinch, events) = ui.input(|input| {
             let events = input.events.iter().filter_map(|event| match *event {
@@ -394,7 +449,7 @@ impl Canvas {
                             start: pos,
                             last: pos,
                             started_at: now,
-                            pan: self.zoom_ratio() > self.display_zoom * 1.01,
+                            pan: can_pan,
                         },
                         TouchGesture::Single { contact: first, .. }
                             if first != contact
@@ -452,31 +507,6 @@ impl Canvas {
             self.touch = TouchGesture::Idle;
         }
         swipe
-    }
-
-    fn fit_zoom(&self, view: Rect, image: Vec2, ratio: f32) -> f32 {
-        let (sin, cos) = self.angle.to_radians().sin_cos();
-        let rotated_size = egui::vec2(
-            image.x * cos.abs() + image.y * sin.abs(),
-            image.x * sin.abs() + image.y * cos.abs(),
-        );
-        ((view.size() - Vec2::splat(24.)).max(Vec2::splat(1.)) / rotated_size)
-            .min_elem()
-            .min(1.0 / ratio)
-            * ratio
-    }
-
-    fn quad(&self, view: Rect, image: Vec2, ratio: f32, layer: Layer) -> Quad {
-        let zoom = self
-            .zoom
-            .unwrap_or_else(|| self.fit_zoom(view, image, ratio));
-        let (sin, cos) = self.angle.to_radians().sin_cos();
-        Quad {
-            center: view.center() + self.offset + layer.offset,
-            half: image * (zoom / ratio / 2.0 * layer.scale),
-            sin,
-            cos,
-        }
     }
 }
 
@@ -637,6 +667,80 @@ mod tests {
     }
 
     #[test]
+    fn drag_stops_at_each_edge_and_recenters_as_the_view_changes() {
+        let ctx = egui::Context::default();
+        let texture = egui::TextureId::Managed(0);
+        let mut canvas = Canvas::default();
+        let frame = |canvas: &mut Canvas, viewport: Vec2, events| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, viewport)),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default()
+                        .frame(egui::Frame::NONE)
+                        .show(ctx, |ui| {
+                            canvas.paint(ui, texture, [600, 200], None, true);
+                        });
+                },
+            )
+            .platform_output
+            .cursor_icon
+        };
+        let viewport = vec2(400., 300.);
+        let start = pos2(200., 150.);
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let moved = egui::Event::PointerMoved;
+        frame(&mut canvas, viewport, vec![moved(start)]);
+        frame(&mut canvas, viewport, vec![button(start, true)]);
+        let cursor = frame(&mut canvas, viewport, vec![moved(pos2(340., 210.))]);
+        assert_eq!(canvas.offset, Vec2::ZERO);
+        assert_ne!(cursor, egui::CursorIcon::Grabbing);
+        frame(&mut canvas, viewport, vec![button(pos2(340., 210.), false)]);
+
+        canvas.set_zoom(1.);
+        frame(
+            &mut canvas,
+            viewport,
+            vec![moved(start), button(start, true)],
+        );
+        let cursor = frame(&mut canvas, viewport, vec![moved(pos2(340., 210.))]);
+        assert_eq!(cursor, egui::CursorIcon::Grabbing);
+        assert_eq!(canvas.offset, vec2(100., 0.));
+        frame(&mut canvas, viewport, vec![moved(pos2(40., 80.))]);
+        assert_eq!(canvas.offset, vec2(-100., 0.));
+        canvas.rotate_by(90.);
+        frame(&mut canvas, viewport, vec![]);
+        assert_eq!(canvas.offset, Vec2::ZERO);
+        let end = pos2(300., 280.);
+        frame(&mut canvas, viewport, vec![moved(end)]);
+        assert_eq!(canvas.offset, vec2(0., 150.));
+        frame(&mut canvas, viewport, vec![button(end, false)]);
+        frame(&mut canvas, vec2(400., 520.), vec![]);
+        assert_eq!(canvas.offset, vec2(0., 40.));
+        canvas.set_zoom(0.5);
+        frame(&mut canvas, viewport, vec![]);
+        assert_eq!(canvas.offset, Vec2::ZERO);
+    }
+
+    #[test]
+    fn tilted_image_pan_limits_use_rotated_dimensions_in_screen_points() {
+        let view = Rect::from_min_size(pos2(20., 40.), vec2(300., 250.));
+        let geometry = ImageView::new(view, [600, 200], 2., 45.);
+        let limit = geometry.pan_limit(1.);
+        assert_eq!(limit.x, 0.);
+        assert!((limit.y - (400. / 2_f32.sqrt() - 250.) / 2.).abs() < 0.001);
+        assert_eq!(geometry.pan_limit(geometry.fit_zoom()), Vec2::ZERO);
+    }
+
+    #[test]
     fn touch_swipes_browse_at_fit_and_pan_when_zoomed() {
         let mut view = TouchCanvas::default();
         view.frame(vec![], true);
@@ -649,6 +753,21 @@ mod tests {
             assert_eq!(view.finger(TouchPhase::End, end), Some(direction));
             assert_eq!(view.canvas.offset, Vec2::ZERO);
         }
+
+        // A small zoom above Fit can still fit the viewport, including its margins.
+        view.canvas.set_zoom(view.canvas.zoom_ratio() * 1.02);
+        view.finger(TouchPhase::Start, right);
+        view.finger(TouchPhase::Move, left);
+        assert_eq!(view.finger(TouchPhase::End, left), Some(Swipe::Next));
+        assert_eq!(view.canvas.offset, Vec2::ZERO);
+
+        view.canvas.set_zoom(0.6);
+        view.finger(TouchPhase::Start, right);
+        view.finger(TouchPhase::Move, left);
+        assert_eq!(view.finger(TouchPhase::End, left), None);
+        assert!(view.canvas.offset.x < 0. && view.canvas.offset.x > (left - right).x);
+        assert_eq!(view.canvas.offset.y, 0.);
+        view.canvas.fit();
 
         view.canvas.set_zoom(2.);
         view.finger(TouchPhase::Start, right);

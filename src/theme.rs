@@ -154,6 +154,29 @@ pub(crate) fn apply(ctx: &egui::Context, layout: Layout) {
     });
 }
 
+/// Keep the adjustment rail visible on every layout's dialog surface.
+pub(crate) fn adjustment_slider(
+    ui: &mut egui::Ui,
+    slider: egui::Slider<'_>,
+    width: f32,
+) -> egui::Response {
+    ui.scope(|ui| {
+        ui.spacing_mut().slider_width = width;
+        ui.spacing_mut().slider_rail_height = 5.;
+        let visual = ui.visuals_mut();
+        let accent = visual.selection.stroke.color;
+        visual.widgets.inactive.bg_fill =
+            visual.window_fill.lerp_to_gamma(visual.text_color(), 0.35);
+        visual.selection.bg_fill = accent;
+        ui.add(
+            slider
+                .trailing_fill(true)
+                .handle_shape(egui::style::HandleShape::Circle),
+        )
+    })
+    .inner
+}
+
 pub(crate) fn canvas(ctx: &egui::Context) -> Color32 {
     Color32::from_gray(if ctx.style().visuals.dark_mode {
         25

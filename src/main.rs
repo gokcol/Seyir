@@ -8,6 +8,7 @@ mod canvas;
 mod chrome;
 mod crop;
 mod decode;
+mod file_ops;
 mod gallery;
 mod layout;
 #[cfg(target_os = "macos")]
@@ -16,6 +17,7 @@ mod metadata;
 #[cfg(target_os = "windows")]
 mod open_with_windows;
 mod output;
+mod path_list;
 mod printing;
 mod theme;
 mod updates;

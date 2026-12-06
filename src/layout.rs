@@ -53,7 +53,7 @@ impl Layout {
             Self::ContactSheet => "Thumbnail grid with a large preview",
             Self::FocusMode => "Large canvas with floating controls",
             Self::ToolRail => "Vertical controls and a right-side folder",
-            Self::FloatingControls => "Compact toolbar with a second row of tools",
+            Self::FloatingControls => "Floating toolbar with a More Tools menu",
         }
     }
 
@@ -66,12 +66,13 @@ impl Layout {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Preferences {
     pub layout: Layout,
     pub appearance: egui::ThemePreference,
     pub folder: Option<bool>,
     pub image_info: bool,
+    pub loop_browsing: bool,
     pub browse_transition: TransitionStyle,
     pub slideshow: SlideshowDefaults,
 }
@@ -89,6 +90,20 @@ impl Default for SlideshowDefaults {
             seconds: 3,
             repeat: true,
             transition: TransitionStyle::Fade,
+        }
+    }
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            layout: Layout::default(),
+            appearance: egui::ThemePreference::System,
+            folder: None,
+            image_info: false,
+            loop_browsing: true,
+            browse_transition: TransitionStyle::default(),
+            slideshow: SlideshowDefaults::default(),
         }
     }
 }
@@ -139,6 +154,11 @@ impl Preferences {
                 }
                 "folder" => preferences.folder = show_or_hide(value),
                 "image-info" => preferences.image_info = show_or_hide(value).unwrap_or(false),
+                "loop-browsing" => {
+                    if let Ok(enabled) = value.parse() {
+                        preferences.loop_browsing = enabled;
+                    }
+                }
                 "browse-transition" => {
                     preferences.browse_transition = transition().unwrap_or_default()
                 }
@@ -176,6 +196,7 @@ impl Preferences {
             egui::ThemePreference::Dark => "dark",
         };
         writeln!(replacement, "appearance={appearance}")?;
+        writeln!(replacement, "loop-browsing={}", self.loop_browsing)?;
         if let Some(visible) = self.folder {
             writeln!(
                 replacement,
@@ -360,6 +381,7 @@ mod tests {
                 appearance: eframe::egui::ThemePreference::Dark,
                 folder: Some(false),
                 image_info: true,
+                loop_browsing: false,
                 browse_transition: crate::canvas::TransitionStyle::Wipe,
                 slideshow: super::SlideshowDefaults {
                     seconds: 16,

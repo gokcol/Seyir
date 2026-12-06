@@ -20,11 +20,17 @@ use std::{
     process::Command,
     sync::{Arc, Mutex, mpsc},
     task::{Context, Poll, Wake, Waker},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
+#[path = "favourites.rs"]
+mod favourites;
+#[path = "viewer_files.rs"]
+mod files;
 #[path = "viewer_edit.rs"]
 mod image_edit;
+#[path = "light_color.rs"]
+mod light_color;
 #[path = "viewer_panels.rs"]
 pub(crate) mod panel_ui;
 #[path = "recents.rs"]
@@ -36,11 +42,15 @@ enum Reply {
     Thumbnails(Vec<(PathBuf, Option<RgbaImage>)>),
     Info(u64, Result<ImageMetadata, String>),
     SavedInfo(u64, Result<ImageMetadata, String>),
+    FileOperation(Result<files::Change, String>),
     Pixels(Result<RgbaImage, String>, bool),
     Printable(Result<RgbaImage, String>, String),
     SavedImage(Result<PathBuf, String>, bool),
-    CropPreview(u64, Result<Loaded, String>),
-    ImageEdited(u64, Result<Loaded, String>),
+    ImageEdited {
+        token: u64,
+        result: Result<Loaded, String>,
+        keep_view: bool,
+    },
     Bediz(Option<bool>),
     Sent(Result<String, String>),
 }
@@ -63,6 +73,7 @@ type FolderRequest = (u64, PathBuf);
 enum PickKind {
     Image,
     Folder,
+    Destination,
     SaveAs(ExportImage, Size),
 }
 
@@ -170,20 +181,23 @@ pub struct Viewer {
     picker: Option<Picker>,
     export: Option<ExportOptions>,
     save_confirmation: Option<ExportImage>,
+    file_controls: files::Controls,
     saving_image: bool,
     printing: bool,
     image_request: u64,
     folder_request: u64,
     file: Option<PathBuf>,
     recents: recents::Recents,
+    favourites: favourites::Favourites,
     folder: Option<PathBuf>,
     entries: Vec<Entry>,
     preview_first_file: bool,
     picture: Option<(Arc<Decoded>, egui::TextureHandle)>,
     original: Option<Arc<Decoded>>,
-    image_undo: Option<image_edit::UndoImage>,
+    edit_history: image_edit::EditHistory,
     editing_image: bool,
     crop: Option<image_edit::CropSession>,
+    light_color: Option<light_color::Session>,
     max_texture_side: u32,
     textures: VecDeque<(Arc<Decoded>, egui::TextureHandle)>,
     thumbnails: ThumbnailCache,
@@ -195,7 +209,9 @@ pub struct Viewer {
     settings_open: bool,
     settings_tab: SettingsTab,
     updates: updates::State,
-    browse_transition_default: TransitionStyle,
+    loop_browsing: bool,
+    caption_since: Instant,
+    boundary_hint: Option<&'static str>,
     browse_transition: TransitionStyle,
     slideshow_defaults: SlideshowDefaults,
     slideshow: Option<Slideshow>,
@@ -296,20 +312,23 @@ impl Viewer {
             picker: None,
             export: None,
             save_confirmation: None,
+            file_controls: files::Controls::default(),
             saving_image: false,
             printing: false,
             image_request: 0,
             folder_request: 0,
             file: None,
             recents: recents::Recents::load(),
+            favourites: favourites::Favourites::load(),
             folder: None,
             entries: Vec::new(),
             preview_first_file: false,
             picture: None,
             original: None,
-            image_undo: None,
+            edit_history: Default::default(),
             editing_image: false,
             crop: None,
+            light_color: None,
             max_texture_side: max_side,
             textures: VecDeque::new(),
             thumbnails: ThumbnailCache::new(),
@@ -321,7 +340,9 @@ impl Viewer {
             settings_open: false,
             settings_tab: SettingsTab::Interface,
             updates: updates::State::default(),
-            browse_transition_default: preferences.browse_transition,
+            loop_browsing: preferences.loop_browsing,
+            caption_since: Instant::now(),
+            boundary_hint: None,
             browse_transition: preferences.browse_transition,
             slideshow_defaults: preferences.slideshow,
             slideshow: None,
@@ -355,6 +376,7 @@ impl Viewer {
                     match result {
                         Ok(loaded) => {
                             let texture = self.texture(ctx, &loaded);
+                            self.caption_since = Instant::now();
                             self.original = Some(loaded.image.clone());
                             self.picture = Some((loaded.image, texture));
                             if let Some(transition) = &mut self.transition {
@@ -418,6 +440,7 @@ impl Viewer {
                     self.info.saving = false;
                     self.report(result.map(|_| "Metadata saved.".into()));
                 }
+                Reply::FileOperation(result) => self.finish_file_operation(result),
                 Reply::Pixels(result, show_bediz) => {
                     self.copying = false;
                     let result = result.and_then(|image| self.copy_to_clipboard(image));
@@ -451,19 +474,19 @@ impl Viewer {
                                 self.refresh_folder();
                             }
                             if original && self.file.as_ref() == Some(&path) {
-                                self.picture = None;
-                                self.open_file(path.clone());
+                                self.reload_saved_image(path.clone());
                             }
                             self.report(Ok(format!("Saved {}.", path_name(&path))));
                         }
                         Err(error) => self.report(Err(error)),
                     }
                 }
-                Reply::CropPreview(token, result) if token == self.image_request => {
-                    self.receive_crop(ctx, result);
-                }
-                Reply::ImageEdited(token, result) if token == self.image_request => {
-                    self.receive_image_edit(ctx, result);
+                Reply::ImageEdited {
+                    token,
+                    result,
+                    keep_view,
+                } if token == self.image_request => {
+                    self.receive_image_edit(ctx, result, keep_view);
                 }
                 Reply::Bediz(compatibility) => self.bediz = compatibility,
                 Reply::Sent(result) => self.report(result),
@@ -475,7 +498,9 @@ impl Viewer {
     fn receive_info(&mut self, result: Result<ImageMetadata, String>) {
         match result {
             Ok(info) => {
-                self.info.draft = info.editable.clone();
+                if self.info.loaded.is_some() || self.info.draft.is_none() {
+                    self.info.draft = info.editable.clone();
+                }
                 self.info.loaded = Some(info);
                 self.info.error = None;
             }
@@ -617,6 +642,7 @@ impl Viewer {
             self.index_folder(parent.to_owned());
         }
         self.preview_first_file = false;
+        self.boundary_hint = None;
         self.file = Some(path.clone());
         self.picture = None;
         self.clear_image_edits();
@@ -686,7 +712,8 @@ impl Viewer {
             appearance: self.appearance,
             folder: self.folder_preference,
             image_info: self.info.visible,
-            browse_transition: self.browse_transition_default,
+            loop_browsing: self.loop_browsing,
+            browse_transition: self.browse_transition,
             slideshow: self.slideshow_defaults,
         };
         if let Err(error) = preferences.save() {
@@ -703,11 +730,16 @@ impl Viewer {
             dialog = dialog.set_directory(folder);
         }
         let image = matches!(kind, PickKind::Image);
+        let folder_title = if matches!(kind, PickKind::Destination) {
+            "Choose destination folder"
+        } else {
+            "Open image folder"
+        };
         let file = Box::pin(async move {
             let handle = if image {
                 dialog.set_title("Open image").pick_file().await
             } else {
-                dialog.set_title("Open image folder").pick_folder().await
+                dialog.set_title(folder_title).pick_folder().await
             };
             handle.map(|handle| handle.path().to_owned())
         });
@@ -731,6 +763,7 @@ impl Viewer {
                         self.stop_slideshow(ctx);
                         self.open_folder(path);
                     }
+                    PickKind::Destination => self.transfer_to_folder(ctx, path),
                     PickKind::SaveAs(image, size) => self.save_as(ctx, image, size, path),
                 }
             }
@@ -744,24 +777,43 @@ impl Viewer {
             .position(|entry| !entry.directory && &entry.path == path)
     }
 
-    fn neighbor(&self, forward: bool) -> Option<PathBuf> {
+    fn image_position(&self) -> Option<(usize, usize)> {
         let index = self.current_index()?;
-        let candidate = if forward {
-            self.entries[index + 1..]
-                .iter()
-                .find(|entry| !entry.directory)
-        } else {
-            self.entries[..index]
-                .iter()
-                .rev()
-                .find(|entry| !entry.directory)
+        // Both folder sort orders group directories before images.
+        let first = self.entries.partition_point(|entry| entry.directory);
+        Some((index - first + 1, self.entries.len() - first))
+    }
+
+    fn image_label(&self, name: &str) -> String {
+        match self.image_position() {
+            Some((position, count)) => format!("{name} · {position} of {count}"),
+            None => name.to_owned(),
+        }
+    }
+
+    fn neighbor(&self, forward: bool) -> Option<PathBuf> {
+        let (position, count) = self.image_position()?;
+        let repeat = self
+            .slideshow
+            .as_ref()
+            .map_or(self.loop_browsing, |show| show.current.repeat);
+        let first = self.entries.len() - count;
+        let next = match (forward, position) {
+            (true, n) if n < count => first + n,
+            (false, n) if n > 1 => first + n - 2,
+            (true, _) if repeat && count > 1 => first,
+            (false, _) if repeat && count > 1 => self.entries.len() - 1,
+            _ => return None,
         };
-        candidate.map(|entry| entry.path.clone())
+        Some(self.entries[next].path.clone())
     }
 
     fn navigate(&mut self, forward: bool) {
         if let Some(path) = self.neighbor(forward) {
             self.navigate_to(path, forward);
+        } else if self.slideshow.is_none() && self.image_position().is_some() {
+            self.boundary_hint = Some(if forward { "Last image" } else { "First image" });
+            self.caption_since = Instant::now();
         }
     }
 
@@ -783,15 +835,16 @@ impl Viewer {
     }
 
     fn prepare_neighbors(&self) {
-        let paths: Vec<PathBuf> = [self.neighbor(true), self.neighbor(false)]
+        let mut paths: Vec<PathBuf> = [self.neighbor(true), self.neighbor(false)]
             .into_iter()
             .flatten()
             .collect();
+        paths.dedup();
         self.nearby.submit(paths);
     }
 
     fn has_slideshow_images(&self) -> bool {
-        self.picture.is_some() && (self.neighbor(false).is_some() || self.neighbor(true).is_some())
+        self.picture.is_some() && self.image_position().is_some_and(|(_, count)| count > 1)
     }
 
     fn start_slideshow(&mut self, ctx: &egui::Context) {
@@ -848,15 +901,7 @@ impl Viewer {
             ctx.request_repaint_after(Duration::from_secs_f64(due - now));
             return;
         }
-        let repeat = show.current.repeat;
-        let next = self.neighbor(true).or_else(|| {
-            repeat
-                .then(|| self.entries.iter().find(|entry| !entry.directory))
-                .flatten()
-                .filter(|entry| Some(&entry.path) != self.file.as_ref())
-                .map(|entry| entry.path.clone())
-        });
-        if let Some(path) = next {
+        if let Some(path) = self.neighbor(true) {
             self.navigate_to(path, true);
         } else if let Some(show) = &mut self.slideshow {
             show.paused = true;
@@ -1236,12 +1281,37 @@ impl Viewer {
     }
 
     fn shortcuts(&mut self, ctx: &egui::Context) {
-        if self.picker.is_some()
+        if self.file_controls.modal_open()
+            || self.picker.is_some()
             || self.export.is_some()
             || self.save_confirmation.is_some()
             || self.crop.is_some()
+            || self.light_color.is_some()
         {
             return;
+        }
+        let focused = ctx.memory(|memory| memory.focused());
+        let text_focused = focused.is_some_and(|id| egui::TextEdit::load_state(ctx, id).is_some());
+        if !self.settings_open && !text_focused && self.can_transform_image() {
+            let history_action = ctx.input_mut(|input| {
+                let consume = |input: &mut egui::InputState, modifiers, key| {
+                    input.consume_key(egui::Modifiers::COMMAND | modifiers, key)
+                        || input.consume_key(egui::Modifiers::CTRL | modifiers, key)
+                };
+                if consume(input, egui::Modifiers::SHIFT, egui::Key::Z)
+                    || consume(input, egui::Modifiers::NONE, egui::Key::Y)
+                {
+                    Some(crate::chrome::EditAction::Redo)
+                } else if consume(input, egui::Modifiers::NONE, egui::Key::Z) {
+                    Some(crate::chrome::EditAction::Undo)
+                } else {
+                    None
+                }
+            });
+            if let Some(action) = history_action {
+                self.apply_image_edit(ctx, action);
+                return;
+            }
         }
         let fullscreen = ctx.input(|input| input.viewport().fullscreen == Some(true));
         let pressed = |key| ctx.input(|input| input.key_pressed(key));
@@ -1265,8 +1335,6 @@ impl Viewer {
         if self.settings_open {
             return;
         }
-        let focused = ctx.memory(|memory| memory.focused());
-        let text_focused = focused.is_some_and(|id| egui::TextEdit::load_state(ctx, id).is_some());
         if text_focused || egui::Popup::is_any_open(ctx) {
             return;
         }
@@ -1340,7 +1408,8 @@ impl Viewer {
         let mut appearance = self.appearance;
         let mut browser = self.browser;
         let mut image_info = self.info.visible;
-        let mut browse_transition = self.browse_transition_default;
+        let mut loop_browsing = self.loop_browsing;
+        let mut browse_transition = self.browse_transition;
         let mut slideshow = self.slideshow_defaults;
         let response = egui::Modal::new(egui::Id::new("seyir-settings"))
             .frame(frame)
@@ -1370,6 +1439,12 @@ impl Viewer {
                         }
                         if self.settings_tab == SettingsTab::Playback {
                             ui.strong("Folder navigation");
+                            setting_switch(
+                                ui,
+                                Glyph::Refresh,
+                                "Loop folder browsing",
+                                &mut loop_browsing,
+                            );
                             ui.horizontal(|ui| {
                                 ui.label("Transition");
                                 transition_picker(
@@ -1436,13 +1511,12 @@ impl Viewer {
         }
         self.set_browser_visible(browser);
         self.set_info_visible(image_info);
-        if browse_transition != self.browse_transition_default
+        if self.loop_browsing != loop_browsing
+            || browse_transition != self.browse_transition
             || slideshow != self.slideshow_defaults
         {
-            if browse_transition != self.browse_transition_default {
-                self.browse_transition = browse_transition;
-            }
-            self.browse_transition_default = browse_transition;
+            self.loop_browsing = loop_browsing;
+            self.browse_transition = browse_transition;
             self.slideshow_defaults = slideshow;
             self.persist_settings();
         }
@@ -1542,10 +1616,12 @@ impl Viewer {
             {
                 self.canvas.step_zoom(1.25);
             }
-            let tools = self.image_transform_tools();
-            if let (_, Some(action)) = chrome::rotation(ui, &mut self.canvas, has_picture, tools) {
-                self.apply_image_transform(ui.ctx(), action);
-            }
+            let tools = self.image_edit_tools();
+            let compact =
+                self.layout == Layout::FocusMode && ui.ctx().content_rect().width() < 760.;
+            let before = self.canvas.angle;
+            let action = chrome::edit_dropdown(ui, &mut self.canvas, has_picture, compact, tools);
+            self.finish_edit_controls(ui.ctx(), before, action);
         });
         ui.separator();
         chrome::group(ui, |ui| {
@@ -1553,37 +1629,6 @@ impl Viewer {
                 .clicked()
             {
                 self.copy(ui.ctx(), false);
-            }
-            if let Some(compatible) = self.bediz {
-                if compatible {
-                    let original = self.file.as_deref().is_some_and(bediz_original_supported)
-                        && !self.has_pixel_edits();
-                    let edit = Tile::new(Icon::Edit, "Edit in Bediz").enabled(has_picture);
-                    if original && self.canvas.angle == 0. {
-                        if edit.show(ui).clicked() {
-                            self.edit(ui.ctx(), false);
-                        }
-                    } else {
-                        let edit = edit.dropdown().show(ui);
-                        egui::Popup::menu(&edit).show(|ui| {
-                            if original && ui.button("Open original").clicked() {
-                                self.edit(ui.ctx(), false);
-                                ui.close();
-                            }
-                            if ui.button("Open rendered PNG copy").clicked() {
-                                self.edit(ui.ctx(), true);
-                                ui.close();
-                            }
-                        });
-                    }
-                } else if Tile::new(Icon::Edit, "Copy and Open Bediz")
-                    .hint("Copy and open Bediz · This Bediz build uses Paste to receive images")
-                    .enabled(has_picture)
-                    .show(ui)
-                    .clicked()
-                {
-                    self.copy(ui.ctx(), true);
-                }
             }
         });
         ui.separator();
@@ -1618,22 +1663,6 @@ impl Viewer {
                 self.toggle_fullscreen(ui.ctx());
             }
         });
-    }
-
-    fn folder_title(&self, ui: &mut egui::Ui) {
-        use panel_ui::Glyph;
-        let Some(folder) = &self.folder else {
-            panel_ui::title(ui, Glyph::Folder, "Folder", None);
-            return;
-        };
-        let folder_name = path_name(folder);
-        let folder_path = work::display_name(folder.as_os_str());
-        panel_ui::title(
-            ui,
-            Glyph::Folder,
-            "Folder",
-            Some((&folder_name, &folder_path)),
-        );
     }
 
     fn folder_actions(&mut self, ui: &mut egui::Ui) -> Option<PathBuf> {
@@ -1685,22 +1714,18 @@ impl Viewer {
     }
 
     fn browser(&mut self, ui: &mut egui::Ui) {
-        self.browser_panel(ui, None);
+        self.browser_panel(ui, false);
     }
 
-    fn browser_panel(&mut self, ui: &mut egui::Ui, max_list_height: Option<f32>) {
+    fn browser_panel(&mut self, ui: &mut egui::Ui, compact: bool) {
         use panel_ui::Glyph;
-        let compact = max_list_height.is_some();
         let row_height = if compact { 36. } else { 43. };
         let thumb_side = if compact { 28. } else { 34. };
-        if compact {
-            if self.floating_folder_header(ui) {
-                self.set_browser_visible(false);
-                return;
-            }
-        } else {
-            self.folder_title(ui);
+        if self.folder_header(ui, compact) {
+            self.set_browser_visible(false);
+            return;
         }
+        self.favourites_section(ui);
         ui.add_space(if compact { 4. } else { 9. });
         if self.folder.is_none() {
             ui.weak("Open a folder to browse its images.");
@@ -1716,15 +1741,13 @@ impl Viewer {
 
         let mut missing = Vec::new();
         let mut scroll = egui::ScrollArea::vertical().id_salt("folder-list");
-        if let Some(height) = max_list_height {
-            scroll = scroll.max_height(height);
+        if compact {
+            scroll = scroll.auto_shrink([false, false]);
         }
         if self.focus_folder_file {
             if let Some(index) = self.current_index() {
                 let row_stride = row_height + ui.spacing().item_spacing.y;
-                let viewport_height = max_list_height
-                    .unwrap_or(ui.available_height())
-                    .min(ui.available_height());
+                let viewport_height = ui.available_height();
                 scroll = scroll.vertical_scroll_offset(
                     (index as f32 * row_stride - viewport_height / 2.).max(0.),
                 );
@@ -1865,7 +1888,8 @@ impl Viewer {
 
     fn thumbnail_browser(&mut self, ui: &mut egui::Ui, grid: bool) {
         if grid {
-            self.folder_title(ui);
+            self.folder_header(ui, false);
+            self.favourites_section(ui);
             ui.add_space(9.);
             if let Some(parent) = self.folder_actions(ui) {
                 self.open_folder(parent);
@@ -1874,12 +1898,17 @@ impl Viewer {
         } else {
             let name = self.folder.as_deref().map(path_name).unwrap_or_default();
             let actions = ui.horizontal(|ui| {
-                let name_width = (ui.available_width() - 204.).max(56.);
+                let name_width = (ui.available_width() - 328.).max(56.);
                 ui.add_sized(
                     [name_width, 28.],
                     egui::Label::new(RichText::new(&name).strong()).truncate(),
                 )
                 .on_hover_text(&name);
+                self.favourite_star(ui);
+                ui.menu_button("Favourites", |ui| {
+                    ui.set_width(230.);
+                    self.favourites_list(ui);
+                });
                 self.folder_actions(ui)
             });
             if let Some(parent) = actions.inner {
@@ -2091,6 +2120,7 @@ impl eframe::App for Viewer {
     }
 
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        let previous_image_request = self.image_request;
         if let Some(layout) = self.next_layout.take() {
             self.change_layout(ctx, layout);
         }
@@ -2121,14 +2151,27 @@ impl eframe::App for Viewer {
         self.tick_slideshow(ctx);
 
         self.workspace(ctx);
+        if !ctx.input(|input| input.pointer.primary_down()) {
+            self.edit_history.finish_rotation(self.canvas.angle);
+        }
         if self.settings_open {
             self.settings(ctx, frame);
         } else if self.export.is_some() {
             self.export_options(ctx);
         } else if self.save_confirmation.is_some() {
             self.save_original_prompt(ctx);
+        } else if self.light_color.is_some() {
+            self.show_light_color(ctx);
         } else if self.crop.is_some() {
             self.show_crop(ctx);
+        }
+        self.show_file_controls(ctx);
+        if self.image_request != previous_image_request {
+            let title = self.file.as_deref().map_or_else(
+                || concat!("Seyir ", env!("CARGO_PKG_VERSION")).to_owned(),
+                |path| format!("{} — Seyir", path_name(path)),
+            );
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
         }
     }
 }
@@ -2172,7 +2215,7 @@ impl Viewer {
 
         if layout == Layout::ToolRail {
             egui::SidePanel::left("tool-rail")
-                .exact_width(54.)
+                .exact_width(64.)
                 .frame(theme::bar(ctx, 6).inner_margin(egui::Margin::symmetric(4, 6)))
                 .show(ctx, |ui| self.tool_rail(ui));
         }
@@ -2279,7 +2322,13 @@ impl Viewer {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.horizontal_wrapped(|ui| {
                     if let Some(path) = &self.file {
-                        ui.strong(path_name(path));
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(self.image_label(&path_name(path))).strong(),
+                            )
+                            .truncate(),
+                        )
+                        .on_hover_text(path_name(path));
                     }
                     if let Some((image, _)) = &self.picture {
                         ui.weak(format!(
@@ -2307,20 +2356,22 @@ impl Viewer {
     fn floating_folder(&mut self, ctx: &egui::Context, stage: egui::Rect) {
         use crate::theme;
 
-        let list_height = (stage.height() * 0.60 - 71.).clamp(72., 305.);
-        egui::Area::new(egui::Id::new("focus-folder"))
-            .order(egui::Order::Foreground)
-            .fixed_pos(stage.left_top() + egui::vec2(10., 10.))
-            .constrain_to(stage)
-            .show(ctx, |ui| {
-                theme::floating(ctx).show(ui, |ui| {
-                    ui.set_width(212.);
-                    self.browser_panel(ui, Some(list_height));
-                });
-            });
+        let bounds = stage.shrink(10.);
+        let max_size = (bounds.size() - egui::vec2(20., 80.)).max(Vec2::splat(1.));
+        egui::Window::new("Folder browser")
+            .id(egui::Id::new("focus-folder"))
+            .fixed_pos(bounds.left_top())
+            .constrain_to(bounds)
+            .title_bar(false)
+            .resizable(true)
+            .min_size(egui::vec2(218., 160.).min(max_size))
+            .max_size(max_size)
+            .default_size(egui::vec2(310., stage.height() * 0.72).min(max_size))
+            .frame(theme::floating(ctx))
+            .show(ctx, |ui| self.browser_panel(ui, true));
     }
 
-    fn floating_folder_header(&self, ui: &mut egui::Ui) -> bool {
+    fn folder_header(&mut self, ui: &mut egui::Ui, close_button: bool) -> bool {
         use panel_ui::Glyph;
 
         let name = self
@@ -2335,7 +2386,9 @@ impl Viewer {
                 Glyph::Folder,
                 ui.visuals().selection.stroke.color,
             );
-            let name_width = (ui.available_width() - 28. - ui.spacing().item_spacing.x).max(1.);
+            let buttons = if close_button { 2. } else { 1. };
+            let name_width =
+                (ui.available_width() - buttons * (28. + ui.spacing().item_spacing.x)).max(1.);
             let title = ui.add_sized(
                 [name_width, 28.],
                 egui::Label::new(RichText::new(name).size(13.).strong()).truncate(),
@@ -2343,7 +2396,9 @@ impl Viewer {
             if let Some(folder) = &self.folder {
                 title.on_hover_text(work::display_name(folder.as_os_str()));
             }
-            panel_ui::action(ui, Glyph::Close, "Hide folder browser", None, false).clicked()
+            self.favourite_star(ui);
+            close_button
+                && panel_ui::action(ui, Glyph::Close, "Hide folder browser", None, false).clicked()
         })
         .inner
     }
@@ -2382,7 +2437,7 @@ impl Viewer {
     }
 
     fn floating_controls(&mut self, ctx: &egui::Context, stage: egui::Rect) {
-        use crate::chrome::{self, FloatingTool, Icon, Tile};
+        use crate::chrome::{self, Icon, Tile};
         use crate::theme;
 
         let popup_id = egui::Id::new("floating-options");
@@ -2467,32 +2522,21 @@ impl Viewer {
                     })
                     .inner
             });
-        let options = egui::Popup::menu(&dock.inner)
+        let more = &dock.inner;
+        egui::Popup::menu(more)
             .id(popup_id)
-            .anchor(dock.response.rect)
             .align(egui::RectAlign::TOP)
-            .gap(5.)
-            .close_behavior(egui::PopupCloseBehavior::IgnoreClicks)
-            .frame(theme::floating(ctx).inner_margin(egui::Margin::symmetric(7, 4)))
-            .show(|ui| self.floating_options(ui));
-        let transform = chrome::floating_tool_popup(
-            &dock.inner,
-            popup_id,
-            options,
-            |ui, tool, focus| match tool {
-                FloatingTool::File => {
-                    self.file_actions(ui);
-                    None
+            .gap(9.)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .frame(theme::menu_frame(&ctx.style()))
+            .style(theme::menu_style)
+            .show(|ui| {
+                ui.set_width(192.);
+                if more.clicked() && !more.clicked_by(egui::PointerButton::Primary) {
+                    chrome::focus_first_menu_item(ui);
                 }
-                FloatingTool::Rotate => {
-                    let tools = self.image_transform_tools();
-                    chrome::floating_rotation_panel(ui, &mut self.canvas, tools, focus)
-                }
-            },
-        );
-        if let Some(action) = transform.flatten() {
-            self.apply_image_transform(ctx, action);
-        }
+                self.floating_options(ui);
+            });
 
         let stage_shows_error = self.error && self.picture.is_none() && self.file.is_some();
         if !self.loading && !self.status.is_empty() && !stage_shows_error {
@@ -2518,104 +2562,93 @@ impl Viewer {
         }
     }
 
-    fn floating_options(&mut self, ui: &mut egui::Ui) -> [egui::Response; 2] {
-        use crate::chrome::{Icon, Tile};
+    fn floating_options(&mut self, ui: &mut egui::Ui) {
+        use crate::chrome::{Icon, menu_item, submenu};
 
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.;
-            let file = Tile::new(Icon::File, "File").show(ui);
-            ui.separator();
-            let has_picture = self.picture.is_some();
-            if Tile::new(Icon::Fit, "Fit Image")
-                .hint("Fit Image · 0")
-                .enabled(has_picture)
-                .show(ui)
-                .clicked()
-            {
-                self.canvas.fit();
-            }
-            if Tile::new(Icon::Actual, "Actual Pixels")
-                .hint("Actual Pixels · 1")
-                .enabled(has_picture)
-                .show(ui)
-                .clicked()
-            {
-                self.canvas.set_zoom(1.);
-            }
-            let rotate = Tile::new(Icon::Rotate, "Rotation and Edit")
-                .hint("Rotation, Crop, Flip and Undo")
-                .enabled(has_picture)
-                .show(ui);
-            ui.separator();
-            let can_copy = has_picture && !self.copying;
-            if Tile::new(Icon::Copy, "Copy Image")
-                .enabled(can_copy)
-                .show(ui)
-                .clicked()
-            {
-                self.copy(ui.ctx(), false);
-            }
-            if Tile::new(Icon::CopyResized, "Copy Resized…")
-                .enabled(can_copy)
-                .show(ui)
-                .clicked()
-            {
-                self.open_export(ExportKind::Copy);
-                ui.close();
-            }
-            let fallback = self.bediz == Some(false);
-            let label = if fallback {
-                "Copy and Open Bediz"
+        submenu(ui, Icon::File, "File", |ui| self.file_actions(ui));
+        let has_picture = self.picture.is_some();
+        if menu_item(ui, Icon::Fit, "Fit Image", has_picture, "0") {
+            self.canvas.fit();
+        }
+        if menu_item(ui, Icon::Actual, "Actual Pixels", has_picture, "1") {
+            self.canvas.set_zoom(1.);
+        }
+        ui.separator();
+        self.edit_menu_commands(ui);
+        self.copy_actions(ui);
+        ui.separator();
+        let properties = if self.info.visible {
+            "Hide Image Properties"
+        } else {
+            "Show Image Properties"
+        };
+        if menu_item(ui, Icon::Info, properties, self.file.is_some(), "") {
+            self.toggle_info();
+        }
+        let shortcut = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
+            egui::Modifiers::COMMAND,
+            egui::Key::Comma,
+        ));
+        if menu_item(ui, Icon::Settings, "Settings…", true, &shortcut) {
+            self.settings_open = true;
+        }
+    }
+
+    fn edit_menu_commands(&mut self, ui: &mut egui::Ui) {
+        let tools = self.image_edit_tools();
+        let before = self.canvas.angle;
+        let action =
+            crate::chrome::edit_menu_commands(ui, &mut self.canvas, self.picture.is_some(), tools);
+        self.finish_edit_controls(ui.ctx(), before, action);
+    }
+
+    fn image_caption(&self, ui: &egui::Ui, view: egui::Rect, has_status_bar: bool) {
+        let Some(path) = &self.file else { return };
+        let age = self.caption_since.elapsed().as_secs_f32();
+        let boundary = self.boundary_hint.filter(|_| age < 2.2);
+        if has_status_bar && boundary.is_none() {
+            return;
+        }
+        let bottom = view.left_bottom() + egui::vec2(12., -12.);
+        let hot_corner = egui::Rect::from_min_max(
+            bottom - egui::vec2(10., 44.),
+            bottom + egui::vec2(180., 10.),
+        );
+        let hovered = ui.rect_contains_pointer(hot_corner);
+        if !hovered && age >= 2.2 {
+            return;
+        }
+        let alpha = if hovered {
+            1.
+        } else {
+            ((2.2 - age) / 0.2).clamp(0., 1.)
+        };
+        if hovered && boundary.is_some() {
+            ui.ctx()
+                .request_repaint_after(Duration::from_secs_f32(2.2 - age));
+        } else if !hovered {
+            if age < 2. {
+                ui.ctx()
+                    .request_repaint_after(Duration::from_secs_f32(2. - age));
             } else {
-                "Edit in Bediz"
-            };
-            let can_edit = self.bediz == Some(true) || (fallback && !self.copying);
-            let edit = Tile::new(Icon::Edit, label).enabled(has_picture && can_edit);
-            let edit = if self.bediz.is_none() {
-                edit.hint("Edit in Bediz · Bediz is not installed")
-            } else {
-                edit
-            };
-            if edit.show(ui).clicked() {
-                if fallback {
-                    self.copy(ui.ctx(), true);
-                } else {
-                    let original = self.file.as_deref().is_some_and(bediz_original_supported)
-                        && !self.has_pixel_edits();
-                    self.edit(ui.ctx(), !original || self.canvas.angle != 0.);
-                }
-                ui.close();
+                ui.ctx().request_repaint();
             }
-            ui.separator();
-            let info = if self.info.visible {
-                "Hide Image Properties"
-            } else {
-                "Show Image Properties"
-            };
-            if Tile::new(Icon::Info, info)
-                .enabled(self.file.is_some())
-                .selected(self.info.visible && self.file.is_some())
-                .show(ui)
-                .clicked()
-            {
-                self.toggle_info();
-                ui.close();
-            }
-            let settings = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
-                egui::Modifiers::COMMAND,
-                egui::Key::Comma,
-            ));
-            if Tile::new(Icon::Settings, "Settings…")
-                .hint(&format!("Settings · {settings}"))
-                .show(ui)
-                .clicked()
-            {
-                self.settings_open = true;
-                ui.close();
-            }
-            [file, rotate]
-        })
-        .inner
+        }
+        let label = self.image_label(boundary.unwrap_or(&path_name(path)));
+        let color = Color32::WHITE.gamma_multiply(alpha);
+        let mut job =
+            egui::text::LayoutJob::simple_singleline(label, egui::FontId::proportional(13.), color);
+        job.wrap.max_rows = 1;
+        job.wrap.max_width = (view.width() - 48.).max(1.);
+        let galley = ui.painter().layout_job(job);
+        let rect = egui::Rect::from_min_size(
+            bottom - egui::vec2(0., galley.size().y + 10.),
+            galley.size() + egui::vec2(16., 10.),
+        );
+        ui.painter()
+            .rect_filled(rect, 5., Color32::from_black_alpha((195. * alpha) as u8));
+        ui.painter()
+            .galley(rect.min + egui::vec2(8., 5.), galley, color);
     }
 
     fn image_stage(&mut self, ui: &mut egui::Ui, quiet: bool) {
@@ -2644,9 +2677,11 @@ impl Viewer {
                     }
                 });
             let touch_allowed = self.picker.is_none()
+                && !self.file_controls.modal_open()
                 && !self.settings_open
                 && self.export.is_none()
                 && self.save_confirmation.is_none()
+                && self.light_color.is_none()
                 && self.crop.is_none()
                 && !egui::Popup::is_any_open(ui.ctx());
             let (canvas, image_clicked, swipe) = self.canvas.paint(
@@ -2656,13 +2691,21 @@ impl Viewer {
                 transition,
                 touch_allowed,
             );
+            let has_status_bar =
+                self.slideshow.is_none() && !quiet && self.layout != Layout::FloatingControls;
+            self.image_caption(ui, canvas.rect, has_status_bar);
             if canvas.secondary_clicked() && !image_clicked {
                 egui::Popup::close_id(ui.ctx(), egui::Popup::default_response_id(&canvas));
             } else {
                 egui::Popup::context_menu(&canvas)
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                     .frame(crate::theme::menu_frame(ui.style()))
                     .style(crate::theme::menu_style)
-                    .show(|ui| self.image_context_menu(ui));
+                    .show(|ui| {
+                        egui::ScrollArea::vertical()
+                            .max_height((ui.ctx().content_rect().height() - 24.).max(60.))
+                            .show(ui, |ui| self.image_context_menu(ui));
+                    });
             }
             if let Some(direction) = swipe
                 && !canvas.secondary_clicked()
@@ -2714,47 +2757,35 @@ impl Viewer {
         }
     }
 
-    fn image_transform_tools(&self) -> crate::chrome::TransformTools {
-        crate::chrome::TransformTools {
+    fn image_edit_tools(&self) -> crate::chrome::EditTools {
+        crate::chrome::EditTools {
             enabled: self.can_transform_image(),
-            can_undo: self.image_undo.is_some(),
+            can_undo: self.edit_history.can_undo(),
+            can_redo: self.edit_history.can_redo(),
+            bediz: match self.bediz {
+                None => crate::chrome::BedizCommand::Unavailable,
+                Some(false) => crate::chrome::BedizCommand::Clipboard { busy: self.copying },
+                Some(true) => crate::chrome::BedizCommand::File {
+                    can_open_original: self.file.as_deref().is_some_and(bediz_original_supported)
+                        && !self.has_pixel_edits(),
+                },
+            },
         }
     }
 
-    fn apply_image_transform(
-        &mut self,
-        ctx: &egui::Context,
-        action: crate::chrome::TransformAction,
-    ) {
-        use crate::chrome::TransformAction;
+    fn apply_image_edit(&mut self, ctx: &egui::Context, action: crate::chrome::EditAction) {
+        use crate::chrome::EditAction;
 
         egui::Popup::close_all(ctx);
         match action {
-            TransformAction::Crop => self.start_crop(ctx),
-            TransformAction::FlipHorizontal => self.flip_image(ctx, true),
-            TransformAction::FlipVertical => self.flip_image(ctx, false),
-            TransformAction::Undo => self.undo_image_edit(),
-        }
-    }
-
-    fn bediz_menu_action(&mut self, ui: &mut egui::Ui, has_picture: bool) {
-        use crate::chrome::{Icon, menu_item};
-
-        let fallback = self.bediz == Some(false);
-        let label = if fallback {
-            "Copy and Open Bediz"
-        } else {
-            "Edit in Bediz"
-        };
-        let compatible = self.bediz == Some(true) || (fallback && !self.copying);
-        if menu_item(ui, Icon::Edit, label, has_picture && compatible, "") {
-            if fallback {
-                self.copy(ui.ctx(), true);
-            } else {
-                let original = self.file.as_deref().is_some_and(bediz_original_supported)
-                    && !self.has_pixel_edits();
-                self.edit(ui.ctx(), !original || self.canvas.angle != 0.);
-            }
+            EditAction::LightColor => self.start_light_color(ctx),
+            EditAction::Crop => self.start_crop(ctx),
+            EditAction::FlipHorizontal => self.flip_image(ctx, true),
+            EditAction::FlipVertical => self.flip_image(ctx, false),
+            EditAction::Undo => self.step_edit_history(false),
+            EditAction::Redo => self.step_edit_history(true),
+            EditAction::OpenInBediz { rendered } => self.edit(ctx, rendered),
+            EditAction::CopyToBediz => self.copy(ctx, true),
         }
     }
 
@@ -2795,6 +2826,8 @@ impl Viewer {
             self.open_file(path);
         }
         ui.separator();
+        self.file_management_actions(ui);
+        ui.separator();
         if menu_item(ui, Icon::Save, "Save Image", self.can_save_image(), "") {
             self.confirm_save_image();
         }
@@ -2830,15 +2863,12 @@ impl Viewer {
     }
 
     fn image_context_menu(&mut self, ui: &mut egui::Ui) {
-        use crate::chrome::{Icon, menu_item, rotation_item, submenu};
+        use crate::chrome::{Icon, menu_item, submenu};
 
         ui.set_min_width(204.);
         self.image_menu_navigation(ui);
         ui.separator();
-        let tools = self.image_transform_tools();
-        if let Some(action) = rotation_item(ui, &mut self.canvas, true, tools) {
-            self.apply_image_transform(ui.ctx(), action);
-        }
+        self.edit_menu_commands(ui);
         submenu(ui, Icon::ZoomIn, "Zoom", |ui| {
             if menu_item(ui, Icon::ZoomIn, "Zoom In", true, "") {
                 self.canvas.step_zoom(1.25);
@@ -2853,27 +2883,10 @@ impl Viewer {
                 self.canvas.set_zoom(1.);
             }
         });
-        submenu(ui, Icon::Transition, "Transition", |ui| {
-            ui.set_min_width(133.);
-            let transition = self
-                .slideshow
-                .as_mut()
-                .map_or(&mut self.browse_transition, |show| {
-                    &mut show.current.transition
-                });
-            for style in canvas::TransitionStyle::ALL {
-                if ui
-                    .selectable_value(transition, style, style.label())
-                    .clicked()
-                {
-                    ui.close();
-                }
-            }
-        });
         ui.separator();
         self.copy_actions(ui);
-        self.bediz_menu_action(ui, self.picture.is_some());
         ui.separator();
+        self.file_management_actions(ui);
         submenu(ui, Icon::File, "File", |ui| self.file_actions(ui));
     }
 
@@ -3099,7 +3112,95 @@ mod tests {
     }
 
     #[test]
-    fn floating_folder_is_compact_and_scrolls_through_rows() {
+    fn opening_a_file_sets_its_window_title_and_the_caption_can_be_recalled() {
+        let ctx = egui::Context::default();
+        let creation = eframe::CreationContext::_new_kittest(ctx.clone());
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("Portrait 01.png");
+        RgbaImage::new(1, 1).save(&path).unwrap();
+        let incoming = OpenQueue::default();
+        incoming.lock().unwrap().push_back(path);
+        let mut viewer = Viewer::new(&creation, incoming);
+        let mut app_frame = eframe::Frame::_new_kittest();
+        let output = ctx.run(egui::RawInput::default(), |ctx| {
+            eframe::App::update(&mut viewer, ctx, &mut app_frame);
+        });
+        assert!(output.viewport_output[&egui::ViewportId::ROOT].commands.iter().any(|cmd|
+            matches!(cmd, egui::ViewportCommand::Title(title) if title == "Portrait 01.png — Seyir")));
+
+        viewer.entries = work::folder(folder.path()).unwrap();
+        let view = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(680., 420.));
+        let mut caption_visible = |age, pos| {
+            viewer.caption_since = Instant::now() - Duration::from_secs(age);
+            let input = egui::RawInput {
+                screen_rect: Some(view),
+                events: vec![egui::Event::PointerMoved(pos)],
+                ..Default::default()
+            };
+            let output = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| viewer.image_caption(ui, view, false));
+            });
+            output.shapes.iter().any(|s| {
+                matches!(&s.shape, egui::Shape::Text(t)
+                if t.galley.job.text == "Portrait 01.png · 1 of 1")
+            })
+        };
+        assert!(caption_visible(0, view.center()));
+        assert!(!caption_visible(3, view.center()));
+        assert!(caption_visible(
+            3,
+            view.left_bottom() + egui::vec2(20., -20.)
+        ));
+    }
+
+    #[test]
+    fn folder_navigation_counts_images_and_loops_independently_of_slideshow() {
+        let ctx = egui::Context::default();
+        let creation = eframe::CreationContext::_new_kittest(ctx);
+        let mut viewer = Viewer::new(&creation, OpenQueue::default());
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::create_dir(folder.path().join("subfolder")).unwrap();
+        for name in ["2.png", "10.png"] {
+            RgbaImage::new(1, 1).save(folder.path().join(name)).unwrap();
+        }
+        let first = folder.path().join("2.png");
+        let last = folder.path().join("10.png");
+        viewer.folder = Some(folder.path().into());
+        viewer.entries = work::folder(folder.path()).unwrap();
+        viewer.file = Some(last.clone());
+        viewer.loop_browsing = true;
+        assert_eq!(viewer.image_label("10.png"), "10.png · 2 of 2");
+        viewer.navigate(true);
+        assert_eq!(viewer.file.as_ref(), Some(&first));
+        viewer.navigate(false);
+        assert_eq!(viewer.file.as_ref(), Some(&last));
+
+        viewer.slideshow = Some(Slideshow {
+            current: SlideshowDefaults {
+                repeat: false,
+                ..SlideshowDefaults::default()
+            },
+            paused: false,
+            advance_at: None,
+            restore_window: false,
+        });
+        assert!(viewer.neighbor(true).is_none());
+        viewer.slideshow = None;
+        viewer.loop_browsing = false;
+        viewer.navigate(true);
+        assert_eq!(viewer.boundary_hint, Some("Last image"));
+        assert_eq!(viewer.file.as_ref(), Some(&last));
+        viewer.navigate(false);
+        viewer.navigate(false);
+        assert_eq!(viewer.boundary_hint, Some("First image"));
+        assert_eq!(viewer.file.as_ref(), Some(&first));
+        viewer.loop_browsing = true;
+        viewer.entries.retain(|entry| entry.path != last);
+        assert!(viewer.neighbor(true).is_none() && viewer.neighbor(false).is_none());
+    }
+
+    #[test]
+    fn floating_folder_resizes_and_scrolls_through_rows() {
         let folder = tempfile::tempdir().unwrap();
         for index in 0..24 {
             std::fs::write(folder.path().join(format!("image {index:02}.png")), []).unwrap();
@@ -3138,11 +3239,29 @@ mod tests {
             .unwrap()
             .rect;
         assert!(stage.contains_rect(panel));
-        assert!((215. ..=245.).contains(&panel.width()));
+        assert!(panel.width() >= 300. && panel.height() >= 290., "{panel:?}");
+        let corner = panel.right_bottom() - egui::vec2(2., 2.);
+        let resized = corner + egui::vec2(70., -45.);
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            pressed,
+            button: egui::PointerButton::Primary,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![egui::Event::PointerMoved(corner)]);
+        frame(vec![button(corner, true)]);
+        frame(vec![egui::Event::PointerMoved(resized)]);
+        frame(vec![button(resized, false)]);
+        frame(vec![]);
+        let after = ctx
+            .read_response(egui::Id::new("focus-folder"))
+            .unwrap()
+            .rect;
         assert!(
-            panel.height() <= 285.,
-            "panel exceeded its height budget: {panel:?}"
+            after.width() > panel.width() + 50. && after.height() < panel.height() - 30.,
+            "corner drag should resize both axes: {panel:?} to {after:?}"
         );
+        assert!(stage.contains_rect(after));
 
         frame(vec![egui::Event::PointerMoved(panel.center())]);
         frame(vec![egui::Event::MouseWheel {
@@ -3163,6 +3282,7 @@ mod tests {
         let ctx = egui::Context::default();
         let creation = eframe::CreationContext::_new_kittest(ctx.clone());
         let mut viewer = Viewer::new(&creation, OpenQueue::default());
+        viewer.info.visible = false;
         let directory = tempfile::tempdir().unwrap();
         let recent_path = directory.path().join("Recent test image.png");
         RgbaImage::new(2, 2).save(&recent_path).unwrap();
@@ -3214,37 +3334,44 @@ mod tests {
         frame(vec![click(more, false)]);
         frame(vec![]);
         let output = frame(vec![]);
-        assert!(
-            label(&output, "File").is_none() && label(&output, "Settings…").is_none(),
-            "the More palette also uses icons alone"
-        );
-        let popup = ctx
-            .read_response(egui::Id::new("floating-options"))
-            .expect("the options panel has a distinct popup");
+        let parent_id = egui::Id::new("floating-options");
+        let popup = ctx.read_response(parent_id).expect("More Tools is open");
         assert!(stage.contains_rect(popup.rect));
-        assert!(popup.rect.bottom() < more.y);
-        assert!(popup.rect.top() > stage.center().y);
-        assert!(popup.rect.height() < 54., "More should fit on one row");
+        assert!(popup.rect.bottom() < more.y && (popup.rect.center().x - more.x).abs() <= 1.);
+        assert!(popup.rect.width() < 220. && popup.rect.height() > popup.rect.width());
+        for command in [
+            "File",
+            "Fit Image",
+            "Actual Pixels",
+            "Undo",
+            "Redo",
+            "Edit image",
+            "Copy Image",
+            "Copy Resized…",
+            "Show Image Properties",
+            "Settings…",
+        ] {
+            let at = label(&output, command).unwrap_or_else(|| panic!("missing {command}"));
+            assert!(popup.rect.contains(at));
+        }
 
-        let file = egui::pos2(popup.rect.left() + 23., popup.rect.center().y);
+        let file = label(&output, "File").unwrap();
         frame(vec![egui::Event::PointerMoved(file)]);
         frame(vec![]);
         let output = frame(vec![]);
-        let open_image = label(&output, "Open Image…").expect("File opens on hover");
-        let parent_id = egui::Id::new("floating-options");
-        let submenu = ctx
-            .read_response(parent_id.with(crate::chrome::FloatingTool::File))
-            .expect("File has a distinct flyout");
-        assert!(stage.contains_rect(submenu.rect));
-        let gap = popup.rect.top() - submenu.rect.bottom();
-        assert!((2. ..=9.).contains(&gap), "File flyout gap {gap}");
-
-        frame(vec![egui::Event::PointerMoved(egui::pos2(
-            file.x,
-            submenu.rect.bottom() + gap * 0.5,
-        ))]);
-        let output = frame(vec![egui::Event::PointerMoved(open_image)]);
-        assert!(label(&output, "Open Image…").is_some());
+        for name in [
+            "Rename…",
+            "Copy to…",
+            "Move to…",
+            "Duplicate",
+            "Move to Trash",
+        ] {
+            assert!(
+                stage.contains(label(&output, name).expect("file management command is visible"))
+            );
+        }
+        let open_image = label(&output, "Open Image…").expect("File opens a submenu");
+        assert!(stage.contains(open_image));
         let recent_images = label(&output, "Recent Images").expect("File shows Recent Images");
         frame(vec![egui::Event::PointerMoved(recent_images)]);
         let output = frame(vec![]);
@@ -3258,7 +3385,8 @@ mod tests {
         frame(vec![egui::Event::PointerMoved(more), click(more, true)]);
         frame(vec![click(more, false)]);
         frame(vec![]);
-        let settings = egui::pos2(popup.rect.right() - 22., popup.rect.center().y);
+        let output = frame(vec![]);
+        let settings = label(&output, "Settings…").expect("Settings is in the More Tools menu");
         frame(vec![egui::Event::PointerMoved(settings)]);
         frame(vec![
             egui::Event::PointerMoved(settings),
@@ -3270,7 +3398,151 @@ mod tests {
     }
 
     #[test]
-    fn floating_rotate_flyout_stays_above_more_and_accepts_clicks() {
+    fn edit_commands_match_across_toolbars_and_the_image_context_menu() {
+        let ctx = egui::Context::default();
+        let creation = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut viewer = Viewer::new(&creation, OpenQueue::default());
+        let pixels = RgbaImage::new(640, 480);
+        let texture = load_texture(&ctx, "test photo", &pixels);
+        viewer.picture = Some((
+            Arc::new(Decoded {
+                pixels,
+                format: "PNG".into(),
+            }),
+            texture,
+        ));
+        viewer.browser = false;
+        let stage = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1024., 760.));
+        let button = |pos, button, pressed| egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let label = |output: &egui::FullOutput, value: &str| {
+            output.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.job.text == value => {
+                    Some(t.pos + t.galley.size() / 2.)
+                }
+                _ => None,
+            })
+        };
+        let frame = |viewer: &mut Viewer, events| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(stage),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| viewer.workspace(ctx),
+            )
+        };
+        let check_menu = |output: &egui::FullOutput| {
+            let names = [
+                "Crop…",
+                "Light & Color…",
+                "Flip Horizontal",
+                "Flip Vertical",
+                "Rotation",
+                "90° left",
+                "0.0°",
+                "Edit in Bediz",
+            ];
+            let positions = names.map(|name| {
+                label(output, name)
+                    .unwrap_or_else(|| panic!("missing {name}"))
+                    .y
+            });
+            assert!(positions.windows(2).all(|p| p[0] < p[1]));
+            assert!(label(output, "Fine angle").is_none());
+            let value = label(output, "0.0°").unwrap();
+            assert!(output.shapes.iter().any(|s| matches!(&s.shape,
+                egui::Shape::Rect(rail)
+                    if rail.rect.width() > 80. && rail.rect.height() < 12.
+                        && rail.rect.right() < value.x && (rail.rect.center().y - value.y).abs() <= 2.
+            )), "angle value should sit beside the slider");
+
+            let left = label(output, "90° left").unwrap();
+            let right = label(output, "90° right").unwrap();
+            assert!(left.x < right.x && (left.y - right.y).abs() <= 1.);
+        };
+        for layout in [
+            Layout::StudioDesk,
+            Layout::Filmstrip,
+            Layout::ContactSheet,
+            Layout::FocusMode,
+            Layout::ToolRail,
+        ] {
+            viewer.layout = layout;
+            frame(&mut viewer, vec![]);
+            let output = frame(&mut viewer, vec![]);
+            let text = if layout == Layout::ToolRail {
+                "▾"
+            } else {
+                "Edit image ▾"
+            };
+            let pos =
+                label(&output, text).unwrap_or_else(|| panic!("missing edit button in {layout:?}"));
+            frame(
+                &mut viewer,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    button(pos, egui::PointerButton::Primary, true),
+                ],
+            );
+            frame(
+                &mut viewer,
+                vec![button(pos, egui::PointerButton::Primary, false)],
+            );
+            check_menu(&frame(&mut viewer, vec![]));
+            egui::Popup::close_all(&ctx);
+        }
+
+        viewer.layout = Layout::StudioDesk;
+        frame(&mut viewer, vec![]);
+        let pos = stage.center();
+        frame(
+            &mut viewer,
+            vec![
+                egui::Event::PointerMoved(pos),
+                button(pos, egui::PointerButton::Secondary, true),
+            ],
+        );
+        frame(
+            &mut viewer,
+            vec![button(pos, egui::PointerButton::Secondary, false)],
+        );
+        let output = frame(&mut viewer, vec![]);
+        for name in [
+            "Rename…",
+            "Copy to…",
+            "Move to…",
+            "Duplicate",
+            "Move to Trash",
+        ] {
+            assert!(
+                stage.contains(label(&output, name).expect("file management command is visible"))
+            );
+        }
+        for removed in ["Rotate right 90°", "Edit in Bediz", "Transition"] {
+            assert!(label(&output, removed).is_none());
+        }
+        let edit = label(&output, "Edit image").expect("image context menu has Edit image");
+        frame(&mut viewer, vec![egui::Event::PointerMoved(edit)]);
+        frame(&mut viewer, vec![]);
+        frame(
+            &mut viewer,
+            vec![button(edit, egui::PointerButton::Primary, true)],
+        );
+        frame(
+            &mut viewer,
+            vec![button(edit, egui::PointerButton::Primary, false)],
+        );
+        check_menu(&frame(&mut viewer, vec![]));
+    }
+
+    #[test]
+    fn floating_more_menu_rotates_and_opens_the_shared_edit_submenu() {
         let ctx = egui::Context::default();
         let creation = eframe::CreationContext::_new_kittest(ctx.clone());
         let mut viewer = Viewer::new(&creation, OpenQueue::default());
@@ -3325,23 +3597,42 @@ mod tests {
         frame(vec![click(more, false)]);
         frame(vec![]);
         let output = frame(vec![]);
-        let menu = ctx.read_response(popup_id).unwrap().rect;
-        let rotate = label(&output, "1:1").unwrap() + egui::vec2(35., 0.);
-        frame(vec![egui::Event::PointerMoved(rotate)]);
+        for removed in ["Rotate right 90°", "Edit in Bediz", "Transition"] {
+            assert!(label(&output, removed).is_none());
+        }
+        let edit = label(&output, "Edit image").unwrap();
+        frame(vec![egui::Event::PointerMoved(edit)]);
         frame(vec![]);
         let output = frame(vec![]);
-        let left = label(&output, "90° left").expect("Rotate opens on hover");
-        let flyout = ctx
-            .read_response(popup_id.with(crate::chrome::FloatingTool::Rotate))
-            .unwrap()
-            .rect;
-        assert!(stage.contains_rect(flyout));
-        let gap = menu.top() - flyout.bottom();
-        assert!((2. ..=9.).contains(&gap), "Rotate flyout gap {gap}");
-
+        let left = label(&output, "90° left").expect("shared edit submenu");
+        assert!(stage.contains(left));
         frame(vec![egui::Event::PointerMoved(left), click(left, true)]);
         frame(vec![click(left, false)]);
         assert!(egui::Popup::is_id_open(&ctx, popup_id));
+        let output = frame(vec![]);
+        let rail = output
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Rect(r)
+                    if r.rect.width() > 90.
+                        && r.rect.width() < 110.
+                        && r.rect.height() < 12.
+                        && r.rect.center().y > left.y =>
+                {
+                    Some(r.rect)
+                }
+                _ => None,
+            })
+            .expect("rotation slider");
+        let start = rail.center();
+        frame(vec![egui::Event::PointerMoved(start), click(start, true)]);
+        for delta in [10., 19., 28.] {
+            frame(vec![egui::Event::PointerMoved(
+                start + egui::vec2(delta, 0.),
+            )]);
+        }
+        frame(vec![click(start + egui::vec2(28., 0.), false)]);
         let outside = stage.min + egui::vec2(4., 4.);
         frame(vec![
             egui::Event::PointerMoved(outside),
@@ -3349,6 +3640,21 @@ mod tests {
         ]);
         frame(vec![click(outside, false)]);
         assert!(!egui::Popup::is_id_open(&ctx, popup_id));
+        let mut choose = |name| {
+            frame(vec![egui::Event::PointerMoved(more)]);
+            frame(vec![click(more, true)]);
+            frame(vec![click(more, false)]);
+            frame(vec![]);
+            let output = frame(vec![]);
+            let pos =
+                label(&output, name).unwrap_or_else(|| panic!("missing {name} in More Tools"));
+            frame(vec![egui::Event::PointerMoved(pos), click(pos, true)]);
+            frame(vec![click(pos, false)]);
+            assert!(!egui::Popup::is_id_open(&ctx, popup_id));
+        };
+        choose("Undo"); // One step for the entire drag.
+        choose("Undo"); // Undo the quarter turn.
+        choose("Redo"); // Restore the quarter turn.
         assert_eq!(viewer.canvas.angle, -90.);
     }
 }
