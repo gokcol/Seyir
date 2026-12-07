@@ -66,6 +66,10 @@ impl Recents {
         Ok(())
     }
 
+    pub(super) fn paths(&self) -> &[PathBuf] {
+        &self.paths
+    }
+
     pub(super) fn available(&self) -> impl Iterator<Item = &Path> {
         self.paths
             .iter()

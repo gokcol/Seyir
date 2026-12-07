@@ -364,7 +364,7 @@ mod tests {
                 );
             }
         };
-        choose(&mut viewer, "Copy to…");
+        choose(&mut viewer, "Copy File to Folder…");
         choose(&mut viewer, "Travel Photos");
         settle(&mut viewer);
         assert!(favourite.join("test.png").is_file());

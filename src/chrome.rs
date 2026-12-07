@@ -106,7 +106,7 @@ pub(crate) struct EditTools {
 }
 
 impl EditTools {
-    fn history_menu(self, ui: &mut Ui) -> Option<EditAction> {
+    pub(crate) fn history_menu(self, ui: &mut Ui) -> Option<EditAction> {
         let shortcut = |modifiers, key| {
             ui.ctx()
                 .format_shortcut(&egui::KeyboardShortcut::new(modifiers, key))
@@ -326,24 +326,11 @@ pub(crate) fn brand(ui: &mut Ui, texture: &egui::TextureHandle) -> Response {
     ui.add(egui::Image::new((texture.id(), Vec2::splat(31.))).alt_text("Seyir"))
 }
 
-pub(crate) fn file_menu(ui: &mut Ui, add: impl FnMut(&mut Ui)) -> Response {
-    let file = Tile::new(Icon::File, "File").button(ui);
-    let open = file.clicked().then_some(egui::SetOpenCommand::Toggle);
-    tool_menu(ui, &file, open, add);
-    file
-}
-
-pub(crate) fn copy_menu(ui: &mut Ui, enabled: bool, add: impl FnMut(&mut Ui)) -> Response {
-    let copy = Tile::new(Icon::Copy, "Copy Image")
-        .enabled(enabled)
-        .button(ui);
-    if copy.enabled() {
-        let keyboard = copy.has_focus()
-            && ui.input_mut(|input| input.consume_key(egui::Modifiers::SHIFT, egui::Key::F10));
-        let open = keyboard.then_some(egui::SetOpenCommand::Bool(true));
-        tool_menu(ui, &copy, open, add);
-    }
-    copy
+pub(crate) fn more_menu(ui: &mut Ui, add: impl FnMut(&mut Ui)) -> Response {
+    let more = Tile::new(Icon::More, "More Tools").button(ui);
+    let open = more.clicked().then_some(egui::SetOpenCommand::Toggle);
+    tool_menu(ui, &more, open, add);
+    more
 }
 
 fn tool_menu(
@@ -553,14 +540,15 @@ pub(crate) fn edit_menu_commands(
     tools: EditTools,
 ) -> Option<EditAction> {
     use egui::containers::menu::{MenuState, SubMenu};
-    if let Some(action) = tools.history_menu(ui) {
-        return Some(action);
-    }
     let row = menu_button(ui, Icon::Crop, EDIT_IMAGE, enabled, "›");
     if !enabled {
         return None;
     }
-    let shortcut = edit_shortcut(ui, row.has_focus());
+    let shortcut = row.has_focus()
+        && ui.input_mut(|input| {
+            input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight)
+                || input.consume_key(egui::Modifiers::SHIFT, egui::Key::F10)
+        });
     if shortcut {
         let id = SubMenu::id_from_widget_id(row.id);
         MenuState::mark_shown(ui.ctx(), id);
@@ -574,83 +562,6 @@ pub(crate) fn edit_menu_commands(
         .config(config)
         .show(ui, &row, |ui| edit_panel(ui, canvas, tools, focus))
         .and_then(|response| response.inner)
-}
-
-fn edit_buttons(
-    ui: &mut Ui,
-    canvas: &mut Canvas,
-    enabled: bool,
-    can_rotate: bool,
-    compact: bool,
-) -> [Response; 2] {
-    let vertical = ui.layout().is_vertical();
-    let compact = compact || vertical;
-    let mut draw = |ui: &mut Ui| {
-        let rotate = Tile::new(Icon::Rotate, "Rotate right 90°")
-            .enabled(enabled && can_rotate)
-            .show(ui);
-        if rotate.clicked() {
-            canvas.rotate_by(90.);
-        }
-        let text = if compact { "▾" } else { "Edit image ▾" };
-        let edit = ui.add_enabled(
-            enabled,
-            egui::Button::new(text).min_size(vec2(19., TILE_SIZE)),
-        );
-        edit.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, EDIT_IMAGE));
-        [rotate, edit.on_hover_text(EDIT_IMAGE)]
-    };
-    if vertical {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 1.;
-            draw(ui)
-        })
-        .inner
-    } else {
-        draw(ui)
-    }
-}
-
-fn edit_shortcut(ui: &Ui, focused: bool) -> bool {
-    focused && ui.input_mut(|input| input.consume_key(egui::Modifiers::SHIFT, egui::Key::F10))
-}
-
-pub(crate) fn edit_dropdown(
-    ui: &mut Ui,
-    canvas: &mut Canvas,
-    enabled: bool,
-    compact: bool,
-    tools: EditTools,
-) -> Option<EditAction> {
-    let [rotate, edit] = edit_buttons(ui, canvas, enabled, tools.enabled, compact);
-    if !enabled {
-        return None;
-    }
-    let keyboard = edit_shortcut(ui, rotate.has_focus() || edit.has_focus());
-    let align = if ui.layout().is_vertical() {
-        egui::RectAlign::RIGHT_START
-    } else {
-        egui::RectAlign::BOTTOM_START
-    };
-    let mut popup = egui::Popup::menu(&edit)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .align(align)
-        .gap(3.)
-        .frame(theme::menu_frame(ui.style()).inner_margin(9));
-    if keyboard {
-        popup = popup.open_memory(egui::SetOpenCommand::Bool(true));
-    }
-    let focus = keyboard || (edit.clicked() && !edit.clicked_by(egui::PointerButton::Primary));
-    popup
-        .show(|ui| {
-            ui.set_width(EDIT_MENU_WIDTH);
-            if let Some(action) = tools.history_menu(ui) {
-                return Some(action);
-            }
-            ui.separator();
-            edit_panel(ui, canvas, tools, focus)
-        })
-        .and_then(|popup| popup.inner)
 }
 
 const EDIT_MENU_WIDTH: f32 = 169.;
@@ -1068,8 +979,8 @@ mod tests {
             egui::ColorImage::filled([1, 1], Color32::WHITE),
             egui::TextureOptions::LINEAR,
         );
-        let groups: [&[Icon]; 5] = [
-            &[Icon::File, Icon::FolderPane],
+        let groups: [&[Icon]; 4] = [
+            &[Icon::More, Icon::FolderPane],
             &[Icon::Previous, Icon::Next],
             &[
                 Icon::ZoomOut,
@@ -1078,7 +989,6 @@ mod tests {
                 Icon::ZoomIn,
                 Icon::Rotate,
             ],
-            &[Icon::Copy],
             &[Icon::Info, Icon::Fullscreen, Icon::Play],
         ];
         let input = egui::RawInput {
@@ -1109,7 +1019,7 @@ mod tests {
     }
 
     #[test]
-    fn file_actions_are_clickable_after_opening_on_hover_or_keyboard() {
+    fn more_tools_actions_are_clickable_after_opening_on_hover_or_keyboard() {
         let ctx = egui::Context::default();
         let mut opened = 0;
         let mut frame = |time, events, focus| {
@@ -1122,15 +1032,15 @@ mod tests {
                     ..Default::default()
                 },
                 |ctx| {
-                    egui::TopBottomPanel::top("file-test").show(ctx, |ui| {
-                        let file = file_menu(ui, |ui| {
+                    egui::TopBottomPanel::top("more-test").show(ctx, |ui| {
+                        let more = more_menu(ui, |ui| {
                             if menu_item(ui, Icon::OpenImage, "Open Image…", true, "") {
                                 opened += 1;
                             }
                         });
-                        anchor = file.rect;
+                        anchor = more.rect;
                         if focus {
-                            file.request_focus();
+                            more.request_focus();
                         }
                     });
                 },
@@ -1150,11 +1060,13 @@ mod tests {
             modifiers: egui::Modifiers::NONE,
         };
 
-        let (file, item) = frame(0., vec![], false);
+        let (more, item) = frame(0., vec![], false);
         assert!(item.is_none());
-        frame(0.2, vec![egui::Event::PointerMoved(file)], false);
+        frame(0.2, vec![egui::Event::PointerMoved(more)], false);
         frame(0.9, vec![], false);
-        let item = frame(1., vec![], false).1.expect("File menu on hover");
+        let item = frame(1., vec![], false)
+            .1
+            .expect("More Tools menu on hover");
         frame(1.1, vec![egui::Event::PointerMoved(item)], false);
         frame(1.2, vec![click(item, true)], false);
         frame(1.25, vec![click(item, false)], true);
@@ -1169,7 +1081,7 @@ mod tests {
         frame(1.3, vec![keyboard], false);
         let item = frame(1.35, vec![], false)
             .1
-            .expect("focused File menu opens with Enter");
+            .expect("focused More Tools menu opens with Enter");
         frame(1.4, vec![egui::Event::PointerMoved(item)], false);
         frame(1.45, vec![click(item, true)], false);
         frame(1.5, vec![click(item, false)], false);
@@ -1266,87 +1178,5 @@ mod tests {
             frame(vec![click(false)]).1,
             Some(EditAction::OpenInBediz { rendered: true })
         ));
-    }
-
-    #[test]
-    fn edit_dropdown_opens_without_rotating_and_rotate_is_a_single_click() {
-        let ctx = egui::Context::default();
-        let mut canvas = Canvas::default();
-        let frame = |canvas: &mut Canvas, events| {
-            let mut action = None;
-            let mut rotate = Pos2::ZERO;
-            let output = ctx.run(
-                egui::RawInput {
-                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(900., 480.))),
-                    events,
-                    ..Default::default()
-                },
-                |ctx| {
-                    egui::TopBottomPanel::top("edit-test").show(ctx, |ui| {
-                        let row = ui
-                            .horizontal(|ui| {
-                                action = edit_dropdown(
-                                    ui,
-                                    canvas,
-                                    true,
-                                    false,
-                                    EditTools {
-                                        enabled: true,
-                                        ..Default::default()
-                                    },
-                                );
-                            })
-                            .response
-                            .rect;
-                        rotate = row.left_center() + vec2(TILE_SIZE / 2., 0.);
-                    });
-                },
-            );
-            let label = |label| {
-                output.shapes.iter().find_map(|shape| match &shape.shape {
-                    Shape::Text(text) if text.galley.job.text == label => {
-                        Some(text.pos + text.galley.size() * 0.5)
-                    }
-                    _ => None,
-                })
-            };
-            (
-                rotate,
-                label("Edit image ▾").unwrap(),
-                label("Crop…"),
-                action,
-            )
-        };
-        let click = |pos, pressed| egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        };
-        frame(&mut canvas, vec![]);
-        let (rotate, edit, crop, _) = frame(&mut canvas, vec![]);
-        assert!(crop.is_none());
-        frame(
-            &mut canvas,
-            vec![egui::Event::PointerMoved(rotate), click(rotate, true)],
-        );
-        let (_, _, crop, _) = frame(&mut canvas, vec![click(rotate, false)]);
-        assert_eq!(canvas.angle, 90.);
-        assert!(crop.is_none());
-
-        frame(
-            &mut canvas,
-            vec![egui::Event::PointerMoved(edit), click(edit, true)],
-        );
-        frame(&mut canvas, vec![click(edit, false)]);
-        let (_, _, crop, _) = frame(&mut canvas, vec![]);
-        assert_eq!(canvas.angle, 90.);
-        let crop = crop.expect("clicking Edit image opens the edit commands");
-        frame(
-            &mut canvas,
-            vec![egui::Event::PointerMoved(crop), click(crop, true)],
-        );
-        let (_, _, _, action) = frame(&mut canvas, vec![click(crop, false)]);
-        assert!(matches!(action, Some(EditAction::Crop)));
     }
 }

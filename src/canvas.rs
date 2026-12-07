@@ -349,7 +349,12 @@ impl Canvas {
         let quad = image.quad(self, layer);
         quad.draw(ui, texture, layer);
 
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Image, true, "Image"));
+        if response.clicked_by(egui::PointerButton::Primary) {
+            response.request_focus();
+        }
         let image_secondary_click = response.secondary_clicked()
+            && (!response.long_touched() || matches!(self.touch, TouchGesture::Single { .. }))
             && layer.opacity > 0.
             && response
                 .interact_pointer_pos()
@@ -600,7 +605,40 @@ fn sample(image: &RgbaImage, x: f64, y: f64) -> Rgba<u8> {
 }
 
 #[cfg(test)]
+pub(crate) mod touch_events {
+    use eframe::egui::{self, Pos2, TouchPhase};
+
+    pub(crate) fn touch(id: u64, phase: TouchPhase, pos: Pos2) -> egui::Event {
+        egui::Event::Touch {
+            device_id: egui::TouchDeviceId(1),
+            id: egui::TouchId(id),
+            phase,
+            pos,
+            force: None,
+        }
+    }
+
+    pub(crate) fn primary_touch(phase: TouchPhase, pos: Pos2) -> Vec<egui::Event> {
+        let mut events = vec![touch(1, phase, pos)];
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        match phase {
+            TouchPhase::Start => events.extend([egui::Event::PointerMoved(pos), button(true)]),
+            TouchPhase::Move => events.push(egui::Event::PointerMoved(pos)),
+            TouchPhase::End => events.extend([button(false), egui::Event::PointerGone]),
+            TouchPhase::Cancel => events.push(egui::Event::PointerGone),
+        }
+        events
+    }
+}
+
+#[cfg(test)]
 mod tests {
+    use super::touch_events::{primary_touch, touch};
     use super::*;
     use egui::{TouchPhase, pos2, vec2};
 
@@ -637,33 +675,6 @@ mod tests {
         fn finger(&mut self, phase: TouchPhase, pos: Pos2) -> Option<Swipe> {
             self.frame(primary_touch(phase, pos), true)
         }
-    }
-
-    fn touch(id: u64, phase: TouchPhase, pos: Pos2) -> egui::Event {
-        egui::Event::Touch {
-            device_id: egui::TouchDeviceId(1),
-            id: egui::TouchId(id),
-            phase,
-            pos,
-            force: None,
-        }
-    }
-
-    fn primary_touch(phase: TouchPhase, pos: Pos2) -> Vec<egui::Event> {
-        let mut events = vec![touch(1, phase, pos)];
-        let button = |pressed| egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        };
-        match phase {
-            TouchPhase::Start => events.extend([egui::Event::PointerMoved(pos), button(true)]),
-            TouchPhase::Move => events.push(egui::Event::PointerMoved(pos)),
-            TouchPhase::End => events.extend([button(false), egui::Event::PointerGone]),
-            TouchPhase::Cancel => events.push(egui::Event::PointerGone),
-        }
-        events
     }
 
     #[test]

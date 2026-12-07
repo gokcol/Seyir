@@ -21,7 +21,7 @@ pub(crate) enum Transfer {
 impl Transfer {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Copy => "Copy to…",
+            Self::Copy => "Copy File to Folder…",
             Self::Move => "Move to…",
         }
     }

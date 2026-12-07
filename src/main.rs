@@ -48,7 +48,10 @@ fn main() -> eframe::Result {
             .map(PathBuf::from)
             .collect(),
     ));
-    let event_loop = EventLoop::<UserEvent>::with_user_event().build()?;
+    let mut builder = EventLoop::<UserEvent>::with_user_event();
+    #[cfg(windows)]
+    viewer::native_menu::install_alt_hook(&mut builder);
+    let event_loop = builder.build()?;
     let wake = event_loop.create_proxy();
     #[cfg(target_os = "macos")]
     if let Err(error) = mac_open::register(files.clone(), wake) {
@@ -74,7 +77,9 @@ fn main() -> eframe::Result {
         Box::new(|context| {
             #[cfg(target_os = "macos")]
             mac_open::set_context(&context.egui_ctx);
-            Ok(Box::new(viewer::Viewer::new(context, files)))
+            let mut viewer = viewer::Viewer::new(context, files);
+            viewer.install_native_menu(context)?;
+            Ok(Box::new(viewer))
         }),
         &event_loop,
     );

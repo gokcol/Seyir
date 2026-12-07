@@ -31,12 +31,15 @@ mod files;
 mod image_edit;
 #[path = "light_color.rs"]
 mod light_color;
+#[path = "viewer_menu.rs"]
+pub(crate) mod native_menu;
 #[path = "viewer_panels.rs"]
 pub(crate) mod panel_ui;
 #[path = "recents.rs"]
 mod recents;
 
 enum Reply {
+    Menu(muda::MenuId),
     Image(u64, Result<Loaded, String>),
     Folder(u64, Result<Vec<Entry>, String>),
     Thumbnails(Vec<(PathBuf, Option<RgbaImage>)>),
@@ -170,6 +173,7 @@ impl ThumbnailCache {
 }
 
 pub struct Viewer {
+    menu_bar: Option<native_menu::MenuBar>,
     incoming: OpenQueue,
     replies: mpsc::Receiver<Reply>,
     sender: mpsc::Sender<Reply>,
@@ -301,6 +305,7 @@ impl Viewer {
             ));
         });
         let mut viewer = Self {
+            menu_bar: None,
             incoming,
             replies: rx,
             sender: tx,
@@ -440,6 +445,7 @@ impl Viewer {
                     self.info.saving = false;
                     self.report(result.map(|_| "Metadata saved.".into()));
                 }
+                Reply::Menu(id) => self.native_menu_event(ctx, &id),
                 Reply::FileOperation(result) => self.finish_file_operation(result),
                 Reply::Pixels(result, show_bediz) => {
                     self.copying = false;
@@ -1281,14 +1287,17 @@ impl Viewer {
         });
     }
 
-    fn shortcuts(&mut self, ctx: &egui::Context) {
-        if self.file_controls.modal_open()
+    fn image_dialog_open(&self) -> bool {
+        self.file_controls.modal_open()
             || self.picker.is_some()
             || self.export.is_some()
             || self.save_confirmation.is_some()
             || self.crop.is_some()
             || self.light_color.is_some()
-        {
+    }
+
+    fn shortcuts(&mut self, ctx: &egui::Context) {
+        if self.image_dialog_open() {
             return;
         }
         let focused = ctx.memory(|memory| memory.focused());
@@ -1382,7 +1391,10 @@ impl Viewer {
         if pressed(egui::Key::Num1) {
             self.canvas.set_zoom(1.0);
         }
-        if ctx.input(|input| input.key_pressed(egui::Key::C) && input.modifiers.command) {
+        if ctx.input(|input| {
+            input.events.contains(&egui::Event::Copy)
+                || (input.key_pressed(egui::Key::C) && input.modifiers.command)
+        }) {
             self.copy(ctx, false);
         }
         if pressed(egui::Key::F11) {
@@ -1563,7 +1575,7 @@ impl Viewer {
 
         let has_picture = self.picture.is_some();
         chrome::group(ui, |ui| {
-            chrome::file_menu(ui, |ui| self.file_actions(ui));
+            chrome::more_menu(ui, |ui| self.more_tools_menu(ui));
             self.folder_toggle(ui);
         });
         ui.separator();
@@ -1617,19 +1629,14 @@ impl Viewer {
             {
                 self.canvas.step_zoom(1.25);
             }
-            let tools = self.image_edit_tools();
-            let compact =
-                self.layout == Layout::FocusMode && ui.ctx().content_rect().width() < 760.;
-            let before = self.canvas.angle;
-            let action = chrome::edit_dropdown(ui, &mut self.canvas, has_picture, compact, tools);
-            self.finish_edit_controls(ui.ctx(), before, action);
-        });
-        ui.separator();
-        chrome::group(ui, |ui| {
-            if chrome::copy_menu(ui, has_picture && !self.copying, |ui| self.copy_actions(ui))
+            if Tile::new(Icon::Rotate, "Rotate right 90°")
+                .enabled(self.can_transform_image())
+                .show(ui)
                 .clicked()
             {
-                self.copy(ui.ctx(), false);
+                let before = self.canvas.angle;
+                self.canvas.rotate_by(90.);
+                self.finish_edit_controls(ui.ctx(), before, None);
             }
         });
         ui.separator();
@@ -2168,6 +2175,7 @@ impl eframe::App for Viewer {
             self.show_crop(ctx);
         }
         self.show_file_controls(ctx);
+        self.sync_native_menu(ctx);
         if self.image_request != previous_image_request {
             let title = self.file.as_deref().map_or_else(
                 || concat!("Seyir ", env!("CARGO_PKG_VERSION")).to_owned(),
@@ -2533,11 +2541,10 @@ impl Viewer {
             .frame(theme::menu_frame(&ctx.style()))
             .style(theme::menu_style)
             .show(|ui| {
-                ui.set_width(192.);
                 if more.clicked() && !more.clicked_by(egui::PointerButton::Primary) {
                     chrome::focus_first_menu_item(ui);
                 }
-                self.floating_options(ui);
+                self.more_tools_menu(ui);
             });
 
         let stage_shows_error = self.error && self.picture.is_none() && self.file.is_some();
@@ -2564,10 +2571,28 @@ impl Viewer {
         }
     }
 
-    fn floating_options(&mut self, ui: &mut egui::Ui) {
+    fn more_tools_menu(&mut self, ui: &mut egui::Ui) {
         use crate::chrome::{Icon, menu_item, submenu};
 
+        ui.set_width(192.);
         submenu(ui, Icon::File, "File", |ui| self.file_actions(ui));
+        #[cfg(windows)]
+        if let Some(menu) = &self.menu_bar {
+            let label = if menu.visible() {
+                "Hide Menu Bar"
+            } else {
+                "Show Menu Bar"
+            };
+            if menu_item(
+                ui,
+                Icon::More,
+                label,
+                true,
+                if menu.visible() { "" } else { "Alt" },
+            ) {
+                menu.set_visible(!menu.visible());
+            }
+        }
         let has_picture = self.picture.is_some();
         if menu_item(ui, Icon::Fit, "Fit Image", has_picture, "0") {
             self.canvas.fit();
@@ -2576,8 +2601,9 @@ impl Viewer {
             self.canvas.set_zoom(1.);
         }
         ui.separator();
-        self.edit_menu_commands(ui);
-        self.copy_actions(ui);
+        if let Some(action) = self.image_edit_tools().history_menu(ui) {
+            self.apply_image_edit(ui.ctx(), action);
+        }
         ui.separator();
         let properties = if self.info.visible {
             "Hide Image Properties"
@@ -2600,7 +2626,8 @@ impl Viewer {
         let tools = self.image_edit_tools();
         let before = self.canvas.angle;
         let action =
-            crate::chrome::edit_menu_commands(ui, &mut self.canvas, self.picture.is_some(), tools);
+            crate::chrome::edit_menu_commands(ui, &mut self.canvas, self.picture.is_some(), tools)
+                .or_else(|| tools.history_menu(ui));
         self.finish_edit_controls(ui.ctx(), before, action);
     }
 
@@ -2678,36 +2705,57 @@ impl Viewer {
                         forward: state.forward,
                     }
                 });
-            let touch_allowed = self.picker.is_none()
-                && !self.file_controls.modal_open()
+            let canvas_input_allowed = !self.image_dialog_open()
                 && !self.settings_open
-                && self.export.is_none()
-                && self.save_confirmation.is_none()
-                && self.light_color.is_none()
-                && self.crop.is_none()
                 && !egui::Popup::is_any_open(ui.ctx());
             let (canvas, image_clicked, swipe) = self.canvas.paint(
                 ui,
                 texture.id(),
                 [image.pixels.width(), image.pixels.height()],
                 transition,
-                touch_allowed,
+                canvas_input_allowed,
             );
             let has_status_bar =
                 self.slideshow.is_none() && !quiet && self.layout != Layout::FloatingControls;
             self.image_caption(ui, canvas.rect, has_status_bar);
+            let menu_id = egui::Popup::default_response_id(&canvas);
+            let keyboard_open = canvas_input_allowed
+                && canvas.has_focus()
+                && ui.input_mut(|input| input.consume_key(egui::Modifiers::SHIFT, egui::Key::F10));
             if canvas.secondary_clicked() && !image_clicked {
-                egui::Popup::close_id(ui.ctx(), egui::Popup::default_response_id(&canvas));
+                egui::Popup::close_id(ui.ctx(), menu_id);
             } else {
-                egui::Popup::context_menu(&canvas)
+                if keyboard_open {
+                    egui::Popup::open_id(ui.ctx(), menu_id);
+                }
+                let mut popup = egui::Popup::context_menu(&canvas);
+                // A keyboard-opened popup has no stored pointer position.
+                let keyboard_menu = !canvas.secondary_clicked()
+                    && egui::Popup::is_id_open(ui.ctx(), menu_id)
+                    && egui::Popup::position_of_id(ui.ctx(), menu_id).is_none();
+                if keyboard_menu {
+                    popup = popup.at_position(canvas.rect.center());
+                }
+                popup
                     .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                     .frame(crate::theme::menu_frame(ui.style()))
                     .style(crate::theme::menu_style)
                     .show(|ui| {
                         egui::ScrollArea::vertical()
                             .max_height((ui.ctx().content_rect().height() - 24.).max(60.))
-                            .show(ui, |ui| self.image_context_menu(ui));
+                            .show(ui, |ui| {
+                                if keyboard_open {
+                                    crate::chrome::focus_first_menu_item(ui);
+                                }
+                                self.image_context_menu(ui);
+                            });
                     });
+                if keyboard_menu
+                    && !egui::Popup::is_id_open(ui.ctx(), menu_id)
+                    && ui.input(|input| input.key_pressed(egui::Key::Escape))
+                {
+                    canvas.request_focus();
+                }
             }
             if let Some(direction) = swipe
                 && !canvas.secondary_clicked()
@@ -2725,7 +2773,7 @@ impl Viewer {
                 .frame(crate::theme::menu_frame(ui.style()))
                 .style(crate::theme::menu_style)
                 .show(|ui| {
-                    self.file_actions(ui);
+                    self.open_actions(ui);
                     if crate::chrome::menu_item(
                         ui,
                         crate::chrome::Icon::Fullscreen,
@@ -2791,7 +2839,7 @@ impl Viewer {
         }
     }
 
-    fn file_actions(&mut self, ui: &mut egui::Ui) {
+    fn open_actions(&mut self, ui: &mut egui::Ui) {
         use crate::chrome::{Icon, menu_item, submenu};
 
         let open = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
@@ -2827,10 +2875,26 @@ impl Viewer {
             self.stop_slideshow(ui.ctx());
             self.open_file(path);
         }
+    }
+
+    fn file_actions(&mut self, ui: &mut egui::Ui) {
+        use crate::chrome::{Icon, menu_item};
+
+        self.open_actions(ui);
         ui.separator();
         self.file_management_actions(ui);
         ui.separator();
-        if menu_item(ui, Icon::Save, "Save Image", self.can_save_image(), "") {
+        let shortcut = |modifiers, key| {
+            ui.ctx()
+                .format_shortcut(&egui::KeyboardShortcut::new(modifiers, key))
+        };
+        let save = shortcut(egui::Modifiers::COMMAND, egui::Key::S);
+        let save_as = shortcut(
+            egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+            egui::Key::S,
+        );
+        let print = shortcut(egui::Modifiers::COMMAND, egui::Key::P);
+        if menu_item(ui, Icon::Save, "Save Image", self.can_save_image(), &save) {
             self.confirm_save_image();
         }
         let has_picture = self.picture.is_some();
@@ -2839,11 +2903,17 @@ impl Viewer {
             Icon::SaveAs,
             "Save As…",
             has_picture && !self.saving_image && self.picker.is_none(),
-            "",
+            &save_as,
         ) {
             self.open_export(ExportKind::SaveAs);
         }
-        if menu_item(ui, Icon::Print, "Print…", has_picture && !self.printing, "") {
+        if menu_item(
+            ui,
+            Icon::Print,
+            "Print…",
+            has_picture && !self.printing,
+            &print,
+        ) {
             self.print_image(ui.ctx());
         }
     }
@@ -2889,7 +2959,6 @@ impl Viewer {
         self.copy_actions(ui);
         ui.separator();
         self.file_management_actions(ui);
-        submenu(ui, Icon::File, "File", |ui| self.file_actions(ui));
     }
 
     fn image_menu_navigation(&mut self, ui: &mut egui::Ui) {
@@ -3347,14 +3416,15 @@ mod tests {
             "Actual Pixels",
             "Undo",
             "Redo",
-            "Edit image",
-            "Copy Image",
-            "Copy Resized…",
             "Show Image Properties",
             "Settings…",
         ] {
             let at = label(&output, command).unwrap_or_else(|| panic!("missing {command}"));
             assert!(popup.rect.contains(at));
+        }
+
+        for name in ["Edit image", "Copy Image", "Copy Resized…"] {
+            assert!(label(&output, name).is_none());
         }
 
         let file = label(&output, "File").unwrap();
@@ -3363,7 +3433,7 @@ mod tests {
         let output = frame(vec![]);
         for name in [
             "Rename…",
-            "Copy to…",
+            "Copy File to Folder…",
             "Move to…",
             "Duplicate",
             "Move to Trash",
@@ -3371,6 +3441,22 @@ mod tests {
             assert!(
                 stage.contains(label(&output, name).expect("file management command is visible"))
             );
+        }
+        for (command, modifiers, key) in [
+            ("Save Image", egui::Modifiers::COMMAND, egui::Key::S),
+            (
+                "Save As…",
+                egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+                egui::Key::S,
+            ),
+            ("Print…", egui::Modifiers::COMMAND, egui::Key::P),
+        ] {
+            let shortcut = ctx
+                .format_shortcut(&egui::KeyboardShortcut::new(modifiers, key))
+                .replace("Cmd+", "⌘");
+            let hint = label(&output, &shortcut).expect("File shortcut badge");
+            let name = label(&output, command).unwrap();
+            assert!(hint.x > name.x && (hint.y - name.y).abs() <= 1.);
         }
         let open_image = label(&output, "Open Image…").expect("File opens a submenu");
         assert!(stage.contains(open_image));
@@ -3400,7 +3486,7 @@ mod tests {
     }
 
     #[test]
-    fn edit_commands_match_across_toolbars_and_the_image_context_menu() {
+    fn edit_and_copy_commands_are_only_in_the_image_context_menu() {
         let ctx = egui::Context::default();
         let creation = eframe::CreationContext::_new_kittest(ctx.clone());
         let mut viewer = Viewer::new(&creation, OpenQueue::default());
@@ -3478,25 +3564,54 @@ mod tests {
             viewer.layout = layout;
             frame(&mut viewer, vec![]);
             let output = frame(&mut viewer, vec![]);
-            let text = if layout == Layout::ToolRail {
-                "▾"
-            } else {
-                "Edit image ▾"
-            };
-            let pos =
-                label(&output, text).unwrap_or_else(|| panic!("missing edit button in {layout:?}"));
+            assert!(label(&output, "Edit image ▾").is_none());
+            let rotate = output
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Circle(dot) if dot.radius == 1.6 => Some(dot.center),
+                    _ => None,
+                })
+                .expect("one-click Rotate button");
             frame(
                 &mut viewer,
                 vec![
-                    egui::Event::PointerMoved(pos),
-                    button(pos, egui::PointerButton::Primary, true),
+                    egui::Event::PointerMoved(rotate),
+                    button(rotate, egui::PointerButton::Primary, true),
                 ],
             );
             frame(
                 &mut viewer,
-                vec![button(pos, egui::PointerButton::Primary, false)],
+                vec![button(rotate, egui::PointerButton::Primary, false)],
             );
-            check_menu(&frame(&mut viewer, vec![]));
+            assert_eq!(viewer.canvas.angle, 90., "Rotate in {layout:?}");
+            viewer.step_edit_history(false);
+            assert_eq!(viewer.canvas.angle, 0.);
+            let more = output
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    egui::Shape::Circle(dot) if dot.radius == 1.45 => Some(dot.center),
+                    _ => None,
+                })
+                .nth(1)
+                .expect("More Tools button");
+            frame(
+                &mut viewer,
+                vec![
+                    egui::Event::PointerMoved(more),
+                    button(more, egui::PointerButton::Primary, true),
+                ],
+            );
+            frame(
+                &mut viewer,
+                vec![button(more, egui::PointerButton::Primary, false)],
+            );
+            let output = frame(&mut viewer, vec![]);
+            assert!(label(&output, "File").is_some(), "More Tools in {layout:?}");
+            for name in ["Edit image", "Copy Image", "Copy Resized…"] {
+                assert!(label(&output, name).is_none());
+            }
             egui::Popup::close_all(&ctx);
         }
 
@@ -3517,7 +3632,7 @@ mod tests {
         let output = frame(&mut viewer, vec![]);
         for name in [
             "Rename…",
-            "Copy to…",
+            "Copy File to Folder…",
             "Move to…",
             "Duplicate",
             "Move to Trash",
@@ -3526,10 +3641,15 @@ mod tests {
                 stage.contains(label(&output, name).expect("file management command is visible"))
             );
         }
-        for removed in ["Rotate right 90°", "Edit in Bediz", "Transition"] {
+        for removed in ["File", "Rotate right 90°", "Edit in Bediz", "Transition"] {
             assert!(label(&output, removed).is_none());
         }
+        for name in ["Copy Image", "Copy Resized…"] {
+            assert!(label(&output, name).is_some());
+        }
         let edit = label(&output, "Edit image").expect("image context menu has Edit image");
+        assert!(edit.y < label(&output, "Undo").unwrap().y);
+        assert!(label(&output, "Undo").unwrap().y < label(&output, "Redo").unwrap().y);
         frame(&mut viewer, vec![egui::Event::PointerMoved(edit)]);
         frame(&mut viewer, vec![]);
         frame(
@@ -3544,11 +3664,119 @@ mod tests {
     }
 
     #[test]
-    fn floating_more_menu_rotates_and_opens_the_shared_edit_submenu() {
+    fn image_menu_opens_from_keyboard_or_one_stationary_finger() {
+        use crate::canvas::touch_events::{primary_touch, touch};
+        use egui::{Event, Key, Modifiers, TouchPhase};
         let ctx = egui::Context::default();
         let creation = eframe::CreationContext::_new_kittest(ctx.clone());
         let mut viewer = Viewer::new(&creation, OpenQueue::default());
-        let pixels = RgbaImage::new(2, 2);
+        let pixels = RgbaImage::new(480, 240);
+        let texture = load_texture(&ctx, "test photo", &pixels);
+        viewer.picture = Some((
+            Arc::new(Decoded {
+                pixels,
+                format: "PNG".into(),
+            }),
+            texture,
+        ));
+        let stage = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1024., 760.));
+        let frame = |v: &mut Viewer, time, events| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(stage),
+                    time: Some(time),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    v.shortcuts(ctx);
+                    egui::CentralPanel::default().show(ctx, |ui| v.image_stage(ui, false));
+                },
+            )
+        };
+        let key = |key, modifiers| {
+            [true, false]
+                .map(|pressed| Event::Key {
+                    key,
+                    modifiers,
+                    pressed,
+                    physical_key: None,
+                    repeat: false,
+                })
+                .to_vec()
+        };
+        let has = |output: &egui::FullOutput, label| {
+            output
+                .shapes
+                .iter()
+                .any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.job.text == label))
+        };
+        // Only the canvas participates in the stage's tab order.
+        frame(&mut viewer, 0., vec![]);
+        frame(&mut viewer, 0.1, key(Key::F10, Modifiers::SHIFT));
+        assert!(!egui::Popup::is_any_open(&ctx));
+        frame(&mut viewer, 0.2, key(Key::Tab, Modifiers::NONE));
+        frame(&mut viewer, 0.3, key(Key::F10, Modifiers::SHIFT));
+        let menu = frame(&mut viewer, 0.4, vec![]);
+        assert!(has(&menu, "Edit image"));
+        frame(&mut viewer, 0.41, key(Key::Escape, Modifiers::NONE));
+        assert!(!egui::Popup::is_any_open(&ctx));
+        frame(&mut viewer, 0.42, key(Key::F10, Modifiers::SHIFT));
+        assert!(egui::Popup::is_any_open(&ctx));
+        frame(&mut viewer, 0.5, key(Key::ArrowRight, Modifiers::NONE));
+        let edit = frame(&mut viewer, 0.6, vec![]);
+        assert!(has(&edit, "Crop…"));
+        frame(&mut viewer, 0.7, key(Key::Enter, Modifiers::NONE));
+        assert!(viewer.crop.take().is_some());
+        assert!(!egui::Popup::is_any_open(&ctx));
+        viewer.editing_image = false;
+
+        let point = stage.center();
+        let other = point + egui::vec2(60., 0.);
+        frame(&mut viewer, 1., primary_touch(TouchPhase::Start, point));
+        frame(&mut viewer, 1.1, vec![touch(2, TouchPhase::Start, other)]);
+        frame(&mut viewer, 2., vec![]);
+        assert!(
+            !egui::Popup::is_any_open(&ctx),
+            "a two-finger hold is a pinch"
+        );
+        frame(&mut viewer, 2.1, vec![touch(2, TouchPhase::End, other)]);
+        frame(&mut viewer, 2.2, primary_touch(TouchPhase::End, point));
+        let margin = egui::pos2(point.x, 15.);
+        frame(&mut viewer, 3., primary_touch(TouchPhase::Start, margin));
+        frame(&mut viewer, 4., vec![]);
+        assert!(
+            !egui::Popup::is_any_open(&ctx),
+            "hold must start on the photo"
+        );
+        frame(&mut viewer, 4.1, primary_touch(TouchPhase::End, margin));
+        frame(&mut viewer, 5., primary_touch(TouchPhase::Start, point));
+        frame(&mut viewer, 5.1, primary_touch(TouchPhase::Move, other));
+        frame(&mut viewer, 6., vec![]);
+        assert!(
+            !egui::Popup::is_any_open(&ctx),
+            "moving a finger cancels the hold"
+        );
+        frame(&mut viewer, 6.1, primary_touch(TouchPhase::End, other));
+        frame(&mut viewer, 7., primary_touch(TouchPhase::Start, point));
+        frame(&mut viewer, 7.1, vec![]);
+        assert!(!egui::Popup::is_any_open(&ctx));
+        frame(&mut viewer, 8., vec![]);
+        assert!(egui::Popup::is_any_open(&ctx));
+        frame(&mut viewer, 8.1, primary_touch(TouchPhase::End, point));
+        let held = frame(&mut viewer, 8.2, vec![]);
+        assert!(has(&held, "Edit image") && has(&held, "Copy Image"));
+        assert!(viewer.crop.is_none());
+    }
+
+    #[test]
+    fn more_tools_undoes_rotation_from_the_image_context_menu() {
+        let ctx = egui::Context::default();
+        let creation = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut viewer = Viewer::new(&creation, OpenQueue::default());
+        viewer.layout = Layout::FloatingControls;
+        viewer.browser = false;
+        let pixels = RgbaImage::new(480, 320);
         let texture = load_texture(&ctx, "Test image", &pixels);
         viewer.picture = Some((
             Arc::new(Decoded {
@@ -3557,7 +3785,7 @@ mod tests {
             }),
             texture,
         ));
-        let stage = egui::Rect::from_min_size(egui::pos2(31., 22.), egui::vec2(680., 420.));
+        let stage = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000., 800.));
         let mut frame = |events| {
             ctx.run(
                 egui::RawInput {
@@ -3565,7 +3793,7 @@ mod tests {
                     events,
                     ..Default::default()
                 },
-                |ctx| viewer.floating_controls(ctx, stage),
+                |ctx| viewer.workspace(ctx),
             )
         };
         let click = |pos, pressed| egui::Event::PointerButton {
@@ -3595,13 +3823,17 @@ mod tests {
             })
             .nth(1)
             .unwrap();
-        frame(vec![egui::Event::PointerMoved(more), click(more, true)]);
-        frame(vec![click(more, false)]);
-        frame(vec![]);
-        let output = frame(vec![]);
-        for removed in ["Rotate right 90°", "Edit in Bediz", "Transition"] {
-            assert!(label(&output, removed).is_none());
+        let origin = stage.center() - egui::vec2(120., 60.);
+        frame(vec![egui::Event::PointerMoved(origin)]);
+        for pressed in [true, false] {
+            frame(vec![egui::Event::PointerButton {
+                pos: origin,
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            }]);
         }
+        let output = frame(vec![]);
         let edit = label(&output, "Edit image").unwrap();
         frame(vec![egui::Event::PointerMoved(edit)]);
         frame(vec![]);
@@ -3610,7 +3842,7 @@ mod tests {
         assert!(stage.contains(left));
         frame(vec![egui::Event::PointerMoved(left), click(left, true)]);
         frame(vec![click(left, false)]);
-        assert!(egui::Popup::is_id_open(&ctx, popup_id));
+        assert!(egui::Popup::is_any_open(&ctx));
         let output = frame(vec![]);
         let rail = output
             .shapes

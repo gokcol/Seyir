@@ -1,0 +1,526 @@
+//! Native menus for the main viewer window.
+use super::{ExportKind, PickKind, Reply, Viewer, files::FileAction, path_name, post};
+use crate::chrome::EditAction;
+use eframe::egui;
+use muda::{
+    Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem as SystemItem, Submenu,
+    accelerator::{Accelerator, CMD_OR_CTRL, Code, Modifiers},
+};
+use std::{path::PathBuf, sync::Arc};
+
+#[derive(Clone, Copy)]
+enum Command {
+    OpenImage,
+    OpenFolder,
+    Save,
+    SaveAs,
+    Print,
+    Manage(FileAction),
+    Undo,
+    Redo,
+    Copy,
+    CopyResized,
+    Crop,
+    LightColor,
+    Rotate(f32),
+    Flip(bool),
+    Fit,
+    Actual,
+    Zoom(f32),
+    FolderBrowser,
+    Properties,
+    Fullscreen,
+    Start,
+    Pause,
+    Stop,
+    Playback,
+    Settings,
+    #[cfg(windows)]
+    HideMenu,
+}
+
+impl Command {
+    fn label(self, viewer: &Viewer, ctx: &egui::Context) -> &'static str {
+        match self {
+            Self::OpenImage => "Open Image…",
+            Self::OpenFolder => "Open Folder…",
+            Self::Save => "Save Image",
+            Self::SaveAs => "Save As…",
+            Self::Print => "Print…",
+            Self::Manage(action) => action.label(),
+            Self::Undo => "Undo",
+            Self::Redo => "Redo",
+            Self::Copy => "Copy Image",
+            Self::CopyResized => "Copy Resized…",
+            Self::Crop => "Crop…",
+            Self::LightColor => "Light && Color…",
+            Self::Rotate(angle) if angle < 0. => "Rotate Left 90°",
+            Self::Rotate(_) => "Rotate Right 90°",
+            Self::Flip(true) => "Flip Horizontal",
+            Self::Flip(false) => "Flip Vertical",
+            Self::Fit => "Fit Image",
+            Self::Actual => "Actual Pixels",
+            Self::Zoom(factor) if factor > 1. => "Zoom In",
+            Self::Zoom(_) => "Zoom Out",
+            Self::FolderBrowser if viewer.browser => "Hide Folder Browser",
+            Self::FolderBrowser => "Show Folder Browser",
+            Self::Properties if viewer.info.visible => "Hide Image Properties",
+            Self::Properties => "Show Image Properties",
+            Self::Fullscreen if ctx.input(|i| i.viewport().fullscreen == Some(true)) => {
+                "Exit Full Screen"
+            }
+            Self::Fullscreen => "Full Screen",
+            Self::Start => "Start Slideshow",
+            Self::Pause if viewer.slideshow.as_ref().is_some_and(|s| s.paused) => {
+                "Resume Slideshow"
+            }
+            Self::Pause => "Pause Slideshow",
+            Self::Stop => "End Slideshow",
+            Self::Playback => "Playback Settings…",
+            Self::Settings => "Settings…",
+            #[cfg(windows)]
+            Self::HideMenu => "Hide Menu Bar",
+        }
+    }
+
+    fn shortcut(self) -> Option<Accelerator> {
+        let (modifiers, key) = match self {
+            Self::OpenImage => (CMD_OR_CTRL, Code::KeyO),
+            Self::Save => (CMD_OR_CTRL, Code::KeyS),
+            Self::SaveAs => (CMD_OR_CTRL | Modifiers::SHIFT, Code::KeyS),
+            Self::Print => (CMD_OR_CTRL, Code::KeyP),
+            Self::Undo => (CMD_OR_CTRL, Code::KeyZ),
+            Self::Redo if cfg!(target_os = "macos") => (CMD_OR_CTRL | Modifiers::SHIFT, Code::KeyZ),
+            Self::Redo => (CMD_OR_CTRL, Code::KeyY),
+            Self::Copy => (CMD_OR_CTRL, Code::KeyC),
+            Self::Settings => (CMD_OR_CTRL, Code::Comma),
+            Self::Fullscreen => (Modifiers::empty(), Code::F11),
+            _ => return None,
+        };
+        Some(Accelerator::new(modifiers, key))
+    }
+
+    fn enabled(self, v: &Viewer, ctx: &egui::Context, editing_text: bool) -> bool {
+        let picture = v.picture.is_some();
+        let show = v.slideshow.is_some();
+        match self {
+            Self::OpenImage | Self::OpenFolder | Self::Settings | Self::Playback => true,
+            Self::Save => v.can_save_image(),
+            Self::SaveAs => picture && !v.saving_image,
+            Self::Print => picture && !v.printing,
+            Self::Manage(action) => v.can_manage_file(action),
+            Self::Undo => !editing_text && v.can_transform_image() && v.edit_history.can_undo(),
+            Self::Redo => !editing_text && v.can_transform_image() && v.edit_history.can_redo(),
+            Self::Copy | Self::CopyResized => !editing_text && picture && !v.copying,
+            Self::Crop | Self::LightColor | Self::Rotate(_) | Self::Flip(_) => {
+                v.can_transform_image()
+            }
+            Self::Fit | Self::Actual | Self::Zoom(_) => picture,
+            Self::FolderBrowser => {
+                !show && v.folder.is_some() && ctx.input(|i| i.viewport().fullscreen != Some(true))
+            }
+            Self::Properties => {
+                !show && v.file.is_some() && ctx.input(|i| i.viewport().fullscreen != Some(true))
+            }
+            Self::Fullscreen => !show,
+            Self::Start => !show && v.has_slideshow_images(),
+            Self::Pause | Self::Stop => show,
+            #[cfg(windows)]
+            Self::HideMenu => true,
+        }
+    }
+
+    fn run(self, v: &mut Viewer, ctx: &egui::Context) {
+        egui::Popup::close_all(ctx);
+        match self {
+            Self::OpenImage => v.pick(PickKind::Image),
+            Self::OpenFolder => v.pick(PickKind::Folder),
+            Self::Save => v.confirm_save_image(),
+            Self::SaveAs => v.open_export(ExportKind::SaveAs),
+            Self::Print => v.print_image(ctx),
+            Self::Manage(action) => v.manage_file(ctx, action),
+            Self::Undo => v.apply_image_edit(ctx, EditAction::Undo),
+            Self::Redo => v.apply_image_edit(ctx, EditAction::Redo),
+            Self::Copy => v.copy(ctx, false),
+            Self::CopyResized => v.open_export(ExportKind::Copy),
+            Self::Crop => v.apply_image_edit(ctx, EditAction::Crop),
+            Self::LightColor => v.apply_image_edit(ctx, EditAction::LightColor),
+            Self::Flip(true) => v.apply_image_edit(ctx, EditAction::FlipHorizontal),
+            Self::Flip(false) => v.apply_image_edit(ctx, EditAction::FlipVertical),
+            Self::Rotate(angle) => {
+                let before = v.canvas.angle;
+                v.canvas.rotate_by(angle);
+                v.finish_edit_controls(ctx, before, None);
+            }
+            Self::Fit => v.canvas.fit(),
+            Self::Actual => v.canvas.set_zoom(1.),
+            Self::Zoom(factor) => v.canvas.step_zoom(factor),
+            Self::FolderBrowser => v.set_browser_visible(!v.browser),
+            Self::Properties => v.toggle_info(),
+            Self::Fullscreen => v.toggle_fullscreen(ctx),
+            Self::Start => v.start_slideshow(ctx),
+            Self::Pause => v.toggle_slideshow_pause(),
+            Self::Stop => v.stop_slideshow(ctx),
+            Self::Playback => {
+                v.settings_tab = super::SettingsTab::Playback;
+                v.settings_open = true;
+            }
+            Self::Settings => v.settings_open = true,
+            #[cfg(windows)]
+            Self::HideMenu => {
+                if let Some(menu) = &v.menu_bar {
+                    menu.set_visible(false);
+                }
+            }
+        }
+    }
+}
+
+struct Entry {
+    item: MenuItem,
+    command: Command,
+    label: &'static str,
+    enabled: bool,
+}
+
+pub(super) struct MenuBar {
+    root: Menu,
+    entries: Vec<Entry>,
+    recent_menu: Submenu,
+    recent_paths: Vec<PathBuf>,
+    recent_items: Vec<(MenuItem, PathBuf)>,
+    #[cfg(windows)]
+    hwnd: isize,
+    #[cfg(windows)]
+    theme: muda::MenuTheme,
+}
+
+impl MenuBar {
+    fn add(
+        &mut self,
+        menu: &Submenu,
+        commands: &[Command],
+        v: &Viewer,
+        ctx: &egui::Context,
+    ) -> muda::Result<()> {
+        for &command in commands {
+            let label = command.label(v, ctx);
+            let item = MenuItem::new(label, false, command.shortcut());
+            menu.append(&item)?;
+            self.entries.push(Entry {
+                item,
+                command,
+                label,
+                enabled: false,
+            });
+        }
+        Ok(())
+    }
+
+    fn build(&mut self, v: &Viewer, ctx: &egui::Context) -> muda::Result<()> {
+        use Command::*;
+        let separator = SystemItem::separator;
+        #[cfg(target_os = "macos")]
+        {
+            let app = Submenu::new("Seyir", true);
+            app.append(&SystemItem::about(
+                Some("About Seyir"),
+                Some(muda::AboutMetadata {
+                    name: Some("Seyir".into()),
+                    version: Some(env!("CARGO_PKG_VERSION").into()),
+                    ..Default::default()
+                }),
+            ))?;
+            app.append(&separator())?;
+            self.add(&app, &[Settings], v, ctx)?;
+            app.append_items(&[
+                &separator(),
+                &SystemItem::services(None),
+                &separator(),
+                &SystemItem::hide(Some("Hide Seyir")),
+                &SystemItem::hide_others(None),
+                &SystemItem::show_all(None),
+                &separator(),
+                &SystemItem::quit(Some("Quit Seyir")),
+            ])?;
+            self.root.append(&app)?;
+        }
+        let file = Submenu::new("&File", true);
+        self.add(&file, &[OpenImage, OpenFolder], v, ctx)?;
+        file.append(&self.recent_menu)?;
+        file.append(&separator())?;
+        self.add(&file, &[Save, SaveAs], v, ctx)?;
+        file.append(&separator())?;
+        self.add(&file, &FileAction::ALL.map(Manage), v, ctx)?;
+        file.append(&separator())?;
+        self.add(&file, &[Print], v, ctx)?;
+        file.append(&separator())?;
+        file.append(&SystemItem::close_window(None))?;
+
+        let edit = Submenu::new("&Edit", true);
+        self.add(&edit, &[Undo, Redo], v, ctx)?;
+        edit.append(&separator())?;
+        self.add(&edit, &[Copy, CopyResized], v, ctx)?;
+        edit.append(&separator())?;
+        self.add(
+            &edit,
+            &[
+                Crop,
+                LightColor,
+                Rotate(-90.),
+                Rotate(90.),
+                Flip(true),
+                Flip(false),
+            ],
+            v,
+            ctx,
+        )?;
+
+        let view = Submenu::new("&View", true);
+        self.add(&view, &[Fit, Actual, Zoom(1.25), Zoom(0.8)], v, ctx)?;
+        view.append(&separator())?;
+        self.add(&view, &[FolderBrowser, Properties, Fullscreen], v, ctx)?;
+        #[cfg(windows)]
+        {
+            view.append(&separator())?;
+            self.add(&view, &[HideMenu, Settings], v, ctx)?;
+        }
+        let slideshow = Submenu::new("&Slideshow", true);
+        self.add(&slideshow, &[Start, Pause, Stop], v, ctx)?;
+        slideshow.append(&separator())?;
+        self.add(&slideshow, &[Playback], v, ctx)?;
+        self.root.append_items(&[&file, &edit, &view, &slideshow])?;
+        Ok(())
+    }
+
+    fn sync_recents(&mut self, v: &Viewer, available: bool) {
+        if self.recent_paths != v.recents.paths() {
+            for (item, _) in self.recent_items.drain(..) {
+                let _ = self.recent_menu.remove(&item);
+            }
+            self.recent_paths = v.recents.paths().to_vec();
+            for path in v.recents.available() {
+                let item = MenuItem::new(path_name(path).replace('&', "&&"), true, None);
+                if self.recent_menu.append(&item).is_ok() {
+                    self.recent_items.push((item, path.to_owned()));
+                }
+            }
+        }
+        let enabled = available && !self.recent_items.is_empty();
+        if self.recent_menu.is_enabled() != enabled {
+            self.recent_menu.set_enabled(enabled);
+        }
+    }
+
+    #[cfg(windows)]
+    pub(super) fn visible(&self) -> bool {
+        // The menu and HWND belong to the same live main window.
+        unsafe { self.root.is_visible_on_hwnd(self.hwnd) }
+    }
+
+    #[cfg(windows)]
+    pub(super) fn set_visible(&self, visible: bool) {
+        let result = unsafe {
+            if visible {
+                self.root.show_for_hwnd(self.hwnd)
+            } else {
+                self.root.hide_for_hwnd(self.hwnd)
+            }
+        };
+        if let Err(error) = result {
+            eprintln!("Could not change menu visibility: {error}");
+        }
+    }
+}
+
+impl Viewer {
+    pub(crate) fn install_native_menu(
+        &mut self,
+        creation: &eframe::CreationContext<'_>,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let ctx = &creation.egui_ctx;
+        #[cfg(windows)]
+        let hwnd = {
+            use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            let RawWindowHandle::Win32(handle) = creation.window_handle()?.as_raw() else {
+                return Err("The main Win32 window is unavailable".into());
+            };
+            handle.hwnd.get()
+        };
+        let mut menu = MenuBar {
+            root: Menu::new(),
+            entries: Vec::new(),
+            recent_menu: Submenu::new("Recent Images", false),
+            recent_paths: Vec::new(),
+            recent_items: Vec::new(),
+            #[cfg(windows)]
+            hwnd,
+            #[cfg(windows)]
+            theme: muda::MenuTheme::Auto,
+        };
+        menu.build(self, ctx)?;
+        #[cfg(target_os = "macos")]
+        menu.root.init_for_nsapp();
+        #[cfg(windows)]
+        {
+            // eframe owns this window throughout the lifetime of the menu.
+            unsafe {
+                menu.root.init_for_hwnd(hwnd)?;
+                menu.root.hide_for_hwnd(hwnd)?;
+            }
+            WINDOWS_MENU.with_borrow_mut(|slot| *slot = Some((hwnd, menu.root.clone())));
+        }
+        let send = post(self.sender.clone(), ctx.clone());
+        MenuEvent::set_event_handler(Some(Arc::new(move |event| send(Reply::Menu(event.id)))));
+        self.menu_bar = Some(menu);
+        self.sync_native_menu(ctx);
+        Ok(())
+    }
+
+    fn native_commands_available(&self) -> bool {
+        !self.settings_open && !self.image_dialog_open()
+    }
+
+    pub(super) fn sync_native_menu(&mut self, ctx: &egui::Context) {
+        let Some(mut menu) = self.menu_bar.take() else {
+            return;
+        };
+        let available = self.native_commands_available();
+        let editing_text = text_focused(ctx);
+        for entry in &mut menu.entries {
+            let label = entry.command.label(self, ctx);
+            if label != entry.label {
+                entry.item.set_text(label);
+                entry.label = label;
+            }
+            let enabled = available && entry.command.enabled(self, ctx, editing_text);
+            if enabled != entry.enabled {
+                entry.item.set_enabled(enabled);
+                entry.enabled = enabled;
+            }
+        }
+        menu.sync_recents(self, available);
+        #[cfg(windows)]
+        {
+            let theme = match self.appearance {
+                egui::ThemePreference::System => muda::MenuTheme::Auto,
+                egui::ThemePreference::Dark => muda::MenuTheme::Dark,
+                egui::ThemePreference::Light => muda::MenuTheme::Light,
+            };
+            if menu.theme != theme
+                && unsafe { menu.root.set_theme_for_hwnd(menu.hwnd, theme) }.is_ok()
+            {
+                menu.theme = theme;
+            }
+        }
+        self.menu_bar = Some(menu);
+    }
+
+    pub(super) fn native_menu_event(&mut self, ctx: &egui::Context, id: &MenuId) {
+        let Some(menu) = &self.menu_bar else { return };
+        if !self.native_commands_available() {
+            return;
+        }
+        if let Some(entry) = menu.entries.iter().find(|e| e.item.id() == id) {
+            let command = entry.command;
+            if command.enabled(self, ctx, text_focused(ctx)) {
+                command.run(self, ctx);
+            }
+        } else if let Some((_, path)) = menu.recent_items.iter().find(|(item, _)| item.id() == id) {
+            let path = path.clone();
+            self.stop_slideshow(ctx);
+            self.open_file(path);
+        }
+    }
+}
+
+fn text_focused(ctx: &egui::Context) -> bool {
+    ctx.memory(|m| m.focused())
+        .is_some_and(|id| egui::TextEdit::load_state(ctx, id).is_some())
+}
+
+#[cfg(windows)]
+thread_local! {
+    static WINDOWS_MENU: std::cell::RefCell<Option<(isize, Menu)>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(windows)]
+pub(crate) fn install_alt_hook(
+    builder: &mut winit::event_loop::EventLoopBuilder<eframe::UserEvent>,
+) {
+    use windows::Win32::UI::{
+        Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT},
+        WindowsAndMessaging::{MSG, WM_KEYDOWN, WM_SYSKEYDOWN, WM_SYSKEYUP},
+    };
+    use winit::platform::windows::EventLoopBuilderExtWindows;
+    let mut alt_alone = false;
+    builder.with_msg_hook(move |raw| {
+        // winit passes a live MSG before it dispatches the message.
+        let msg = unsafe { &*raw.cast::<MSG>() };
+        let alt = msg.wParam.0 == usize::from(VK_MENU.0);
+        match msg.message {
+            WM_SYSKEYDOWN if alt && msg.lParam.0 & (1 << 30) == 0 => {
+                alt_alone = unsafe {
+                    GetKeyState(VK_CONTROL.0.into()) >= 0 && GetKeyState(VK_SHIFT.0.into()) >= 0
+                };
+            }
+            WM_KEYDOWN | WM_SYSKEYDOWN if !alt => alt_alone = false,
+            WM_SYSKEYUP if alt && std::mem::take(&mut alt_alone) => {
+                WINDOWS_MENU.with_borrow(|slot| {
+                    if let Some((hwnd, menu)) = slot
+                        && *hwnd == msg.hwnd.0 as isize
+                        && unsafe { !menu.is_visible_on_hwnd(*hwnd) }
+                    {
+                        let _ = unsafe { menu.show_for_hwnd(*hwnd) };
+                    }
+                });
+            }
+            _ => {}
+        }
+        // Win32 handles keyboard focus and menu navigation on Alt release.
+        false
+    });
+}
+
+impl Drop for MenuBar {
+    fn drop(&mut self) {
+        MenuEvent::set_event_handler(None);
+        #[cfg(windows)]
+        WINDOWS_MENU.with_borrow_mut(|slot| *slot = None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{OpenQueue, decode::Decoded};
+
+    #[test]
+    fn native_rotations_use_viewer_history_and_respect_text_focus() {
+        let ctx = egui::Context::default();
+        let creation = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut viewer = Viewer::new(&creation, OpenQueue::default());
+        let rotate = Command::Rotate(-90.);
+        assert!(!rotate.enabled(&viewer, &ctx, false));
+        let pixels = image::RgbaImage::new(8, 4);
+        let texture = super::super::load_texture(&ctx, "test photo", &pixels);
+        viewer.picture = Some((
+            Arc::new(Decoded {
+                pixels,
+                format: "PNG".into(),
+            }),
+            texture,
+        ));
+        assert!(rotate.enabled(&viewer, &ctx, false));
+        rotate.run(&mut viewer, &ctx);
+        assert!(Command::Undo.enabled(&viewer, &ctx, false));
+        assert!(!Command::Undo.enabled(&viewer, &ctx, true));
+        Command::Undo.run(&mut viewer, &ctx);
+        assert_eq!(viewer.canvas.angle, 0.);
+        Command::Redo.run(&mut viewer, &ctx);
+        assert_eq!(viewer.canvas.angle, -90.);
+        Command::Crop.run(&mut viewer, &ctx);
+        assert!(viewer.crop.is_some());
+        assert!(!viewer.native_commands_available());
+    }
+}

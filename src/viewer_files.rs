@@ -39,67 +39,106 @@ pub(super) enum Change {
     Restored(PathBuf),
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum FileAction {
+    Rename,
+    Transfer(Transfer),
+    Duplicate,
+    Trash,
+    Restore,
+}
+
+impl FileAction {
+    pub(super) const ALL: [Self; 6] = [
+        Self::Rename,
+        Self::Transfer(Transfer::Copy),
+        Self::Transfer(Transfer::Move),
+        Self::Duplicate,
+        Self::Trash,
+        Self::Restore,
+    ];
+
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Rename => "Rename…",
+            Self::Transfer(action) => action.label(),
+            Self::Duplicate => "Duplicate",
+            Self::Trash => "Move to Trash",
+            Self::Restore => "Undo Move to Trash",
+        }
+    }
+
+    fn icon(self) -> Icon {
+        match self {
+            Self::Rename => Icon::Edit,
+            Self::Transfer(Transfer::Copy) | Self::Duplicate => Icon::Copy,
+            Self::Transfer(Transfer::Move) => Icon::OpenFolder,
+            Self::Trash => Icon::Trash,
+            Self::Restore => Icon::Undo,
+        }
+    }
+}
+
 impl Viewer {
-    pub(super) fn file_management_actions(&mut self, ui: &mut egui::Ui) {
-        let enabled = self.picture.is_some()
+    pub(super) fn can_manage_file(&self, action: FileAction) -> bool {
+        if matches!(action, FileAction::Restore) {
+            return !self.file_controls.undo.is_empty() && !self.file_controls.busy;
+        }
+        self.picture.is_some()
             && self.file.is_some()
             && self.picker.is_none()
             && !self.saving_image
             && !self.info.saving
             && !self.editing_image
-            && !self.file_controls.modal_open();
-        if menu_item(ui, Icon::Edit, "Rename…", enabled, "")
-            && let Some(path) = self.file.clone()
-        {
-            self.stop_slideshow(ui.ctx());
-            let stem = path
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned();
-            self.file_controls.rename = Some(Rename {
-                path,
-                stem,
-                focus: true,
-            });
-        }
-        for (action, icon) in [
-            (Transfer::Copy, Icon::Copy),
-            (Transfer::Move, Icon::OpenFolder),
-        ] {
-            if menu_item(ui, icon, action.label(), enabled, "")
-                && let Some(path) = self.file.clone()
-            {
-                self.stop_slideshow(ui.ctx());
-                self.file_controls.destination = Some((action, path));
+            && !self.file_controls.modal_open()
+    }
+
+    pub(super) fn file_management_actions(&mut self, ui: &mut egui::Ui) {
+        for action in FileAction::ALL {
+            if matches!(action, FileAction::Restore) && self.file_controls.undo.is_empty() {
+                continue;
+            }
+            if menu_item(
+                ui,
+                action.icon(),
+                action.label(),
+                self.can_manage_file(action),
+                "",
+            ) {
+                self.manage_file(ui.ctx(), action);
             }
         }
-        if menu_item(ui, Icon::Copy, "Duplicate", enabled, "")
-            && let Some(source) = self.file.clone()
-        {
-            self.run_file_operation(ui.ctx(), move || {
-                let copy = file_ops::duplicate(&source)
+    }
+
+    pub(super) fn manage_file(&mut self, ctx: &egui::Context, action: FileAction) {
+        match (action, self.file.clone()) {
+            (FileAction::Restore, _) => self.undo_trash(ctx),
+            (_, None) => {}
+            (FileAction::Rename, Some(path)) => {
+                self.stop_slideshow(ctx);
+                let stem = path
+                    .file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned();
+                self.file_controls.rename = Some(Rename {
+                    path,
+                    stem,
+                    focus: true,
+                });
+            }
+            (FileAction::Transfer(kind), Some(path)) => {
+                self.stop_slideshow(ctx);
+                self.file_controls.destination = Some((kind, path));
+            }
+            (FileAction::Duplicate, Some(path)) => self.run_file_operation(ctx, move || {
+                let copy = file_ops::duplicate(&path)
                     .map_err(|e| format!("Could not duplicate the image: {e}"))?;
-                Ok(Change::Duplicated { source, copy })
-            });
-        }
-        if menu_item(ui, Icon::Trash, "Move to Trash", enabled, "")
-            && let Some(path) = self.file.clone()
-        {
-            self.run_file_operation(ui.ctx(), move || {
-                file_ops::trash(&path).map(Change::Trashed)
-            });
-        }
-        if !self.file_controls.undo.is_empty()
-            && menu_item(
-                ui,
-                Icon::Undo,
-                "Undo Move to Trash",
-                !self.file_controls.busy,
-                "",
-            )
-        {
-            self.undo_trash(ui.ctx());
+                Ok(Change::Duplicated { source: path, copy })
+            }),
+            (FileAction::Trash, Some(path)) => {
+                self.run_file_operation(ctx, move || file_ops::trash(&path).map(Change::Trashed))
+            }
         }
     }
 
