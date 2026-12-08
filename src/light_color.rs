@@ -9,6 +9,8 @@ use std::sync::{Arc, mpsc};
 struct Adjustments {
     brightness: i32,
     contrast: i32,
+    shadows: i32,
+    highlights: i32,
     warmth: i32,
     saturation: i32,
 }
@@ -18,11 +20,8 @@ fn luminance([r, g, b]: [f32; 3]) -> f32 {
 }
 
 impl Adjustments {
-    fn auto_greyscale(source: &RgbaImage) -> Self {
-        let mut preset = Self {
-            saturation: -100,
-            ..Default::default()
-        };
+    fn auto_levels(source: &RgbaImage) -> Self {
+        let mut preset = Self::default();
         let mut histogram = [0_u64; 256];
         for pixel in source.pixels() {
             let [r, g, b, alpha] = pixel.0;
@@ -58,6 +57,22 @@ impl Adjustments {
         preset
     }
 
+    fn greyscale(self) -> Self {
+        Self {
+            saturation: -100,
+            ..self
+        }
+    }
+
+    fn enhance(self) -> Self {
+        // Use a gentler stretch for color photos to limit channel clipping.
+        Self {
+            brightness: (self.brightness / 2).clamp(-25, 25),
+            contrast: (self.contrast / 2).clamp(0, 20),
+            ..Default::default()
+        }
+    }
+
     fn render(self, source: &RgbaImage) -> RgbaImage {
         let mut output = source.clone();
         if self == Self::default() {
@@ -86,7 +101,17 @@ impl Adjustments {
                 levels[b as usize][2],
             ];
             let luma = luminance(rgb);
-            let [r, g, b] = rgb.map(|channel| (luma + saturation * (channel - luma)).round() as u8);
+            // Taper each adjustment to zero at black, middle grey, and white.
+            let tone = luma.clamp(0., 255.) / 255.;
+            let (strength, center) = if tone < 0.5 {
+                (self.shadows, 0.25)
+            } else {
+                (self.highlights, 0.75)
+            };
+            let distance = 4. * (tone - center);
+            let shift = strength as f32 * 0.30 * (1. - distance * distance);
+            let [r, g, b] =
+                rgb.map(|channel| (luma + shift + saturation * (channel - luma)).round() as u8);
             pixel.0 = [r, g, b, a];
         }
         output
@@ -96,13 +121,13 @@ impl Adjustments {
 enum Preview {
     Original {
         image: ColorImage,
-        greyscale: Adjustments,
+        levels: Adjustments,
     },
     Adjusted(ColorImage),
 }
 
 pub(super) struct Session {
-    greyscale: Option<Adjustments>,
+    levels: Option<Adjustments>,
     values: Adjustments,
     original: TextureHandle,
     adjusted: Option<TextureHandle>,
@@ -136,7 +161,7 @@ impl Session {
                 };
                 publish(Preview::Original {
                     image: to_texture(&p),
-                    greyscale: Adjustments::auto_greyscale(&source.pixels),
+                    levels: Adjustments::auto_levels(&source.pixels),
                 });
                 p
             });
@@ -149,7 +174,7 @@ impl Session {
             values: Adjustments::default(),
             original,
             adjusted: None,
-            greyscale: None,
+            levels: None,
             worker,
             previews,
             applying: false,
@@ -159,10 +184,10 @@ impl Session {
     fn receive_preview(&mut self, ctx: &egui::Context) {
         for preview in self.previews.try_iter() {
             match preview {
-                Preview::Original { image, greyscale } => {
+                Preview::Original { image, levels } => {
                     self.original =
                         ctx.load_texture("Light & Color original", image, TextureOptions::LINEAR);
-                    self.greyscale = Some(greyscale);
+                    self.levels = Some(levels);
                 }
                 Preview::Adjusted(image) => {
                     if let Some(texture) = &mut self.adjusted {
@@ -213,48 +238,71 @@ impl Session {
                                 ui.disable();
                             }
                             ui.set_width(controls_width);
-                            for (name, value) in [
-                                ("Brightness", &mut self.values.brightness),
-                                ("Contrast", &mut self.values.contrast),
-                                ("Warmth", &mut self.values.warmth),
-                                ("Saturation", &mut self.values.saturation),
-                            ] {
-                                let label = ui
-                                    .horizontal(|ui| {
-                                        let label = ui.label(name);
-                                        ui.with_layout(
-                                            egui::Layout::right_to_left(egui::Align::Center),
-                                            |ui| {
-                                                ui.add(
-                                                    egui::DragValue::new(value).range(-100..=100),
+                            egui::ScrollArea::vertical()
+                                .max_height(height)
+                                .show(ui, |ui| {
+                                    ui.horizontal_wrapped(|ui| {
+                                        for (name, preset, hint) in [
+                                            (
+                                                "Auto Enhance",
+                                                self.levels.map(Adjustments::enhance),
+                                                "Gently adjust brightness and contrast in color",
+                                            ),
+                                            (
+                                                "Auto Greyscale",
+                                                self.levels.map(Adjustments::greyscale),
+                                                "Adjust brightness and contrast and remove color",
+                                            ),
+                                        ] {
+                                            if ui
+                                                .add_enabled(
+                                                    preset.is_some_and(|p| p != self.values),
+                                                    egui::Button::new(name),
                                                 )
-                                                .labelled_by(label.id);
-                                            },
-                                        );
-                                        label
-                                    })
-                                    .inner;
-                                theme::adjustment_slider(
-                                    ui,
-                                    egui::Slider::new(value, -100..=100).show_value(false),
-                                    controls_width,
-                                )
-                                .labelled_by(label.id);
-                                ui.add_space(4.);
-                            }
-                            if ui
-                                .add_enabled(
-                                    self.greyscale.is_some_and(|preset| preset != self.values),
-                                    egui::Button::new("Auto Greyscale"),
-                                )
-                                .on_hover_text(
-                                    "Set brightness and contrast from the image and remove color",
-                                )
-                                .clicked()
-                                && let Some(preset) = self.greyscale
-                            {
-                                self.values = preset;
-                            }
+                                                .on_hover_text(hint)
+                                                .clicked()
+                                                && let Some(preset) = preset
+                                            {
+                                                self.values = preset;
+                                            }
+                                        }
+                                    });
+                                    ui.add_space(4.);
+                                    for (name, value) in [
+                                        ("Brightness", &mut self.values.brightness),
+                                        ("Contrast", &mut self.values.contrast),
+                                        ("Shadows", &mut self.values.shadows),
+                                        ("Highlights", &mut self.values.highlights),
+                                        ("Warmth", &mut self.values.warmth),
+                                        ("Saturation", &mut self.values.saturation),
+                                    ] {
+                                        let label = ui
+                                            .horizontal(|ui| {
+                                                let label = ui.label(name);
+                                                ui.with_layout(
+                                                    egui::Layout::right_to_left(
+                                                        egui::Align::Center,
+                                                    ),
+                                                    |ui| {
+                                                        ui.add(
+                                                            egui::DragValue::new(value)
+                                                                .range(-100..=100),
+                                                        )
+                                                        .labelled_by(label.id);
+                                                    },
+                                                );
+                                                label
+                                            })
+                                            .inner;
+                                        theme::adjustment_slider(
+                                            ui,
+                                            egui::Slider::new(value, -100..=100).show_value(false),
+                                            ui.available_width(),
+                                        )
+                                        .labelled_by(label.id);
+                                        ui.add_space(4.);
+                                    }
+                                });
                         });
                         rect
                     })
@@ -429,6 +477,36 @@ mod tests {
     }
 
     #[test]
+    fn shadows_and_highlights_adjust_separate_tonal_ranges() {
+        let tones = [0, 64, 128, 192, 255];
+        let pixels = RgbaImage::from_fn(5, 1, |x, _| {
+            let v = tones[x as usize];
+            Rgba([v, v, v, 180])
+        });
+        for strength in [-100, 100] {
+            for (shadows, highlights, affected) in [(strength, 0, 1), (0, strength, 3)] {
+                let result = Adjustments {
+                    shadows,
+                    highlights,
+                    ..Default::default()
+                }
+                .render(&pixels);
+                for (i, (before, after)) in pixels.pixels().zip(result.pixels()).enumerate() {
+                    if i == affected {
+                        assert_eq!(
+                            (i32::from(after[0]) - i32::from(before[0])).signum(),
+                            strength.signum()
+                        );
+                        assert_eq!(after[3], before[3]);
+                    } else {
+                        assert_eq!(before, after);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn auto_greyscale_balances_tones_and_ignores_outliers_and_transparency() {
         let gray = |v, a| Rgba([v, v, v, a]);
         for (start, direction) in [(25, 1), (160, -1)] {
@@ -437,7 +515,7 @@ mod tests {
                 1..=200 => gray(start + (x % 60) as u8, 255),
                 _ => gray(0, 0),
             });
-            let preset = Adjustments::auto_greyscale(&pixels);
+            let preset = Adjustments::auto_levels(&pixels).greyscale();
             assert_eq!(preset.saturation, -100);
             assert_eq!(preset.brightness.signum(), direction);
             assert!(preset.contrast > 0);
@@ -446,7 +524,8 @@ mod tests {
             assert_eq!(result.get_pixel(300, 0)[3], 0);
         }
         for alpha in [0, 255] {
-            let preset = Adjustments::auto_greyscale(&RgbaImage::from_pixel(4, 4, gray(60, alpha)));
+            let preset =
+                Adjustments::auto_levels(&RgbaImage::from_pixel(4, 4, gray(60, alpha))).greyscale();
             assert_eq!(
                 preset,
                 Adjustments {
@@ -475,7 +554,7 @@ mod tests {
         ));
         viewer.canvas.rotate_by(90.);
         viewer.canvas.set_zoom(2.);
-        let screen = Rect::from_min_size(Pos2::ZERO, vec2(680., 420.));
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(680., 540.));
         let frame = |v: &mut Viewer, events| {
             ctx.run(
                 egui::RawInput {
@@ -532,7 +611,14 @@ mod tests {
             frame(&mut viewer, vec![]);
             let out = frame(&mut viewer, vec![]);
             let mut last_value = None;
-            for name in ["Brightness", "Contrast", "Warmth", "Saturation"] {
+            for name in [
+                "Brightness",
+                "Contrast",
+                "Shadows",
+                "Highlights",
+                "Warmth",
+                "Saturation",
+            ] {
                 let pos = label(&out, name);
                 let rail = out
                     .shapes
@@ -563,14 +649,19 @@ mod tests {
                 last_value = Some(values);
             }
             let start = Instant::now();
-            while viewer.light_color.as_ref().unwrap().greyscale.is_none() {
+            while viewer.light_color.as_ref().unwrap().levels.is_none() {
                 frame(&mut viewer, vec![]);
                 assert!(start.elapsed() < Duration::from_secs(5));
                 std::thread::yield_now();
             }
-            click(&mut viewer, label(&out, "Auto Greyscale"));
-            let grayscale = Adjustments::auto_greyscale(&source.pixels);
-            assert_eq!(viewer.light_color.as_ref().unwrap().values, grayscale);
+            let levels = Adjustments::auto_levels(&source.pixels);
+            let (button_name, preset) = if apply {
+                ("Auto Enhance", levels.enhance())
+            } else {
+                ("Auto Greyscale", levels.greyscale())
+            };
+            click(&mut viewer, label(&out, button_name));
+            assert_eq!(viewer.light_color.as_ref().unwrap().values, preset);
             let start = Instant::now();
             let adjusted = loop {
                 let out = frame(&mut viewer, vec![]);
@@ -594,7 +685,7 @@ mod tests {
             assert!(!viewer.edit_history.can_undo());
             assert!(Arc::ptr_eq(&viewer.picture.as_ref().unwrap().0, &source));
 
-            let expected = grayscale.render(&source.pixels);
+            let expected = preset.render(&source.pixels);
             click(
                 &mut viewer,
                 label(&out, if apply { "Apply" } else { "Cancel" }),

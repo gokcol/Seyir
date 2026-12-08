@@ -1,0 +1,265 @@
+use super::{Entry, Viewer};
+use crate::path_list;
+use eframe::egui;
+use std::path::{Path, PathBuf};
+
+pub(super) const TITLE: &str = "Find in This Folder…";
+const FOLDER_LIMIT: usize = 256;
+
+#[derive(Default)]
+pub(super) struct Places {
+    store: Option<PathBuf>,
+    paths: Vec<PathBuf>,
+}
+
+impl Places {
+    pub(super) fn load() -> Self {
+        let store = path_list::config_path("folder-positions");
+        let paths = store
+            .as_deref()
+            .and_then(|p| path_list::read_paths(p, FOLDER_LIMIT).ok())
+            .unwrap_or_default();
+        Self { store, paths }
+    }
+
+    pub(super) fn selection(&self, folder: Option<&Path>, entries: &[Entry]) -> Option<PathBuf> {
+        let remembered = self.paths.iter().find(|p| p.parent() == folder);
+        entries
+            .iter()
+            .find(|e| !e.directory && Some(&e.path) == remembered)
+            .or_else(|| entries.iter().find(|e| !e.directory))
+            .map(|e| e.path.clone())
+    }
+
+    pub(super) fn record(&mut self, path: &Path) {
+        if !path.is_absolute() || self.paths.first().is_some_and(|p| p == path) {
+            return;
+        }
+        self.update(|paths| {
+            paths.retain(|p| p.parent() != path.parent());
+            paths.insert(0, path.to_owned());
+            paths.truncate(FOLDER_LIMIT);
+        });
+    }
+
+    pub(super) fn forget(&mut self, path: &Path) {
+        self.update(|paths| paths.retain(|p| p != path));
+    }
+
+    fn update(&mut self, edit: impl Fn(&mut Vec<PathBuf>)) {
+        if let Some(store) = &self.store {
+            match path_list::update(store, FOLDER_LIMIT, &edit) {
+                Ok(paths) => {
+                    self.paths = paths;
+                    return;
+                }
+                Err(error) => eprintln!("Could not save folder position: {error}"),
+            }
+        }
+        edit(&mut self.paths);
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Find {
+    query: String,
+    selected: usize,
+    focused: bool,
+}
+
+impl Viewer {
+    pub(super) fn can_find_in_folder(&self) -> bool {
+        self.folder.is_some() && self.slideshow.is_none()
+    }
+
+    pub(super) fn start_folder_find(&mut self) {
+        self.folder_find = Some(Find::default());
+    }
+
+    pub(super) fn show_folder_find(&mut self, ctx: &egui::Context) {
+        let Some(find) = &mut self.folder_find else {
+            return;
+        };
+        let mut chosen = None;
+        let modal = egui::Modal::new("folder-find".into())
+            .frame(crate::theme::floating(ctx).inner_margin(egui::Margin::same(14)))
+            .show(ctx, |ui| {
+                ui.set_width(340.);
+                ui.heading("Find in This Folder");
+                let field_id = ui.make_persistent_id("filename");
+                if !find.focused && ui.is_enabled() && !ui.is_sizing_pass() {
+                    ui.memory_mut(|m| m.request_focus(field_id));
+                    find.focused = true;
+                }
+                let field_focused = ui.memory(|m| m.has_focus(field_id));
+                let key =
+                    |k| field_focused && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, k));
+                let up = key(egui::Key::ArrowUp);
+                let down = key(egui::Key::ArrowDown);
+                let enter = key(egui::Key::Enter);
+                if up || down {
+                    ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+                }
+                let field = ui.add(
+                    egui::TextEdit::singleline(&mut find.query)
+                        .id(field_id)
+                        .hint_text("Search filenames…")
+                        .desired_width(f32::INFINITY),
+                );
+                let query = find.query.trim().to_lowercase();
+                let matches: Vec<_> = self
+                    .entries
+                    .iter()
+                    .filter(|e| {
+                        !e.directory && (query.is_empty() || e.name.to_lowercase().contains(&query))
+                    })
+                    .collect();
+                if field.changed() {
+                    find.selected = 0;
+                }
+                if up {
+                    find.selected = find.selected.saturating_sub(1);
+                }
+                if down {
+                    find.selected += 1;
+                }
+                find.selected = find.selected.min(matches.len().saturating_sub(1));
+                if matches.is_empty() {
+                    ui.weak("No matching images");
+                } else {
+                    if enter {
+                        chosen = Some(matches[find.selected].path.clone());
+                    }
+                    let height = ui.spacing().interact_size.y;
+                    let mut scroll = egui::ScrollArea::vertical().max_height(240.);
+                    if field.changed() || up || down {
+                        scroll = scroll.vertical_scroll_offset(
+                            (find.selected as f32 * (height + ui.spacing().item_spacing.y) - 100.)
+                                .max(0.),
+                        );
+                    }
+                    scroll.show_rows(ui, height, matches.len(), |ui, rows| {
+                        for i in rows {
+                            let entry = matches[i];
+                            if ui
+                                .add_sized(
+                                    [ui.available_width(), height],
+                                    egui::Button::selectable(i == find.selected, &entry.name)
+                                        .truncate(),
+                                )
+                                .on_hover_text(&entry.name)
+                                .clicked()
+                            {
+                                chosen = Some(entry.path.clone());
+                            }
+                        }
+                    });
+                }
+                if ui.button("Cancel").clicked() {
+                    ui.close();
+                }
+            });
+        if chosen.is_some() || modal.should_close() {
+            self.folder_find = None;
+        }
+        if let Some(path) = chosen {
+            self.browse_image(path);
+            self.focus_folder_file = true;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{OpenQueue, work};
+    use std::fs;
+
+    #[test]
+    fn positions_survive_reopening_and_fall_back_when_missing() {
+        let temp = tempfile::tempdir().unwrap();
+        let other = temp.path().join("other");
+        fs::create_dir(&other).unwrap();
+        let first = temp.path().join("1.png");
+        let last = temp.path().join("2.png");
+        for file in [&first, &last] {
+            fs::write(file, []).unwrap();
+        }
+        let store = temp.path().join("positions");
+        let mut places = Places {
+            store: Some(store.clone()),
+            ..Default::default()
+        };
+        places.record(&first);
+        places.record(&last);
+        places.record(&other.join("elsewhere.jpg"));
+        let saved = Places {
+            paths: path_list::read_paths(&store, FOLDER_LIMIT).unwrap(),
+            store: Some(store),
+        };
+        let entries = work::folder(temp.path()).unwrap();
+        assert_eq!(saved.paths.len(), 2);
+        assert_eq!(
+            saved.selection(Some(temp.path()), &entries),
+            Some(last.clone())
+        );
+        fs::remove_file(last).unwrap();
+        assert_eq!(
+            saved.selection(Some(temp.path()), &work::folder(temp.path()).unwrap()),
+            Some(first)
+        );
+    }
+
+    #[test]
+    fn find_shortcut_opens_match_then_arrows_use_full_folder() {
+        let ctx = egui::Context::default();
+        let mut viewer = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        let temp = tempfile::tempdir().unwrap();
+        for name in ["a-holiday.png", "b-HOLIDAY.jpg", "c.png"] {
+            fs::write(temp.path().join(name), []).unwrap();
+        }
+        viewer.folder = Some(temp.path().to_owned());
+        viewer.entries = work::folder(temp.path()).unwrap();
+        work::sort_entries(&mut viewer.entries, false);
+        let frame = |v: &mut Viewer, events| {
+            let _ = ctx.run(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    v.shortcuts(ctx);
+                    v.show_folder_find(ctx);
+                },
+            );
+        };
+        let key = |key, modifiers| egui::Event::Key {
+            key,
+            modifiers,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+        };
+        frame(
+            &mut viewer,
+            vec![key(egui::Key::F, egui::Modifiers::COMMAND)],
+        );
+        assert!(viewer.folder_find.is_some());
+        frame(&mut viewer, vec![egui::Event::Text("holiday".into())]);
+        assert_eq!(viewer.folder_find.as_ref().unwrap().query, "holiday");
+        frame(
+            &mut viewer,
+            vec![key(egui::Key::ArrowDown, egui::Modifiers::NONE)],
+        );
+        frame(
+            &mut viewer,
+            vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
+        );
+        assert!(viewer.folder_find.is_none());
+        assert_eq!(viewer.file, Some(temp.path().join("b-HOLIDAY.jpg")));
+        assert_eq!(viewer.neighbor(true), Some(temp.path().join("c.png")));
+    }
+}

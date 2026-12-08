@@ -1,5 +1,8 @@
 //! Crop and flip the working image without changing the disk source.
-use super::{Canvas, Decoded, Loaded, Reply, Viewer, canvas, egui, post};
+use super::{
+    Canvas, Decoded, ExportImage, ExportKind, Loaded, Reply, Size, Viewer, canvas, egui, output,
+    post,
+};
 use crate::crop::{CropAction, CropSelection};
 use std::{collections::VecDeque, sync::Arc};
 
@@ -103,6 +106,13 @@ impl Viewer {
         self.edit_history = EditHistory::default();
         self.editing_image = false;
         self.crop = None;
+        if self
+            .export
+            .as_ref()
+            .is_some_and(|options| matches!(options.kind, ExportKind::Resize))
+        {
+            self.export = None;
+        }
         self.light_color = None;
     }
 
@@ -179,6 +189,29 @@ impl Viewer {
                     Arc::new(Decoded {
                         pixels,
                         format: crop.preview.format.clone(),
+                    }),
+                    max_side,
+                )
+            });
+            post(Reply::ImageEdited {
+                token,
+                result,
+                keep_view: false,
+            });
+        });
+    }
+
+    pub(super) fn resize_image(&mut self, ctx: &egui::Context, image: ExportImage, size: Size) {
+        self.editing_image = true;
+        let token = self.image_request;
+        let max_side = self.max_texture_side;
+        let post = post(self.sender.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let result = output::render(&image.source.pixels, image.angle, size).map(|pixels| {
+                Loaded::new(
+                    Arc::new(Decoded {
+                        pixels,
+                        format: image.source.format.clone(),
                     }),
                     max_side,
                 )
@@ -334,6 +367,99 @@ mod tests {
         let _ = ctx.run(input, |ctx| viewer.shortcuts(ctx));
     }
 
+    fn click_dialog(
+        v: &mut Viewer,
+        ctx: &egui::Context,
+        show: fn(&mut Viewer, &egui::Context),
+        label: &str,
+    ) {
+        let frame = |v: &mut Viewer, events| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(680., 420.),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| show(v, ctx),
+            )
+        };
+        frame(v, vec![]);
+        let out = frame(v, vec![]);
+        let pos = out
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.job.text == label => {
+                    Some(t.pos + t.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing {label}"));
+        frame(v, vec![egui::Event::PointerMoved(pos)]);
+        for pressed in [true, false] {
+            frame(
+                v,
+                vec![egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+            );
+        }
+    }
+
+    #[test]
+    fn resize_applies_to_the_rotated_working_image_and_round_trips_history() {
+        let ctx = egui::Context::default();
+        let mut viewer = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("photo.png");
+        let pixels =
+            image::RgbaImage::from_fn(20, 12, |x, y| image::Rgba([x as u8, y as u8, 22, 200]));
+        pixels.save(&path).unwrap();
+        viewer.open_file(path.clone());
+        settle(&mut viewer, &ctx);
+        viewer.canvas.rotate_by(90.);
+        for apply in [false, true] {
+            viewer.apply_image_edit(&ctx, crate::chrome::EditAction::Resize);
+            click_dialog(&mut viewer, &ctx, Viewer::export_options, "Apply Resize");
+            assert!(
+                viewer.export.is_some(),
+                "an unchanged size cannot be applied"
+            );
+            click_dialog(&mut viewer, &ctx, Viewer::export_options, "50%");
+            click_dialog(
+                &mut viewer,
+                &ctx,
+                Viewer::export_options,
+                if apply { "Apply Resize" } else { "Cancel" },
+            );
+            assert!(viewer.export.is_none());
+            settle(&mut viewer, &ctx);
+            if !apply {
+                assert!(!viewer.edit_history.can_undo());
+                assert_eq!(viewer.picture.as_ref().unwrap().0.pixels, pixels);
+            }
+        }
+        let resized = viewer.picture.as_ref().unwrap().0.clone();
+        assert_eq!(resized.pixels.dimensions(), (6, 10));
+        assert_eq!(viewer.canvas.angle, 0.);
+        viewer.step_edit_history(false);
+        assert_eq!(viewer.picture.as_ref().unwrap().0.pixels, pixels);
+        assert_eq!(viewer.canvas.angle, 90.);
+        assert!(!viewer.edit_history.can_undo());
+        viewer.step_edit_history(true);
+        assert_eq!(viewer.picture.as_ref().unwrap().0.pixels, resized.pixels);
+        assert_eq!(image::open(path).unwrap().to_rgba8(), pixels);
+    }
+
     #[test]
     fn crop_dialog_trims_an_existing_rotation_as_one_undoable_edit() {
         let ctx = egui::Context::default();
@@ -351,49 +477,15 @@ mod tests {
             super::super::load_texture(&ctx, "source", &source.pixels),
         ));
         viewer.canvas.rotate_by(10.);
-        let frame = |v: &mut Viewer, events| {
-            ctx.run(
-                egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        egui::vec2(680., 420.),
-                    )),
-                    events,
-                    ..Default::default()
-                },
-                |ctx| v.show_crop(ctx),
-            )
-        };
-        let click = |v: &mut Viewer, label| {
-            let out = frame(v, vec![]);
-            let pos = out
-                .shapes
-                .iter()
-                .find_map(|s| match &s.shape {
-                    egui::Shape::Text(t) if t.galley.job.text == label => {
-                        Some(t.pos + t.galley.size() * 0.5)
-                    }
-                    _ => None,
-                })
-                .unwrap_or_else(|| panic!("missing {label}"));
-            frame(v, vec![egui::Event::PointerMoved(pos)]);
-            for pressed in [true, false] {
-                frame(
-                    v,
-                    vec![egui::Event::PointerButton {
-                        pos,
-                        button: egui::PointerButton::Primary,
-                        pressed,
-                        modifiers: egui::Modifiers::NONE,
-                    }],
-                );
-            }
-        };
         for apply in [false, true] {
             viewer.start_crop(&ctx);
-            frame(&mut viewer, vec![]);
-            click(&mut viewer, "Trim empty corners");
-            click(&mut viewer, if apply { "Apply Crop" } else { "Cancel" });
+            click_dialog(&mut viewer, &ctx, Viewer::show_crop, "Trim empty corners");
+            click_dialog(
+                &mut viewer,
+                &ctx,
+                Viewer::show_crop,
+                if apply { "Apply Crop" } else { "Cancel" },
+            );
             assert!(viewer.crop.is_none());
             settle(&mut viewer, &ctx);
             if !apply {

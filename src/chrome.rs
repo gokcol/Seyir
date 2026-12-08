@@ -45,6 +45,7 @@ pub(crate) enum Icon {
 }
 
 pub(crate) enum EditAction {
+    Resize,
     LightColor,
     Crop,
     FlipHorizontal,
@@ -582,6 +583,9 @@ fn edit_panel(
     if crop.clicked() {
         ui.close();
         return Some(EditAction::Crop);
+    }
+    if menu_item(ui, Icon::Fit, "Resize Image…", tools.enabled, "") {
+        return Some(EditAction::Resize);
     }
     if menu_item(ui, Icon::LightColor, "Light & Color…", tools.enabled, "") {
         return Some(EditAction::LightColor);

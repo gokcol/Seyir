@@ -27,6 +27,8 @@ use std::{
 mod favourites;
 #[path = "viewer_files.rs"]
 mod files;
+#[path = "folder_find.rs"]
+mod folder_find;
 #[path = "viewer_edit.rs"]
 mod image_edit;
 #[path = "light_color.rs"]
@@ -87,6 +89,7 @@ struct Picker {
 
 #[derive(Clone, Copy)]
 enum ExportKind {
+    Resize,
     Copy,
     SaveAs,
 }
@@ -195,7 +198,9 @@ pub struct Viewer {
     favourites: favourites::Favourites,
     folder: Option<PathBuf>,
     entries: Vec<Entry>,
-    preview_first_file: bool,
+    preview_folder_image: bool,
+    folder_find: Option<folder_find::Find>,
+    folder_places: folder_find::Places,
     picture: Option<(Arc<Decoded>, egui::TextureHandle)>,
     original: Option<Arc<Decoded>>,
     edit_history: image_edit::EditHistory,
@@ -327,7 +332,9 @@ impl Viewer {
             favourites: favourites::Favourites::load(),
             folder: None,
             entries: Vec::new(),
-            preview_first_file: false,
+            preview_folder_image: false,
+            folder_find: None,
+            folder_places: folder_find::Places::load(),
             picture: None,
             original: None,
             edit_history: Default::default(),
@@ -389,10 +396,11 @@ impl Viewer {
                             }
                             self.status.clear();
                             self.error = false;
-                            if let Some(path) = &self.file
-                                && let Err(error) = self.recents.record(path)
-                            {
-                                eprintln!("Could not save recent images: {error}");
+                            if let Some(path) = &self.file {
+                                self.folder_places.record(path);
+                                if let Err(error) = self.recents.record(path) {
+                                    eprintln!("Could not save recent images: {error}");
+                                }
                             }
                             self.prepare_neighbors();
                         }
@@ -407,13 +415,11 @@ impl Viewer {
                         work::sort_entries(&mut items, self.sort_newest);
                         self.entries = items;
                         self.focus_folder_file = true;
-                        if self.preview_first_file
+                        if self.preview_folder_image
                             && self.file.is_none()
                             && let Some(path) = self
-                                .entries
-                                .iter()
-                                .find(|entry| !entry.directory)
-                                .map(|entry| entry.path.clone())
+                                .folder_places
+                                .selection(self.folder.as_deref(), &self.entries)
                         {
                             self.open_file(path);
                         } else {
@@ -596,13 +602,14 @@ impl Viewer {
         self.image_request = self.image_request.wrapping_add(1);
         self.clear_info();
         self.index_folder(path);
-        self.preview_first_file = true;
+        self.preview_folder_image = true;
     }
 
     fn index_folder(&mut self, path: PathBuf) {
+        self.folder_find = None;
         self.folder = Some(path);
         self.entries.clear();
-        self.preview_first_file = false;
+        self.preview_folder_image = false;
         self.refresh_folder();
     }
 
@@ -648,7 +655,7 @@ impl Viewer {
         {
             self.index_folder(parent.to_owned());
         }
-        self.preview_first_file = false;
+        self.preview_folder_image = false;
         self.boundary_hint = None;
         self.file = Some(path.clone());
         self.picture = None;
@@ -1064,6 +1071,7 @@ impl Viewer {
 
     fn open_export(&mut self, kind: ExportKind) {
         let busy = match kind {
+            ExportKind::Resize => !self.can_transform_image(),
             ExportKind::Copy => self.copying,
             ExportKind::SaveAs => self.saving_image || self.picker.is_some(),
         };
@@ -1129,6 +1137,7 @@ impl Viewer {
             return;
         };
         let (title, submit, glyph) = match options.kind {
+            ExportKind::Resize => ("Resize Image", "Apply Resize", Glyph::Image),
             ExportKind::Copy => ("Copy Image", "Copy", Glyph::Copy),
             ExportKind::SaveAs => ("Save Image As", "Choose File…", Glyph::Export),
         };
@@ -1139,9 +1148,16 @@ impl Viewer {
                 ui.set_width(306.);
                 dialog_title(ui, glyph, title, Some(&path_name(&image.path)));
                 ui.add_space(12.);
-                ui.strong("Output size");
+
                 let dimensions =
                     canvas::oriented_size(image.source.pixels.dimensions(), image.angle);
+                if matches!(options.kind, ExportKind::Resize) {
+                    ui.label(format!(
+                        "Current size: {} × {} px",
+                        dimensions.0, dimensions.1
+                    ));
+                }
+                ui.strong("Output size");
                 let size = &mut options.size;
                 ui.horizontal_wrapped(|ui| {
                     ui.selectable_value(size, Size::Original, "Original");
@@ -1181,10 +1197,11 @@ impl Viewer {
                 }
                 ui.add_space(12.);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let can_apply = preview.is_ok_and(|new_size| {
+                        !matches!(options.kind, ExportKind::Resize) || new_size != dimensions
+                    });
                     let proceed = ui
-                        .add_enabled_ui(preview.is_ok(), |ui| {
-                            dialog_button(ui, glyph, submit, true)
-                        })
+                        .add_enabled_ui(can_apply, |ui| dialog_button(ui, glyph, submit, true))
                         .inner
                         .clicked();
                     if dialog_button(ui, Glyph::Close, "Cancel", false).clicked() {
@@ -1197,6 +1214,7 @@ impl Viewer {
         if response.inner {
             let options = self.export.take().expect("open output options");
             match options.kind {
+                ExportKind::Resize => self.resize_image(ctx, options.image, options.size),
                 ExportKind::Copy => self.copy_image(ctx, options.image, options.size, false),
                 ExportKind::SaveAs => self.pick_export_path(options.image, options.size),
             }
@@ -1288,7 +1306,8 @@ impl Viewer {
     }
 
     fn image_dialog_open(&self) -> bool {
-        self.file_controls.modal_open()
+        self.folder_find.is_some()
+            || self.file_controls.modal_open()
             || self.picker.is_some()
             || self.export.is_some()
             || self.save_confirmation.is_some()
@@ -1322,6 +1341,15 @@ impl Viewer {
                 self.apply_image_edit(ctx, action);
                 return;
             }
+        }
+        if !self.settings_open
+            && !text_focused
+            && !egui::Popup::is_any_open(ctx)
+            && self.can_find_in_folder()
+            && ctx.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::F))
+        {
+            self.start_folder_find();
+            return;
         }
         let fullscreen = ctx.input(|input| input.viewport().fullscreen == Some(true));
         let pressed = |key| ctx.input(|input| input.key_pressed(key));
@@ -2174,6 +2202,7 @@ impl eframe::App for Viewer {
         } else if self.crop.is_some() {
             self.show_crop(ctx);
         }
+        self.show_folder_find(ctx);
         self.show_file_controls(ctx);
         self.sync_native_menu(ctx);
         if self.image_request != previous_image_request {
@@ -2830,6 +2859,10 @@ impl Viewer {
         match action {
             EditAction::LightColor => self.start_light_color(ctx),
             EditAction::Crop => self.start_crop(ctx),
+            EditAction::Resize => {
+                self.stop_slideshow(ctx);
+                self.open_export(ExportKind::Resize);
+            }
             EditAction::FlipHorizontal => self.flip_image(ctx, true),
             EditAction::FlipVertical => self.flip_image(ctx, false),
             EditAction::Undo => self.step_edit_history(false),
@@ -2881,6 +2914,19 @@ impl Viewer {
         use crate::chrome::{Icon, menu_item};
 
         self.open_actions(ui);
+        let find_key = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
+            egui::Modifiers::COMMAND,
+            egui::Key::F,
+        ));
+        if menu_item(
+            ui,
+            Icon::OpenFolder,
+            folder_find::TITLE,
+            self.can_find_in_folder(),
+            &find_key,
+        ) {
+            self.start_folder_find();
+        }
         ui.separator();
         self.file_management_actions(ui);
         ui.separator();
@@ -3528,6 +3574,7 @@ mod tests {
         let check_menu = |output: &egui::FullOutput| {
             let names = [
                 "Crop…",
+                "Resize Image…",
                 "Light & Color…",
                 "Flip Horizontal",
                 "Flip Vertical",
@@ -3726,6 +3773,7 @@ mod tests {
         frame(&mut viewer, 0.5, key(Key::ArrowRight, Modifiers::NONE));
         let edit = frame(&mut viewer, 0.6, vec![]);
         assert!(has(&edit, "Crop…"));
+        assert!(has(&edit, "Resize Image…"));
         frame(&mut viewer, 0.7, key(Key::Enter, Modifiers::NONE));
         assert!(viewer.crop.take().is_some());
         assert!(!egui::Popup::is_any_open(&ctx));

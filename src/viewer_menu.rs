@@ -12,6 +12,7 @@ use std::{path::PathBuf, sync::Arc};
 enum Command {
     OpenImage,
     OpenFolder,
+    FindInFolder,
     Save,
     SaveAs,
     Print,
@@ -21,6 +22,7 @@ enum Command {
     Copy,
     CopyResized,
     Crop,
+    Resize,
     LightColor,
     Rotate(f32),
     Flip(bool),
@@ -42,6 +44,7 @@ enum Command {
 impl Command {
     fn label(self, viewer: &Viewer, ctx: &egui::Context) -> &'static str {
         match self {
+            Self::FindInFolder => super::folder_find::TITLE,
             Self::OpenImage => "Open Image…",
             Self::OpenFolder => "Open Folder…",
             Self::Save => "Save Image",
@@ -53,6 +56,7 @@ impl Command {
             Self::Copy => "Copy Image",
             Self::CopyResized => "Copy Resized…",
             Self::Crop => "Crop…",
+            Self::Resize => "Resize Image…",
             Self::LightColor => "Light && Color…",
             Self::Rotate(angle) if angle < 0. => "Rotate Left 90°",
             Self::Rotate(_) => "Rotate Right 90°",
@@ -85,6 +89,7 @@ impl Command {
 
     fn shortcut(self) -> Option<Accelerator> {
         let (modifiers, key) = match self {
+            Self::FindInFolder => (CMD_OR_CTRL, Code::KeyF),
             Self::OpenImage => (CMD_OR_CTRL, Code::KeyO),
             Self::Save => (CMD_OR_CTRL, Code::KeyS),
             Self::SaveAs => (CMD_OR_CTRL | Modifiers::SHIFT, Code::KeyS),
@@ -105,6 +110,7 @@ impl Command {
         let show = v.slideshow.is_some();
         match self {
             Self::OpenImage | Self::OpenFolder | Self::Settings | Self::Playback => true,
+            Self::FindInFolder => v.can_find_in_folder(),
             Self::Save => v.can_save_image(),
             Self::SaveAs => picture && !v.saving_image,
             Self::Print => picture && !v.printing,
@@ -112,7 +118,7 @@ impl Command {
             Self::Undo => !editing_text && v.can_transform_image() && v.edit_history.can_undo(),
             Self::Redo => !editing_text && v.can_transform_image() && v.edit_history.can_redo(),
             Self::Copy | Self::CopyResized => !editing_text && picture && !v.copying,
-            Self::Crop | Self::LightColor | Self::Rotate(_) | Self::Flip(_) => {
+            Self::Crop | Self::Resize | Self::LightColor | Self::Rotate(_) | Self::Flip(_) => {
                 v.can_transform_image()
             }
             Self::Fit | Self::Actual | Self::Zoom(_) => picture,
@@ -135,6 +141,7 @@ impl Command {
         match self {
             Self::OpenImage => v.pick(PickKind::Image),
             Self::OpenFolder => v.pick(PickKind::Folder),
+            Self::FindInFolder => v.start_folder_find(),
             Self::Save => v.confirm_save_image(),
             Self::SaveAs => v.open_export(ExportKind::SaveAs),
             Self::Print => v.print_image(ctx),
@@ -144,6 +151,7 @@ impl Command {
             Self::Copy => v.copy(ctx, false),
             Self::CopyResized => v.open_export(ExportKind::Copy),
             Self::Crop => v.apply_image_edit(ctx, EditAction::Crop),
+            Self::Resize => v.apply_image_edit(ctx, EditAction::Resize),
             Self::LightColor => v.apply_image_edit(ctx, EditAction::LightColor),
             Self::Flip(true) => v.apply_image_edit(ctx, EditAction::FlipHorizontal),
             Self::Flip(false) => v.apply_image_edit(ctx, EditAction::FlipVertical),
@@ -248,6 +256,7 @@ impl MenuBar {
         let file = Submenu::new("&File", true);
         self.add(&file, &[OpenImage, OpenFolder], v, ctx)?;
         file.append(&self.recent_menu)?;
+        self.add(&file, &[FindInFolder], v, ctx)?;
         file.append(&separator())?;
         self.add(&file, &[Save, SaveAs], v, ctx)?;
         file.append(&separator())?;
@@ -266,6 +275,7 @@ impl MenuBar {
             &edit,
             &[
                 Crop,
+                Resize,
                 LightColor,
                 Rotate(-90.),
                 Rotate(90.),

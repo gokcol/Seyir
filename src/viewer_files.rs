@@ -334,6 +334,7 @@ impl Viewer {
         if self.info.visible {
             self.read_info();
         }
+        self.folder_places.record(path);
         if let Err(e) = self.recents.record(path) {
             eprintln!("Could not save recent images: {e}");
         }
@@ -342,6 +343,7 @@ impl Viewer {
     }
 
     fn forget_file(&mut self, path: &Path) {
+        self.folder_places.forget(path);
         self.thumbnails.images.remove(path);
         self.thumbnails.order.retain(|p| p != path);
         if let Err(e) = self.recents.forget(path) {
@@ -365,7 +367,7 @@ impl Viewer {
                 self.loading = false;
                 self.error = false;
                 self.status.clear();
-                self.preview_first_file = true;
+                self.preview_folder_image = true;
             }
         }
         if self.folder.as_deref() == path.parent() {

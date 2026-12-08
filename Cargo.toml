@@ -1,6 +1,6 @@
 [package]
 name = "seyir"
-version = "2.1.0"
+version = "2.1.1"
 edition = "2024"
 rust-version = "1.93"
 description = "A fast, folder-first image viewer for macOS and Windows"
