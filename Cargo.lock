@@ -2829,7 +2829,7 @@ dependencies = [
 
 [[package]]
 name = "seyir"
-version = "2.1.1"
+version = "2.2.0"
 dependencies = [
  "arboard",
  "chrono",
@@ -2837,6 +2837,7 @@ dependencies = [
  "directories",
  "eframe",
  "embed-resource",
+ "fastrand",
  "flate2",
  "image",
  "libc",

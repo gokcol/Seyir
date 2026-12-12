@@ -73,6 +73,8 @@ pub(crate) struct Preferences {
     pub folder: Option<bool>,
     pub image_info: bool,
     pub loop_browsing: bool,
+    pub lock_zoom: bool,
+    pub thumbnail_size: ThumbnailSize,
     pub browse_transition: TransitionStyle,
     pub slideshow: SlideshowDefaults,
 }
@@ -81,6 +83,7 @@ pub(crate) struct Preferences {
 pub(crate) struct SlideshowDefaults {
     pub seconds: u32,
     pub repeat: bool,
+    pub shuffle: bool,
     pub transition: TransitionStyle,
 }
 
@@ -89,6 +92,7 @@ impl Default for SlideshowDefaults {
         Self {
             seconds: 3,
             repeat: true,
+            shuffle: false,
             transition: TransitionStyle::Fade,
         }
     }
@@ -102,8 +106,37 @@ impl Default for Preferences {
             folder: None,
             image_info: false,
             loop_browsing: true,
+            lock_zoom: false,
+            thumbnail_size: ThumbnailSize::Medium,
             browse_transition: TransitionStyle::default(),
             slideshow: SlideshowDefaults::default(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ThumbnailSize {
+    Small,
+    Medium,
+    Large,
+}
+
+impl ThumbnailSize {
+    pub const ALL: [Self; 3] = [Self::Small, Self::Medium, Self::Large];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Small => "Small",
+            Self::Medium => "Medium",
+            Self::Large => "Large",
+        }
+    }
+
+    pub fn scale(self) -> f32 {
+        match self {
+            Self::Small => 0.75,
+            Self::Medium => 1.,
+            Self::Large => 1.6,
         }
     }
 }
@@ -154,6 +187,16 @@ impl Preferences {
                 }
                 "folder" => preferences.folder = show_or_hide(value),
                 "image-info" => preferences.image_info = show_or_hide(value).unwrap_or(false),
+                "lock-zoom" => preferences.lock_zoom = value == "true",
+                "thumbnail-size" => {
+                    if let Some(size) = ThumbnailSize::ALL
+                        .into_iter()
+                        .find(|size| size.label() == value)
+                    {
+                        preferences.thumbnail_size = size;
+                    }
+                }
+                "slideshow-shuffle" => preferences.slideshow.shuffle = value == "true",
                 "loop-browsing" => {
                     if let Ok(enabled) = value.parse() {
                         preferences.loop_browsing = enabled;
@@ -213,6 +256,13 @@ impl Preferences {
             self.browse_transition.id()
         )?;
         writeln!(replacement, "slideshow-seconds={}", self.slideshow.seconds)?;
+        writeln!(replacement, "lock-zoom={}", self.lock_zoom)?;
+        writeln!(
+            replacement,
+            "thumbnail-size={}",
+            self.thumbnail_size.label()
+        )?;
+        writeln!(replacement, "slideshow-shuffle={}", self.slideshow.shuffle)?;
         writeln!(replacement, "slideshow-repeat={}", self.slideshow.repeat)?;
         writeln!(
             replacement,
@@ -234,8 +284,7 @@ fn show_or_hide(value: &str) -> Option<bool> {
 }
 
 fn preference_path() -> Option<PathBuf> {
-    let dirs = directories::ProjectDirs::from("io.github", "gokcol", "Seyir")?;
-    Some(dirs.config_dir().join("layout"))
+    crate::path_list::config_path("layout")
 }
 
 pub(crate) fn choices(ui: &mut Ui, current: Layout) -> Option<Layout> {
@@ -382,10 +431,13 @@ mod tests {
                 folder: Some(false),
                 image_info: true,
                 loop_browsing: false,
+                lock_zoom: true,
+                thumbnail_size: super::ThumbnailSize::Large,
                 browse_transition: crate::canvas::TransitionStyle::Wipe,
                 slideshow: super::SlideshowDefaults {
                     seconds: 16,
                     repeat: false,
+                    shuffle: true,
                     transition: crate::canvas::TransitionStyle::Push,
                 },
             };

@@ -21,6 +21,11 @@ pub(crate) enum Glyph {
     Interface,
     Play,
     Pause,
+    Light,
+    Color,
+    Detail,
+    Enhance,
+    Greyscale,
 }
 
 pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
@@ -32,6 +37,47 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
         painter.line(points.iter().map(|&(x, y)| pos(x, y)).collect(), stroke);
     };
     match kind {
+        Glyph::Light => {
+            painter.circle_stroke(rect.center(), 4. * scale, stroke);
+            for i in 0..8 {
+                let ray = Vec2::angled(i as f32 * std::f32::consts::FRAC_PI_4) * scale;
+                painter.line_segment(
+                    [rect.center() + ray * 6.5, rect.center() + ray * 9.],
+                    stroke,
+                );
+            }
+        }
+        Glyph::Color => {
+            for center in [pos(0., -3.5), pos(-4., 3.), pos(4., 3.)] {
+                painter.circle_stroke(center, 4.7 * scale, stroke);
+            }
+        }
+        Glyph::Detail => line(&[(-8., 7.), (0., -7.), (8., 7.), (-8., 7.)]),
+        Glyph::Enhance => {
+            line(&[
+                (-2., -6.),
+                (0., -1.),
+                (5., 1.),
+                (0., 3.),
+                (-2., 8.),
+                (-4., 3.),
+                (-9., 1.),
+                (-4., -1.),
+                (-2., -6.),
+            ]);
+            line(&[(3., -6.), (9., -6.)]);
+            line(&[(6., -9.), (6., -3.)]);
+        }
+        Glyph::Greyscale => {
+            painter.circle_stroke(rect.center(), 7.5 * scale, stroke);
+            let half = (0..=12)
+                .map(|i| {
+                    let angle = std::f32::consts::PI * (i as f32 / 12. + 0.5);
+                    pos(7.5 * angle.cos(), 7.5 * angle.sin())
+                })
+                .collect();
+            painter.add(egui::Shape::convex_polygon(half, ink, Stroke::NONE));
+        }
         Glyph::Folder => {
             line(&[
                 (-8., 6.),

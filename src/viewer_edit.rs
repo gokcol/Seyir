@@ -103,6 +103,7 @@ impl EditHistory {
 impl Viewer {
     pub(super) fn clear_image_edits(&mut self) {
         self.original = None;
+        self.animation = None;
         self.edit_history = EditHistory::default();
         self.editing_image = false;
         self.crop = None;
@@ -134,6 +135,32 @@ impl Viewer {
 
     pub(super) fn can_transform_image(&self) -> bool {
         self.picture.is_some() && !self.editing_image && !self.saving_image && !self.info.saving
+    }
+
+    pub(super) fn revert_image(&mut self, ctx: &egui::Context) {
+        if !self.can_transform_image() {
+            return;
+        }
+        if !self.has_pixel_edits() {
+            let before = self.canvas.angle;
+            self.canvas.angle = 0.;
+            self.finish_edit_controls(ctx, before, None);
+            return;
+        }
+        let Some(original) = self.original.clone() else {
+            return;
+        };
+        self.editing_image = true;
+        let token = self.image_request;
+        let max_side = self.max_texture_side;
+        let post = post(self.sender.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            post(Reply::ImageEdited {
+                token,
+                result: Ok(Loaded::new(original, max_side)),
+                keep_view: false,
+            })
+        });
     }
 
     pub(super) fn start_crop(&mut self, ctx: &egui::Context) {
@@ -269,6 +296,9 @@ impl Viewer {
         self.light_color = None;
         match result {
             Ok(loaded) => {
+                if let Some(player) = &mut self.animation {
+                    player.paused = true;
+                }
                 let texture = self.texture(ctx, &loaded);
                 let previous = self.picture.replace((loaded.image, texture));
                 let canvas = if keep_view {
@@ -340,7 +370,7 @@ mod tests {
 
     fn settle(viewer: &mut Viewer, ctx: &egui::Context) {
         let start = Instant::now();
-        while viewer.loading || viewer.editing_image {
+        while viewer.loading || viewer.editing_image || viewer.saving_image || viewer.info.saving {
             viewer.receive(ctx);
             assert!(
                 start.elapsed() < Duration::from_secs(5),
@@ -410,6 +440,241 @@ mod tests {
                 }],
             );
         }
+    }
+
+    #[test]
+    fn shortcut_help_suspends_browsing_and_closes_at_minimum_window_size() {
+        let ctx = egui::Context::default();
+        let mut viewer = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        key(&mut viewer, &ctx, egui::Modifiers::NONE, egui::Key::F1);
+        assert!(viewer.shortcuts_open);
+        assert!(viewer.image_dialog_open());
+        click_dialog(&mut viewer, &ctx, Viewer::show_shortcuts, "Close");
+        assert!(!viewer.shortcuts_open);
+    }
+
+    #[test]
+    fn leaving_a_rotated_image_waits_for_cancel_discard_or_successful_save() {
+        let ctx = egui::Context::default();
+        let mut viewer = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("one.png");
+        let second = dir.path().join("two.png");
+        let pixels = image::RgbaImage::new(8, 4);
+        pixels.save(&first).unwrap();
+        pixels.save(&second).unwrap();
+        viewer.open_file(first.clone());
+        settle(&mut viewer, &ctx);
+        viewer.canvas.rotate_by(90.);
+        viewer.canvas.set_zoom(2.);
+        viewer.lock_zoom = true;
+        viewer.browse_image(second.clone());
+        assert_eq!(viewer.file.as_ref(), Some(&first));
+        click_dialog(&mut viewer, &ctx, Viewer::unsaved_prompt, "Cancel");
+        assert!(viewer.pending_leave.is_none());
+        assert_eq!(viewer.canvas.angle, 90.);
+        viewer.open_file(second.clone());
+        click_dialog(&mut viewer, &ctx, Viewer::unsaved_prompt, "Discard");
+        settle(&mut viewer, &ctx);
+        assert_eq!(viewer.file.as_ref(), Some(&second));
+        assert_eq!(viewer.canvas.zoom, Some(2.));
+        assert_eq!(viewer.canvas.angle, 0.);
+        assert_eq!(image::image_dimensions(&first).unwrap(), (8, 4));
+
+        viewer.lock_zoom = false;
+        viewer.canvas.rotate_by(90.);
+        viewer.open_file(first.clone());
+        std::fs::remove_file(&second).unwrap();
+        click_dialog(&mut viewer, &ctx, Viewer::unsaved_prompt, "Save");
+        settle(&mut viewer, &ctx);
+        assert!(viewer.error && viewer.pending_leave.is_some());
+        assert_eq!(viewer.file.as_ref(), Some(&second));
+        assert_eq!(viewer.canvas.angle, 90.);
+        pixels.save(&second).unwrap();
+        click_dialog(&mut viewer, &ctx, Viewer::unsaved_prompt, "Save");
+        settle(&mut viewer, &ctx);
+        assert!(viewer.pending_leave.is_none());
+        assert_eq!(viewer.file.as_ref(), Some(&first));
+        assert_eq!(viewer.canvas.zoom, None);
+        assert_eq!(image::image_dimensions(&second).unwrap(), (4, 8));
+    }
+
+    #[test]
+    fn animation_pauses_for_edits_and_releases_frames_on_navigation() {
+        use image::{
+            Frame, Rgba, RgbaImage,
+            codecs::gif::{GifEncoder, Repeat},
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("loop.gif");
+        {
+            let mut encoder = GifEncoder::new(std::fs::File::create(&path).unwrap());
+            encoder.set_repeat(Repeat::Infinite).unwrap();
+            for v in [40, 90] {
+                encoder
+                    .encode_frame(Frame::new(RgbaImage::from_pixel(
+                        2,
+                        2,
+                        Rgba([v, 0, 0, 255]),
+                    )))
+                    .unwrap();
+            }
+        }
+        let ctx = egui::Context::default();
+        let mut viewer = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        viewer.recents = Default::default();
+        viewer.open_file(path);
+        settle(&mut viewer, &ctx);
+        let tick = |v: &mut Viewer, time| {
+            let _ = ctx.run(
+                egui::RawInput {
+                    time: Some(time),
+                    ..Default::default()
+                },
+                |ctx| v.tick_animation(ctx),
+            );
+        };
+        let color = |v: &Viewer| v.picture.as_ref().unwrap().0.pixels[(0, 0)][0];
+        key(&mut viewer, &ctx, egui::Modifiers::NONE, egui::Key::Space);
+        tick(&mut viewer, 1.);
+        assert!(viewer.animation.as_ref().unwrap().paused);
+        assert_eq!(color(&viewer), 40);
+        key(&mut viewer, &ctx, egui::Modifiers::NONE, egui::Key::Space);
+        let start = Instant::now();
+        while color(&viewer) != 90 {
+            tick(&mut viewer, 2.);
+            assert!(start.elapsed() < Duration::from_secs(5));
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(!viewer.has_pixel_edits());
+        viewer.flip_image(&ctx, true);
+        settle(&mut viewer, &ctx);
+        tick(&mut viewer, 3.);
+        assert!(viewer.has_pixel_edits() && viewer.animation.as_ref().unwrap().paused);
+        assert_eq!(color(&viewer), 90);
+        viewer.step_edit_history(false);
+        assert!(!viewer.has_pixel_edits());
+        let still = dir.path().join("still.png");
+        RgbaImage::new(1, 1).save(&still).unwrap();
+        viewer.open_file(still);
+        settle(&mut viewer, &ctx);
+        tick(&mut viewer, 4.);
+        assert!(viewer.animation.is_none());
+        assert_eq!(color(&viewer), 0);
+    }
+
+    #[test]
+    fn comparison_pins_left_tracks_zoom_and_browses_right() {
+        use egui::{Key, Modifiers as M};
+        let ctx = egui::Context::default();
+        let mut viewer = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        viewer.recents = Default::default();
+        let dir = tempfile::tempdir().unwrap();
+        for n in 1..=3 {
+            image::RgbaImage::from_pixel(200, 150, image::Rgba([n, 0, 0, 255]))
+                .save(dir.path().join(format!("{n}.png")))
+                .unwrap();
+        }
+        viewer.open_file(dir.path().join("1.png"));
+        settle(&mut viewer, &ctx);
+        viewer.entries = crate::work::folder(dir.path()).unwrap();
+        let pinned = viewer.picture.as_ref().unwrap().1.id();
+        viewer.canvas.set_zoom(2.);
+        key(&mut viewer, &ctx, M::NONE, Key::C);
+        settle(&mut viewer, &ctx);
+        assert_eq!(viewer.reference.as_ref().unwrap().texture.id(), pinned);
+        assert_eq!(viewer.file, Some(dir.path().join("2.png")));
+        assert_eq!(viewer.canvas.zoom_ratio(), 2.);
+        viewer.canvas.set_zoom(3.);
+        let paint = |v: &mut Viewer| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(720., 400.),
+                    )),
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| v.image_stage(ui, false));
+                },
+            )
+        };
+        viewer.transition = None;
+        let out = paint(&mut viewer);
+        let middle = |id| {
+            out.shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Mesh(mesh) if mesh.texture_id == id => {
+                        Some(s.clip_rect.center().x)
+                    }
+                    _ => None,
+                })
+                .expect("visible photo")
+        };
+        assert!(middle(pinned) < middle(viewer.picture.as_ref().unwrap().1.id()));
+        assert_eq!(viewer.reference.as_ref().unwrap().canvas.zoom_ratio(), 3.);
+        key(&mut viewer, &ctx, M::NONE, Key::ArrowRight);
+        settle(&mut viewer, &ctx);
+        assert_eq!(viewer.file, Some(dir.path().join("3.png")));
+        assert_eq!(viewer.canvas.zoom_ratio(), 3.);
+        assert_eq!(viewer.reference.as_ref().unwrap().texture.id(), pinned);
+        key(&mut viewer, &ctx, M::NONE, Key::Escape);
+        assert!(viewer.reference.is_none());
+        assert_eq!(viewer.file, Some(dir.path().join("3.png")));
+    }
+
+    #[test]
+    fn revert_restores_the_loaded_image_and_undo_recovers_all_edits() {
+        use crate::chrome::EditAction;
+        let ctx = egui::Context::default();
+        let mut viewer = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        viewer.recents = Default::default();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("revert.png");
+        let pixels =
+            image::RgbaImage::from_fn(16, 8, |x, y| image::Rgba([x as u8, y as u8, 0, 255]));
+        pixels.save(&path).unwrap();
+        viewer.open_file(path.clone());
+        settle(&mut viewer, &ctx);
+        assert!(!viewer.image_edit_tools().can_revert);
+        viewer.canvas.rotate_by(90.);
+        viewer.apply_image_edit(&ctx, EditAction::Revert);
+        assert_eq!(viewer.canvas.angle, 0.);
+        viewer.step_edit_history(false);
+        assert_eq!(viewer.canvas.angle, 90.);
+        viewer.flip_image(&ctx, true);
+        settle(&mut viewer, &ctx);
+        viewer.canvas.rotate_by(45.);
+        let edited = viewer.picture.as_ref().unwrap().0.clone();
+        assert!(viewer.image_edit_tools().can_revert);
+        viewer.apply_image_edit(&ctx, EditAction::Revert);
+        settle(&mut viewer, &ctx);
+        assert!(!viewer.image_edit_tools().can_revert);
+        assert_eq!(viewer.picture.as_ref().unwrap().0.pixels, pixels);
+        viewer.step_edit_history(false);
+        assert_eq!(viewer.canvas.angle, 45.);
+        assert!(Arc::ptr_eq(&viewer.picture.as_ref().unwrap().0, &edited));
+        viewer.step_edit_history(true);
+        assert!(!viewer.has_pixel_edits());
+        assert_eq!(viewer.canvas.angle, 0.);
+        assert_eq!(image::open(path).unwrap().to_rgba8(), pixels);
     }
 
     #[test]
@@ -562,6 +827,9 @@ mod tests {
         assert!(!viewer.edit_history.can_redo());
         assert_eq!(image::open(&file).unwrap().to_rgba8(), saved.pixels);
         viewer.open_file(temp.path().join("next.png"));
+        assert!(viewer.pending_leave.is_some());
+        assert!(viewer.edit_history.can_undo());
+        viewer.continue_leaving(&ctx);
         assert!(!viewer.edit_history.can_undo() && !viewer.edit_history.can_redo());
     }
 }

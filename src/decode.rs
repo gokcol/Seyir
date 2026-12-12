@@ -7,6 +7,7 @@ use std::{
     sync::{Arc, Mutex, OnceLock},
 };
 
+pub(crate) mod animation;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "windows")]
@@ -100,14 +101,17 @@ pub(crate) fn decode(path: &Path) -> Result<Decoded, String> {
 pub(crate) fn thumbnail(path: &Path, max_edge: u32) -> Result<RgbaImage, String> {
     let max_edge = max_edge.clamp(1, MAX_THUMBNAIL_SIDE);
     // Use the same bounded SVG renderer for previews and full-size opens.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     if !svg_extension(path.extension().and_then(|ext| ext.to_str())) {
+        #[cfg(windows)]
+        use self::windows as native;
+        #[cfg(target_os = "macos")]
+        use macos as native;
         validate_file(fs::metadata(path).map_err(read_error)?)?;
-        if let Ok(pixels) = macos::thumbnail(path, max_edge) {
+        if let Ok(pixels) = native::thumbnail(path, max_edge) {
             return Ok(pixels);
         }
     }
-
     let pixels = decode(path)?.pixels;
     if pixels.width().max(pixels.height()) <= max_edge {
         return Ok(pixels);
@@ -157,7 +161,7 @@ fn decode_raster<R: std::io::BufRead + Seek>(
     })
 }
 
-fn decoder_limits() -> Limits {
+pub(crate) fn decoder_limits() -> Limits {
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_SIDE);
     limits.max_image_height = Some(MAX_SIDE);

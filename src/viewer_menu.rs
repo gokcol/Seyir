@@ -26,9 +26,16 @@ enum Command {
     LightColor,
     Rotate(f32),
     Flip(bool),
+    Revert,
     Fit,
     Actual,
     Zoom(f32),
+    ZoomLock,
+    Compare,
+    Animation,
+    Shortcuts,
+    #[cfg(target_os = "macos")]
+    Quit,
     FolderBrowser,
     Properties,
     Fullscreen,
@@ -61,7 +68,19 @@ impl Command {
             Self::Rotate(angle) if angle < 0. => "Rotate Left 90°",
             Self::Rotate(_) => "Rotate Right 90°",
             Self::Flip(true) => "Flip Horizontal",
+            Self::Revert => "Revert to Original",
             Self::Flip(false) => "Flip Vertical",
+            Self::Compare if viewer.reference.is_some() => "End Compare",
+            Self::Compare => "Compare Side by Side",
+            Self::Animation if viewer.animation.as_ref().is_some_and(|a| !a.paused) => {
+                "Pause Animation"
+            }
+            Self::Animation => "Play Animation",
+            Self::ZoomLock if viewer.lock_zoom => "Unlock Zoom While Browsing",
+            Self::ZoomLock => "Lock Zoom While Browsing",
+            #[cfg(target_os = "macos")]
+            Self::Quit => "Quit Seyir",
+            Self::Shortcuts => "Keyboard Shortcuts…",
             Self::Fit => "Fit Image",
             Self::Actual => "Actual Pixels",
             Self::Zoom(factor) if factor > 1. => "Zoom In",
@@ -99,6 +118,9 @@ impl Command {
             Self::Redo => (CMD_OR_CTRL, Code::KeyY),
             Self::Copy => (CMD_OR_CTRL, Code::KeyC),
             Self::Settings => (CMD_OR_CTRL, Code::Comma),
+            #[cfg(target_os = "macos")]
+            Self::Quit => (CMD_OR_CTRL, Code::KeyQ),
+            Self::Shortcuts => (Modifiers::empty(), Code::F1),
             Self::Fullscreen => (Modifiers::empty(), Code::F11),
             _ => return None,
         };
@@ -109,7 +131,16 @@ impl Command {
         let picture = v.picture.is_some();
         let show = v.slideshow.is_some();
         match self {
-            Self::OpenImage | Self::OpenFolder | Self::Settings | Self::Playback => true,
+            #[cfg(target_os = "macos")]
+            Self::Quit => true,
+            Self::Compare => !show && (picture || v.reference.is_some()),
+            Self::Animation => !show && v.animation.is_some() && !v.has_pixel_edits(),
+            Self::ZoomLock => !show,
+            Self::Shortcuts
+            | Self::OpenImage
+            | Self::OpenFolder
+            | Self::Settings
+            | Self::Playback => true,
             Self::FindInFolder => v.can_find_in_folder(),
             Self::Save => v.can_save_image(),
             Self::SaveAs => picture && !v.saving_image,
@@ -118,6 +149,7 @@ impl Command {
             Self::Undo => !editing_text && v.can_transform_image() && v.edit_history.can_undo(),
             Self::Redo => !editing_text && v.can_transform_image() && v.edit_history.can_redo(),
             Self::Copy | Self::CopyResized => !editing_text && picture && !v.copying,
+            Self::Revert => v.can_transform_image() && v.image_edit_tools().can_revert,
             Self::Crop | Self::Resize | Self::LightColor | Self::Rotate(_) | Self::Flip(_) => {
                 v.can_transform_image()
             }
@@ -155,11 +187,18 @@ impl Command {
             Self::LightColor => v.apply_image_edit(ctx, EditAction::LightColor),
             Self::Flip(true) => v.apply_image_edit(ctx, EditAction::FlipHorizontal),
             Self::Flip(false) => v.apply_image_edit(ctx, EditAction::FlipVertical),
+            Self::Revert => v.apply_image_edit(ctx, EditAction::Revert),
             Self::Rotate(angle) => {
                 let before = v.canvas.angle;
                 v.canvas.rotate_by(angle);
                 v.finish_edit_controls(ctx, before, None);
             }
+            #[cfg(target_os = "macos")]
+            Self::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Self::Compare => v.toggle_comparison(),
+            Self::Animation => v.toggle_animation(),
+            Self::ZoomLock => v.toggle_zoom_lock(),
+            Self::Shortcuts => v.shortcuts_open = true,
             Self::Fit => v.canvas.fit(),
             Self::Actual => v.canvas.set_zoom(1.),
             Self::Zoom(factor) => v.canvas.step_zoom(factor),
@@ -249,8 +288,9 @@ impl MenuBar {
                 &SystemItem::hide_others(None),
                 &SystemItem::show_all(None),
                 &separator(),
-                &SystemItem::quit(Some("Quit Seyir")),
             ])?;
+            // Route Cmd+Q through the same unsaved-edit check as the window close button.
+            self.add(&app, &[Quit], v, ctx)?;
             self.root.append(&app)?;
         }
         let file = Submenu::new("&File", true);
@@ -281,13 +321,21 @@ impl MenuBar {
                 Rotate(90.),
                 Flip(true),
                 Flip(false),
+                Revert,
             ],
             v,
             ctx,
         )?;
 
         let view = Submenu::new("&View", true);
-        self.add(&view, &[Fit, Actual, Zoom(1.25), Zoom(0.8)], v, ctx)?;
+        self.add(
+            &view,
+            &[Fit, Actual, Zoom(1.25), Zoom(0.8), ZoomLock],
+            v,
+            ctx,
+        )?;
+        view.append(&separator())?;
+        self.add(&view, &[Compare, Animation], v, ctx)?;
         view.append(&separator())?;
         self.add(&view, &[FolderBrowser, Properties, Fullscreen], v, ctx)?;
         #[cfg(windows)]
@@ -299,7 +347,10 @@ impl MenuBar {
         self.add(&slideshow, &[Start, Pause, Stop], v, ctx)?;
         slideshow.append(&separator())?;
         self.add(&slideshow, &[Playback], v, ctx)?;
-        self.root.append_items(&[&file, &edit, &view, &slideshow])?;
+        let help = Submenu::new("&Help", true);
+        self.add(&help, &[Shortcuts], v, ctx)?;
+        self.root
+            .append_items(&[&file, &edit, &view, &slideshow, &help])?;
         Ok(())
     }
 
@@ -444,7 +495,7 @@ impl Viewer {
     }
 }
 
-fn text_focused(ctx: &egui::Context) -> bool {
+pub(super) fn text_focused(ctx: &egui::Context) -> bool {
     ctx.memory(|m| m.focused())
         .is_some_and(|id| egui::TextEdit::load_state(ctx, id).is_some())
 }

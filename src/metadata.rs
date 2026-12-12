@@ -281,6 +281,22 @@ pub(super) fn io_error(error: std::io::Error) -> String {
     error.to_string()
 }
 
+pub(crate) fn date_taken(path: &Path) -> Option<chrono::NaiveDateTime> {
+    // Only inspect image headers. Loading editable XMP would read the entire file.
+    let file = File::open(path).ok()?;
+    let mut reader = image::ImageReader::new(BufReader::new(file))
+        .with_guessed_format()
+        .ok()?;
+    reader.limits(crate::decode::decoder_limits());
+    let exif = reader.into_decoder().ok()?.exif_metadata().ok()??;
+    exif_details(&exif).into_iter().find_map(|(name, value)| {
+        if name != "Date taken" {
+            return None;
+        }
+        chrono::NaiveDateTime::parse_from_str(value.trim(), "%Y:%m:%d %H:%M:%S").ok()
+    })
+}
+
 fn exif_details(bytes: &[u8]) -> Vec<(String, String)> {
     let bytes = bytes.strip_prefix(b"Exif\0\0").unwrap_or(bytes);
     let le = match bytes.get(..2) {

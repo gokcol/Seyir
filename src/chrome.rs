@@ -52,6 +52,7 @@ pub(crate) enum EditAction {
     FlipVertical,
     Undo,
     Redo,
+    Revert,
     OpenInBediz { rendered: bool },
     CopyToBediz,
 }
@@ -103,6 +104,7 @@ pub(crate) struct EditTools {
     pub enabled: bool,
     pub can_undo: bool,
     pub can_redo: bool,
+    pub can_revert: bool,
     pub bediz: BedizCommand,
 }
 
@@ -596,6 +598,16 @@ fn edit_panel(
             tools.show(ui)
         })
         .inner;
+    ui.separator();
+    if menu_item(
+        ui,
+        Icon::Undo,
+        "Revert to Original",
+        tools.enabled && tools.can_revert,
+        "",
+    ) {
+        return Some(EditAction::Revert);
+    }
     ui.separator();
     let rotation_label = ui
         .horizontal(|ui| {

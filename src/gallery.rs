@@ -31,11 +31,14 @@ pub(crate) fn filmstrip(
     file: Option<&Path>,
     images: &Images,
     focus: bool,
+    scale: f32,
 ) -> Outcome {
-    let stride = FILMSTRIP_CARD_WIDTH + GAP;
+    let extra_width = 60. * (scale - 1.);
+    let width = FILMSTRIP_CARD_WIDTH + extra_width;
+    let stride = width + GAP;
     let strip = egui::ScrollArea::horizontal()
         .id_salt("filmstrip-thumbnails")
-        .max_height(FILMSTRIP_HEIGHT)
+        .max_height(FILMSTRIP_HEIGHT * scale)
         .auto_shrink([false, true]);
     let strip = if focus {
         let offset = selected_offset(entries, file, 1, stride, ui.available_width());
@@ -46,19 +49,19 @@ pub(crate) fn filmstrip(
     let mut outcome = Outcome::default();
     strip.show_viewport(ui, |ui, viewport| {
         let content_width = ((entries.len() as f32 * stride) - GAP).max(0.0);
-        ui.set_min_size(egui::vec2(content_width, FILMSTRIP_HEIGHT));
+        ui.set_min_size(egui::vec2(content_width, FILMSTRIP_HEIGHT * scale));
         let origin = ui.min_rect().left_top() + egui::vec2(0.0, 2.0);
         for index in visible(viewport.min.x, viewport.max.x, stride, entries.len()) {
             let rect = Rect::from_min_size(
                 origin + egui::vec2(index as f32 * stride, 0.0),
-                egui::vec2(FILMSTRIP_CARD_WIDTH, FILMSTRIP_CARD_HEIGHT),
+                egui::vec2(width, FILMSTRIP_CARD_HEIGHT * scale),
             );
             let preview = Rect::from_center_size(
-                rect.left_center() + egui::vec2(37.0, 0.0),
-                egui::vec2(60.0, 46.0),
+                rect.left_center() + egui::vec2(37.0 + extra_width / 2., 0.0),
+                egui::vec2(60.0, 46.0) * scale,
             );
             let name = Rect::from_min_max(
-                rect.left_top() + egui::vec2(75.0, 0.0),
+                rect.left_top() + egui::vec2(75.0 + extra_width, 0.0),
                 rect.right_bottom() - egui::vec2(8.0, 0.0),
             );
             outcome.card(
@@ -83,11 +86,12 @@ pub(crate) fn contact_sheet(
     file: Option<&Path>,
     images: &Images,
     focus: bool,
+    scale: f32,
 ) -> Outcome {
     let width = (ui.available_width() - ui.spacing().scroll.allocated_width()).max(1.0);
-    let columns = (((width + GAP) / (GRID_MIN_WIDTH + GAP)).floor() as usize).max(1);
+    let columns = (((width + GAP) / (GRID_MIN_WIDTH * scale + GAP)).floor() as usize).max(1);
     let card_width = ((width + GAP) / columns as f32 - GAP).max(1.0);
-    let preview_height = (card_width * 0.64).clamp(45.0, 112.0);
+    let preview_height = (card_width * 0.64).clamp(45.0, 112.0 * scale);
     let card_height = preview_height + 29.0;
     let row_stride = card_height + GAP;
     let row_count = entries.len().div_ceil(columns);
@@ -297,7 +301,7 @@ mod tests {
             };
             let _ = context.run(input, |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
-                    let result = render(ui, &entries, Some(selected), &cache, true);
+                    let result = render(ui, &entries, Some(selected), &cache, true, 1.);
                     assert!(result.missing.iter().any(|path| path == selected));
                     assert!(result.missing.len() <= THUMBNAIL_BATCH);
                     assert!(!result.missing.contains(&entries[0].path));

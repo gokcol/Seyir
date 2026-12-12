@@ -136,9 +136,17 @@ impl Viewer {
                     .map_err(|e| format!("Could not duplicate the image: {e}"))?;
                 Ok(Change::Duplicated { source: path, copy })
             }),
-            (FileAction::Trash, Some(path)) => {
-                self.run_file_operation(ctx, move || file_ops::trash(&path).map(Change::Trashed))
+            (FileAction::Trash, Some(_)) => {
+                if !self.guard_edits(super::Destination::Trash) {
+                    self.trash_current(ctx);
+                }
             }
+        }
+    }
+
+    pub(super) fn trash_current(&mut self, ctx: &egui::Context) {
+        if let Some(path) = self.file.clone() {
+            self.run_file_operation(ctx, move || file_ops::trash(&path).map(Change::Trashed));
         }
     }
 
@@ -264,12 +272,7 @@ impl Viewer {
                 self.report(Ok(format!("Copied to {}", path.display())));
             }
             Change::Duplicated { source, copy } => {
-                let has_draft = self.info.draft.as_ref()
-                    != self
-                        .info
-                        .loaded
-                        .as_ref()
-                        .and_then(|info| info.editable.as_ref());
+                let has_draft = self.metadata_changed();
                 if self.file.as_ref() == Some(&source)
                     && self.picture.is_some()
                     && (self.has_pixel_edits() || self.canvas.angle != 0. || has_draft)
@@ -322,13 +325,7 @@ impl Viewer {
         self.file = Some(path.to_owned());
         self.image_request = self.image_request.wrapping_add(1);
         self.caption_since = Instant::now();
-        let edited_draft = self.info.draft.take().filter(|draft| {
-            self.info
-                .loaded
-                .as_ref()
-                .and_then(|info| info.editable.as_ref())
-                != Some(draft)
-        });
+        let edited_draft = self.take_metadata_changes();
         self.clear_info();
         self.info.draft = edited_draft;
         if self.info.visible {
@@ -356,7 +353,7 @@ impl Viewer {
         if self.file.as_deref() == Some(path) {
             let next = self.neighbor(true).or_else(|| self.neighbor(false));
             if let Some(next) = next {
-                self.open_file(next);
+                self.load_file(next, super::TransitionStyle::Instant, true);
             } else {
                 self.file = None;
                 self.picture = None;

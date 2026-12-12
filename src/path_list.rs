@@ -15,6 +15,10 @@ use std::os::windows::ffi::{OsStrExt, OsStringExt};
 const MAX_STORE_BYTES: u64 = 1024 * 1024;
 
 pub(crate) fn config_path(name: &str) -> Option<PathBuf> {
+    // Headless viewer tests must never add temporary files to the user's history.
+    if cfg!(test) {
+        return None;
+    }
     directories::ProjectDirs::from("io.github", "gokcol", "Seyir")
         .map(|dirs| dirs.config_dir().join(name))
 }

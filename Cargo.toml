@@ -1,6 +1,6 @@
 [package]
 name = "seyir"
-version = "2.1.1"
+version = "2.2.0"
 edition = "2024"
 rust-version = "1.93"
 description = "A fast, folder-first image viewer for macOS and Windows"
@@ -12,6 +12,7 @@ crc32fast = "=1.5.2"
 directories = "=6.0.0"
 muda = { version = "=0.22.0", default-features = false }
 eframe = { version = "=0.33.3", default-features = false, features = ["wgpu", "default_fonts", "accesskit"] }
+fastrand = "=2.5.0"
 flate2 = "=1.1.10"
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp", "bmp", "tiff", "gif", "ico", "pnm", "tga", "dds", "hdr", "ff"] }
 resvg = { version = "=0.45.1", default-features = false, features = ["text", "raster-images", "system-fonts"] }

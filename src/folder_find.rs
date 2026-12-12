@@ -223,7 +223,7 @@ mod tests {
         }
         viewer.folder = Some(temp.path().to_owned());
         viewer.entries = work::folder(temp.path()).unwrap();
-        work::sort_entries(&mut viewer.entries, false);
+        work::sort_entries(&mut viewer.entries, work::Sort::Name);
         let frame = |v: &mut Viewer, events| {
             let _ = ctx.run(
                 egui::RawInput {

@@ -147,10 +147,19 @@ impl ImageCache {
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Sort {
+    #[default]
+    Name,
+    Modified,
+    Taken,
+}
+
 pub struct Entry {
     pub path: PathBuf,
     pub name: String,
     pub directory: bool,
+    taken: Option<chrono::NaiveDateTime>,
     modified: Option<SystemTime>,
 }
 
@@ -183,28 +192,36 @@ pub fn folder(path: &Path) -> Result<Vec<Entry>, String> {
         entries.push(Entry {
             path,
             name: display_name(&name),
+            taken: None,
             directory,
             modified: entry.metadata().ok().and_then(|info| info.modified().ok()),
         });
     }
-    sort_entries(&mut entries, false);
+    sort_entries(&mut entries, Sort::Name);
     Ok(entries)
 }
 
-pub fn sort_entries(entries: &mut [Entry], newest: bool) {
+pub(crate) fn sort_entries(entries: &mut [Entry], order: Sort) {
     entries.sort_by(|left, right| {
         right
             .directory
             .cmp(&left.directory)
-            .then_with(|| {
-                if newest {
-                    right.modified.cmp(&left.modified)
-                } else {
-                    Ordering::Equal
-                }
+            .then_with(|| match order {
+                Sort::Name => Ordering::Equal,
+                Sort::Modified => right.modified.cmp(&left.modified),
+                Sort::Taken => right.taken.cmp(&left.taken),
             })
             .then_with(|| natural(&left.name, &right.name))
     });
+}
+
+pub(crate) fn read_dates(entries: &mut [Entry], cancelled: impl Fn() -> bool) {
+    for entry in entries.iter_mut().filter(|e| !e.directory) {
+        if cancelled() {
+            return;
+        }
+        entry.taken = crate::metadata::date_taken(&entry.path);
+    }
 }
 
 fn natural(left: &str, right: &str) -> Ordering {
@@ -267,6 +284,39 @@ mod tests {
             ));
             assert_eq!(entry.name, display_name(filename));
         }
+    }
+
+    #[test]
+    fn capture_dates_sort_newest_first_with_natural_ties_and_unknowns_last() {
+        use image::{ImageEncoder, codecs::jpeg::JpegEncoder};
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("folder")).unwrap();
+        for (name, date) in [
+            ("a.jpg", "2020:01:01 13:51:00"),
+            ("b10.jpg", "2025:12:21 13:51:00"),
+            ("b2.jpg", "2025:12:21 13:51:00"),
+            ("0.jpg", "2025:21:21 25:90:00"),
+        ] {
+            // TIFF IFD0 points to a sub-IFD with DateTimeOriginal at offset 44.
+            let mut exif = b"II*\0\x08\0\0\0\x01\0\x69\x87\x04\0\x01\0\0\0\x1a\0\0\0\0\0\0\0\x01\0\x03\x90\x02\0\x14\0\0\0\x2c\0\0\0\0\0\0\0".to_vec();
+            exif.extend_from_slice(date.as_bytes());
+            exif.push(0);
+            let mut encoder = JpegEncoder::new(fs::File::create(dir.path().join(name)).unwrap());
+            encoder.set_exif_metadata(exif).unwrap();
+            encoder
+                .encode(&[0; 3], 1, 1, image::ExtendedColorType::Rgb8)
+                .unwrap();
+        }
+        fs::write(dir.path().join("bad.png"), b"invalid").unwrap();
+        let mut entries = folder(dir.path()).unwrap();
+        read_dates(&mut entries, || true);
+        assert!(entries.iter().all(|e| e.taken.is_none()));
+        read_dates(&mut entries, || false);
+        sort_entries(&mut entries, Sort::Taken);
+        assert_eq!(
+            entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+            ["folder", "b2.jpg", "b10.jpg", "a.jpg", "0.jpg", "bad.png"]
+        );
     }
 
     #[test]

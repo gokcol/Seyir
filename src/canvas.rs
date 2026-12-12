@@ -221,6 +221,30 @@ impl Quad {
         image_x.abs() <= self.half.x && image_y.abs() <= self.half.y
     }
 
+    fn magnify(&self, ui: &egui::Ui, texture: egui::TextureId, view: Rect, pointer: Pos2) {
+        let side = view.size().min_elem().min(184.);
+        let lens = Rect::from_center_size(pointer, Vec2::splat(side)).intersect(view);
+        let painter = ui.painter().with_clip_rect(lens);
+        painter.rect_filled(lens, 0, crate::theme::canvas(ui.ctx()));
+        // Scale the displayed quad about the pointer, retaining its rotation and pan.
+        let detail = Quad {
+            center: pointer + (self.center - pointer) * 3.,
+            half: self.half * 3.,
+            ..*self
+        };
+        detail.draw(ui, texture, Layer::new(lens));
+        painter.rect_stroke(lens, 0, (3., Color32::BLACK), egui::StrokeKind::Inside);
+        painter.rect_stroke(
+            lens.shrink(1.),
+            0,
+            (1., Color32::WHITE),
+            egui::StrokeKind::Inside,
+        );
+        painter.circle_stroke(pointer, 4., (2., Color32::BLACK));
+        painter.circle_stroke(pointer, 4., (1., Color32::WHITE));
+        ui.ctx().set_cursor_icon(egui::CursorIcon::None);
+    }
+
     fn draw(&self, ui: &egui::Ui, texture: egui::TextureId, layer: Layer) {
         if layer.opacity <= 0. || layer.clip.width() <= 0. {
             return;
@@ -261,6 +285,11 @@ impl Quad {
 }
 
 impl Canvas {
+    pub(crate) fn sync_view(&mut self, source: &Self) {
+        self.zoom = source.zoom;
+        self.offset = source.offset;
+    }
+
     pub fn fit(&mut self) {
         self.zoom = None;
         self.offset = Vec2::ZERO;
@@ -348,6 +377,16 @@ impl Canvas {
         };
         let quad = image.quad(self, layer);
         quad.draw(ui, texture, layer);
+        if touch_allowed
+            && !native_touch
+            && response.hovered()
+            && ui.input(|i| i.focused && i.modifiers.is_none() && i.key_down(egui::Key::M))
+            && let Some(pointer) = response.hover_pos()
+            && layer.clip.contains(pointer)
+            && quad.contains(pointer)
+        {
+            quad.magnify(ui, texture, view, pointer);
+        }
 
         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Image, true, "Image"));
         if response.clicked_by(egui::PointerButton::Primary) {
@@ -675,6 +714,54 @@ mod tests {
         fn finger(&mut self, phase: TouchPhase, pos: Pos2) -> Option<Swipe> {
             self.frame(primary_touch(phase, pos), true)
         }
+    }
+
+    #[test]
+    fn magnifier_tracks_the_pointer_without_changing_the_rotated_view() {
+        let ctx = egui::Context::default();
+        let mut canvas = Canvas::default();
+        canvas.rotate_by(45.);
+        canvas.set_zoom(1.5);
+        let texture = egui::TextureId::Managed(8);
+        let pointer = pos2(120., 160.);
+        let mut frame = |events, allowed| {
+            let out = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(360., 320.))),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        canvas.paint(ui, texture, [600, 400], None, allowed);
+                    });
+                },
+            );
+            out.shapes
+                .into_iter()
+                .filter_map(|shape| match shape.shape {
+                    egui::Shape::Mesh(mesh) if mesh.texture_id == texture => {
+                        Some(mesh.vertices[0].pos)
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let key = |pressed| egui::Event::Key {
+            key: egui::Key::M,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let original = frame(vec![egui::Event::PointerMoved(pointer)], true);
+        let magnified = frame(vec![key(true)], true);
+        assert_eq!(magnified.len(), 2);
+        assert!((magnified[1] - pointer - (original[0] - pointer) * 3.).length() < 0.001);
+        assert_eq!(frame(vec![], false), original);
+        assert_eq!(frame(vec![key(false)], true), original);
+        assert_eq!(canvas.zoom, Some(1.5));
+        assert_eq!(canvas.angle, 45.);
     }
 
     #[test]
