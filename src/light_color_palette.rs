@@ -113,16 +113,7 @@ impl Session {
 
     fn header(&mut self, ui: &mut Ui, clipboard: &mut Option<Adjustments>) -> bool {
         ui.horizontal(|ui| {
-            let (grip, _) = ui.allocate_exact_size(vec2(12., 24.), Sense::hover());
-            for x in [-2., 2.] {
-                for y in [-5., 0., 5.] {
-                    ui.painter().circle_filled(
-                        grip.center() + vec2(x, y),
-                        1.25,
-                        ui.visuals().weak_text_color(),
-                    );
-                }
-            }
+            let grip = panel_ui::drag_grip(ui);
             let (symbol, _) = ui.allocate_exact_size(vec2(18., 18.), Sense::hover());
             let accent = ui.visuals().selection.stroke.color;
             for (y, x) in [(-5., -3.), (0., 3.), (5., -1.)] {
@@ -143,15 +134,7 @@ impl Session {
                     .selectable(false)
                     .sense(Sense::hover()),
             );
-            let drag = grip.union(title.rect);
-            if ui.rect_contains_pointer(drag) {
-                ui.ctx()
-                    .set_cursor_icon(if ui.input(|i| i.pointer.primary_down()) {
-                        egui::CursorIcon::Grabbing
-                    } else {
-                        egui::CursorIcon::Grab
-                    });
-            }
+            panel_ui::drag_cursor(ui, grip.union(title.rect));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let close = panel_ui::action(ui, Glyph::Close, "Cancel", None, false)
                     .on_hover_text("Cancel (Esc)")

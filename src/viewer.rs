@@ -41,6 +41,8 @@ pub(crate) mod native_menu;
 pub(crate) mod panel_ui;
 #[path = "recents.rs"]
 mod recents;
+#[path = "resize_panel.rs"]
+mod resize_panel;
 #[path = "unsaved.rs"]
 mod unsaved;
 use unsaved::Destination;
@@ -115,6 +117,8 @@ struct ExportImage {
 
 struct ExportOptions {
     kind: ExportKind,
+    texture: egui::TextureHandle,
+    file_sizes: Option<resize_panel::FileSizes>,
     image: ExportImage,
     size: Size,
 }
@@ -1204,9 +1208,11 @@ impl Viewer {
             ExportKind::Copy => self.copying,
             ExportKind::SaveAs => self.saving_image || self.picker.is_some(),
         };
-        if !busy && let Some(image) = self.output_image() {
+        if !busy && let (Some(image), Some((_, texture))) = (self.output_image(), &self.picture) {
             self.export = Some(ExportOptions {
                 kind,
+                texture: texture.clone(),
+                file_sizes: None,
                 image,
                 size: Size::Original,
             });
@@ -1261,85 +1267,16 @@ impl Viewer {
     }
 
     fn export_options(&mut self, ctx: &egui::Context) {
-        use panel_ui::{Glyph, dialog_button, dialog_title};
         let Some(options) = &mut self.export else {
             return;
         };
-        let (title, submit, glyph) = match options.kind {
-            ExportKind::Resize => ("Resize Image", "Apply Resize", Glyph::Image),
-            ExportKind::Copy => ("Copy Image", "Copy", Glyph::Copy),
-            ExportKind::SaveAs => ("Save Image As", "Choose File…", Glyph::Export),
-        };
-        let image = &options.image;
         let response = egui::Modal::new(egui::Id::new("seyir-export-options"))
-            .frame(crate::theme::floating(ctx).inner_margin(egui::Margin::same(18)))
-            .show(ctx, |ui| {
-                ui.set_width(306.);
-                dialog_title(ui, glyph, title, Some(&path_name(&image.path)));
-                ui.add_space(12.);
-
-                let dimensions =
-                    canvas::oriented_size(image.source.pixels.dimensions(), image.angle);
-                if matches!(options.kind, ExportKind::Resize) {
-                    ui.label(format!(
-                        "Current size: {} × {} px",
-                        dimensions.0, dimensions.1
-                    ));
-                }
-                ui.strong("Output size");
-                let size = &mut options.size;
-                ui.horizontal_wrapped(|ui| {
-                    ui.selectable_value(size, Size::Original, "Original");
-                    ui.selectable_value(size, Size::Percent(75), "75%");
-                    ui.selectable_value(size, Size::Percent(50), "50%");
-                    ui.selectable_value(size, Size::Percent(25), "25%");
-                    if ui
-                        .selectable_label(matches!(size, Size::Fit { .. }), "Custom")
-                        .clicked()
-                        && !matches!(size, Size::Fit { .. })
-                    {
-                        *size = Size::Fit {
-                            width: dimensions.0,
-                            height: dimensions.1,
-                        };
-                    }
-                });
-                if let Size::Fit { width, height } = size {
-                    ui.add_space(5.);
-                    ui.horizontal(|ui| {
-                        ui.label("Fit within");
-                        ui.add(egui::DragValue::new(width).range(1..=32_768));
-                        ui.label("×");
-                        ui.add(egui::DragValue::new(height).range(1..=32_768));
-                        ui.weak("px");
-                    });
-                }
-                let preview = output::preview_dimensions(&image.source.pixels, image.angle, *size);
-                ui.add_space(4.);
-                match &preview {
-                    Ok((width, height)) => {
-                        ui.weak(format!("{width} × {height} px"));
-                    }
-                    Err(error) => {
-                        ui.colored_label(ui.visuals().error_fg_color, error);
-                    }
-                }
-                ui.add_space(12.);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let can_apply = preview.is_ok_and(|new_size| {
-                        !matches!(options.kind, ExportKind::Resize) || new_size != dimensions
-                    });
-                    let proceed = ui
-                        .add_enabled_ui(can_apply, |ui| dialog_button(ui, glyph, submit, true))
-                        .inner
-                        .clicked();
-                    if dialog_button(ui, Glyph::Close, "Cancel", false).clicked() {
-                        ui.close();
-                    }
-                    proceed
-                })
-                .inner
-            });
+            .frame(
+                crate::theme::floating(ctx)
+                    .corner_radius(16)
+                    .inner_margin(16),
+            )
+            .show(ctx, |ui| options.show(ui));
         if response.inner {
             let options = self.export.take().expect("open output options");
             match options.kind {
@@ -2710,7 +2647,8 @@ impl Viewer {
         let max_size = (bounds.size() - egui::vec2(20., 80.)).max(Vec2::splat(1.));
         egui::Window::new("Folder browser")
             .id(egui::Id::new("focus-folder"))
-            .fixed_pos(bounds.left_top())
+            .default_pos(bounds.left_top())
+            .movable(true)
             .constrain_to(bounds)
             .title_bar(false)
             .resizable(true)
@@ -2721,7 +2659,7 @@ impl Viewer {
             .show(ctx, |ui| self.browser_panel(ui, true));
     }
 
-    fn folder_header(&mut self, ui: &mut egui::Ui, close_button: bool) -> bool {
+    fn folder_header(&mut self, ui: &mut egui::Ui, floating: bool) -> bool {
         use panel_ui::Glyph;
 
         let name = self
@@ -2729,13 +2667,17 @@ impl Viewer {
             .as_deref()
             .map_or_else(|| "Folder".into(), path_name);
         ui.horizontal(|ui| {
+            let grip = floating.then(|| panel_ui::drag_grip(ui));
             let (icon, _) = ui.allocate_exact_size(egui::vec2(32., 36.), egui::Sense::hover());
             panel_ui::folder_art(ui, icon);
-            let buttons = if close_button { 2. } else { 1. };
+            let buttons = if floating { 2. } else { 1. };
             let name_width =
                 (ui.available_width() - buttons * (28. + ui.spacing().item_spacing.x)).max(1.);
             let (mut label, title) =
                 ui.allocate_exact_size(egui::vec2(name_width, 36.), egui::Sense::hover());
+            if let Some(grip) = grip {
+                panel_ui::drag_cursor(ui, grip.union(label));
+            }
             if let Some(folder) = &self.folder {
                 title.on_hover_text(work::display_name(folder.as_os_str()));
                 // All sort modes group folders before files.
@@ -2755,8 +2697,7 @@ impl Viewer {
             }
             panel_ui::clipped_text(ui, label, &name, 14., ui.visuals().text_color());
             self.favourite_star(ui);
-            close_button
-                && panel_ui::browser_action(ui, Glyph::Close, "Hide folder browser").clicked()
+            floating && panel_ui::browser_action(ui, Glyph::Close, "Hide folder browser").clicked()
         })
         .inner
     }
@@ -3873,7 +3814,7 @@ mod tests {
     }
 
     #[test]
-    fn floating_folder_resizes_and_scrolls_through_rows() {
+    fn floating_folder_moves_resizes_and_scrolls_through_rows() {
         let folder = tempfile::tempdir().unwrap();
         for index in 0..24 {
             std::fs::write(folder.path().join(format!("image {index:02}.png")), []).unwrap();
@@ -3881,6 +3822,8 @@ mod tests {
         let ctx = egui::Context::default();
         let creation = eframe::CreationContext::_new_kittest(ctx.clone());
         let mut viewer = Viewer::new(&creation, OpenQueue::default());
+        viewer.layout = Layout::FloatingControls;
+        viewer.browser = true;
         viewer.folder = Some(folder.path().to_owned());
         viewer.entries = work::folder(folder.path()).unwrap();
         for entry in &viewer.entries {
@@ -3908,36 +3851,48 @@ mod tests {
         assert!(shows(&output, "24 images"));
         assert!(shows(&output, "image 00.png"));
         assert!(!shows(&output, "image 20.png"));
-        let panel = ctx
-            .read_response(egui::Id::new("focus-folder"))
-            .unwrap()
-            .rect;
+        let bounds = || {
+            ctx.read_response(egui::Id::new("focus-folder"))
+                .unwrap()
+                .rect
+        };
+        let panel = bounds();
         assert!(stage.contains_rect(panel));
         assert!(panel.width() >= 300. && panel.height() >= 290., "{panel:?}");
-        let corner = panel.right_bottom() - egui::vec2(2., 2.);
-        let resized = corner + egui::vec2(70., -45.);
         let button = |pos, pressed| egui::Event::PointerButton {
             pos,
             pressed,
             button: egui::PointerButton::Primary,
             modifiers: egui::Modifiers::NONE,
         };
+        let title = panel.left_top() + egui::vec2(110., 28.);
+        let offset = egui::vec2(115., 40.);
+        let hover = frame(vec![egui::Event::PointerMoved(title)]);
+        assert_eq!(hover.platform_output.cursor_icon, egui::CursorIcon::Grab);
+        frame(vec![button(title, true)]);
+        let drag = frame(vec![egui::Event::PointerMoved(title + offset)]);
+        assert_eq!(drag.platform_output.cursor_icon, egui::CursorIcon::Grabbing);
+        frame(vec![button(title + offset, false)]);
+        frame(vec![]);
+        let moved = bounds();
+        assert_eq!(moved, panel.translate(offset));
+
+        let corner = moved.right_bottom() - egui::vec2(2., 2.);
+        let resized = corner + egui::vec2(70., -45.);
         frame(vec![egui::Event::PointerMoved(corner)]);
         frame(vec![button(corner, true)]);
         frame(vec![egui::Event::PointerMoved(resized)]);
         frame(vec![button(resized, false)]);
         frame(vec![]);
-        let after = ctx
-            .read_response(egui::Id::new("focus-folder"))
-            .unwrap()
-            .rect;
+        let after = bounds();
+        assert_eq!(after.left_top(), moved.left_top());
         assert!(
             after.width() > panel.width() + 50. && after.height() < panel.height() - 30.,
             "corner drag should resize both axes: {panel:?} to {after:?}"
         );
         assert!(stage.contains_rect(after));
 
-        frame(vec![egui::Event::PointerMoved(panel.center())]);
+        frame(vec![egui::Event::PointerMoved(after.center())]);
         frame(vec![egui::Event::MouseWheel {
             unit: egui::MouseWheelUnit::Point,
             delta: egui::vec2(0., -400.),
@@ -3949,6 +3904,37 @@ mod tests {
         let output = frame(vec![]);
         assert!(!shows(&output, "image 00.png"));
         assert!(shows(&output, "image 10.png"));
+        assert_eq!(bounds(), after);
+
+        let grip = after.left_top() + egui::vec2(17., 28.);
+        let edge = stage.right_bottom() - egui::vec2(1., 1.);
+        frame(vec![egui::Event::PointerMoved(grip)]);
+        frame(vec![button(grip, true)]);
+        frame(vec![egui::Event::PointerMoved(edge)]);
+        frame(vec![button(edge, false)]);
+        frame(vec![]);
+        // Window positions snap to pixels, while the resized height can be fractional.
+        let clamped = bounds();
+        assert!(stage.contains_rect(clamped));
+        assert!(
+            clamped
+                .right_bottom()
+                .distance(stage.shrink(10.).right_bottom())
+                < 1.
+        );
+
+        let close = clamped.right_top() + egui::vec2(-25., 28.);
+        let star = close - egui::vec2(36., 0.);
+        for pos in [star, close] {
+            let hover = frame(vec![egui::Event::PointerMoved(pos)]);
+            assert_eq!(
+                hover.platform_output.cursor_icon,
+                egui::CursorIcon::PointingHand
+            );
+        }
+        frame(vec![button(close, true)]);
+        frame(vec![button(close, false)]);
+        assert!(!viewer.browser);
     }
 
     #[test]

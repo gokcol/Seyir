@@ -678,6 +678,93 @@ mod tests {
     }
 
     #[test]
+    fn resize_previews_share_the_rotated_scale_and_fit_the_minimum_window() {
+        use egui::{Pos2, Rect, Shape, vec2};
+        let ctx = egui::Context::default();
+        let mut viewer = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let source = Arc::new(Decoded {
+            pixels: image::RgbaImage::new(240, 120),
+            format: "PNG".into(),
+        });
+        let texture = super::super::load_texture(&ctx, "resize", &source.pixels);
+        viewer.file = Some(format!("{}.png", "Long filename ".repeat(15)).into());
+        viewer.picture = Some((source.clone(), texture.clone()));
+        viewer.original = Some(source);
+        viewer.canvas.rotate_by(90.);
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(680., 420.));
+        let frame = |v: &mut Viewer| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ctx| v.export_options(ctx),
+            )
+        };
+        let has = |out: &egui::FullOutput, label: &str| {
+            out.shapes
+                .iter()
+                .any(|s| matches!(&s.shape, Shape::Text(t) if t.galley.job.text == label))
+        };
+        for mode in [egui::Theme::Light, egui::Theme::Dark] {
+            ctx.set_theme(mode);
+            for kind in [ExportKind::Resize, ExportKind::Copy, ExportKind::SaveAs] {
+                viewer.open_export(kind);
+                click_dialog(&mut viewer, &ctx, Viewer::export_options, "50%");
+                let out = frame(&mut viewer);
+                assert!(has(&out, "120 × 240 px") && has(&out, "60 × 120 px"));
+                let previews: Vec<_> = out
+                    .shapes
+                    .iter()
+                    .filter_map(|s| match &s.shape {
+                        Shape::Mesh(mesh) if mesh.texture_id == texture.id() => {
+                            Some(mesh.calc_bounds())
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(previews.len(), 2);
+                assert!(previews[0].height() > previews[0].width());
+                assert!(previews[0].right() < previews[1].left());
+                assert!((previews[0].height() * 0.5 - previews[1].height()).abs() <= 1.);
+                click_dialog(&mut viewer, &ctx, Viewer::export_options, "Custom");
+                assert!(matches!(
+                    viewer.export.as_ref().unwrap().size,
+                    Size::Fit {
+                        width: 120,
+                        height: 240
+                    }
+                ));
+                viewer.export.as_mut().unwrap().size = Size::Fit {
+                    width: 100,
+                    height: 150,
+                };
+                let out = frame(&mut viewer);
+                assert!(has(&out, "75 × 150 px"));
+                let dialog = ctx
+                    .read_response(egui::Id::new("seyir-export-options"))
+                    .unwrap()
+                    .rect;
+                assert!(screen.contains_rect(dialog), "{dialog:?}");
+                viewer.export.as_mut().unwrap().size = Size::Fit {
+                    width: 32_768,
+                    height: 32_768,
+                };
+                let invalid = frame(&mut viewer);
+                assert!(has(
+                    &invalid,
+                    "The output is too large. Choose a smaller size."
+                ));
+                click_dialog(&mut viewer, &ctx, Viewer::export_options, "Cancel");
+                assert!(viewer.export.is_none());
+            }
+        }
+    }
+
+    #[test]
     fn resize_applies_to_the_rotated_working_image_and_round_trips_history() {
         let ctx = egui::Context::default();
         let mut viewer = Viewer::new(

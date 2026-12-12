@@ -18,6 +18,7 @@ pub(crate) enum Glyph {
     Export,
     Close,
     Crop,
+    Resize,
     Interface,
     Play,
     Pause,
@@ -110,6 +111,13 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
                 painter.add(mesh);
             }
             painter.add(egui::Shape::closed_line(points, stroke));
+        }
+        Glyph::Resize => {
+            line(&[(-7., -2.), (-7., -7.), (-2., -7.)]);
+            line(&[(2., 7.), (7., 7.), (7., 2.)]);
+            line(&[(-7., -7.), (7., 7.)]);
+            line(&[(2., -7.), (7., -7.), (7., -2.)]);
+            line(&[(-7., 2.), (-7., 7.), (-2., 7.)]);
         }
         Glyph::Image => {
             painter.rect_stroke(
@@ -409,6 +417,32 @@ pub(crate) fn title(ui: &mut egui::Ui, icon: Glyph, title: &str, subtitle: Optio
             }
         });
     });
+}
+
+/// Leave the drag gesture to the enclosing movable window or area.
+pub(crate) fn drag_grip(ui: &mut egui::Ui) -> Rect {
+    let (grip, _) = ui.allocate_exact_size(Vec2::new(12., 24.), Sense::hover());
+    for x in [-2., 2.] {
+        for y in [-5., 0., 5.] {
+            ui.painter().circle_filled(
+                grip.center() + Vec2::new(x, y),
+                1.25,
+                ui.visuals().weak_text_color(),
+            );
+        }
+    }
+    grip
+}
+
+pub(crate) fn drag_cursor(ui: &egui::Ui, header: Rect) {
+    if ui.rect_contains_pointer(header) {
+        ui.ctx()
+            .set_cursor_icon(if ui.input(|i| i.pointer.primary_down()) {
+                egui::CursorIcon::Grabbing
+            } else {
+                egui::CursorIcon::Grab
+            });
+    }
 }
 
 /// A tab, paper insert and front pocket scaled together for lists and the grid.

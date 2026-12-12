@@ -117,6 +117,24 @@ pub(crate) fn render(source: &RgbaImage, angle: f32, size: Size) -> Result<RgbaI
     Ok(scaled)
 }
 
+/// Count the same encoded stream as Save As without retaining it or writing a file.
+pub(crate) fn encoded_len(image: &RgbaImage, format: Format) -> Result<u64, String> {
+    struct Counter(u64);
+    impl Write for Counter {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0 += bytes.len() as u64;
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut count = Counter(0);
+    encode(format, image, Embedded::default(), &mut count)?;
+    Ok(count.0)
+}
+
 pub(crate) fn save_as(
     target: &Path,
     source: &RgbaImage,
