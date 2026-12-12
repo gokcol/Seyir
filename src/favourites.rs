@@ -78,27 +78,13 @@ fn folder_choice(ui: &mut egui::Ui, path: &Path, selected: bool, width: f32) -> 
             &full_path,
         )
     });
-    let style = ui.style().interact_selectable(&response, selected);
+    panel_ui::browser_row(ui, rect, &response, selected);
     let visual = ui.visuals();
-    if selected || response.hovered() || response.has_focus() {
-        ui.painter().rect(
-            rect,
-            5,
-            style.weak_bg_fill,
-            style.bg_stroke,
-            egui::StrokeKind::Inside,
-        );
-    }
     let icon = egui::Rect::from_center_size(
-        rect.left_center() + egui::vec2(16., 0.),
-        egui::Vec2::splat(18.),
+        rect.left_center() + egui::vec2(23., 0.),
+        egui::Vec2::splat(28.),
     );
-    panel_ui::glyph(
-        ui,
-        icon,
-        panel_ui::Glyph::Folder,
-        visual.selection.stroke.color,
-    );
+    panel_ui::folder_art(ui, icon);
     let mut label = rect.shrink2(egui::vec2(6., 3.));
     label.min.x = icon.right() + 8.;
     if let Some(parent) = path.parent() {
@@ -128,7 +114,7 @@ impl Viewer {
         } else {
             "Add folder to Favourites"
         };
-        if panel_ui::action(ui, panel_ui::Glyph::Star(saved), label, None, saved).clicked()
+        if panel_ui::browser_action(ui, panel_ui::Glyph::Star(saved), label).clicked()
             && let Err(error) = self.favourites.set(folder, !saved)
         {
             self.report(Err(format!("Could not save favourite folders: {error}")));
@@ -144,27 +130,44 @@ impl Viewer {
         } else {
             "Favourites".into()
         };
-        ui.horizontal(|ui| {
-            let width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
-            for (saved, title) in [(false, "Browse"), (true, label.as_str())] {
-                let active = self.favourites.showing_saved == saved;
-                let tab = ui.add_sized(
-                    [width, 28.],
-                    egui::Button::selectable(active, title).truncate(),
-                );
-                if active {
-                    let line = tab.rect.shrink2(egui::vec2(4., 1.));
-                    ui.painter().line_segment(
-                        [line.left_bottom(), line.right_bottom()],
-                        egui::Stroke::new(2_f32, ui.visuals().selection.stroke.color),
-                    );
-                }
-                if tab.clicked() {
-                    self.favourites.showing_saved = saved;
-                    self.favourites.search.clear();
-                }
-            }
-        });
+        let visuals = ui.visuals();
+        let track = visuals
+            .panel_fill
+            .lerp_to_gamma(visuals.text_color(), 0.055);
+        let surface = visuals.window_fill;
+        let accent = visuals.selection.stroke.color;
+        let muted = visuals.weak_text_color();
+        ui.add_space(4.);
+        egui::Frame::new()
+            .fill(track)
+            .corner_radius(11)
+            .inner_margin(3)
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.x = 2.;
+                ui.horizontal(|ui| {
+                    let width = (ui.available_width() - 2.) * 0.5;
+                    for (saved, title) in [(false, "Browse"), (true, label.as_str())] {
+                        let active = self.favourites.showing_saved == saved;
+                        let text = egui::RichText::new(title).size(12.).color(if active {
+                            accent
+                        } else {
+                            muted
+                        });
+                        let mut button = egui::Button::selectable(active, text)
+                            .corner_radius(8)
+                            .truncate();
+                        if active {
+                            button = button.fill(surface).stroke(egui::Stroke::NONE);
+                        } else {
+                            button = button.frame_when_inactive(false);
+                        }
+                        if ui.add_sized([width, 27.], button).clicked() {
+                            self.favourites.showing_saved = saved;
+                            self.favourites.search.clear();
+                        }
+                    }
+                });
+            });
         let saved = self.favourites.showing_saved;
         if saved {
             ui.add_space(5.);
@@ -250,12 +253,10 @@ impl Viewer {
                         {
                             open = Some(path.clone());
                         }
-                        if panel_ui::action(
+                        if panel_ui::browser_action(
                             ui,
                             panel_ui::Glyph::Close,
                             "Remove from Favourites",
-                            None,
-                            false,
                         )
                         .clicked()
                         {

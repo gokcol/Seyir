@@ -411,6 +411,86 @@ pub(crate) fn title(ui: &mut egui::Ui, icon: Glyph, title: &str, subtitle: Optio
     });
 }
 
+/// A tab, paper insert and front pocket scaled together for lists and the grid.
+pub(crate) fn folder_art(ui: &egui::Ui, rect: Rect) {
+    let scale = rect.size().min_elem() / 32.;
+    let layer = |x: f32, y: f32, w: f32, h: f32, radius: f32, color| {
+        ui.painter().rect_filled(
+            Rect::from_min_size(
+                rect.center() + Vec2::new(x, y) * scale,
+                Vec2::new(w, h) * scale,
+            ),
+            radius * scale,
+            color,
+        );
+    };
+    let (back, pocket) = if ui.visuals().dark_mode {
+        (
+            Color32::from_rgb(197, 118, 56),
+            Color32::from_rgb(251, 193, 106),
+        )
+    } else {
+        (
+            Color32::from_rgb(201, 111, 41),
+            Color32::from_rgb(245, 172, 72),
+        )
+    };
+    layer(-14., -11., 13., 9., 3., back);
+    layer(-14., -8., 28., 19., 3., back);
+    layer(-11.5, -6., 23., 13., 2., Color32::from_rgb(255, 248, 224));
+    layer(-14., -3.5, 28., 15., 3., pocket);
+}
+
+pub(super) fn browser_row(ui: &egui::Ui, rect: Rect, response: &egui::Response, selected: bool) {
+    let visuals = ui.visuals();
+    let accent = visuals.selection.stroke.color;
+    let hovered = response.hovered() || response.is_pointer_button_down_on();
+    if selected || hovered || response.has_focus() {
+        let fill = if selected {
+            visuals.selection.bg_fill.lerp_to_gamma(accent, 0.06)
+        } else {
+            visuals.panel_fill.lerp_to_gamma(accent, 0.08)
+        };
+        ui.painter().rect(
+            rect,
+            9,
+            fill,
+            if response.has_focus() {
+                visuals.selection.stroke
+            } else {
+                Stroke::NONE
+            },
+            egui::StrokeKind::Inside,
+        );
+        if selected {
+            ui.painter().rect_filled(
+                Rect::from_center_size(rect.left_center() + Vec2::new(3., 0.), Vec2::new(3., 16.)),
+                2,
+                accent,
+            );
+        }
+    }
+}
+
+pub(super) fn browser_action(ui: &mut egui::Ui, icon: Glyph, label: &str) -> egui::Response {
+    ui.scope(|ui| {
+        let visuals = ui.visuals_mut();
+        visuals.widgets.inactive.bg_stroke = Stroke::NONE;
+        visuals.faint_bg_color = Color32::TRANSPARENT;
+        if matches!(icon, Glyph::Star(true)) {
+            let gold = if visuals.dark_mode {
+                Color32::from_rgb(255, 200, 96)
+            } else {
+                Color32::from_rgb(177, 102, 14)
+            };
+            visuals.widgets.inactive.fg_stroke.color = gold;
+            visuals.widgets.hovered.fg_stroke.color = gold;
+        }
+        action(ui, icon, label, None, false)
+    })
+    .inner
+}
+
 pub(crate) fn action(
     ui: &mut egui::Ui,
     icon: Glyph,

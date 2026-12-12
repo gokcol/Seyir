@@ -236,23 +236,16 @@ impl Outcome {
                 Color32::WHITE,
             );
         } else if preview.width() >= 18.0 {
-            panel_ui::glyph(
-                ui,
-                Rect::from_center_size(
-                    preview.center(),
-                    Vec2::splat(25.0_f32.min(preview.size().min_elem())),
-                ),
-                if entry.directory {
-                    Glyph::Folder
-                } else {
-                    Glyph::Image
-                },
-                if entry.directory {
-                    visuals.selection.stroke.color
-                } else {
-                    visuals.weak_text_color()
-                },
+            let side = if entry.directory { 42.0_f32 } else { 25.0_f32 };
+            let icon = Rect::from_center_size(
+                preview.center(),
+                Vec2::splat(side.min(preview.size().min_elem())),
             );
+            if entry.directory {
+                panel_ui::folder_art(ui, icon);
+            } else {
+                panel_ui::glyph(ui, icon, Glyph::Image, visuals.weak_text_color());
+            }
         }
         if selected && preview.width() >= 24.0 {
             let mark = preview.right_top() + egui::vec2(-9.0, 9.0);

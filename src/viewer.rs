@@ -2018,12 +2018,15 @@ impl Viewer {
         let mut open_folder = None;
         let before = self.sort;
         let mut refresh = false;
+        // Leave room for the other controls when embedded in the filmstrip.
+        let inline = ui.layout().is_horizontal();
         ui.scope(|ui| {
             ui.spacing_mut().interact_size.y = 28.;
+            ui.visuals_mut().widgets.inactive.corner_radius = egui::CornerRadius::same(8);
             ui.horizontal(|ui| {
                 if ui
                     .add_enabled_ui(parent.is_some(), |ui| {
-                        panel_ui::action(ui, Glyph::Up, "Parent folder", None, false)
+                        panel_ui::browser_action(ui, Glyph::Up, "Parent folder")
                     })
                     .inner
                     .clicked()
@@ -2031,8 +2034,9 @@ impl Viewer {
                     open_folder = parent;
                 }
                 let refresh_slot = 28. + ui.spacing().item_spacing.x;
+                let width = (ui.available_width() - refresh_slot).max(61.);
                 egui::ComboBox::from_id_salt("folder-order")
-                    .width((ui.available_width() - refresh_slot).clamp(61., 116.))
+                    .width(if inline { width.min(116.) } else { width })
                     .truncate()
                     .selected_text(match before {
                         work::Sort::Name => "Name",
@@ -2049,8 +2053,7 @@ impl Viewer {
                     })
                     .response
                     .on_hover_text("Folder sort order");
-                refresh =
-                    panel_ui::action(ui, Glyph::Refresh, "Refresh folder", None, false).clicked();
+                refresh = panel_ui::browser_action(ui, Glyph::Refresh, "Refresh folder").clicked();
             });
         });
         if refresh
@@ -2073,7 +2076,7 @@ impl Viewer {
 
     fn browser_panel(&mut self, ui: &mut egui::Ui, compact: bool) {
         use panel_ui::Glyph;
-        let thumb_side = self.thumbnail_size.scale() * if compact { 28. } else { 34. };
+        let thumb_side = self.thumbnail_size.scale() * if compact { 30. } else { 36. };
         let row_height = thumb_side + if compact { 8. } else { 9. };
         if self.folder_header(ui, compact) {
             self.set_browser_visible(false);
@@ -2129,59 +2132,25 @@ impl Viewer {
                             )
                         });
                         let visuals = ui.visuals();
-                        let accent = visuals.selection.stroke.color;
-                        let active = response.hovered() || response.is_pointer_button_down_on();
-                        if selected || active || response.has_focus() {
-                            ui.painter().rect(
-                                rect,
-                                if compact { 5 } else { 8 },
-                                if selected {
-                                    visuals.selection.bg_fill
-                                } else {
-                                    visuals.faint_bg_color
-                                },
-                                if response.has_focus() {
-                                    visuals.selection.stroke
-                                } else {
-                                    egui::Stroke::NONE
-                                },
-                                egui::StrokeKind::Inside,
-                            );
-                        }
-                        if selected {
-                            let rail = egui::Rect::from_min_size(
-                                rect.left_center() + egui::vec2(0., -(thumb_side - 10.) * 0.5),
-                                egui::vec2(2.5, thumb_side - 10.),
-                            );
-                            ui.painter().rect_filled(rail, 2, accent);
-                        }
+                        panel_ui::browser_row(ui, rect, &response, selected);
                         let preview = egui::Rect::from_center_size(
-                            rect.left_center() + egui::vec2(6. + thumb_side * 0.5, 0.),
+                            rect.left_center() + egui::vec2(9. + thumb_side * 0.5, 0.),
                             Vec2::splat(thumb_side),
                         );
-                        let thumb_bg = if active {
-                            visuals.widgets.hovered.weak_bg_fill
-                        } else {
-                            visuals.faint_bg_color
-                        };
-                        ui.painter()
-                            .rect_filled(preview, if compact { 5 } else { 7 }, thumb_bg);
                         if entry.directory {
-                            panel_ui::glyph(ui, preview.shrink(7.), Glyph::Folder, accent);
+                            panel_ui::folder_art(ui, preview);
                         } else if let Some(Some(texture)) = self.thumbnails.images.get(&entry.path)
                         {
-                            let factor = (thumb_side - 3.) / texture.size_vec2().max_elem();
+                            let factor = thumb_side / texture.size_vec2().max_elem();
                             let fitted = egui::Rect::from_center_size(
                                 preview.center(),
                                 texture.size_vec2() * factor,
                             );
-                            ui.painter().image(
-                                texture.id(),
-                                fitted,
-                                egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
-                                Color32::WHITE,
-                            );
+                            egui::Image::new(texture)
+                                .corner_radius(5)
+                                .paint_at(ui, fitted);
                         } else {
+                            ui.painter().rect_filled(preview, 6, visuals.panel_fill);
                             panel_ui::glyph(
                                 ui,
                                 preview.shrink(7.),
@@ -2197,7 +2166,7 @@ impl Viewer {
 
                         let trailing = if entry.directory { 22. } else { 8. };
                         let name_rect = egui::Rect::from_min_max(
-                            rect.left_top() + egui::vec2(15. + thumb_side, 0.),
+                            rect.left_top() + egui::vec2(19. + thumb_side, 0.),
                             rect.right_bottom() - egui::vec2(trailing, 0.),
                         );
                         panel_ui::clipped_text(
@@ -2748,7 +2717,7 @@ impl Viewer {
             .min_size(egui::vec2(218., 160.).min(max_size))
             .max_size(max_size)
             .default_size(egui::vec2(310., stage.height() * 0.72).min(max_size))
-            .frame(theme::floating(ctx))
+            .frame(theme::floating(ctx).corner_radius(14).inner_margin(10))
             .show(ctx, |ui| self.browser_panel(ui, true));
     }
 
@@ -2760,26 +2729,34 @@ impl Viewer {
             .as_deref()
             .map_or_else(|| "Folder".into(), path_name);
         ui.horizontal(|ui| {
-            let (icon, _) = ui.allocate_exact_size(egui::vec2(22., 26.), egui::Sense::hover());
-            panel_ui::glyph(
-                ui,
-                icon.shrink(3.),
-                Glyph::Folder,
-                ui.visuals().selection.stroke.color,
-            );
+            let (icon, _) = ui.allocate_exact_size(egui::vec2(32., 36.), egui::Sense::hover());
+            panel_ui::folder_art(ui, icon);
             let buttons = if close_button { 2. } else { 1. };
             let name_width =
                 (ui.available_width() - buttons * (28. + ui.spacing().item_spacing.x)).max(1.);
-            let title = ui.add_sized(
-                [name_width, 28.],
-                egui::Label::new(RichText::new(name).size(13.).strong()).truncate(),
-            );
+            let (mut label, title) =
+                ui.allocate_exact_size(egui::vec2(name_width, 36.), egui::Sense::hover());
             if let Some(folder) = &self.folder {
                 title.on_hover_text(work::display_name(folder.as_os_str()));
+                // All sort modes group folders before files.
+                let folders = self.entries.partition_point(|entry| entry.directory);
+                let images = self.entries.len() - folders;
+                let mut summary = format!("{images} image{}", if images == 1 { "" } else { "s" });
+                if folders > 0 && name_width >= 125. {
+                    summary.push_str(&format!(
+                        "  ·  {folders} folder{}",
+                        if folders == 1 { "" } else { "s" }
+                    ));
+                }
+                let mut detail = label;
+                label.max.y = label.top() + 20.;
+                detail.min.y = label.bottom();
+                panel_ui::clipped_text(ui, detail, &summary, 11., ui.visuals().weak_text_color());
             }
+            panel_ui::clipped_text(ui, label, &name, 14., ui.visuals().text_color());
             self.favourite_star(ui);
             close_button
-                && panel_ui::action(ui, Glyph::Close, "Hide folder browser", None, false).clicked()
+                && panel_ui::browser_action(ui, Glyph::Close, "Hide folder browser").clicked()
         })
         .inner
     }
@@ -3851,6 +3828,51 @@ mod tests {
     }
 
     #[test]
+    fn folder_header_fits_narrow_and_wide_sidebars_in_both_themes() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root
+            .path()
+            .join("A very long album name that should leave room for the star");
+        std::fs::create_dir_all(folder.join("Scans")).unwrap();
+        std::fs::write(folder.join("frame.png"), []).unwrap();
+        let ctx = egui::Context::default();
+        let creation = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut viewer = Viewer::new(&creation, OpenQueue::default());
+        viewer.folder = Some(folder.clone());
+        viewer.entries = work::folder(&folder).unwrap();
+        crate::theme::apply(&ctx, Layout::StudioDesk);
+        for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
+            ctx.set_theme(theme);
+            for (width, summary) in [(142., "1 image"), (310., "1 image  ·  1 folder")] {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(width, 310.),
+                    )),
+                    ..Default::default()
+                };
+                let out = ctx.run(input, |ctx| {
+                    egui::CentralPanel::default()
+                        .frame(egui::Frame::NONE)
+                        .show(ctx, |ui| {
+                            let limit = width;
+                            viewer.folder_header(ui, false);
+                            viewer.favourites_tabs(ui);
+                            viewer.folder_actions(ui);
+                            assert!(
+                                ui.min_rect().right() <= limit + 1.,
+                                "{:?} vs {limit}",
+                                ui.min_rect()
+                            );
+                        });
+                });
+                assert!(out.shapes.iter().any(|s| matches!(&s.shape,
+                    egui::Shape::Text(t) if t.galley.job.text == summary)));
+            }
+        }
+    }
+
+    #[test]
     fn floating_folder_resizes_and_scrolls_through_rows() {
         let folder = tempfile::tempdir().unwrap();
         for index in 0..24 {
@@ -3883,6 +3905,7 @@ mod tests {
 
         frame(vec![]);
         let output = frame(vec![]);
+        assert!(shows(&output, "24 images"));
         assert!(shows(&output, "image 00.png"));
         assert!(!shows(&output, "image 20.png"));
         let panel = ctx
