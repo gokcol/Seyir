@@ -1,0 +1,313 @@
+&File	&Archivo
+&Edit	&Editar
+&View	&Ver
+&Slideshow	&Presentación
+&Help	A&yuda
+File	Archivo
+Open Image…	Abrir imagen…
+Open Folder…	Abrir carpeta…
+Open image	Abrir imagen
+Open image folder	Abrir carpeta de imágenes
+or drop it here	o suéltala aquí
+Opening image…	Abriendo imagen…
+Recent Images	Imágenes recientes
+No recent images available	No hay imágenes recientes
+Find in This Folder…	Buscar en esta carpeta…
+Search filenames…	Buscar por nombre de archivo…
+Search folders…	Buscar carpetas…
+No matching folders	No se encontraron carpetas
+No matching images	No se encontraron imágenes
+Save Image	Guardar imagen
+Save As…	Guardar como…
+Save	Guardar
+Save Image As	Guardar imagen como
+Choose File…	Elegir archivo…
+Rename…	Cambiar nombre…
+Rename	Cambiar nombre
+Rename image	Cambiar nombre de imagen
+Copy File to Folder…	Copiar a carpeta…
+Move to…	Mover a…
+Duplicate	Duplicar
+Move to Trash	Mover a la papelera
+Undo Move to Trash	Restaurar de la papelera
+Print…	Imprimir…
+Quit Seyir	Salir de Seyir
+Undo	Deshacer
+Redo	Rehacer
+Revert to Original	Volver al original
+Edit image	Editar imagen
+Copy	Copiar
+Copy Image	Copiar imagen
+Copy Resized…	Copiar a otro tamaño…
+Crop…	Recortar…
+Crop Image	Recortar imagen
+Apply Crop	Aplicar
+Aspect ratio	Proporción
+Free	Libre
+Square	Cuadrado
+Trim empty corners	Recortar esquinas vacías
+Grid	Cuadrícula
+Straighten	Enderezar
+Resize Image…	Cambiar tamaño…
+Resize Image	Cambiar tamaño
+Apply Resize	Aplicar
+Scale	Escala
+Width	Ancho
+Height	Alto
+On disk	En disco
+Original	Original
+Custom	Personalizado
+Light && Color…	Luz y color…
+Light & Color	Luz y color
+Auto Enhance	Mejora auto
+Auto Greyscale	Grises auto
+Copy adjustments	Copiar ajustes
+Paste adjustments	Pegar ajustes
+Natural	Natural
+Vivid	Vívido
+Warm	Cálido
+Cool	Frío
+Mono	Mono
+Light	Claro
+Lighting	Luz
+Color	Color
+Detail	Detalle
+Brightness	Brillo
+Contrast	Contraste
+Shadows	Sombras
+Highlights	Iluminaciones
+Warmth	Calidez
+Tint	Matiz
+Saturation	Saturación
+Vibrance	Intensidad
+Sharpness	Nitidez
+Compare	Comparar
+Apply	Aplicar
+Reset	Restablecer
+Rotation	Rotación
+Reset rotation	Restablecer giro
+Rotate Left 90°	Girar 90° a la izquierda
+Rotate Right 90°	Girar 90° a la derecha
+90° left	90° izq.
+90° right	90° der.
+Flip Horizontal	Voltear horizontalmente
+Flip Vertical	Voltear verticalmente
+Edit in Bediz	Editar en Bediz
+Copy and Open Bediz	Copiar y abrir Bediz
+End Compare	Finalizar comparación
+Compare Side by Side	Comparar lado a lado
+Pause Animation	Pausar animación
+Play Animation	Reproducir animación
+Lock Zoom While Browsing	Bloquear zoom al navegar
+Unlock Zoom While Browsing	Desbloquear zoom al navegar
+Fit Image	Ajustar a ventana
+Fit image · 0	Ajustar a ventana · 0
+Actual Pixels	Píxeles reales
+Actual pixels · 1	Píxeles reales · 1
+Zoom In	Acercar
+Zoom Out	Alejar
+Show Filmstrip	Mostrar tira de imágenes
+Hide Filmstrip	Ocultar tira de imágenes
+Show Folder Browser	Mostrar carpetas
+Hide Folder Browser	Ocultar carpetas
+Show Image Properties	Mostrar propiedades de imagen
+Hide Image Properties	Ocultar propiedades de imagen
+Image Properties	Propiedades de imagen
+Image	Imagen
+Info	Info
+Full Screen	Pantalla completa
+Exit Full Screen	Salir de pantalla completa
+Full screen · F11	Pantalla completa · F11
+Exit full screen · F11	Salir de pantalla completa · F11
+Start Slideshow	Iniciar presentación
+Pause Slideshow	Pausar presentación
+Resume Slideshow	Reanudar presentación
+End Slideshow	Finalizar presentación
+Playback Settings…	Opciones de reproducción…
+Show Menu Bar	Mostrar barra de menús
+Hide Menu Bar	Ocultar barra de menús
+Keyboard Shortcuts…	Atajos de teclado…
+Keyboard Shortcuts	Atajos de teclado
+More Tools	Más herramientas
+Settings…	Ajustes…
+Settings	Ajustes
+Interface	Interfaz
+Playback	Reproducción
+Updates	Actualizaciones
+Language	Idioma
+Appearance	Apariencia
+System	Sistema
+Dark	Oscuro
+Layout	Diseño
+Studio Desk	Estudio
+Filmstrip	Tira de imágenes
+Contact Sheet	Hoja de contactos
+Focus Mode	Modo de enfoque
+Tool Rail	Barra lateral
+Floating Controls	Controles flotantes
+Thumbnail size	Tamaño de miniaturas
+Small	Pequeño
+Medium	Mediano
+Large	Grande
+Panels	Paneles
+Folder browser	Explorador de carpetas
+Folder navigation	Navegación por carpetas
+Loop folder browsing	Navegación en bucle
+Slideshow	Presentación
+Transition	Transición
+Interval	Intervalo
+Loop	Repetir
+Shuffle	Aleatorio
+Instant	Instantánea
+Fade	Fundido
+Slide	Deslizar
+Wipe	Barrido
+Push	Empujar
+Done	Listo
+Close	Cerrar
+Cancel	Cancelar
+Discard	Descartar
+Unsaved changes	Cambios sin guardar
+Save your edits before leaving this image?	¿Guardar los cambios antes de salir de esta imagen?
+Save a copy of your edits before moving the original to Trash?	¿Guardar una copia editada antes de mover el original a la papelera?
+Saving…	Guardando…
+Check for Updates	Buscar actualizaciones
+Checking for updates…	Buscando actualizaciones…
+Seyir is up to date.	Seyir está actualizado.
+Open Store Updates	Ver actualizaciones de Store
+Release notes	Notas de la versión
+Rate Seyir in Microsoft Store	Valorar Seyir en Microsoft Store
+Dismiss	Ocultar
+Browse	Explorar
+Favourites	Favoritos
+Favourite folders	Carpetas favoritas
+Remove folder from Favourites	Quitar carpeta de favoritos
+Add folder to Favourites	Añadir carpeta a favoritos
+Open favourite folders	Abrir carpetas favoritas
+Browse for folder…	Elegir carpeta…
+Folder	Carpeta
+Name	Nombre
+Newest	Recientes
+Newest first	Más recientes primero
+Date taken	Fecha de captura
+Refresh folder	Actualizar carpeta
+Folder sort order	Orden de la carpeta
+First image	Primera imagen
+Last image	Última imagen
+Next image	Imagen siguiente
+Previous image	Imagen anterior
+Previous image · Left arrow	Imagen anterior · ←
+Next image · Right arrow	Imagen siguiente · →
+Toggle filmstrip	Mostrar u ocultar tira
+Previous / next	Anterior / siguiente
+Image menu	Menú de imagen
+View	Ver
+Edit and save	Editar y guardar
+Find in this folder	Buscar en esta carpeta
+Fit / actual pixels	Ajustar / tamaño real
+Zoom in / out	Acercar / alejar
+Magnify under pointer	Lupa bajo el puntero
+Exit comparison	Finalizar comparación
+Play / pause animation	Reproducir / pausar animación
+Save as	Guardar como
+Print	Imprimir
+of	de
+image	imagen
+images	imágenes
+folder	carpeta
+folders	carpetas
+Find in This Folder	Buscar en esta carpeta
+Max width	Ancho máx.
+Max height	Alto máx.
+No favourite folders yet.	Aún no hay carpetas favoritas.
+Open a folder to browse its images.	Abre una carpeta para ver sus imágenes.
+There are no images or folders to show.	No hay imágenes ni carpetas que mostrar.
+Open an image to see its details.	Abre una imagen para ver sus detalles.
+Apply the displayed edits to the original image?	¿Aplicar los cambios mostrados a la imagen original?
+Seyir will re-encode the original file. Some format-specific metadata may be lost.	Seyir volverá a codificar el original. Se pueden perder metadatos propios del formato.
+Save metadata	Guardar metadatos
+Save replaces the original and may remove format-specific metadata.	Al guardar se reemplaza el original y se pueden perder metadatos del formato.
+Pinned	Fijadas
+Parent folder	Carpeta superior
+Star a folder to save it here.	Marca una carpeta con una estrella para guardarla aquí.
+Remove from Favourites	Quitar de favoritos
+Save image as	Guardar imagen como
+Image info	Información de imagen
+Reveal	Mostrar
+Copy path	Copiar ruta
+Format	Formato
+File size	Tamaño del archivo
+Dimensions	Dimensiones
+Modified	Modificado
+Metadata	Metadatos
+Title	Título
+Description	Descripción
+Author	Autor
+Copyright	Derechos de autor
+Keywords (comma separated)	Palabras clave separadas por comas
+Reading image info…	Leyendo información…
+Saving metadata…	Guardando metadatos…
+Settings · Ctrl+,	Ajustes · Ctrl+,
+Settings · ⌘,	Ajustes · ⌘,
+Choose destination folder	Elegir carpeta de destino
+Open original	Abrir original
+Open rendered PNG copy	Abrir copia PNG generada
+Zoom	Zoom
+Side panels beside the canvas	Paneles a los lados de la imagen
+Neighboring images beneath the canvas	Imágenes contiguas debajo de la principal
+Thumbnail grid with a large preview	Cuadrícula de miniaturas con vista previa grande
+Large canvas with floating controls	Lienzo grande con controles flotantes
+Vertical controls and a right-side folder	Controles verticales y carpetas a la derecha
+Floating toolbar with a More Tools menu	Barra flotante con menú Más herramientas
+Save metadata first, then review the image edits. Discard drops both.	Guarda primero los metadatos y luego revisa la edición. Descartar elimina ambos cambios.
+Save the changes to this image’s metadata?	¿Guardar los cambios en los metadatos de esta imagen?
+Pause	Pausa
+Play	Reproducir
+Replay	Repetir
+End Show	Finalizar
+Applying adjustments…	Aplicando ajustes…
+Hold to see the image before these adjustments	Mantén pulsado para ver la imagen antes de estos ajustes
+Copy or paste adjustments	Copiar o pegar ajustes
+Drag to select an area.	Arrastra para seleccionar una zona.
+A Seyir update is available in Microsoft Store.	Hay una actualización de Seyir en Microsoft Store.
+In-app update detection requires a Microsoft Store installation of Seyir.	Para buscar actualizaciones desde la aplicación, instala Seyir desde Microsoft Store.
+Update source	Origen de actualizaciones
+Reveal in Finder	Mostrar en Finder
+Reveal in Explorer	Mostrar en el Explorador
+Reset metadata	Restablecer metadatos
+Estimating…	Calculando…
+Estimate unavailable	Sin estimación
+Unavailable	No disponible
+Replace Original	Reemplazar original
+Pause / resume	Pausar / reanudar
+Space	Espacio
+Hold M	Mantén M
+View release	Ver versión
+Update available	Actualización disponible
+Pixel type	Tipo de píxel
+ICC profile	Perfil ICC
+Camera make	Marca de cámara
+Camera model	Modelo de cámara
+Lens model	Objetivo
+Software	Software
+Fit within both limits and preserve the aspect ratio	Respetar ambos límites y las proporciones
+End Slideshow · Esc	Finalizar presentación · Esc
+Exit Full Screen · Esc	Salir de pantalla completa · Esc
+EXIF modified	Modificado (EXIF)
+EXIF artist	Autor (EXIF)
+EXIF copyright	Derechos de autor (EXIF)
+Image edit applied.	Cambio aplicado.
+Image edit undone.	Cambio deshecho.
+Image edit redone.	Cambio rehecho.
+Image copied to clipboard.	Imagen copiada al portapapeles.
+Image sent to printer.	Imagen enviada a la impresora.
+Sent to Bediz.	Enviado a Bediz.
+Paste the copied image into Bediz.	Pega la imagen en Bediz.
+Saved	Guardado
+Copied to	Copiado a
+Moved to	Movido a
+Moved to Trash	Movido a la papelera
+About Seyir	Acerca de Seyir
+Hide Seyir	Ocultar Seyir
+Close Window	Cerrar ventana
+Newest capture first. Photos without an EXIF date appear last.	Primero las fotos recientes y al final las que no tienen fecha EXIF.

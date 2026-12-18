@@ -1,0 +1,313 @@
+&File	&ملف
+&Edit	&تحرير
+&View	&عرض
+&Slideshow	عرض ال&شرائح
+&Help	م&ساعدة
+File	ملف
+Open Image…	فتح صورة…
+Open Folder…	فتح مجلد…
+Open image	فتح صورة
+Open image folder	فتح مجلد الصور
+or drop it here	أو أسقطها هنا
+Opening image…	جار فتح الصورة…
+Recent Images	الصور الأخيرة
+No recent images available	لا توجد صور حديثة
+Find in This Folder…	بحث في هذا المجلد…
+Search filenames…	بحث باسم الملف…
+Search folders…	بحث عن مجلد…
+No matching folders	لا توجد مجلدات مطابقة
+No matching images	لا توجد صور مطابقة
+Save Image	حفظ الصورة
+Save As…	حفظ باسم…
+Save	حفظ
+Save Image As	حفظ الصورة باسم
+Choose File…	اختيار ملف…
+Rename…	إعادة تسمية…
+Rename	إعادة تسمية
+Rename image	تغيير اسم الصورة
+Copy File to Folder…	نسخ إلى مجلد…
+Move to…	نقل إلى…
+Duplicate	إنشاء نسخة
+Move to Trash	نقل إلى سلة المهملات
+Undo Move to Trash	استعادة من سلة المهملات
+Print…	طباعة…
+Quit Seyir	إنهاء Seyir
+Undo	تراجع
+Redo	إعادة
+Revert to Original	استعادة الأصل
+Edit image	تعديل الصورة
+Copy	نسخ
+Copy Image	نسخ الصورة
+Copy Resized…	نسخ بحجم آخر…
+Crop…	اقتصاص…
+Crop Image	اقتصاص الصورة
+Apply Crop	تطبيق
+Aspect ratio	نسبة الأبعاد
+Free	حر
+Square	مربع
+Trim empty corners	قص الزوايا الفارغة
+Grid	شبكة
+Straighten	تسوية
+Resize Image…	تغيير حجم الصورة…
+Resize Image	تغيير حجم الصورة
+Apply Resize	تطبيق
+Scale	مقياس
+Width	العرض
+Height	الارتفاع
+On disk	على القرص
+Original	الأصل
+Custom	مخصص
+Light && Color…	الإضاءة واللون…
+Light & Color	الإضاءة واللون
+Auto Enhance	تحسين تلقائي
+Auto Greyscale	تدرج رمادي تلقائي
+Copy adjustments	نسخ التعديلات
+Paste adjustments	لصق التعديلات
+Natural	طبيعي
+Vivid	زاه
+Warm	دافئ
+Cool	بارد
+Mono	أحادي
+Light	فاتح
+Lighting	الإضاءة
+Color	اللون
+Detail	التفاصيل
+Brightness	السطوع
+Contrast	التباين
+Shadows	الظلال
+Highlights	المناطق الساطعة
+Warmth	الدفء
+Tint	الصبغة
+Saturation	التشبع
+Vibrance	حيوية اللون
+Sharpness	الحدة
+Compare	مقارنة
+Apply	تطبيق
+Reset	إعادة ضبط
+Rotation	تدوير
+Reset rotation	إلغاء التدوير
+Rotate Left 90°	تدوير 90° لليسار
+Rotate Right 90°	تدوير 90° لليمين
+90° left	90° لليسار
+90° right	90° لليمين
+Flip Horizontal	قلب أفقي
+Flip Vertical	قلب رأسي
+Edit in Bediz	تعديل في Bediz
+Copy and Open Bediz	نسخ وفتح Bediz
+End Compare	إنهاء المقارنة
+Compare Side by Side	مقارنة جنبا إلى جنب
+Pause Animation	إيقاف الحركة مؤقتا
+Play Animation	تشغيل الحركة
+Lock Zoom While Browsing	تثبيت التكبير أثناء التصفح
+Unlock Zoom While Browsing	إلغاء تثبيت التكبير أثناء التصفح
+Fit Image	ملاءمة النافذة
+Fit image · 0	ملاءمة النافذة · 0
+Actual Pixels	الحجم الفعلي
+Actual pixels · 1	الحجم الفعلي · 1
+Zoom In	تكبير
+Zoom Out	تصغير
+Show Filmstrip	إظهار شريط الصور
+Hide Filmstrip	إخفاء شريط الصور
+Show Folder Browser	إظهار متصفح المجلدات
+Hide Folder Browser	إخفاء متصفح المجلدات
+Show Image Properties	إظهار خصائص الصورة
+Hide Image Properties	إخفاء خصائص الصورة
+Image Properties	خصائص الصورة
+Image	صورة
+Info	معلومات
+Full Screen	ملء الشاشة
+Exit Full Screen	مغادرة ملء الشاشة
+Full screen · F11	ملء الشاشة · F11
+Exit full screen · F11	مغادرة ملء الشاشة · F11
+Start Slideshow	بدء عرض الشرائح
+Pause Slideshow	إيقاف العرض مؤقتا
+Resume Slideshow	استئناف العرض
+End Slideshow	إنهاء العرض
+Playback Settings…	إعدادات التشغيل…
+Show Menu Bar	إظهار شريط القوائم
+Hide Menu Bar	إخفاء شريط القوائم
+Keyboard Shortcuts…	اختصارات لوحة المفاتيح…
+Keyboard Shortcuts	اختصارات لوحة المفاتيح
+More Tools	أدوات إضافية
+Settings…	الإعدادات…
+Settings	الإعدادات
+Interface	الواجهة
+Playback	التشغيل
+Updates	التحديثات
+Language	اللغة
+Appearance	المظهر
+System	النظام
+Dark	داكن
+Layout	التخطيط
+Studio Desk	مساحة العمل
+Filmstrip	شريط الصور
+Contact Sheet	ورقة معاينة
+Focus Mode	وضع التركيز
+Tool Rail	شريط أدوات جانبي
+Floating Controls	عناصر تحكم عائمة
+Thumbnail size	حجم المصغرات
+Small	صغير
+Medium	متوسط
+Large	كبير
+Panels	اللوحات
+Folder browser	متصفح المجلدات
+Folder navigation	تصفح المجلدات
+Loop folder browsing	تكرار التصفح داخل المجلد
+Slideshow	عرض الشرائح
+Transition	الانتقال
+Interval	الفاصل
+Loop	تكرار
+Shuffle	عشوائي
+Instant	فوري
+Fade	تلاشي
+Slide	انزلاق
+Wipe	مسح
+Push	دفع
+Done	تم
+Close	إغلاق
+Cancel	إلغاء
+Discard	تجاهل
+Unsaved changes	تغييرات غير محفوظة
+Save your edits before leaving this image?	هل تريد حفظ التعديلات قبل مغادرة الصورة؟
+Save a copy of your edits before moving the original to Trash?	هل تريد حفظ نسخة معدلة قبل نقل الأصل إلى سلة المهملات؟
+Saving…	جار الحفظ…
+Check for Updates	البحث عن تحديثات
+Checking for updates…	جار البحث عن تحديثات…
+Seyir is up to date.	لديك أحدث إصدار من Seyir.
+Open Store Updates	فتح تحديثات المتجر
+Release notes	ملاحظات الإصدار
+Rate Seyir in Microsoft Store	تقييم Seyir في Microsoft Store
+Dismiss	تجاهل
+Browse	تصفح
+Favourites	المفضلة
+Favourite folders	المجلدات المفضلة
+Remove folder from Favourites	إزالة المجلد من المفضلة
+Add folder to Favourites	إضافة المجلد إلى المفضلة
+Open favourite folders	فتح المجلدات المفضلة
+Browse for folder…	اختيار مجلد…
+Folder	مجلد
+Name	الاسم
+Newest	الأحدث
+Newest first	الأحدث أولا
+Date taken	تاريخ الالتقاط
+Refresh folder	تحديث المجلد
+Folder sort order	ترتيب المجلد
+First image	الصورة الأولى
+Last image	الصورة الأخيرة
+Next image	الصورة التالية
+Previous image	الصورة السابقة
+Previous image · Left arrow	الصورة السابقة · ←
+Next image · Right arrow	الصورة التالية · →
+Toggle filmstrip	تبديل شريط الصور
+Previous / next	السابق / التالي
+Image menu	قائمة الصورة
+View	عرض
+Edit and save	تعديل وحفظ
+Find in this folder	بحث في هذا المجلد
+Fit / actual pixels	ملاءمة / حجم فعلي
+Zoom in / out	تكبير / تصغير
+Magnify under pointer	تكبير تحت المؤشر
+Exit comparison	إنهاء المقارنة
+Play / pause animation	تشغيل / إيقاف الحركة
+Save as	حفظ باسم
+Print	طباعة
+of	/
+image	صورة
+images	صور
+folder	مجلد
+folders	مجلدات
+Find in This Folder	بحث في هذا المجلد
+Max width	أقصى عرض
+Max height	أقصى ارتفاع
+No favourite folders yet.	لا توجد مجلدات مفضلة بعد.
+Open a folder to browse its images.	افتح مجلدا لتصفح صوره.
+There are no images or folders to show.	لا توجد صور أو مجلدات للعرض.
+Open an image to see its details.	افتح صورة لرؤية تفاصيلها.
+Apply the displayed edits to the original image?	هل تريد تطبيق التعديلات المعروضة على الصورة الأصلية؟
+Seyir will re-encode the original file. Some format-specific metadata may be lost.	سيعيد Seyir ترميز الملف الأصلي. قد تفقد بعض البيانات الوصفية الخاصة بالتنسيق.
+Save metadata	حفظ البيانات الوصفية
+Save replaces the original and may remove format-specific metadata.	يستبدل الحفظ الأصل وقد يحذف بيانات وصفية خاصة بالتنسيق.
+Pinned	مثبتة
+Parent folder	المجلد الأعلى
+Star a folder to save it here.	ضع نجمة على مجلد لحفظه هنا.
+Remove from Favourites	إزالة من المفضلة
+Save image as	حفظ الصورة باسم
+Image info	معلومات الصورة
+Reveal	إظهار
+Copy path	نسخ المسار
+Format	التنسيق
+File size	حجم الملف
+Dimensions	الأبعاد
+Modified	تاريخ التعديل
+Metadata	البيانات الوصفية
+Title	العنوان
+Description	الوصف
+Author	المؤلف
+Copyright	حقوق النشر
+Keywords (comma separated)	كلمات مفتاحية مفصولة بفواصل
+Reading image info…	جار قراءة معلومات الصورة…
+Saving metadata…	جار حفظ البيانات الوصفية…
+Settings · Ctrl+,	الإعدادات · Ctrl+,
+Settings · ⌘,	الإعدادات · ⌘,
+Choose destination folder	اختيار مجلد الوجهة
+Open original	فتح الأصل
+Open rendered PNG copy	فتح نسخة PNG الناتجة
+Zoom	التكبير
+Side panels beside the canvas	لوحات على جانبي الصورة
+Neighboring images beneath the canvas	الصور المجاورة تحت الصورة الرئيسية
+Thumbnail grid with a large preview	شبكة مصغرات مع معاينة كبيرة
+Large canvas with floating controls	مساحة عرض كبيرة مع أدوات عائمة
+Vertical controls and a right-side folder	أدوات عمودية ومجلدات على اليمين
+Floating toolbar with a More Tools menu	شريط عائم مع قائمة أدوات إضافية
+Save metadata first, then review the image edits. Discard drops both.	احفظ البيانات الوصفية أولا ثم راجع تعديل الصورة. التجاهل يلغي التغييرين.
+Save the changes to this image’s metadata?	هل تريد حفظ تعديلات البيانات الوصفية لهذه الصورة؟
+Pause	إيقاف مؤقت
+Play	تشغيل
+Replay	إعادة التشغيل
+End Show	إنهاء العرض
+Applying adjustments…	جار تطبيق التعديلات…
+Hold to see the image before these adjustments	اضغط باستمرار لرؤية الصورة قبل التعديلات
+Copy or paste adjustments	نسخ التعديلات أو لصقها
+Drag to select an area.	اسحب لتحديد منطقة.
+A Seyir update is available in Microsoft Store.	يتوفر تحديث لتطبيق Seyir في Microsoft Store.
+In-app update detection requires a Microsoft Store installation of Seyir.	للتحقق من التحديثات داخل التطبيق، ثبت Seyir من Microsoft Store.
+Update source	مصدر التحديث
+Reveal in Finder	إظهار في Finder
+Reveal in Explorer	إظهار في مستكشف الملفات
+Reset metadata	إعادة ضبط البيانات الوصفية
+Estimating…	جار التقدير…
+Estimate unavailable	لا يتوفر تقدير
+Unavailable	غير متاح
+Replace Original	استبدال الأصل
+Pause / resume	إيقاف مؤقت / استئناف
+Space	مسافة
+Hold M	استمرار ضغط M
+View release	عرض الإصدار
+Update available	يتوفر تحديث
+Pixel type	نوع البكسل
+ICC profile	ملف ICC
+Camera make	الشركة المصنعة
+Camera model	طراز الكاميرا
+Lens model	طراز العدسة
+Software	البرنامج
+Fit within both limits and preserve the aspect ratio	الحفاظ على الأبعاد ضمن الحدين
+End Slideshow · Esc	إنهاء العرض · Esc
+Exit Full Screen · Esc	مغادرة ملء الشاشة · Esc
+EXIF modified	تاريخ التعديل · EXIF
+EXIF artist	المؤلف · EXIF
+EXIF copyright	حقوق النشر · EXIF
+Image edit applied.	تم تطبيق التعديل.
+Image edit undone.	تم التراجع عن التعديل.
+Image edit redone.	تمت إعادة التعديل.
+Image copied to clipboard.	تم نسخ الصورة إلى الحافظة.
+Image sent to printer.	تم إرسال الصورة إلى الطابعة.
+Sent to Bediz.	تم الإرسال إلى Bediz.
+Paste the copied image into Bediz.	الصق الصورة في Bediz.
+Saved	تم الحفظ
+Copied to	تم النسخ إلى
+Moved to	تم النقل إلى
+Moved to Trash	تم النقل إلى سلة المهملات
+About Seyir	حول Seyir
+Hide Seyir	إخفاء Seyir
+Close Window	إغلاق النافذة
+Newest capture first. Photos without an EXIF date appear last.	الأحدث أولا ثم الصور بلا تاريخ EXIF.

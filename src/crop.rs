@@ -1,4 +1,5 @@
 //! Interactive selection of a crop in the current image orientation.
+use crate::i18n::tr;
 use crate::{
     canvas, theme,
     viewer::panel_ui::{Glyph, dialog_button, dialog_title},
@@ -210,15 +211,15 @@ impl CropSelection {
                     ui,
                     Glyph::Crop,
                     "Crop Image",
-                    Some("Drag to select an area."),
+                    Some(tr("Drag to select an area.")),
                 );
                 ui.add_space(9.);
                 ui.horizontal_wrapped(|ui| {
                     let before = self.preset;
-                    let label = ui.label("Aspect ratio");
+                    let label = ui.label(tr("Aspect ratio"));
                     egui::ComboBox::from_id_salt("crop-aspect")
                         .width(82.)
-                        .selected_text(self.preset.label())
+                        .selected_text(tr(self.preset.label()))
                         .show_ui(ui, |ui| {
                             for preset in [
                                 Preset::Free,
@@ -227,7 +228,7 @@ impl CropSelection {
                                 Preset::FourThree,
                                 Preset::SixteenNine,
                             ] {
-                                ui.selectable_value(&mut self.preset, preset, preset.label());
+                                ui.selectable_value(&mut self.preset, preset, tr(preset.label()));
                             }
                         })
                         .response
@@ -236,11 +237,11 @@ impl CropSelection {
                         self.selection = None;
                         self.drag = None;
                     }
-                    ui.checkbox(&mut self.grid, "Grid");
-                    ui.checkbox(&mut self.trim, "Trim empty corners");
+                    ui.checkbox(&mut self.grid, tr("Grid"));
+                    ui.checkbox(&mut self.trim, tr("Trim empty corners"));
                 });
                 ui.horizontal(|ui| {
-                    let label = ui.label("Straighten");
+                    let label = ui.label(tr("Straighten"));
                     let width = (ui.available_width() - 64.).clamp(72., 240.);
                     theme::adjustment_slider(
                         ui,

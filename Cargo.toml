@@ -1,11 +1,12 @@
 [package]
 name = "seyir"
-version = "2.2.0"
+version = "2.3.0"
 edition = "2024"
 rust-version = "1.93"
 description = "A fast, folder-first image viewer for macOS and Windows"
 
 [dependencies]
+arabic_reshaper = "=0.4.2"
 arboard = "=3.7.0"
 chrono = "=0.4.45"
 crc32fast = "=1.5.2"
@@ -19,6 +20,7 @@ resvg = { version = "=0.45.1", default-features = false, features = ["text", "ra
 rfd = { version = "=0.17.2", default-features = false }
 roxmltree = "=0.20.0"
 tempfile = "=3.27.0"
+unicode-bidi = "=0.3.18"
 unicode-normalization = "=0.1.25"
 wgpu = { version = "=27.0.1", default-features = false, features = ["metal", "dx12", "wgsl"] }
 winit = { version = "=0.30.13", default-features = false, features = ["rwh_06"] }

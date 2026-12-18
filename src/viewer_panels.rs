@@ -236,7 +236,8 @@ pub(crate) fn dialog_title(ui: &mut egui::Ui, icon: Glyph, title: &str, subtitle
             egui::StrokeKind::Inside,
         );
         glyph(ui, badge.shrink(6.), icon, ink);
-        let heading = egui::Label::new(RichText::new(title).size(20.).strong()).wrap();
+        let heading =
+            egui::Label::new(RichText::new(crate::i18n::tr(title)).size(20.).strong()).wrap();
         if let Some(subtitle) = subtitle {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.;
@@ -274,11 +275,12 @@ fn dialog_control(
     highlighted: bool,
     tab: Option<bool>,
 ) -> egui::Response {
+    let label = crate::i18n::tr(label);
     let visual = ui.visuals();
     let text_ink = visual.text_color();
-    let caption = ui
-        .painter()
-        .layout_no_wrap(label.into(), FontId::proportional(12.5), text_ink);
+    let mut caption =
+        ui.painter()
+            .layout_no_wrap(label.into(), FontId::proportional(12.5), text_ink);
     let width = if tab.is_some() {
         ui.available_width()
     } else {
@@ -321,21 +323,38 @@ fn dialog_control(
     };
     ui.painter()
         .rect(rect, 6, fill, edge, egui::StrokeKind::Inside);
-    let start = rect.center().x - (caption.size().x + 25.) * 0.5;
-    let icon_rect =
-        Rect::from_center_size(Pos2::new(start + 9., rect.center().y), Vec2::splat(18.));
-    glyph(
-        ui,
-        icon_rect,
-        icon,
-        if highlighted { icon_ink } else { text_ink },
-    );
-    let label_pos = Pos2::new(start + 25., rect.center().y - caption.size().y * 0.5);
-    ui.painter().galley(label_pos, caption, text_ink);
+    // Keep the tab label legible even if a translation leaves no room for the icon.
+    let icon_width = if caption.size().x + 33. <= width {
+        25.
+    } else {
+        0.
+    };
+    if caption.size().x > width - 8. {
+        let size = crate::theme::caption_size(ui, label, 12.5, width - 8.);
+        caption = ui
+            .painter()
+            .layout_no_wrap(label.into(), FontId::proportional(size), text_ink);
+    }
+    let start = rect.center().x - (caption.size().x + icon_width) * 0.5;
+    if icon_width > 0. {
+        let icon_rect =
+            Rect::from_center_size(Pos2::new(start + 9., rect.center().y), Vec2::splat(18.));
+        glyph(
+            ui,
+            icon_rect,
+            icon,
+            if highlighted { icon_ink } else { text_ink },
+        );
+    }
+    let label_pos = Pos2::new(start + icon_width, rect.center().y - caption.size().y * 0.5);
+    ui.painter()
+        .with_clip_rect(rect)
+        .galley(label_pos, caption, text_ink);
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 pub(super) fn setting_switch(ui: &mut egui::Ui, icon: Glyph, label: &str, enabled: &mut bool) {
+    let label = crate::i18n::tr(label);
     let (rect, mut response) =
         ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.), Sense::click());
     if response.clicked() {
@@ -368,7 +387,12 @@ pub(super) fn setting_switch(ui: &mut egui::Ui, icon: Glyph, label: &str, enable
         rect.left_center() + Vec2::new(28., 0.),
         Align2::LEFT_CENTER,
         label,
-        FontId::proportional(13.),
+        FontId::proportional(crate::theme::caption_size(
+            ui,
+            label,
+            13.,
+            rect.width() - 70.,
+        )),
         visual.text_color(),
     );
     let track = Rect::from_center_size(
@@ -410,7 +434,10 @@ pub(crate) fn title(ui: &mut egui::Ui, icon: Glyph, title: &str, subtitle: Optio
         );
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 1.;
-            ui.add(egui::Label::new(RichText::new(title).size(16.).strong()).truncate());
+            ui.add(
+                egui::Label::new(RichText::new(crate::i18n::tr(title)).size(16.).strong())
+                    .truncate(),
+            );
             if let Some((label, hint)) = subtitle {
                 ui.add(egui::Label::new(RichText::new(label).size(11.5).weak()).truncate())
                     .on_hover_text(hint);
@@ -532,6 +559,8 @@ pub(crate) fn action(
     caption: Option<&str>,
     emphasized: bool,
 ) -> egui::Response {
+    let label = crate::i18n::tr(label);
+    let caption = caption.map(crate::i18n::tr);
     let width = caption.map_or(28., |text| {
         ui.painter()
             .layout_no_wrap(
@@ -607,6 +636,7 @@ pub(crate) fn clipped_text(ui: &egui::Ui, rect: Rect, text: &str, size: f32, ink
 }
 
 pub(super) fn stat(ui: &mut egui::Ui, label: &str, value: &str) {
+    let label = crate::i18n::tr(label);
     egui::Frame::new()
         .fill(ui.visuals().faint_bg_color)
         .corner_radius(7)
@@ -620,6 +650,7 @@ pub(super) fn stat(ui: &mut egui::Ui, label: &str, value: &str) {
 }
 
 pub(super) fn detail(ui: &mut egui::Ui, label: &str, value: &str) {
+    let label = crate::i18n::tr(label);
     ui.horizontal_top(|ui| {
         let width = (ui.available_width() * 0.35).clamp(49., 94.);
         ui.add_sized(
@@ -635,6 +666,7 @@ pub(super) fn detail(ui: &mut egui::Ui, label: &str, value: &str) {
 }
 
 pub(super) fn field(ui: &mut egui::Ui, label: &str, value: &mut String, multiline: bool) {
+    let label = crate::i18n::tr(label);
     let title = ui.label(RichText::new(label).size(11.5).strong());
     let edit = if multiline {
         egui::TextEdit::multiline(value).desired_rows(3)

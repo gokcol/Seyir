@@ -1,5 +1,6 @@
 //! Keep the destination until the user has resolved edits to the current file.
 use super::{EditableMetadata, Size, TransitionStyle, Viewer, egui, path_name};
+use crate::i18n::tr;
 use std::path::PathBuf;
 
 pub(super) enum Destination {
@@ -108,23 +109,33 @@ impl Viewer {
                 if busy {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label("Saving…");
+                        ui.label(tr("Saving…"));
                     });
                     return;
                 }
                 if metadata {
-                    ui.label(if self.image_changed() {
-                        "Save metadata first, then review the image edits. Discard drops both."
-                    } else {
-                        "Save the changes to this image’s metadata?"
-                    });
+                    crate::i18n::paragraph(
+                        ui,
+                        if self.image_changed() {
+                            "Save metadata first, then review the image edits. Discard drops both."
+                        } else {
+                            "Save the changes to this image’s metadata?"
+                        },
+                        false,
+                    );
                 } else if trash {
-                    ui.label("Save a copy of your edits before moving the original to Trash?");
+                    crate::i18n::paragraph(
+                        ui,
+                        "Save a copy of your edits before moving the original to Trash?",
+                        false,
+                    );
                 } else {
-                    ui.label("Save your edits before leaving this image?");
+                    crate::i18n::paragraph(ui, "Save your edits before leaving this image?", false);
                     if self.can_save_image() {
-                        ui.weak(
+                        crate::i18n::paragraph(
+                            ui,
                             "Save replaces the original and may remove format-specific metadata.",
+                            true,
                         );
                     }
                 }
@@ -137,7 +148,7 @@ impl Viewer {
                         save = ui
                             .add_enabled(
                                 self.info.loaded.is_some(),
-                                egui::Button::new("Save metadata"),
+                                egui::Button::new(tr("Save metadata")),
                             )
                             .clicked();
                     } else {
@@ -147,8 +158,8 @@ impl Viewer {
                         }
                         copy = dialog_button(ui, Glyph::Export, "Save As…", !replace).clicked();
                     }
-                    discard = ui.button("Discard").clicked();
-                    if ui.button("Cancel").clicked() {
+                    discard = ui.button(tr("Discard")).clicked();
+                    if ui.button(tr("Cancel")).clicked() {
                         ui.close();
                     }
                 });

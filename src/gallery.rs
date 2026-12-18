@@ -30,7 +30,7 @@ pub(crate) fn filmstrip(
     entries: &[Entry],
     file: Option<&Path>,
     images: &Images,
-    focus: bool,
+    focus: Option<usize>,
     scale: f32,
 ) -> Outcome {
     let extra_width = 60. * (scale - 1.);
@@ -40,8 +40,8 @@ pub(crate) fn filmstrip(
         .id_salt("filmstrip-thumbnails")
         .max_height(FILMSTRIP_HEIGHT * scale)
         .auto_shrink([false, true]);
-    let strip = if focus {
-        let offset = selected_offset(entries, file, 1, stride, ui.available_width());
+    let strip = if let Some(index) = focus {
+        let offset = selected_offset(index, 1, stride, ui.available_width());
         strip.horizontal_scroll_offset(offset)
     } else {
         strip
@@ -85,7 +85,7 @@ pub(crate) fn contact_sheet(
     entries: &[Entry],
     file: Option<&Path>,
     images: &Images,
-    focus: bool,
+    focus: Option<usize>,
     scale: f32,
 ) -> Outcome {
     let width = (ui.available_width() - ui.spacing().scroll.allocated_width()).max(1.0);
@@ -98,8 +98,8 @@ pub(crate) fn contact_sheet(
     let scroll = egui::ScrollArea::vertical()
         .id_salt("contact-sheet-thumbnails")
         .auto_shrink([false, false]);
-    let scroll = if focus {
-        let offset = selected_offset(entries, file, columns, row_stride, ui.available_height());
+    let scroll = if let Some(index) = focus {
+        let offset = selected_offset(index, columns, row_stride, ui.available_height());
         scroll.vertical_scroll_offset(offset)
     } else {
         scroll
@@ -144,18 +144,9 @@ pub(crate) fn contact_sheet(
     outcome
 }
 
-fn selected_offset(
-    entries: &[Entry],
-    file: Option<&Path>,
-    columns: usize,
-    stride: f32,
-    view: f32,
-) -> f32 {
-    let index = file.and_then(|file| entries.iter().position(|entry| entry.path == file));
-    index.map_or(0.0, |index| {
-        let center = (index / columns) as f32 * stride + stride * 0.5;
-        (center - view * 0.5).max(0.0)
-    })
+fn selected_offset(index: usize, columns: usize, stride: f32, view: f32) -> f32 {
+    let center = (index / columns) as f32 * stride + stride * 0.5;
+    (center - view * 0.5).max(0.0)
 }
 
 fn visible(min: f32, max: f32, stride: f32, count: usize) -> Range<usize> {
@@ -294,7 +285,7 @@ mod tests {
             };
             let _ = context.run(input, |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
-                    let result = render(ui, &entries, Some(selected), &cache, true, 1.);
+                    let result = render(ui, &entries, Some(selected), &cache, Some(84), 1.);
                     assert!(result.missing.iter().any(|path| path == selected));
                     assert!(result.missing.len() <= THUMBNAIL_BATCH);
                     assert!(!result.missing.contains(&entries[0].path));

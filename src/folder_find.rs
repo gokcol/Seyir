@@ -1,4 +1,5 @@
 use super::{Entry, Viewer};
+use crate::i18n::tr;
 use crate::path_list;
 use eframe::egui;
 use std::path::{Path, PathBuf};
@@ -85,7 +86,7 @@ impl Viewer {
             .frame(crate::theme::floating(ctx).inner_margin(egui::Margin::same(14)))
             .show(ctx, |ui| {
                 ui.set_width(340.);
-                ui.heading("Find in This Folder");
+                ui.heading(tr("Find in This Folder"));
                 let field_id = ui.make_persistent_id("filename");
                 if !find.focused && ui.is_enabled() && !ui.is_sizing_pass() {
                     ui.memory_mut(|m| m.request_focus(field_id));
@@ -103,7 +104,7 @@ impl Viewer {
                 let field = ui.add(
                     egui::TextEdit::singleline(&mut find.query)
                         .id(field_id)
-                        .hint_text("Search filenames…")
+                        .hint_text(tr("Search filenames…"))
                         .desired_width(f32::INFINITY),
                 );
                 let query = find.query.trim().to_lowercase();
@@ -125,7 +126,7 @@ impl Viewer {
                 }
                 find.selected = find.selected.min(matches.len().saturating_sub(1));
                 if matches.is_empty() {
-                    ui.weak("No matching images");
+                    ui.weak(tr("No matching images"));
                 } else {
                     if enter {
                         chosen = Some(matches[find.selected].path.clone());
@@ -155,7 +156,7 @@ impl Viewer {
                         }
                     });
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(tr("Cancel")).clicked() {
                     ui.close();
                 }
             });

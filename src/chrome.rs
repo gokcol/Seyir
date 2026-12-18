@@ -1,4 +1,5 @@
 //! Compact pictograms and accessible controls for Seyir’s toolbar.
+use crate::i18n::tr;
 use crate::{canvas::Canvas, theme};
 use eframe::egui::{
     self, Color32, FontId, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui,
@@ -166,7 +167,7 @@ impl<'a> Tile<'a> {
     pub(crate) fn new(icon: Icon, label: &'a str) -> Self {
         Self {
             icon,
-            label,
+            label: tr(label),
             hint: None,
             enabled: true,
             selected: None,
@@ -191,7 +192,7 @@ impl<'a> Tile<'a> {
     }
 
     pub(crate) fn hint(mut self, hint: &'a str) -> Self {
-        self.hint = Some(hint);
+        self.hint = Some(tr(hint));
         self
     }
 
@@ -394,6 +395,7 @@ pub(crate) fn focus_first_menu_item(ui: &Ui) {
 }
 
 fn menu_button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool, shortcut: &str) -> Response {
+    let label = tr(label);
     const LABEL_LEFT: f32 = 28.;
     const RIGHT_PADDING: f32 = 7.;
     let visuals = ui.visuals();
@@ -611,11 +613,11 @@ fn edit_panel(
     ui.separator();
     let rotation_label = ui
         .horizontal(|ui| {
-            let label = ui.label(egui::RichText::new("Rotation").strong().size(14.));
+            let label = ui.label(egui::RichText::new(tr("Rotation")).strong().size(14.));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let reset = ui.add_enabled(
                     tools.enabled && canvas.angle != 0.,
-                    egui::Button::new("Reset rotation").frame(false),
+                    egui::Button::new(tr("Reset rotation")).frame(false),
                 );
                 if reset.clicked() {
                     canvas.angle = 0.;
@@ -1144,7 +1146,7 @@ mod tests {
                 },
                 |ctx| {
                     egui::TopBottomPanel::top("bediz-test").show(ctx, |ui| {
-                        let anchor = ui.button("Edit image");
+                        let anchor = ui.button(tr("Edit image"));
                         egui::Popup::menu(&anchor).open(true).show(|ui| {
                             action = edit_panel(
                                 ui,

@@ -25,9 +25,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         let mut icon = resize(&master, size, size, FilterType::Lanczos3);
         for p in icon.pixels_mut() {
             let a = u16::from(p[3]);
-            if a > 0 {
+            if let Some(alpha) = std::num::NonZeroU16::new(a) {
                 for c in &mut p.0[..3] {
-                    *c = ((u16::from(*c) * 255 + a / 2) / a).min(255) as u8;
+                    *c = ((u16::from(*c) * 255 + a / 2) / alpha).min(255) as u8;
                 }
             }
         }
@@ -53,7 +53,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut ico = Vec::new();
     IcoEncoder::new(&mut ico).encode_images(&frames)?;
     // Match the original resource's single color plane. image writes zero here.
-    for entry in ico[6..].chunks_exact_mut(16).take(frames.len()) {
+    for entry in ico[6..]
+        .as_chunks_mut::<16>()
+        .0
+        .iter_mut()
+        .take(frames.len())
+    {
         entry[4..6].copy_from_slice(&1_u16.to_le_bytes());
     }
     fs::write("packaging/windows/Seyir.ico", ico)?;

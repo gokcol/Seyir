@@ -1,0 +1,313 @@
+&File	ไฟล์ (&F)
+&Edit	แก้ไข (&E)
+&View	มุมมอง (&V)
+&Slideshow	สไลด์โชว์ (&S)
+&Help	วิธีใช้ (&H)
+File	ไฟล์
+Open Image…	เปิดรูปภาพ…
+Open Folder…	เปิดโฟลเดอร์…
+Open image	เปิดรูปภาพ
+Open image folder	เปิดโฟลเดอร์รูปภาพ
+or drop it here	หรือวางรูปที่นี่
+Opening image…	กำลังเปิดรูปภาพ…
+Recent Images	รูปภาพล่าสุด
+No recent images available	ไม่มีรูปภาพล่าสุด
+Find in This Folder…	ค้นหาในโฟลเดอร์นี้…
+Search filenames…	ค้นหาชื่อไฟล์…
+Search folders…	ค้นหาโฟลเดอร์…
+No matching folders	ไม่พบโฟลเดอร์ที่ตรงกัน
+No matching images	ไม่พบรูปภาพที่ตรงกัน
+Save Image	บันทึกรูปภาพ
+Save As…	บันทึกเป็น…
+Save	บันทึก
+Save Image As	บันทึกรูปภาพเป็น
+Choose File…	เลือกไฟล์…
+Rename…	เปลี่ยนชื่อ…
+Rename	เปลี่ยนชื่อ
+Rename image	เปลี่ยนชื่อรูปภาพ
+Copy File to Folder…	คัดลอกไปยังโฟลเดอร์…
+Move to…	ย้ายไปที่…
+Duplicate	ทำสำเนา
+Move to Trash	ย้ายไปถังขยะ
+Undo Move to Trash	กู้คืนจากถังขยะ
+Print…	พิมพ์…
+Quit Seyir	ออกจาก Seyir
+Undo	เลิกทำ
+Redo	ทำซ้ำ
+Revert to Original	คืนค่ารูปต้นฉบับ
+Edit image	แก้ไขรูปภาพ
+Copy	คัดลอก
+Copy Image	คัดลอกรูปภาพ
+Copy Resized…	ปรับขนาดแล้วคัดลอก…
+Crop…	ครอบตัด…
+Crop Image	ครอบตัดรูปภาพ
+Apply Crop	นำไปใช้
+Aspect ratio	อัตราส่วน
+Free	อิสระ
+Square	จัตุรัส
+Trim empty corners	ตัดมุมว่างออก
+Grid	ตาราง
+Straighten	ปรับให้ตรง
+Resize Image…	ปรับขนาดรูปภาพ…
+Resize Image	ปรับขนาดรูปภาพ
+Apply Resize	นำไปใช้
+Scale	สัดส่วน
+Width	กว้าง
+Height	สูง
+On disk	บนดิสก์
+Original	ต้นฉบับ
+Custom	กำหนดเอง
+Light && Color…	แสงและสี…
+Light & Color	แสงและสี
+Auto Enhance	ปรับอัตโนมัติ
+Auto Greyscale	ระดับเทาอัตโนมัติ
+Copy adjustments	คัดลอกการปรับค่า
+Paste adjustments	วางการปรับค่า
+Natural	ธรรมชาติ
+Vivid	สดใส
+Warm	อบอุ่น
+Cool	เย็น
+Mono	สีเดียว
+Light	สว่าง
+Lighting	แสง
+Color	สี
+Detail	รายละเอียด
+Brightness	ความสว่าง
+Contrast	คอนทราสต์
+Shadows	เงา
+Highlights	ไฮไลต์
+Warmth	ความอบอุ่น
+Tint	โทนสี
+Saturation	ความอิ่มสี
+Vibrance	ความสด
+Sharpness	ความคมชัด
+Compare	เปรียบเทียบ
+Apply	นำไปใช้
+Reset	รีเซ็ต
+Rotation	หมุน
+Reset rotation	รีเซ็ตการหมุน
+Rotate Left 90°	หมุนซ้าย 90°
+Rotate Right 90°	หมุนขวา 90°
+90° left	ซ้าย 90°
+90° right	ขวา 90°
+Flip Horizontal	พลิกแนวนอน
+Flip Vertical	พลิกแนวตั้ง
+Edit in Bediz	แก้ไขใน Bediz
+Copy and Open Bediz	คัดลอกแล้วเปิด Bediz
+End Compare	จบการเปรียบเทียบ
+Compare Side by Side	เปรียบเทียบเคียงข้างกัน
+Pause Animation	หยุดภาพเคลื่อนไหวชั่วคราว
+Play Animation	เล่นภาพเคลื่อนไหว
+Lock Zoom While Browsing	ล็อกการซูมขณะเรียกดู
+Unlock Zoom While Browsing	ปลดล็อกการซูมขณะเรียกดู
+Fit Image	พอดีหน้าต่าง
+Fit image · 0	พอดีหน้าต่าง · 0
+Actual Pixels	ขนาดจริง
+Actual pixels · 1	ขนาดจริง · 1
+Zoom In	ขยาย
+Zoom Out	ย่อ
+Show Filmstrip	แสดงแถบรูปภาพ
+Hide Filmstrip	ซ่อนแถบรูปภาพ
+Show Folder Browser	แสดงแผงโฟลเดอร์
+Hide Folder Browser	ซ่อนแผงโฟลเดอร์
+Show Image Properties	แสดงคุณสมบัติรูปภาพ
+Hide Image Properties	ซ่อนคุณสมบัติรูปภาพ
+Image Properties	คุณสมบัติรูปภาพ
+Image	รูปภาพ
+Info	ข้อมูล
+Full Screen	เต็มหน้าจอ
+Exit Full Screen	ออกจากเต็มหน้าจอ
+Full screen · F11	เต็มหน้าจอ · F11
+Exit full screen · F11	ออกจากเต็มหน้าจอ · F11
+Start Slideshow	เริ่มสไลด์โชว์
+Pause Slideshow	หยุดสไลด์โชว์ชั่วคราว
+Resume Slideshow	เล่นสไลด์โชว์ต่อ
+End Slideshow	จบสไลด์โชว์
+Playback Settings…	ตั้งค่าการเล่น…
+Show Menu Bar	แสดงแถบเมนู
+Hide Menu Bar	ซ่อนแถบเมนู
+Keyboard Shortcuts…	แป้นพิมพ์ลัด…
+Keyboard Shortcuts	แป้นพิมพ์ลัด
+More Tools	เครื่องมือเพิ่มเติม
+Settings…	การตั้งค่า…
+Settings	การตั้งค่า
+Interface	หน้าตา
+Playback	การเล่น
+Updates	อัปเดต
+Language	ภาษา
+Appearance	ลักษณะที่ปรากฏ
+System	ระบบ
+Dark	มืด
+Layout	เค้าโครง
+Studio Desk	โต๊ะทำงาน
+Filmstrip	แถบรูปภาพ
+Contact Sheet	แผ่นรวมภาพ
+Focus Mode	โหมดโฟกัส
+Tool Rail	แถบเครื่องมือแนวตั้ง
+Floating Controls	แผงลอย
+Thumbnail size	ขนาดภาพย่อ
+Small	เล็ก
+Medium	กลาง
+Large	ใหญ่
+Panels	แผง
+Folder browser	แผงโฟลเดอร์
+Folder navigation	การเรียกดูโฟลเดอร์
+Loop folder browsing	วนดูรูปในโฟลเดอร์
+Slideshow	สไลด์โชว์
+Transition	การเปลี่ยนภาพ
+Interval	ช่วงเวลา
+Loop	วนซ้ำ
+Shuffle	สุ่ม
+Instant	ทันที
+Fade	จาง
+Slide	เลื่อน
+Wipe	กวาด
+Push	ผลัก
+Done	เสร็จสิ้น
+Close	ปิด
+Cancel	ยกเลิก
+Discard	ละทิ้ง
+Unsaved changes	การเปลี่ยนแปลงที่ยังไม่ได้บันทึก
+Save your edits before leaving this image?	บันทึกการแก้ไขก่อนออกจากรูปนี้ไหม
+Save a copy of your edits before moving the original to Trash?	บันทึกสำเนาที่แก้ไขก่อนย้ายต้นฉบับไปถังขยะไหม
+Saving…	กำลังบันทึก…
+Check for Updates	ตรวจหาการอัปเดต
+Checking for updates…	กำลังตรวจหาการอัปเดต…
+Seyir is up to date.	Seyir เป็นเวอร์ชันล่าสุดแล้ว
+Open Store Updates	เปิดการอัปเดตใน Store
+Release notes	บันทึกประจำรุ่น
+Rate Seyir in Microsoft Store	ให้คะแนน Seyir ใน Microsoft Store
+Dismiss	ปิด
+Browse	เรียกดู
+Favourites	รายการโปรด
+Favourite folders	โฟลเดอร์โปรด
+Remove folder from Favourites	นำโฟลเดอร์ออกจากรายการโปรด
+Add folder to Favourites	เพิ่มโฟลเดอร์ในรายการโปรด
+Open favourite folders	เปิดโฟลเดอร์โปรด
+Browse for folder…	เลือกโฟลเดอร์…
+Folder	โฟลเดอร์
+Name	ชื่อ
+Newest	ล่าสุด
+Newest first	ล่าสุดก่อน
+Date taken	วันที่ถ่าย
+Refresh folder	รีเฟรชโฟลเดอร์
+Folder sort order	การเรียงในโฟลเดอร์
+First image	รูปแรก
+Last image	รูปสุดท้าย
+Next image	รูปถัดไป
+Previous image	รูปก่อนหน้า
+Previous image · Left arrow	รูปก่อนหน้า · ←
+Next image · Right arrow	รูปถัดไป · →
+Toggle filmstrip	สลับแถบรูปภาพ
+Previous / next	ก่อนหน้า / ถัดไป
+Image menu	เมนูรูปภาพ
+View	มุมมอง
+Edit and save	แก้ไขและบันทึก
+Find in this folder	ค้นหาในโฟลเดอร์นี้
+Fit / actual pixels	พอดี / ขนาดจริง
+Zoom in / out	ขยาย / ย่อ
+Magnify under pointer	ขยายใต้ตัวชี้
+Exit comparison	จบการเปรียบเทียบ
+Play / pause animation	เล่น / หยุดภาพเคลื่อนไหว
+Save as	บันทึกเป็น
+Print	พิมพ์
+of	จาก
+image	รูป
+images	รูป
+folder	โฟลเดอร์
+folders	โฟลเดอร์
+Find in This Folder	ค้นหาในโฟลเดอร์นี้
+Max width	กว้างสูงสุด
+Max height	ความสูงสูงสุด
+No favourite folders yet.	ยังไม่มีโฟลเดอร์โปรด
+Open a folder to browse its images.	เปิดโฟลเดอร์เพื่อดูรูปภาพ
+There are no images or folders to show.	ไม่มีรูปภาพหรือโฟลเดอร์ให้แสดง
+Open an image to see its details.	เปิดรูปภาพเพื่อดูรายละเอียด
+Apply the displayed edits to the original image?	ใช้การแก้ไขที่แสดงกับรูปต้นฉบับไหม
+Seyir will re-encode the original file. Some format-specific metadata may be lost.	Seyir จะเข้ารหัสไฟล์ต้นฉบับใหม่ ข้อมูลเมตาเฉพาะรูปแบบบางส่วนอาจสูญหาย
+Save metadata	บันทึกข้อมูลเมตา
+Save replaces the original and may remove format-specific metadata.	การบันทึกจะแทนที่ต้นฉบับและอาจลบข้อมูลเมตาเฉพาะรูปแบบ
+Pinned	ปักหมุด
+Parent folder	โฟลเดอร์หลัก
+Star a folder to save it here.	ติดดาวโฟลเดอร์เพื่อบันทึกไว้ที่นี่
+Remove from Favourites	นำออกจากรายการโปรด
+Save image as	บันทึกรูปภาพเป็น
+Image info	ข้อมูลรูปภาพ
+Reveal	แสดง
+Copy path	คัดลอกเส้นทาง
+Format	รูปแบบ
+File size	ขนาดไฟล์
+Dimensions	ขนาดภาพ
+Modified	แก้ไขเมื่อ
+Metadata	ข้อมูลเมตา
+Title	ชื่อเรื่อง
+Description	คำอธิบาย
+Author	ผู้สร้าง
+Copyright	ลิขสิทธิ์
+Keywords (comma separated)	คำสำคัญคั่นด้วยจุลภาค
+Reading image info…	กำลังอ่านข้อมูลรูปภาพ…
+Saving metadata…	กำลังบันทึกข้อมูลเมตา…
+Settings · Ctrl+,	การตั้งค่า · Ctrl+,
+Settings · ⌘,	การตั้งค่า · ⌘,
+Choose destination folder	เลือกโฟลเดอร์ปลายทาง
+Open original	เปิดต้นฉบับ
+Open rendered PNG copy	เปิดสำเนา PNG ที่เรนเดอร์แล้ว
+Zoom	ซูม
+Side panels beside the canvas	แผงด้านข้างพื้นที่ภาพ
+Neighboring images beneath the canvas	รูปข้างเคียงใต้รูปหลัก
+Thumbnail grid with a large preview	ตารางภาพย่อพร้อมตัวอย่างขนาดใหญ่
+Large canvas with floating controls	พื้นที่ภาพขนาดใหญ่พร้อมแผงลอย
+Vertical controls and a right-side folder	เครื่องมือแนวตั้งและโฟลเดอร์ด้านขวา
+Floating toolbar with a More Tools menu	แถบลอยพร้อมเมนูเครื่องมือเพิ่มเติม
+Save metadata first, then review the image edits. Discard drops both.	บันทึกข้อมูลเมตาก่อนแล้วตรวจดูการแก้ไขรูป การละทิ้งจะยกเลิกทั้งสองอย่าง
+Save the changes to this image’s metadata?	บันทึกการเปลี่ยนแปลงข้อมูลเมตาของรูปนี้ไหม
+Pause	หยุดชั่วคราว
+Play	เล่น
+Replay	เล่นอีกครั้ง
+End Show	จบการแสดง
+Applying adjustments…	กำลังใช้การปรับค่า…
+Hold to see the image before these adjustments	กดค้างเพื่อดูรูปก่อนปรับค่า
+Copy or paste adjustments	คัดลอกหรือวางการปรับค่า
+Drag to select an area.	ลากเพื่อเลือกพื้นที่
+A Seyir update is available in Microsoft Store.	มีอัปเดต Seyir ใน Microsoft Store
+In-app update detection requires a Microsoft Store installation of Seyir.	ติดตั้ง Seyir จาก Microsoft Store เพื่อตรวจหาอัปเดตในแอป
+Update source	แหล่งอัปเดต
+Reveal in Finder	แสดงใน Finder
+Reveal in Explorer	แสดงใน Explorer
+Reset metadata	รีเซ็ตข้อมูลเมตา
+Estimating…	กำลังประเมิน…
+Estimate unavailable	ประเมินไม่ได้
+Unavailable	ไม่พร้อมใช้งาน
+Replace Original	แทนที่ต้นฉบับ
+Pause / resume	หยุด / เล่นต่อ
+Space	สเปซบาร์
+Hold M	กด M ค้าง
+View release	ดูเวอร์ชัน
+Update available	มีอัปเดต
+Pixel type	ชนิดพิกเซล
+ICC profile	โปรไฟล์ ICC
+Camera make	ยี่ห้อกล้อง
+Camera model	รุ่นกล้อง
+Lens model	รุ่นเลนส์
+Software	ซอฟต์แวร์
+Fit within both limits and preserve the aspect ratio	คงสัดส่วนและไม่เกินขนาดทั้งสองด้าน
+End Slideshow · Esc	จบสไลด์โชว์ · Esc
+Exit Full Screen · Esc	ออกจากเต็มหน้าจอ · Esc
+EXIF modified	แก้ไขเมื่อ (EXIF)
+EXIF artist	ผู้สร้าง (EXIF)
+EXIF copyright	ลิขสิทธิ์ (EXIF)
+Image edit applied.	ใช้การแก้ไขแล้ว
+Image edit undone.	เลิกทำการแก้ไขแล้ว
+Image edit redone.	ทำการแก้ไขซ้ำแล้ว
+Image copied to clipboard.	คัดลอกรูปภาพไปยังคลิปบอร์ดแล้ว
+Image sent to printer.	ส่งรูปภาพไปยังเครื่องพิมพ์แล้ว
+Sent to Bediz.	ส่งไปยัง Bediz แล้ว
+Paste the copied image into Bediz.	วางรูปภาพใน Bediz
+Saved	บันทึกแล้ว
+Copied to	คัดลอกไปที่
+Moved to	ย้ายไปที่
+Moved to Trash	ย้ายไปถังขยะแล้ว
+About Seyir	เกี่ยวกับ Seyir
+Hide Seyir	ซ่อน Seyir
+Close Window	ปิดหน้าต่าง
+Newest capture first. Photos without an EXIF date appear last.	รูปที่ถ่ายล่าสุดมาก่อน รูปที่ไม่มีวันที่ EXIF อยู่ท้ายสุด

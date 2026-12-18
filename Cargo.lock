@@ -162,6 +162,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "arabic_reshaper"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eb963411bc62b3888e69ad0d821ac03a3176ec7d74c2096bb5555a4cc419545b"
+
+[[package]]
 name = "arboard"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2829,8 +2835,9 @@ dependencies = [
 
 [[package]]
 name = "seyir"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
+ "arabic_reshaper",
  "arboard",
  "chrono",
  "crc32fast",
@@ -2854,6 +2861,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "unicode-bidi",
  "unicode-normalization",
  "ureq",
  "wgpu",

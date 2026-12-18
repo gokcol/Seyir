@@ -1,0 +1,313 @@
+&File	&Файл
+&Edit	&Редактиране
+&View	&Изглед
+&Slideshow	&Слайдшоу
+&Help	&Помощ
+File	Файл
+Open Image…	Отваряне на изображение…
+Open Folder…	Отваряне на папка…
+Open image	Отваряне на изображение
+Open image folder	Отваряне на папка със снимки
+or drop it here	или го пуснете тук
+Opening image…	Отваряне на изображението…
+Recent Images	Скорошни изображения
+No recent images available	Няма скорошни изображения
+Find in This Folder…	Търсене в тази папка…
+Search filenames…	Търсене по име на файл…
+Search folders…	Търсене на папки…
+No matching folders	Няма съответстващи папки
+No matching images	Няма съответстващи изображения
+Save Image	Запазване на изображението
+Save As…	Запазване като…
+Save	Запазване
+Save Image As	Запазване на изображението като
+Choose File…	Избор на файл…
+Rename…	Преименуване…
+Rename	Преименуване
+Rename image	Преименуване на изображение
+Copy File to Folder…	Копиране в папка…
+Move to…	Преместване в…
+Duplicate	Дублиране
+Move to Trash	Преместване в кошчето
+Undo Move to Trash	Възстановяване от кошчето
+Print…	Печат…
+Quit Seyir	Изход от Seyir
+Undo	Отмяна
+Redo	Възстановяване
+Revert to Original	Връщане към оригинала
+Edit image	Редактиране
+Copy	Копиране
+Copy Image	Копиране на изображение
+Copy Resized…	Копиране в друг размер…
+Crop…	Изрязване…
+Crop Image	Изрязване на изображение
+Apply Crop	Прилагане
+Aspect ratio	Пропорции
+Free	Свободно
+Square	Квадрат
+Trim empty corners	Изрязване на празните ъгли
+Grid	Мрежа
+Straighten	Изправяне
+Resize Image…	Промяна на размера…
+Resize Image	Промяна на размера
+Apply Resize	Прилагане
+Scale	Мащаб
+Width	Ширина
+Height	Височина
+On disk	На диска
+Original	Оригинал
+Custom	По избор
+Light && Color…	Светлина и цвят…
+Light & Color	Светлина и цвят
+Auto Enhance	Автокорекция
+Auto Greyscale	Авто сива скала
+Copy adjustments	Копиране на корекции
+Paste adjustments	Поставяне на корекции
+Natural	Естествен
+Vivid	Ярък
+Warm	Топъл
+Cool	Студен
+Mono	Моно
+Light	Светла
+Lighting	Светлина
+Color	Цвят
+Detail	Детайли
+Brightness	Яркост
+Contrast	Контраст
+Shadows	Сенки
+Highlights	Светли зони
+Warmth	Топлина
+Tint	Оттенък
+Saturation	Наситеност
+Vibrance	Живост
+Sharpness	Рязкост
+Compare	Сравнение
+Apply	Прилагане
+Reset	Нулиране
+Rotation	Завъртане
+Reset rotation	Нулиране на ъгъла
+Rotate Left 90°	Завъртане на 90° наляво
+Rotate Right 90°	Завъртане на 90° надясно
+90° left	90° наляво
+90° right	90° надясно
+Flip Horizontal	Хоризонтално обръщане
+Flip Vertical	Вертикално обръщане
+Edit in Bediz	Редактиране в Bediz
+Copy and Open Bediz	Копиране и отваряне на Bediz
+End Compare	Край на сравнението
+Compare Side by Side	Сравнение едно до друго
+Pause Animation	Пауза на анимацията
+Play Animation	Пускане на анимацията
+Lock Zoom While Browsing	Запазване на мащаба при преглед
+Unlock Zoom While Browsing	Отключване на мащаба при преглед
+Fit Image	Побиране в прозореца
+Fit image · 0	Побиране в прозореца · 0
+Actual Pixels	Реален размер
+Actual pixels · 1	Реален размер · 1
+Zoom In	Увеличаване
+Zoom Out	Намаляване
+Show Filmstrip	Показване на лентата
+Hide Filmstrip	Скриване на лентата
+Show Folder Browser	Показване на папките
+Hide Folder Browser	Скриване на папките
+Show Image Properties	Показване на свойствата
+Hide Image Properties	Скриване на свойствата
+Image Properties	Свойства на изображението
+Image	Изображение
+Info	Данни
+Full Screen	Цял екран
+Exit Full Screen	Изход от цял екран
+Full screen · F11	Цял екран · F11
+Exit full screen · F11	Изход от цял екран · F11
+Start Slideshow	Начало на слайдшоуто
+Pause Slideshow	Пауза на слайдшоуто
+Resume Slideshow	Продължаване на слайдшоуто
+End Slideshow	Край на слайдшоуто
+Playback Settings…	Настройки за възпроизвеждане…
+Show Menu Bar	Показване на лентата с менюта
+Hide Menu Bar	Скриване на лентата с менюта
+Keyboard Shortcuts…	Клавишни комбинации…
+Keyboard Shortcuts	Клавишни комбинации
+More Tools	Още инструменти
+Settings…	Настройки…
+Settings	Настройки
+Interface	Интерфейс
+Playback	Пускане
+Updates	Обновления
+Language	Език
+Appearance	Облик
+System	Системна
+Dark	Тъмна
+Layout	Подредба
+Studio Desk	Работно място
+Filmstrip	Лента със снимки
+Contact Sheet	Лист с миниатюри
+Focus Mode	Режим на фокус
+Tool Rail	Странична лента
+Floating Controls	Плаващи контроли
+Thumbnail size	Размер на миниатюрите
+Small	Малък
+Medium	Среден
+Large	Голям
+Panels	Панели
+Folder browser	Панел с папки
+Folder navigation	Навигация в папките
+Loop folder browsing	Цикличен преглед в папката
+Slideshow	Слайдшоу
+Transition	Преход
+Interval	Интервал
+Loop	Повторение
+Shuffle	Разбъркване
+Instant	Веднага
+Fade	Преливане
+Slide	Плъзгане
+Wipe	Изтриване
+Push	Избутване
+Done	Готово
+Close	Затваряне
+Cancel	Отказ
+Discard	Отхвърляне
+Unsaved changes	Незапазени промени
+Save your edits before leaving this image?	Да се запазят ли промените преди затваряне на изображението?
+Save a copy of your edits before moving the original to Trash?	Да се запази ли редактирано копие преди преместване на оригинала в кошчето?
+Saving…	Запазване…
+Check for Updates	Проверка за обновления
+Checking for updates…	Проверка за обновления…
+Seyir is up to date.	Seyir е актуален.
+Open Store Updates	Обновления в Store
+Release notes	Бележки за версията
+Rate Seyir in Microsoft Store	Оценете Seyir в Microsoft Store
+Dismiss	Скриване
+Browse	Преглед
+Favourites	Любими
+Favourite folders	Любими папки
+Remove folder from Favourites	Премахване на папката от любими
+Add folder to Favourites	Добавяне на папката в любими
+Open favourite folders	Отваряне на любими папки
+Browse for folder…	Избор на папка…
+Folder	Папка
+Name	Име
+Newest	Най-нови
+Newest first	Първо най-новите
+Date taken	Дата на заснемане
+Refresh folder	Опресняване на папката
+Folder sort order	Ред на сортиране
+First image	Първо изображение
+Last image	Последно изображение
+Next image	Следващо изображение
+Previous image	Предишно изображение
+Previous image · Left arrow	Предишно изображение · ←
+Next image · Right arrow	Следващо изображение · →
+Toggle filmstrip	Превключване на лентата
+Previous / next	Предишно / следващо
+Image menu	Меню за изображение
+View	Изглед
+Edit and save	Редактиране и запис
+Find in this folder	Търсене в тази папка
+Fit / actual pixels	Побиране / реален размер
+Zoom in / out	Увеличаване / намаляване
+Magnify under pointer	Лупа под показалеца
+Exit comparison	Край на сравнението
+Play / pause animation	Пускане / пауза на анимация
+Save as	Запазване като
+Print	Печат
+of	от
+image	изображение
+images	изображения
+folder	папка
+folders	папки
+Find in This Folder	Търсене в тази папка
+Max width	Макс. ширина
+Max height	Макс. височина
+No favourite folders yet.	Няма любими папки.
+Open a folder to browse its images.	Отворете папка за преглед на снимките.
+There are no images or folders to show.	Няма изображения или папки за показване.
+Open an image to see its details.	Отворете изображение за подробности.
+Apply the displayed edits to the original image?	Да се приложат ли показаните промени към оригинала?
+Seyir will re-encode the original file. Some format-specific metadata may be lost.	Seyir ще прекодира оригинала. Някои специфични за формата метаданни може да се загубят.
+Save metadata	Запазване на метаданните
+Save replaces the original and may remove format-specific metadata.	Записът заменя оригинала и може да премахне метаданни на формата.
+Pinned	Закачени
+Parent folder	Родителска папка
+Star a folder to save it here.	Отбележете папка със звезда, за да я запазите тук.
+Remove from Favourites	Премахване от любими
+Save image as	Запазване на изображението като
+Image info	Данни за снимката
+Reveal	Показване
+Copy path	Копиране на пътя
+Format	Формат
+File size	Размер на файла
+Dimensions	Размери
+Modified	Промяна
+Metadata	Метаданни
+Title	Заглавие
+Description	Описание
+Author	Автор
+Copyright	Авторски права
+Keywords (comma separated)	Ключови думи със запетаи
+Reading image info…	Четене на данни…
+Saving metadata…	Запазване на метаданните…
+Settings · Ctrl+,	Настройки · Ctrl+,
+Settings · ⌘,	Настройки · ⌘,
+Choose destination folder	Избор на целева папка
+Open original	Отваряне на оригинала
+Open rendered PNG copy	Отваряне на генерираното PNG копие
+Zoom	Мащаб
+Side panels beside the canvas	Панели отстрани на снимката
+Neighboring images beneath the canvas	Съседни снимки под основната
+Thumbnail grid with a large preview	Мрежа от миниатюри с голям преглед
+Large canvas with floating controls	Голямо платно с плаващи контроли
+Vertical controls and a right-side folder	Вертикални контроли и папки вдясно
+Floating toolbar with a More Tools menu	Плаваща лента с меню Още инструменти
+Save metadata first, then review the image edits. Discard drops both.	Запазете метаданните и прегледайте редакциите. Отхвърлянето отменя и двете промени.
+Save the changes to this image’s metadata?	Да се запазят ли промените в метаданните на снимката?
+Pause	Пауза
+Play	Пускане
+Replay	Повторно пускане
+End Show	Край
+Applying adjustments…	Прилагане на корекции…
+Hold to see the image before these adjustments	Задръжте за преглед преди корекциите
+Copy or paste adjustments	Копиране или поставяне на корекции
+Drag to select an area.	Плъзнете за избор на област.
+A Seyir update is available in Microsoft Store.	В Microsoft Store има обновление за Seyir.
+In-app update detection requires a Microsoft Store installation of Seyir.	За проверка за обновления в приложението инсталирайте Seyir от Microsoft Store.
+Update source	Източник на обновления
+Reveal in Finder	Показване във Finder
+Reveal in Explorer	Показване в Explorer
+Reset metadata	Нулиране на метаданните
+Estimating…	Изчисляване…
+Estimate unavailable	Няма оценка
+Unavailable	Недостъпно
+Replace Original	Замяна на оригинала
+Pause / resume	Пауза / продължаване
+Space	Интервал
+Hold M	Задръжте M
+View release	Преглед на версията
+Update available	Налично обновление
+Pixel type	Тип пиксел
+ICC profile	ICC профил
+Camera make	Марка фотоапарат
+Camera model	Модел фотоапарат
+Lens model	Модел обектив
+Software	Софтуер
+Fit within both limits and preserve the aspect ratio	Запазване на пропорциите в двете граници
+End Slideshow · Esc	Край на слайдшоуто · Esc
+Exit Full Screen · Esc	Изход от цял екран · Esc
+EXIF modified	Промяна (EXIF)
+EXIF artist	Автор (EXIF)
+EXIF copyright	Авторски права (EXIF)
+Image edit applied.	Промяната е приложена.
+Image edit undone.	Промяната е отменена.
+Image edit redone.	Промяната е възстановена.
+Image copied to clipboard.	Изображението е копирано в клипборда.
+Image sent to printer.	Изображението е изпратено към принтера.
+Sent to Bediz.	Изпратено до Bediz.
+Paste the copied image into Bediz.	Поставете изображението в Bediz.
+Saved	Запазено
+Copied to	Копирано в
+Moved to	Преместено в
+Moved to Trash	Преместено в кошчето
+About Seyir	За Seyir
+Hide Seyir	Скриване на Seyir
+Close Window	Затваряне на прозореца
+Newest capture first. Photos without an EXIF date appear last.	Първо най-новите снимки, накрая тези без дата EXIF.

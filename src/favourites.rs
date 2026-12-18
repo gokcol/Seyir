@@ -1,5 +1,6 @@
 //! Favourite folders shown by the folder browser.
 use super::{Viewer, panel_ui, path_name, work};
+use crate::i18n::tr;
 use crate::path_list;
 use eframe::egui;
 use std::{
@@ -126,9 +127,9 @@ impl Viewer {
         let count = self.favourites.paths.len();
         let show_count = ui.available_width() >= 205.;
         let label = if show_count {
-            format!("Favourites ({count})")
+            format!("{} ({count})", tr("Favourites"))
         } else {
-            "Favourites".into()
+            tr("Favourites").into()
         };
         let visuals = ui.visuals();
         let track = visuals
@@ -146,7 +147,7 @@ impl Viewer {
                 ui.spacing_mut().item_spacing.x = 2.;
                 ui.horizontal(|ui| {
                     let width = (ui.available_width() - 2.) * 0.5;
-                    for (saved, title) in [(false, "Browse"), (true, label.as_str())] {
+                    for (saved, title) in [(false, tr("Browse")), (true, label.as_str())] {
                         let active = self.favourites.showing_saved == saved;
                         let text = egui::RichText::new(title).size(12.).color(if active {
                             accent
@@ -178,7 +179,7 @@ impl Viewer {
 
     pub(super) fn favourites_menu(&mut self, ui: &mut egui::Ui) {
         let count = self.favourites.paths.len();
-        let label = format!("Favourites ({count}) ▾");
+        let label = format!("{} ({count}) ▾", tr("Favourites"));
         let button = panel_ui::action(
             ui,
             panel_ui::Glyph::Star(count > 0),
@@ -200,7 +201,7 @@ impl Viewer {
 
     fn favourites_list(&mut self, ui: &mut egui::Ui, popup: bool) {
         if self.favourites.paths.is_empty() {
-            ui.small("Star a folder to save it here.");
+            ui.small(tr("Star a folder to save it here."));
             return;
         }
         let mut open = None;
@@ -217,7 +218,7 @@ impl Viewer {
         if self.favourites.paths.len() > VISIBLE_ROWS {
             let field = ui.add(
                 egui::TextEdit::singleline(&mut self.favourites.search)
-                    .hint_text("Search folders…")
+                    .hint_text(tr("Search folders…"))
                     .desired_width(f32::INFINITY),
             );
             if field.changed() {
@@ -239,7 +240,7 @@ impl Viewer {
             })
             .collect();
         if matches.is_empty() {
-            ui.weak("No matching folders");
+            ui.weak(tr("No matching folders"));
             return;
         }
         scroll.show_rows(ui, ROW_HEIGHT, matches.len(), |ui, rows| {

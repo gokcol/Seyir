@@ -172,10 +172,23 @@ pub fn display_name(name: &OsStr) -> String {
     }
 }
 
+#[cfg(test)]
 pub fn folder(path: &Path) -> Result<Vec<Entry>, String> {
+    scan_folder(path, Sort::Name, || false)
+}
+
+/// Scan and sort once on the indexing worker. Superseded jobs never reach the UI.
+pub fn scan_folder(
+    path: &Path,
+    order: Sort,
+    cancelled: impl Fn() -> bool,
+) -> Result<Vec<Entry>, String> {
     let folders = fs::read_dir(path).map_err(|error| format!("Cannot open folder: {error}"))?;
     let mut entries = Vec::new();
     for entry in folders.flatten() {
+        if cancelled() {
+            return Ok(Vec::new());
+        }
         let path = entry.path();
         let Ok(kind) = entry.file_type() else {
             continue;
@@ -194,10 +207,20 @@ pub fn folder(path: &Path) -> Result<Vec<Entry>, String> {
             name: display_name(&name),
             taken: None,
             directory,
-            modified: entry.metadata().ok().and_then(|info| info.modified().ok()),
+            modified: if order == Sort::Modified {
+                entry.metadata().ok().and_then(|info| info.modified().ok())
+            } else {
+                None
+            },
         });
     }
-    sort_entries(&mut entries, Sort::Name);
+    if order == Sort::Taken {
+        read_dates(&mut entries, &cancelled);
+    }
+    if cancelled() {
+        return Ok(Vec::new());
+    }
+    sort_entries(&mut entries, order);
     Ok(entries)
 }
 
@@ -316,6 +339,24 @@ mod tests {
         assert_eq!(
             entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
             ["folder", "b2.jpg", "b10.jpg", "a.jpg", "0.jpg", "bad.png"]
+        );
+    }
+
+    #[test]
+    fn indexing_only_reads_requested_dates_and_cancels_old_work() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["z10.png", "z2.png"] {
+            fs::write(dir.path().join(name), b"").unwrap();
+        }
+        let by_name = folder(dir.path()).unwrap();
+        assert_eq!(by_name[0].name, "z2.png");
+        assert!(by_name.iter().all(|entry| entry.modified.is_none()));
+        let by_date = scan_folder(dir.path(), Sort::Modified, || false).unwrap();
+        assert!(by_date.iter().all(|entry| entry.modified.is_some()));
+        assert!(
+            scan_folder(dir.path(), Sort::Taken, || true)
+                .unwrap()
+                .is_empty()
         );
     }
 

@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use crate::{
     OpenQueue, bediz,
     canvas::{self, Canvas, TransitionStyle},
@@ -63,6 +64,8 @@ enum Reply {
         result: Result<Loaded, String>,
         keep_view: bool,
     },
+    #[cfg(windows)]
+    Review(crate::review::Review),
     Bediz(Option<bool>),
     Sent(Result<String, String>),
 }
@@ -218,6 +221,7 @@ pub struct Viewer {
     favourites: favourites::Favourites,
     folder: Option<PathBuf>,
     entries: Vec<Entry>,
+    index_hint: std::cell::Cell<Option<usize>>,
     preview_folder_image: bool,
     folder_find: Option<folder_find::Find>,
     folder_places: folder_find::Places,
@@ -240,6 +244,8 @@ pub struct Viewer {
     next_layout: Option<Layout>,
     settings_open: bool,
     settings_tab: SettingsTab,
+    #[cfg(windows)]
+    review: crate::review::Review,
     updates: updates::State,
     loop_browsing: bool,
     lock_zoom: bool,
@@ -255,6 +261,8 @@ pub struct Viewer {
     browser: bool,
     folder_preference: Option<bool>,
     sort: work::Sort,
+    strip: bool,
+    focus_strip: bool,
     focus_folder_file: bool,
     clipboard: Option<arboard::Clipboard>,
     copying: bool,
@@ -267,9 +275,10 @@ pub struct Viewer {
 impl Viewer {
     pub fn new(creation: &eframe::CreationContext<'_>, incoming: OpenQueue) -> Self {
         let ctx = &creation.egui_ctx;
-        crate::theme::install_ui_font(ctx);
         ctx.options_mut(|options| options.zoom_with_keyboard = false);
         let preferences = Preferences::load();
+        preferences.language.activate();
+        crate::theme::install_ui_font(ctx, false);
         let layout = preferences.layout;
         crate::theme::set_appearance(ctx, preferences.appearance);
         crate::theme::apply(ctx, layout);
@@ -301,15 +310,11 @@ impl Viewer {
             let post = post(tx.clone(), ctx.clone());
             let generation = folder_generation.clone();
             Latest::start(move |(token, path, sort): (u64, PathBuf, work::Sort)| {
-                let mut result = work::folder(&path);
-                if sort == work::Sort::Taken
-                    && let Ok(items) = &mut result
-                {
-                    work::read_dates(items, || {
-                        generation.load(std::sync::atomic::Ordering::Relaxed) != token
-                    });
+                let cancelled = || generation.load(std::sync::atomic::Ordering::Relaxed) != token;
+                let result = work::scan_folder(&path, sort, cancelled);
+                if !cancelled() {
+                    post(Reply::Folder(token, result));
                 }
-                post(Reply::Folder(token, result));
             })
         };
         let nearby = Latest::start(move |paths: Vec<PathBuf>| {
@@ -345,7 +350,14 @@ impl Viewer {
                 bediz::detect().map(|app| app.supports_file_open()),
             ));
         });
+        #[cfg(windows)]
+        {
+            let notify = post(tx.clone(), ctx.clone());
+            std::thread::spawn(move || notify(Reply::Review(crate::review::Review::detect())));
+        }
         let mut viewer = Self {
+            #[cfg(windows)]
+            review: Default::default(),
             menu_bar: None,
             incoming,
             replies: rx,
@@ -371,6 +383,7 @@ impl Viewer {
             favourites: favourites::Favourites::load(),
             folder: None,
             entries: Vec::new(),
+            index_hint: Default::default(),
             preview_folder_image: false,
             folder_find: None,
             folder_places: folder_find::Places::load(),
@@ -411,6 +424,8 @@ impl Viewer {
             browser: layout.initial_folder_visibility(preferences.folder),
             folder_preference: preferences.folder,
             sort: work::Sort::Name,
+            strip: preferences.strip,
+            focus_strip: true,
             focus_folder_file: false,
             clipboard: None,
             copying: false,
@@ -419,7 +434,9 @@ impl Viewer {
             error: false,
             loading: false,
         };
-        if let Some(dirs) = directories::BaseDirs::new() {
+        if viewer.incoming.lock().is_ok_and(|queue| queue.is_empty())
+            && let Some(dirs) = directories::BaseDirs::new()
+        {
             viewer.index_folder(dirs.home_dir().to_owned());
         }
         viewer
@@ -464,10 +481,10 @@ impl Viewer {
                     }
                 }
                 Reply::Folder(token, result) if token == self.folder_request => match result {
-                    Ok(mut items) => {
-                        work::sort_entries(&mut items, self.sort);
+                    Ok(items) => {
                         self.entries = items;
                         self.focus_folder_file = true;
+                        self.focus_strip = true;
                         if self.preview_folder_image
                             && self.file.is_none()
                             && let Some(path) = self
@@ -545,7 +562,7 @@ impl Viewer {
                                 self.thumbnails.order.retain(|cached| cached != &path);
                                 self.refresh_folder();
                             }
-                            self.report(Ok(format!("Saved {}.", path_name(&path))));
+                            self.report(Ok(format!("{} · {}", tr("Saved"), path_name(&path))));
                             if self.pending_leave.is_some() {
                                 self.continue_leaving(ctx);
                             } else if original && self.file.as_ref() == Some(&path) {
@@ -564,6 +581,8 @@ impl Viewer {
                 } if token == self.image_request => {
                     self.receive_image_edit(ctx, result, keep_view);
                 }
+                #[cfg(windows)]
+                Reply::Review(state) => self.review = state,
                 Reply::Bediz(compatibility) => self.bediz = compatibility,
                 Reply::Sent(result) => self.report(result),
                 _ => {}
@@ -656,6 +675,7 @@ impl Viewer {
             self.set_browser_visible(true);
             self.refresh_folder();
             self.focus_folder_file = true;
+            self.focus_strip = true;
             return;
         }
         if !self.guard_edits(Destination::Folder(path.clone())) {
@@ -744,7 +764,8 @@ impl Viewer {
         self.loading = true;
         self.error = false;
         self.focus_folder_file = true;
-        self.status = "Opening image…".into();
+        self.focus_strip = true;
+        self.status = tr("Opening image…").into();
         let zoom = self.canvas.zoom;
         self.canvas = Canvas::default();
         if let Some(reference) = &self.reference {
@@ -787,12 +808,49 @@ impl Viewer {
         self.persist_settings();
     }
 
+    fn strip_visible(&self) -> bool {
+        if self.layout == Layout::Filmstrip {
+            self.browser
+        } else {
+            self.strip
+        }
+    }
+
+    fn toggle_strip(&mut self) {
+        if self.layout == Layout::Filmstrip {
+            self.set_browser_visible(!self.browser);
+        } else {
+            self.strip = !self.strip;
+            self.focus_strip = true;
+            self.persist_settings();
+        }
+    }
+
+    fn quick_strip(&mut self, ui: &mut egui::Ui) {
+        let first = self.entries.partition_point(|entry| entry.directory);
+        let focus = std::mem::take(&mut self.focus_strip)
+            .then(|| self.current_index().unwrap_or(first).saturating_sub(first));
+        let result = gallery::filmstrip(
+            ui,
+            &self.entries[first..],
+            self.file.as_deref(),
+            &self.thumbnails.images,
+            focus,
+            self.thumbnail_size.scale(),
+        );
+        self.request_thumbnails(result.missing);
+        if let Some((path, _)) = result.selected {
+            self.browse_image(path);
+        }
+    }
+
     fn set_browser_visible(&mut self, visible: bool) {
         if self.browser == visible {
             return;
         }
         self.browser = visible;
         self.focus_folder_file = true;
+        self.focus_strip = true;
         if !self.layout.uses_floating_browser() {
             self.folder_preference = Some(visible);
             self.persist_settings();
@@ -804,6 +862,7 @@ impl Viewer {
         crate::theme::apply(ctx, layout);
         self.browser = layout.initial_folder_visibility(self.folder_preference);
         self.focus_folder_file = true;
+        self.focus_strip = true;
         self.persist_settings();
     }
 
@@ -813,6 +872,8 @@ impl Viewer {
             appearance: self.appearance,
             folder: self.folder_preference,
             image_info: self.info.visible,
+            strip: self.strip,
+            language: crate::i18n::current(),
             loop_browsing: self.loop_browsing,
             lock_zoom: self.lock_zoom,
             thumbnail_size: self.thumbnail_size,
@@ -840,9 +901,15 @@ impl Viewer {
         };
         let file = Box::pin(async move {
             let handle = if image {
-                dialog.set_title("Open image").pick_file().await
+                dialog
+                    .set_title(crate::i18n::native("Open image"))
+                    .pick_file()
+                    .await
             } else {
-                dialog.set_title(folder_title).pick_folder().await
+                dialog
+                    .set_title(crate::i18n::native(folder_title))
+                    .pick_folder()
+                    .await
             };
             handle.map(|handle| handle.path().to_owned())
         });
@@ -877,9 +944,20 @@ impl Viewer {
 
     fn current_index(&self) -> Option<usize> {
         let path = self.file.as_ref()?;
-        self.entries
-            .iter()
-            .position(|entry| !entry.directory && &entry.path == path)
+        // Always validate the hint against the path, including after a refresh,
+        // rename, sort or deletion. Sequential navigation stays constant time.
+        let matches = |entry: &Entry| !entry.directory && &entry.path == path;
+        if let Some(i) = self.index_hint.get() {
+            for candidate in [i, i.saturating_add(1), i.saturating_sub(1)] {
+                if self.entries.get(candidate).is_some_and(matches) {
+                    self.index_hint.set(Some(candidate));
+                    return Some(candidate);
+                }
+            }
+        }
+        let index = self.entries.iter().position(matches);
+        self.index_hint.set(index);
+        index
     }
 
     fn image_position(&self) -> Option<(usize, usize)> {
@@ -891,7 +969,7 @@ impl Viewer {
 
     fn image_label(&self, name: &str) -> String {
         match self.image_position() {
-            Some((position, count)) => format!("{name} · {position} of {count}"),
+            Some((position, count)) => format!("{name} · {position} {} {count}", tr("of")),
             None => name.to_owned(),
         }
     }
@@ -946,7 +1024,11 @@ impl Viewer {
         if let Some(path) = self.neighbor(forward) {
             self.navigate_to(path, forward);
         } else if self.slideshow.is_none() && self.image_position().is_some() {
-            self.boundary_hint = Some(if forward { "Last image" } else { "First image" });
+            self.boundary_hint = Some(if forward {
+                tr("Last image")
+            } else {
+                tr("First image")
+            });
             self.caption_since = Instant::now();
         }
     }
@@ -1064,11 +1146,11 @@ impl Viewer {
         let mut stop = false;
         let mut toggle_play = false;
         ui.horizontal_wrapped(|ui| {
-            ui.strong("Slideshow");
+            ui.strong(tr("Slideshow"));
             ui.separator();
             if ui
                 .add_enabled(can_previous, egui::Button::new("‹"))
-                .on_hover_text("Previous image")
+                .on_hover_text(tr("Previous image"))
                 .clicked()
             {
                 direction = Some(false);
@@ -1081,11 +1163,11 @@ impl Viewer {
                 (Glyph::Play, "Play")
             };
             toggle_play = dialog_button(ui, icon, action, false)
-                .on_hover_text("Space")
+                .on_hover_text(tr("Space"))
                 .clicked();
             if ui
                 .add_enabled(can_next, egui::Button::new("›"))
-                .on_hover_text("Next image")
+                .on_hover_text(tr("Next image"))
                 .clicked()
             {
                 direction = Some(true);
@@ -1222,7 +1304,7 @@ impl Viewer {
     fn pick_export_path(&mut self, image: ExportImage, size: Size) {
         let stem = image.path.file_stem().unwrap_or_default().to_string_lossy();
         let mut dialog = rfd::AsyncFileDialog::new()
-            .set_title("Save image as")
+            .set_title(crate::i18n::native("Save image as"))
             .set_file_name(format!("{stem} copy.png"))
             .add_filter("Images (PNG, JPEG, WebP)", &["png", "jpg", "jpeg", "webp"]);
         if let Some(folder) = image.path.parent() {
@@ -1300,8 +1382,8 @@ impl Viewer {
                 ui.set_width(328.);
                 dialog_title(ui, Glyph::Save, "Save Image", Some(&path_name(&image.path)));
                 ui.add_space(10.);
-                ui.label("Apply the displayed edits to the original image?");
-                ui.weak("Seyir will re-encode the original file. Some format-specific metadata may be lost.");
+                crate::i18n::paragraph(ui, "Apply the displayed edits to the original image?", false);
+                crate::i18n::paragraph(ui, "Seyir will re-encode the original file. Some format-specific metadata may be lost.", true);
                 ui.add_space(12.);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let save = dialog_button(ui, Glyph::Save, "Replace Original", true).clicked();
@@ -1404,6 +1486,17 @@ impl Viewer {
             && !egui::Popup::is_any_open(ctx)
             && self.slideshow.is_none()
         {
+            if ctx.input(|i| {
+                i.viewport().fullscreen != Some(true)
+                    && i.events.iter().any(|e| {
+                        matches!(e, egui::Event::Key {
+                    key: egui::Key::T, pressed: true, repeat: false, modifiers, ..
+                } if modifiers.is_none())
+                    })
+            }) {
+                self.toggle_strip();
+                return;
+            }
             if self.reference.is_some()
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
             {
@@ -1587,23 +1680,25 @@ impl Viewer {
             .frame(crate::theme::floating(ctx).inner_margin(16))
             .show(ctx, |ui| {
                 ui.set_width((ctx.content_rect().width() - 56.).clamp(260., 360.));
-                ui.heading("Keyboard Shortcuts");
+                ui.heading(tr("Keyboard Shortcuts"));
                 ui.add_space(8.);
                 egui::ScrollArea::vertical()
                     .max_height((ctx.content_rect().height() - 136.).max(100.))
                     .show(ui, |ui| {
                         let section = |ui: &mut egui::Ui, name, items: &[(&str, &str)]| {
-                            ui.strong(name);
+                            ui.strong(tr(name));
                             ui.separator();
                             for &(action, keys) in items {
                                 ui.horizontal(|ui| {
-                                    ui.label(action);
+                                    ui.label(tr(action));
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
                                             ui.label(
-                                                egui::RichText::new(keys.replace("Cmd+", command))
-                                                    .strong(),
+                                                egui::RichText::new(
+                                                    tr(keys).replace("Cmd+", command),
+                                                )
+                                                .strong(),
                                             );
                                         },
                                     );
@@ -1618,6 +1713,7 @@ impl Viewer {
                                 ("Open image", "Cmd+O"),
                                 ("Find in this folder", "Cmd+F"),
                                 ("Previous / next", "← / →"),
+                                ("Toggle filmstrip", "T"),
                                 ("Full screen", "F11"),
                                 ("Image menu", "Shift+F10"),
                                 ("Settings", "Cmd+,"),
@@ -1651,11 +1747,11 @@ impl Viewer {
                         section(
                             ui,
                             "Slideshow",
-                            &[("Pause / resume", "Space"), ("End show", "Esc")],
+                            &[("Pause / resume", "Space"), ("End Show", "Esc")],
                         );
                     });
                 ui.add_space(8.);
-                if ui.button("Close").clicked() {
+                if ui.button(tr("Close")).clicked() {
                     ui.close();
                 }
             });
@@ -1664,11 +1760,24 @@ impl Viewer {
         }
     }
 
+    #[cfg(windows)]
+    fn review_button(&mut self, ui: &mut egui::Ui) {
+        if ui.button(tr("Rate Seyir in Microsoft Store")).clicked() {
+            match updates::open_review() {
+                Ok(()) => self.review.dismiss(),
+                Err(error) => self.report(Err(error)),
+            }
+        }
+    }
+
     fn settings(&mut self, ctx: &egui::Context, app_frame: &eframe::Frame) {
         use panel_ui::{Glyph, dialog_button, dialog_tab, dialog_title, setting_switch};
         let frame = crate::theme::floating(ctx).inner_margin(egui::Margin::same(16));
         let mut appearance = self.appearance;
         let mut browser = self.browser;
+        let mut strip = self.strip;
+        let mut language = crate::i18n::current();
+        let mut picking_language = false;
         let mut image_info = self.info.visible;
         let mut lock_zoom = self.lock_zoom;
         let mut thumbnail_size = self.thumbnail_size;
@@ -1678,7 +1787,7 @@ impl Viewer {
         let response = egui::Modal::new(egui::Id::new("seyir-settings"))
             .frame(frame)
             .show(ctx, |ui| {
-                ui.set_width(338.);
+                ui.set_width((ctx.content_rect().width() - 56.).clamp(264., 358.));
                 dialog_title(ui, Glyph::Settings, "Settings", None);
                 ui.add_space(9.);
                 ui.columns_const::<3, _>(|columns| {
@@ -1699,10 +1808,15 @@ impl Viewer {
                     .show(ui, |ui| {
                         if self.settings_tab == SettingsTab::Updates {
                             self.updates.show(ui, app_frame);
+                            #[cfg(windows)]
+                            if self.review != crate::review::Review::Unavailable {
+                                ui.separator();
+                                self.review_button(ui);
+                            }
                             return None;
                         }
                         if self.settings_tab == SettingsTab::Playback {
-                            ui.strong("Folder navigation");
+                            ui.strong(tr("Folder navigation"));
                             setting_switch(
                                 ui,
                                 Glyph::Image,
@@ -1716,7 +1830,7 @@ impl Viewer {
                                 &mut loop_browsing,
                             );
                             ui.horizontal(|ui| {
-                                ui.label("Transition");
+                                ui.label(tr("Transition"));
                                 transition_picker(
                                     ui,
                                     "folder-default-transition",
@@ -1725,16 +1839,16 @@ impl Viewer {
                             });
                             ui.add_space(8.);
                             ui.separator();
-                            ui.strong("Slideshow");
-                            ui.horizontal(|ui| {
-                                ui.label("Interval");
+                            ui.strong(tr("Slideshow"));
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(tr("Interval"));
                                 ui.add(
                                     egui::DragValue::new(&mut slideshow.seconds)
                                         .range(1..=60)
                                         .suffix(" s"),
                                 );
                                 ui.add_space(8.);
-                                ui.label("Transition");
+                                ui.label(tr("Transition"));
                                 transition_picker(
                                     ui,
                                     "slideshow-default-transition",
@@ -1745,31 +1859,46 @@ impl Viewer {
                             setting_switch(ui, Glyph::Play, "Shuffle", &mut slideshow.shuffle);
                             return None;
                         }
-                        ui.strong("Appearance");
+                        #[cfg(windows)]
+                        if self.review == crate::review::Review::Due {
+                            ui.horizontal(|ui| {
+                                self.review_button(ui);
+                                if ui.button(tr("Dismiss")).clicked() {
+                                    self.review.dismiss();
+                                }
+                            });
+                            ui.separator();
+                        }
+                        picking_language = language.picker(ui);
+                        ui.separator();
+                        ui.strong(tr("Appearance"));
                         ui.horizontal(|ui| {
                             use egui::ThemePreference::{Dark, Light, System};
                             for (choice, label) in
                                 [(System, "System"), (Light, "Light"), (Dark, "Dark")]
                             {
-                                ui.selectable_value(&mut appearance, choice, label);
+                                ui.selectable_value(&mut appearance, choice, tr(label));
                             }
                         });
                         ui.separator();
-                        ui.strong("Layout");
+                        ui.strong(tr("Layout"));
                         ui.add_space(3.);
                         let selected = layout::choices(ui, self.layout);
                         ui.add_space(8.);
                         ui.separator();
-                        ui.strong("Thumbnail size");
+                        ui.strong(tr("Thumbnail size"));
                         ui.horizontal(|ui| {
                             for size in layout::ThumbnailSize::ALL {
-                                ui.selectable_value(&mut thumbnail_size, size, size.label());
+                                ui.selectable_value(&mut thumbnail_size, size, tr(size.label()));
                             }
                         });
                         ui.separator();
-                        ui.strong("Panels");
+                        ui.strong(tr("Panels"));
                         ui.add_space(3.);
                         setting_switch(ui, Glyph::Folder, "Folder browser", &mut browser);
+                        if self.layout != Layout::Filmstrip {
+                            setting_switch(ui, Glyph::Image, "Filmstrip", &mut strip);
+                        }
                         setting_switch(ui, Glyph::Info, "Image properties", &mut image_info);
                         selected
                     })
@@ -1782,6 +1911,12 @@ impl Viewer {
                 });
                 selected
             });
+        if language != crate::i18n::current() {
+            language.activate();
+            picking_language = false;
+            self.persist_settings();
+            ctx.request_repaint();
+        }
         if self.appearance != appearance {
             self.appearance = appearance;
             crate::theme::set_appearance(ctx, appearance);
@@ -1791,13 +1926,19 @@ impl Viewer {
         self.set_info_visible(image_info);
         if self.thumbnail_size != thumbnail_size {
             self.focus_folder_file = true;
+            self.focus_strip = true;
         }
-        if self.loop_browsing != loop_browsing
+        if self.strip != strip
+            || self.loop_browsing != loop_browsing
             || self.lock_zoom != lock_zoom
             || self.thumbnail_size != thumbnail_size
             || browse_transition != self.browse_transition
             || slideshow != self.slideshow_defaults
         {
+            if self.strip != strip {
+                self.focus_strip = true;
+            }
+            self.strip = strip;
             self.lock_zoom = lock_zoom;
             self.thumbnail_size = thumbnail_size;
             self.loop_browsing = loop_browsing;
@@ -1812,6 +1953,7 @@ impl Viewer {
         if response.should_close() {
             self.settings_open = false;
         }
+        crate::theme::install_ui_font(ctx, picking_language && self.settings_open);
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui, floating: bool) {
@@ -1976,33 +2118,29 @@ impl Viewer {
                     .width(if inline { width.min(116.) } else { width })
                     .truncate()
                     .selected_text(match before {
-                        work::Sort::Name => "Name",
-                        work::Sort::Modified => "Newest",
-                        work::Sort::Taken => "Date taken",
+                        work::Sort::Name => tr("Name"),
+                        work::Sort::Modified => tr("Newest"),
+                        work::Sort::Taken => tr("Date taken"),
                     })
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.sort, work::Sort::Name, "Name");
-                        ui.selectable_value(&mut self.sort, work::Sort::Modified, "Newest first");
-                        ui.selectable_value(&mut self.sort, work::Sort::Taken, "Date taken")
-                            .on_hover_text(
+                        ui.selectable_value(&mut self.sort, work::Sort::Name, tr("Name"));
+                        ui.selectable_value(
+                            &mut self.sort,
+                            work::Sort::Modified,
+                            tr("Newest first"),
+                        );
+                        ui.selectable_value(&mut self.sort, work::Sort::Taken, tr("Date taken"))
+                            .on_hover_text(tr(
                                 "Newest capture first. Photos without an EXIF date appear last.",
-                            );
+                            ));
                     })
                     .response
-                    .on_hover_text("Folder sort order");
+                    .on_hover_text(tr("Folder sort order"));
                 refresh = panel_ui::browser_action(ui, Glyph::Refresh, "Refresh folder").clicked();
             });
         });
-        if refresh
-            || (before != self.sort
-                && (self.sort == work::Sort::Taken || before == work::Sort::Taken))
-        {
+        if refresh || before != self.sort {
             self.refresh_folder();
-        }
-        if before != self.sort && self.sort != work::Sort::Taken {
-            work::sort_entries(&mut self.entries, self.sort);
-            self.focus_folder_file = true;
-            self.prepare_neighbors();
         }
         open_folder
     }
@@ -2024,7 +2162,7 @@ impl Viewer {
         }
         ui.add_space(if compact { 4. } else { 9. });
         if self.folder.is_none() {
-            ui.weak("Open a folder to browse its images.");
+            crate::i18n::paragraph(ui, "Open a folder to browse its images.", true);
             return;
         }
         if let Some(parent) = self.folder_actions(ui) {
@@ -2179,10 +2317,11 @@ impl Viewer {
         }
         ui.add_space(5.);
         if self.entries.is_empty() {
-            ui.weak("There are no images or folders to show.");
+            crate::i18n::paragraph(ui, "There are no images or folders to show.", true);
             return;
         }
-        let focus = std::mem::take(&mut self.focus_folder_file);
+        let focus =
+            std::mem::take(&mut self.focus_folder_file).then(|| self.current_index().unwrap_or(0));
         let show = if grid {
             gallery::contact_sheet
         } else {
@@ -2250,10 +2389,10 @@ impl Viewer {
             if self.file.is_some() && self.info.error.is_none() {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.weak("Reading image info…");
+                    ui.weak(tr("Reading image info…"));
                 });
             } else if self.file.is_none() {
-                ui.weak("Open an image to see its details.");
+                crate::i18n::paragraph(ui, "Open an image to see its details.", true);
             }
             return;
         };
@@ -2290,7 +2429,7 @@ impl Viewer {
                 ui.add_space(7.);
                 ui.separator();
                 ui.add_space(5.);
-                ui.label(RichText::new("Metadata").size(14.).strong());
+                ui.label(RichText::new(tr("Metadata")).size(14.).strong());
                 if let Some(note) = &info.edit_note {
                     ui.small(note);
                 }
@@ -2342,7 +2481,7 @@ impl Viewer {
                 if self.info.saving {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.weak("Saving metadata…");
+                        ui.weak(tr("Saving metadata…"));
                     });
                 }
             });
@@ -2500,6 +2639,16 @@ impl Viewer {
                 .show(ctx, |ui| self.status_bar(ui));
         }
 
+        if self.strip
+            && layout != Layout::Filmstrip
+            && self.file.is_some()
+            && self.entries.last().is_some_and(|entry| !entry.directory)
+        {
+            egui::TopBottomPanel::bottom("quick-strip")
+                .exact_height(gallery::FILMSTRIP_HEIGHT * self.thumbnail_size.scale() + 12.)
+                .frame(theme::bar(ctx, 6))
+                .show(ctx, |ui| self.quick_strip(ui));
+        }
         if layout == Layout::ToolRail {
             egui::SidePanel::left("tool-rail")
                 .exact_width(64.)
@@ -2574,7 +2723,7 @@ impl Viewer {
         }
         if info && layout != Layout::StudioDesk {
             let mut open = true;
-            egui::Window::new("Image Properties")
+            egui::Window::new(tr("Image Properties"))
                 .id(egui::Id::new("floating-image-info"))
                 .open(&mut open)
                 .default_pos(stage.right_top() + egui::vec2(-270., 10.))
@@ -2628,7 +2777,7 @@ impl Viewer {
                         ));
                     }
                     if !self.status.is_empty() {
-                        let text = RichText::new(&self.status);
+                        let text = RichText::new(tr(&self.status));
                         ui.label(if self.error {
                             text.color(ui.visuals().error_fg_color)
                         } else {
@@ -2645,7 +2794,7 @@ impl Viewer {
 
         let bounds = stage.shrink(10.);
         let max_size = (bounds.size() - egui::vec2(20., 80.)).max(Vec2::splat(1.));
-        egui::Window::new("Folder browser")
+        egui::Window::new(tr("Folder browser"))
             .id(egui::Id::new("focus-folder"))
             .default_pos(bounds.left_top())
             .movable(true)
@@ -2665,7 +2814,7 @@ impl Viewer {
         let name = self
             .folder
             .as_deref()
-            .map_or_else(|| "Folder".into(), path_name);
+            .map_or_else(|| tr("Folder").into(), path_name);
         ui.horizontal(|ui| {
             let grip = floating.then(|| panel_ui::drag_grip(ui));
             let (icon, _) = ui.allocate_exact_size(egui::vec2(32., 36.), egui::Sense::hover());
@@ -2683,12 +2832,10 @@ impl Viewer {
                 // All sort modes group folders before files.
                 let folders = self.entries.partition_point(|entry| entry.directory);
                 let images = self.entries.len() - folders;
-                let mut summary = format!("{images} image{}", if images == 1 { "" } else { "s" });
+                let mut summary = crate::i18n::count_label(images, false);
                 if folders > 0 && name_width >= 125. {
-                    summary.push_str(&format!(
-                        "  ·  {folders} folder{}",
-                        if folders == 1 { "" } else { "s" }
-                    ));
+                    summary.push_str("  ·  ");
+                    summary.push_str(&crate::i18n::count_label(folders, true));
                 }
                 let mut detail = label;
                 label.max.y = label.top() + 20.;
@@ -2854,7 +3001,7 @@ impl Viewer {
                             } else {
                                 ui.visuals().text_color()
                             };
-                            ui.label(RichText::new(&self.status).size(12.).color(ink));
+                            ui.label(RichText::new(tr(&self.status)).size(12.).color(ink));
                         });
                 });
         }
@@ -2894,6 +3041,14 @@ impl Viewer {
             self.apply_image_edit(ui.ctx(), action);
         }
         ui.separator();
+        let strip = if self.strip_visible() {
+            "Hide Filmstrip"
+        } else {
+            "Show Filmstrip"
+        };
+        if menu_item(ui, Icon::FolderPane, strip, true, "T") {
+            self.toggle_strip();
+        }
         let properties = if self.info.visible {
             "Hide Image Properties"
         } else {
@@ -3006,13 +3161,15 @@ impl Viewer {
                 left.visuals().widgets.noninteractive.bg_stroke,
             );
             left.add(
-                egui::Label::new(RichText::new(format!("Pinned · {}", reference.name)).strong())
-                    .truncate(),
+                egui::Label::new(
+                    RichText::new(format!("{} · {}", tr("Pinned"), reference.name)).strong(),
+                )
+                .truncate(),
             );
             right.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
-                        .small_button("End Compare")
+                        .small_button(tr("End Compare"))
                         .on_hover_text("Esc")
                         .clicked()
                     {
@@ -3191,19 +3348,19 @@ impl Viewer {
             ui.vertical_centered(|ui| {
                 if self.loading {
                     ui.spinner();
-                    ui.label("Opening image…");
+                    ui.label(tr("Opening image…"));
                 } else if self.error && self.file.is_some() {
-                    ui.label(&self.status);
+                    ui.label(tr(&self.status));
                 } else {
                     ui.image((self.app_icon.id(), Vec2::splat(76.)));
                     ui.add_space(8.);
-                    let open = egui::Button::new(RichText::new("Open an image").strong())
+                    let open = egui::Button::new(RichText::new(tr("Open an image")).strong())
                         .corner_radius(8)
                         .min_size(egui::vec2(136., 36.));
                     if ui.add(open).clicked() {
                         self.pick(PickKind::Image);
                     }
-                    ui.label(RichText::new("or drop it here").size(12.));
+                    ui.label(RichText::new(tr("or drop it here")).size(12.));
                 }
             });
         }
@@ -3264,7 +3421,7 @@ impl Viewer {
             ui.set_width(228.);
             let mut available = self.recents.available().peekable();
             if available.peek().is_none() {
-                ui.weak("No recent images available");
+                ui.weak(tr("No recent images available"));
             }
             for path in available {
                 if ui
@@ -3475,10 +3632,10 @@ fn post(tx: mpsc::Sender<Reply>, ctx: egui::Context) -> impl Fn(Reply) {
 fn transition_picker(ui: &mut egui::Ui, id: &str, selected: &mut TransitionStyle) {
     egui::ComboBox::from_id_salt(id)
         .width(86.)
-        .selected_text(selected.label())
+        .selected_text(tr(selected.label()))
         .show_ui(ui, |ui| {
             for style in TransitionStyle::ALL {
-                ui.selectable_value(selected, style, style.label());
+                ui.selectable_value(selected, style, tr(style.label()));
             }
         });
 }
@@ -3495,15 +3652,15 @@ fn neighbor_index(index: usize, count: usize, forward: bool, repeat: bool) -> Op
 
 fn slideshow_controls(ui: &mut egui::Ui, settings: &mut SlideshowDefaults, id: &str) -> bool {
     let before = *settings;
-    ui.label("Interval");
+    ui.label(tr("Interval"));
     ui.add(
         egui::DragValue::new(&mut settings.seconds)
             .range(1..=60)
             .suffix(" s"),
     );
-    ui.checkbox(&mut settings.repeat, "Loop");
-    ui.checkbox(&mut settings.shuffle, "Shuffle");
-    ui.label("Transition");
+    ui.checkbox(&mut settings.repeat, tr("Loop"));
+    ui.checkbox(&mut settings.shuffle, tr("Shuffle"));
+    ui.label(tr("Transition"));
     transition_picker(ui, id, &mut settings.transition);
     *settings != before
 }
@@ -3595,6 +3752,147 @@ fn reveal(path: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn strip_shows_only_images_and_rechecks_position_after_resort() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("Subfolder")).unwrap();
+        for n in 0..80 {
+            std::fs::File::create(dir.path().join(format!("frame{n}.png"))).unwrap();
+        }
+        v.entries = work::folder(dir.path()).unwrap();
+        v.file = Some(dir.path().join("frame61.png"));
+        assert_eq!(v.current_index(), Some(62));
+        v.entries[1..].reverse();
+        assert_eq!(v.current_index(), Some(19));
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(680., 420.),
+            )),
+            ..Default::default()
+        };
+        let render = |v: &mut Viewer| {
+            ctx.run(input.clone(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| v.quick_strip(ui));
+            })
+        };
+        let shows = |out: &egui::FullOutput, label: &str| {
+            out.shapes
+                .iter()
+                .any(|s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.job.text==label))
+        };
+        assert!(shows(&render(&mut v), "frame61.png"));
+        v.file = Some(dir.path().join("frame79.png"));
+        v.focus_strip = true;
+        let start = render(&mut v);
+        assert!(shows(&start, "frame79.png"));
+        assert!(!shows(&start, "Subfolder"));
+    }
+
+    #[test]
+    fn language_switch_translates_settings_and_keeps_user_paths() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        let frame = eframe::Frame::_new_kittest();
+        let file = PathBuf::from("File/Settings.jpg");
+        v.file = Some(file.clone());
+        for &lang in crate::i18n::Language::ALL {
+            lang.activate();
+            crate::theme::install_ui_font(&ctx, false);
+            let title = tr("Settings");
+            assert!(lang == crate::i18n::Language::English || title != "Settings");
+            let render = || egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(680., 640.),
+                )),
+                ..Default::default()
+            };
+            let _ = ctx.run(render(), |ctx| v.settings(ctx, &frame));
+            let out = ctx.run(render(), |ctx| v.settings(ctx, &frame));
+            assert!(
+                out.shapes
+                    .iter()
+                    .any(|s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.job.text==title))
+            );
+            for tab in ["Interface", "Playback", "Updates"] {
+                let text = out
+                    .shapes
+                    .iter()
+                    .find_map(|s| match &s.shape {
+                        egui::Shape::Text(t) if t.galley.job.text == tr(tab) => {
+                            Some((t, s.clip_rect))
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| panic!("Missing {lang:?} tab {tab}"));
+                assert!(
+                    text.1
+                        .expand(1.)
+                        .contains_rect(text.0.visual_bounding_rect()),
+                    "{lang:?} {tab} does not fit"
+                );
+            }
+            assert_eq!(v.file.as_ref(), Some(&file));
+        }
+        crate::i18n::Language::English.activate();
+    }
+
+    #[test]
+    fn thumbnail_shortcut_preserves_layout_and_respects_modals() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        v.layout = Layout::FloatingControls;
+        v.browser = false;
+        let press = |v: &mut Viewer, repeat| {
+            let mut input = egui::RawInput::default();
+            input.events.push(egui::Event::Key {
+                key: egui::Key::T,
+                physical_key: None,
+                pressed: true,
+                repeat,
+                modifiers: egui::Modifiers::NONE,
+            });
+            if !repeat {
+                input.events.insert(
+                    0,
+                    egui::Event::Key {
+                        key: egui::Key::T,
+                        physical_key: None,
+                        pressed: false,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                );
+            }
+            let _ = ctx.run(input, |ctx| v.shortcuts(ctx));
+        };
+        assert!(!v.strip_visible());
+        press(&mut v, false);
+        assert!(v.strip_visible() && !v.browser);
+        press(&mut v, true);
+        assert!(v.strip_visible());
+        v.settings_open = true;
+        press(&mut v, false);
+        assert!(v.strip_visible());
+        assert_eq!(v.layout, Layout::FloatingControls);
+        v.layout = Layout::Filmstrip;
+        v.settings_open = false;
+        press(&mut v, false);
+        assert!(v.browser);
+    }
 
     #[test]
     fn fullscreen_arrows_browse_neighbors_and_respect_settings() {

@@ -1,0 +1,313 @@
+&File	파일(&F)
+&Edit	편집(&E)
+&View	보기(&V)
+&Slideshow	슬라이드 쇼(&S)
+&Help	도움말(&H)
+File	파일
+Open Image…	이미지 열기…
+Open Folder…	폴더 열기…
+Open image	이미지 열기
+Open image folder	이미지 폴더 열기
+or drop it here	또는 여기에 놓으세요
+Opening image…	이미지 여는 중…
+Recent Images	최근 이미지
+No recent images available	최근 이미지 없음
+Find in This Folder…	이 폴더에서 찾기…
+Search filenames…	파일 이름 검색…
+Search folders…	폴더 검색…
+No matching folders	일치하는 폴더 없음
+No matching images	일치하는 이미지 없음
+Save Image	이미지 저장
+Save As…	다른 이름으로 저장…
+Save	저장
+Save Image As	이미지를 다른 이름으로 저장
+Choose File…	파일 선택…
+Rename…	이름 변경…
+Rename	이름 변경
+Rename image	이미지 이름 변경
+Copy File to Folder…	폴더로 복사…
+Move to…	다음으로 이동…
+Duplicate	복제
+Move to Trash	휴지통으로 이동
+Undo Move to Trash	휴지통에서 복원
+Print…	인쇄…
+Quit Seyir	Seyir 종료
+Undo	실행 취소
+Redo	다시 실행
+Revert to Original	원본으로 복원
+Edit image	이미지 편집
+Copy	복사
+Copy Image	이미지 복사
+Copy Resized…	크기 변경 후 복사…
+Crop…	자르기…
+Crop Image	이미지 자르기
+Apply Crop	적용
+Aspect ratio	화면 비율
+Free	자유
+Square	정사각형
+Trim empty corners	빈 모서리 자르기
+Grid	격자
+Straighten	수평 맞춤
+Resize Image…	이미지 크기 변경…
+Resize Image	이미지 크기 변경
+Apply Resize	적용
+Scale	배율
+Width	너비
+Height	높이
+On disk	디스크 크기
+Original	원본
+Custom	사용자 지정
+Light && Color…	빛과 색상…
+Light & Color	빛과 색상
+Auto Enhance	자동 보정
+Auto Greyscale	자동 회색조
+Copy adjustments	조정 값 복사
+Paste adjustments	조정 값 붙여넣기
+Natural	자연스럽게
+Vivid	선명하게
+Warm	따뜻하게
+Cool	차갑게
+Mono	흑백
+Light	밝게
+Lighting	빛
+Color	색상
+Detail	세부
+Brightness	밝기
+Contrast	대비
+Shadows	어두운 영역
+Highlights	밝은 영역
+Warmth	온도
+Tint	색조
+Saturation	채도
+Vibrance	생동감
+Sharpness	선명도
+Compare	비교
+Apply	적용
+Reset	초기화
+Rotation	회전
+Reset rotation	회전 초기화
+Rotate Left 90°	왼쪽으로 90° 회전
+Rotate Right 90°	오른쪽으로 90° 회전
+90° left	왼쪽 90°
+90° right	오른쪽 90°
+Flip Horizontal	좌우 반전
+Flip Vertical	상하 반전
+Edit in Bediz	Bediz에서 편집
+Copy and Open Bediz	복사 후 Bediz 열기
+End Compare	비교 종료
+Compare Side by Side	나란히 비교
+Pause Animation	애니메이션 일시 정지
+Play Animation	애니메이션 재생
+Lock Zoom While Browsing	탐색 중 확대 비율 잠금
+Unlock Zoom While Browsing	탐색 중 확대 비율 잠금 해제
+Fit Image	창에 맞추기
+Fit image · 0	창에 맞추기 · 0
+Actual Pixels	실제 픽셀
+Actual pixels · 1	실제 픽셀 · 1
+Zoom In	확대
+Zoom Out	축소
+Show Filmstrip	필름 스트립 표시
+Hide Filmstrip	필름 스트립 숨기기
+Show Folder Browser	폴더 탐색기 표시
+Hide Folder Browser	폴더 탐색기 숨기기
+Show Image Properties	이미지 속성 표시
+Hide Image Properties	이미지 속성 숨기기
+Image Properties	이미지 속성
+Image	이미지
+Info	정보
+Full Screen	전체 화면
+Exit Full Screen	전체 화면 종료
+Full screen · F11	전체 화면 · F11
+Exit full screen · F11	전체 화면 종료 · F11
+Start Slideshow	슬라이드 쇼 시작
+Pause Slideshow	슬라이드 쇼 일시 정지
+Resume Slideshow	슬라이드 쇼 계속
+End Slideshow	슬라이드 쇼 종료
+Playback Settings…	재생 설정…
+Show Menu Bar	메뉴 모음 표시
+Hide Menu Bar	메뉴 모음 숨기기
+Keyboard Shortcuts…	키보드 단축키…
+Keyboard Shortcuts	키보드 단축키
+More Tools	추가 도구
+Settings…	설정…
+Settings	설정
+Interface	인터페이스
+Playback	재생
+Updates	업데이트
+Language	언어
+Appearance	모양
+System	시스템
+Dark	어둡게
+Layout	레이아웃
+Studio Desk	작업대
+Filmstrip	필름 스트립
+Contact Sheet	밀착 인화
+Focus Mode	집중 모드
+Tool Rail	세로 도구 모음
+Floating Controls	플로팅 컨트롤
+Thumbnail size	썸네일 크기
+Small	작게
+Medium	보통
+Large	크게
+Panels	패널
+Folder browser	폴더 탐색기
+Folder navigation	폴더 탐색
+Loop folder browsing	폴더 반복 탐색
+Slideshow	슬라이드 쇼
+Transition	전환
+Interval	간격
+Loop	반복
+Shuffle	무작위
+Instant	즉시
+Fade	페이드
+Slide	슬라이드
+Wipe	닦아내기
+Push	밀기
+Done	완료
+Close	닫기
+Cancel	취소
+Discard	버리기
+Unsaved changes	저장하지 않은 변경 사항
+Save your edits before leaving this image?	이 이미지를 닫기 전에 변경 사항을 저장할까요?
+Save a copy of your edits before moving the original to Trash?	원본을 휴지통으로 옮기기 전에 편집본을 저장할까요?
+Saving…	저장 중…
+Check for Updates	업데이트 확인
+Checking for updates…	업데이트 확인 중…
+Seyir is up to date.	Seyir가 최신 버전입니다.
+Open Store Updates	스토어 업데이트 열기
+Release notes	릴리스 노트
+Rate Seyir in Microsoft Store	Microsoft Store에서 Seyir 평가
+Dismiss	닫기
+Browse	탐색
+Favourites	즐겨찾기
+Favourite folders	즐겨찾는 폴더
+Remove folder from Favourites	즐겨찾기에서 폴더 제거
+Add folder to Favourites	즐겨찾기에 폴더 추가
+Open favourite folders	즐겨찾는 폴더 열기
+Browse for folder…	폴더 선택…
+Folder	폴더
+Name	이름
+Newest	최신순
+Newest first	최신 항목 먼저
+Date taken	촬영일
+Refresh folder	폴더 새로 고침
+Folder sort order	폴더 정렬 순서
+First image	첫 이미지
+Last image	마지막 이미지
+Next image	다음 이미지
+Previous image	이전 이미지
+Previous image · Left arrow	이전 이미지 · ←
+Next image · Right arrow	다음 이미지 · →
+Toggle filmstrip	필름 스트립 전환
+Previous / next	이전 / 다음
+Image menu	이미지 메뉴
+View	보기
+Edit and save	편집 및 저장
+Find in this folder	이 폴더에서 찾기
+Fit / actual pixels	창 맞춤 / 실제 크기
+Zoom in / out	확대 / 축소
+Magnify under pointer	포인터 아래 확대
+Exit comparison	비교 종료
+Play / pause animation	애니메이션 재생 / 정지
+Save as	다른 이름으로 저장
+Print	인쇄
+of	/
+image	개 이미지
+images	개 이미지
+folder	개 폴더
+folders	개 폴더
+Find in This Folder	이 폴더에서 찾기
+Max width	최대 너비
+Max height	최대 높이
+No favourite folders yet.	즐겨찾는 폴더가 없습니다.
+Open a folder to browse its images.	폴더를 열어 이미지를 보세요.
+There are no images or folders to show.	표시할 이미지나 폴더가 없습니다.
+Open an image to see its details.	이미지를 열어 세부 정보를 보세요.
+Apply the displayed edits to the original image?	표시된 편집 내용을 원본에 적용할까요?
+Seyir will re-encode the original file. Some format-specific metadata may be lost.	Seyir가 원본 파일을 다시 인코딩합니다. 형식 고유의 메타데이터 일부가 손실될 수 있습니다.
+Save metadata	메타데이터 저장
+Save replaces the original and may remove format-specific metadata.	저장하면 원본이 대체되며 형식 고유의 메타데이터가 삭제될 수 있습니다.
+Pinned	고정됨
+Parent folder	상위 폴더
+Star a folder to save it here.	폴더에 별표를 붙이면 여기에 저장됩니다.
+Remove from Favourites	즐겨찾기에서 제거
+Save image as	이미지를 다른 이름으로 저장
+Image info	이미지 정보
+Reveal	표시
+Copy path	경로 복사
+Format	형식
+File size	파일 크기
+Dimensions	크기
+Modified	수정일
+Metadata	메타데이터
+Title	제목
+Description	설명
+Author	작성자
+Copyright	저작권
+Keywords (comma separated)	키워드 (쉼표로 구분)
+Reading image info…	이미지 정보 읽는 중…
+Saving metadata…	메타데이터 저장 중…
+Settings · Ctrl+,	설정 · Ctrl+,
+Settings · ⌘,	설정 · ⌘,
+Choose destination folder	대상 폴더 선택
+Open original	원본 열기
+Open rendered PNG copy	렌더링된 PNG 복사본 열기
+Zoom	확대/축소
+Side panels beside the canvas	캔버스 양옆에 패널 표시
+Neighboring images beneath the canvas	캔버스 아래에 인접 이미지 표시
+Thumbnail grid with a large preview	썸네일 격자와 큰 미리보기
+Large canvas with floating controls	큰 캔버스와 플로팅 컨트롤
+Vertical controls and a right-side folder	세로 도구 모음과 오른쪽 폴더
+Floating toolbar with a More Tools menu	추가 도구 메뉴가 있는 플로팅 도구 모음
+Save metadata first, then review the image edits. Discard drops both.	메타데이터를 먼저 저장한 뒤 이미지 편집을 확인하세요. 버리면 두 변경 사항이 모두 사라집니다.
+Save the changes to this image’s metadata?	이 이미지의 메타데이터 변경 사항을 저장할까요?
+Pause	일시 정지
+Play	재생
+Replay	다시 재생
+End Show	쇼 종료
+Applying adjustments…	조정 적용 중…
+Hold to see the image before these adjustments	길게 눌러 조정 전 이미지 보기
+Copy or paste adjustments	조정 값 복사 또는 붙여넣기
+Drag to select an area.	드래그하여 영역을 선택하세요.
+A Seyir update is available in Microsoft Store.	Microsoft Store에 Seyir 업데이트가 있습니다.
+In-app update detection requires a Microsoft Store installation of Seyir.	앱에서 업데이트를 확인하려면 Microsoft Store에서 Seyir를 설치하세요.
+Update source	업데이트 출처
+Reveal in Finder	Finder에서 보기
+Reveal in Explorer	탐색기에서 보기
+Reset metadata	메타데이터 초기화
+Estimating…	계산 중…
+Estimate unavailable	예상 크기 없음
+Unavailable	사용 불가
+Replace Original	원본 대체
+Pause / resume	일시 정지 / 계속
+Space	스페이스바
+Hold M	M 길게 누르기
+View release	버전 보기
+Update available	업데이트 가능
+Pixel type	픽셀 유형
+ICC profile	ICC 프로필
+Camera make	카메라 제조사
+Camera model	카메라 모델
+Lens model	렌즈 모델
+Software	소프트웨어
+Fit within both limits and preserve the aspect ratio	비율을 유지하며 두 제한에 맞춤
+End Slideshow · Esc	슬라이드 쇼 종료 · Esc
+Exit Full Screen · Esc	전체 화면 종료 · Esc
+EXIF modified	수정일 (EXIF)
+EXIF artist	작성자 (EXIF)
+EXIF copyright	저작권 (EXIF)
+Image edit applied.	편집을 적용했습니다.
+Image edit undone.	편집을 취소했습니다.
+Image edit redone.	편집을 다시 실행했습니다.
+Image copied to clipboard.	이미지를 클립보드에 복사했습니다.
+Image sent to printer.	이미지를 프린터로 보냈습니다.
+Sent to Bediz.	Bediz로 보냈습니다.
+Paste the copied image into Bediz.	Bediz에 이미지를 붙여넣으세요.
+Saved	저장됨
+Copied to	복사 위치
+Moved to	이동 위치
+Moved to Trash	휴지통으로 이동함
+About Seyir	Seyir 정보
+Hide Seyir	Seyir 가리기
+Close Window	윈도우 닫기
+Newest capture first. Photos without an EXIF date appear last.	최신 촬영순입니다. EXIF 날짜가 없는 사진은 마지막에 표시됩니다.

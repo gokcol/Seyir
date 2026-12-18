@@ -1,0 +1,313 @@
+&File	&קובץ
+&Edit	&עריכה
+&View	&תצוגה
+&Slideshow	&מצגת
+&Help	ע&זרה
+File	קובץ
+Open Image…	פתיחת תמונה…
+Open Folder…	פתיחת תיקייה…
+Open image	פתיחת תמונה
+Open image folder	פתיחת תיקיית תמונות
+or drop it here	או לגרור לכאן
+Opening image…	התמונה נפתחת…
+Recent Images	תמונות אחרונות
+No recent images available	אין תמונות אחרונות
+Find in This Folder…	חיפוש בתיקייה זו…
+Search filenames…	חיפוש לפי שם קובץ…
+Search folders…	חיפוש תיקיות…
+No matching folders	אין תיקיות תואמות
+No matching images	אין תמונות תואמות
+Save Image	שמירת תמונה
+Save As…	שמירה בשם…
+Save	שמירה
+Save Image As	שמירת תמונה בשם
+Choose File…	בחירת קובץ…
+Rename…	שינוי שם…
+Rename	שינוי שם
+Rename image	שינוי שם התמונה
+Copy File to Folder…	העתקה לתיקייה…
+Move to…	העברה אל…
+Duplicate	שכפול
+Move to Trash	העברה לסל המחזור
+Undo Move to Trash	שחזור מסל המחזור
+Print…	הדפסה…
+Quit Seyir	יציאה מ־Seyir
+Undo	ביטול פעולה
+Redo	ביצוע חוזר
+Revert to Original	שחזור המקור
+Edit image	עריכת תמונה
+Copy	העתקה
+Copy Image	העתקת תמונה
+Copy Resized…	העתקה בגודל אחר…
+Crop…	חיתוך…
+Crop Image	חיתוך תמונה
+Apply Crop	החלה
+Aspect ratio	יחס ממדים
+Free	חופשי
+Square	ריבוע
+Trim empty corners	חיתוך פינות ריקות
+Grid	רשת
+Straighten	יישור
+Resize Image…	שינוי גודל התמונה…
+Resize Image	שינוי גודל התמונה
+Apply Resize	החלה
+Scale	קנה מידה
+Width	רוחב
+Height	גובה
+On disk	בדיסק
+Original	מקור
+Custom	מותאם אישית
+Light && Color…	תאורה וצבע…
+Light & Color	תאורה וצבע
+Auto Enhance	שיפור אוטומטי
+Auto Greyscale	גווני אפור אוטומטיים
+Copy adjustments	העתקת התאמות
+Paste adjustments	הדבקת התאמות
+Natural	טבעי
+Vivid	חי
+Warm	חם
+Cool	קר
+Mono	מונוכרום
+Light	בהיר
+Lighting	תאורה
+Color	צבע
+Detail	פרטים
+Brightness	בהירות
+Contrast	ניגודיות
+Shadows	צללים
+Highlights	אזורים בהירים
+Warmth	חמימות
+Tint	גוון
+Saturation	רוויה
+Vibrance	חיוניות
+Sharpness	חדות
+Compare	השוואה
+Apply	החלה
+Reset	איפוס
+Rotation	סיבוב
+Reset rotation	איפוס סיבוב
+Rotate Left 90°	סיבוב 90° שמאלה
+Rotate Right 90°	סיבוב 90° ימינה
+90° left	90° שמאלה
+90° right	90° ימינה
+Flip Horizontal	היפוך אופקי
+Flip Vertical	היפוך אנכי
+Edit in Bediz	עריכה ב־Bediz
+Copy and Open Bediz	העתקה ופתיחת Bediz
+End Compare	סיום השוואה
+Compare Side by Side	השוואה זה לצד זה
+Pause Animation	השהיית הנפשה
+Play Animation	הפעלת הנפשה
+Lock Zoom While Browsing	נעילת התקריב בדפדוף
+Unlock Zoom While Browsing	שחרור נעילת התקריב בדפדוף
+Fit Image	התאמה לחלון
+Fit image · 0	התאמה לחלון · 0
+Actual Pixels	גודל בפועל
+Actual pixels · 1	גודל בפועל · 1
+Zoom In	הגדלה
+Zoom Out	הקטנה
+Show Filmstrip	הצגת רצועת תמונות
+Hide Filmstrip	הסתרת רצועת תמונות
+Show Folder Browser	הצגת סייר התיקיות
+Hide Folder Browser	הסתרת סייר התיקיות
+Show Image Properties	הצגת מאפייני התמונה
+Hide Image Properties	הסתרת מאפייני התמונה
+Image Properties	מאפייני התמונה
+Image	תמונה
+Info	מידע
+Full Screen	מסך מלא
+Exit Full Screen	יציאה ממסך מלא
+Full screen · F11	מסך מלא · F11
+Exit full screen · F11	יציאה ממסך מלא · F11
+Start Slideshow	התחלת מצגת
+Pause Slideshow	השהיית מצגת
+Resume Slideshow	המשך מצגת
+End Slideshow	סיום מצגת
+Playback Settings…	הגדרות הפעלה…
+Show Menu Bar	הצגת שורת התפריטים
+Hide Menu Bar	הסתרת שורת התפריטים
+Keyboard Shortcuts…	קיצורי מקלדת…
+Keyboard Shortcuts	קיצורי מקלדת
+More Tools	כלים נוספים
+Settings…	הגדרות…
+Settings	הגדרות
+Interface	ממשק
+Playback	הפעלה
+Updates	עדכונים
+Language	שפה
+Appearance	מראה
+System	מערכת
+Dark	כהה
+Layout	פריסה
+Studio Desk	שולחן עבודה
+Filmstrip	רצועת תמונות
+Contact Sheet	גיליון תמונות
+Focus Mode	מצב מיקוד
+Tool Rail	סרגל צד
+Floating Controls	פקדים צפים
+Thumbnail size	גודל תמונות ממוזערות
+Small	קטן
+Medium	בינוני
+Large	גדול
+Panels	לוחות
+Folder browser	סייר תיקיות
+Folder navigation	ניווט בתיקיות
+Loop folder browsing	דפדוף מחזורי בתיקייה
+Slideshow	מצגת
+Transition	מעבר
+Interval	מרווח
+Loop	חזרה
+Shuffle	סדר אקראי
+Instant	מיידי
+Fade	עמעום
+Slide	החלקה
+Wipe	ניגוב
+Push	דחיפה
+Done	סיום
+Close	סגירה
+Cancel	ביטול
+Discard	ויתור
+Unsaved changes	שינויים שלא נשמרו
+Save your edits before leaving this image?	לשמור את השינויים לפני עזיבת התמונה?
+Save a copy of your edits before moving the original to Trash?	לשמור עותק ערוך לפני העברת המקור לסל המחזור?
+Saving…	מתבצעת שמירה…
+Check for Updates	בדיקת עדכונים
+Checking for updates…	מתבצעת בדיקת עדכונים…
+Seyir is up to date.	הגרסה של Seyir עדכנית.
+Open Store Updates	פתיחת עדכוני החנות
+Release notes	הערות גרסה
+Rate Seyir in Microsoft Store	דירוג Seyir ב־Microsoft Store
+Dismiss	סגירה
+Browse	עיון
+Favourites	מועדפים
+Favourite folders	תיקיות מועדפות
+Remove folder from Favourites	הסרת התיקייה מהמועדפים
+Add folder to Favourites	הוספת התיקייה למועדפים
+Open favourite folders	פתיחת תיקיות מועדפות
+Browse for folder…	בחירת תיקייה…
+Folder	תיקייה
+Name	שם
+Newest	החדשים ביותר
+Newest first	החדשים תחילה
+Date taken	תאריך צילום
+Refresh folder	רענון התיקייה
+Folder sort order	סדר המיון בתיקייה
+First image	תמונה ראשונה
+Last image	תמונה אחרונה
+Next image	תמונה הבאה
+Previous image	תמונה קודמת
+Previous image · Left arrow	תמונה קודמת · ←
+Next image · Right arrow	תמונה הבאה · →
+Toggle filmstrip	הצגה או הסתרה של הרצועה
+Previous / next	הקודם / הבא
+Image menu	תפריט תמונה
+View	תצוגה
+Edit and save	עריכה ושמירה
+Find in this folder	חיפוש בתיקייה זו
+Fit / actual pixels	התאמה / גודל בפועל
+Zoom in / out	הגדלה / הקטנה
+Magnify under pointer	הגדלה מתחת לסמן
+Exit comparison	סיום השוואה
+Play / pause animation	הפעלה / השהיה של הנפשה
+Save as	שמירה בשם
+Print	הדפסה
+of	/
+image	תמונה
+images	תמונות
+folder	תיקייה
+folders	תיקיות
+Find in This Folder	חיפוש בתיקייה זו
+Max width	רוחב מרבי
+Max height	גובה מרבי
+No favourite folders yet.	עדיין אין תיקיות מועדפות.
+Open a folder to browse its images.	יש לפתוח תיקייה להצגת התמונות.
+There are no images or folders to show.	אין תמונות או תיקיות להצגה.
+Open an image to see its details.	יש לפתוח תמונה להצגת פרטיה.
+Apply the displayed edits to the original image?	להחיל את השינויים המוצגים על התמונה המקורית?
+Seyir will re-encode the original file. Some format-specific metadata may be lost.	Seyir יקודד מחדש את הקובץ המקורי. חלק מהמטא־נתונים של התבנית עלולים ללכת לאיבוד.
+Save metadata	שמירת מטא־נתונים
+Save replaces the original and may remove format-specific metadata.	השמירה מחליפה את המקור ועלולה למחוק מטא־נתונים של התבנית.
+Pinned	מוצמדים
+Parent folder	תיקיית אב
+Star a folder to save it here.	סמנו תיקייה בכוכב כדי לשמור אותה כאן.
+Remove from Favourites	הסרה מהמועדפים
+Save image as	שמירת תמונה בשם
+Image info	פרטי תמונה
+Reveal	הצגה
+Copy path	העתקת נתיב
+Format	תבנית
+File size	גודל קובץ
+Dimensions	ממדים
+Modified	תאריך שינוי
+Metadata	מטא־נתונים
+Title	כותרת
+Description	תיאור
+Author	יוצר
+Copyright	זכויות יוצרים
+Keywords (comma separated)	מילות מפתח מופרדות בפסיקים
+Reading image info…	פרטי התמונה נטענים…
+Saving metadata…	המטא־נתונים נשמרים…
+Settings · Ctrl+,	הגדרות · Ctrl+,
+Settings · ⌘,	הגדרות · ⌘,
+Choose destination folder	בחירת תיקיית יעד
+Open original	פתיחת המקור
+Open rendered PNG copy	פתיחת עותק PNG מעובד
+Zoom	תקריב
+Side panels beside the canvas	לוחות משני צדי התמונה
+Neighboring images beneath the canvas	תמונות סמוכות מתחת לתמונה הראשית
+Thumbnail grid with a large preview	רשת תמונות ממוזערות ותצוגה גדולה
+Large canvas with floating controls	משטח גדול עם פקדים צפים
+Vertical controls and a right-side folder	פקדים אנכיים ותיקיות מימין
+Floating toolbar with a More Tools menu	סרגל צף עם תפריט כלים נוספים
+Save metadata first, then review the image edits. Discard drops both.	יש לשמור קודם את המטא־נתונים ואז לבדוק את עריכת התמונה. ויתור יבטל את שני השינויים.
+Save the changes to this image’s metadata?	לשמור את השינויים במטא־נתונים של התמונה?
+Pause	השהיה
+Play	הפעלה
+Replay	הפעלה חוזרת
+End Show	סיום המצגת
+Applying adjustments…	ההתאמות מוחלות…
+Hold to see the image before these adjustments	לחיצה ממושכת להצגת התמונה לפני ההתאמות
+Copy or paste adjustments	העתקה או הדבקה של התאמות
+Drag to select an area.	יש לגרור כדי לבחור אזור.
+A Seyir update is available in Microsoft Store.	עדכון עבור Seyir זמין ב־Microsoft Store.
+In-app update detection requires a Microsoft Store installation of Seyir.	כדי לבדוק עדכונים ביישום יש להתקין את Seyir דרך Microsoft Store.
+Update source	מקור העדכון
+Reveal in Finder	הצגה ב־Finder
+Reveal in Explorer	הצגה בסייר הקבצים
+Reset metadata	איפוס מטא־נתונים
+Estimating…	מתבצע אומדן…
+Estimate unavailable	אין אומדן
+Unavailable	לא זמין
+Replace Original	החלפת המקור
+Pause / resume	השהיה / המשך
+Space	רווח
+Hold M	לחיצה ארוכה על M
+View release	הצגת הגרסה
+Update available	עדכון זמין
+Pixel type	סוג פיקסל
+ICC profile	פרופיל ICC
+Camera make	יצרן המצלמה
+Camera model	דגם המצלמה
+Lens model	דגם העדשה
+Software	תוכנה
+Fit within both limits and preserve the aspect ratio	שמירת יחס הממדים בשתי המגבלות
+End Slideshow · Esc	סיום מצגת · Esc
+Exit Full Screen · Esc	יציאה ממסך מלא · Esc
+EXIF modified	תאריך שינוי · EXIF
+EXIF artist	יוצר · EXIF
+EXIF copyright	זכויות יוצרים · EXIF
+Image edit applied.	השינוי הוחל.
+Image edit undone.	השינוי בוטל.
+Image edit redone.	השינוי בוצע שוב.
+Image copied to clipboard.	התמונה הועתקה ללוח.
+Image sent to printer.	התמונה נשלחה למדפסת.
+Sent to Bediz.	נשלח אל Bediz.
+Paste the copied image into Bediz.	יש להדביק את התמונה ב־Bediz.
+Saved	נשמר
+Copied to	הועתק אל
+Moved to	הועבר אל
+Moved to Trash	הועבר לסל המחזור
+About Seyir	אודות Seyir
+Hide Seyir	הסתרת Seyir
+Close Window	סגירת החלון
+Newest capture first. Photos without an EXIF date appear last.	התמונות החדשות תחילה ותמונות ללא תאריך EXIF בסוף.

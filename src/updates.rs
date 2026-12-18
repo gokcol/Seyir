@@ -1,4 +1,5 @@
 //! Release discovery runs off the UI thread. The user opens the update source.
+use crate::i18n::tr;
 use crate::viewer::panel_ui::{Glyph, dialog_button};
 use eframe::egui;
 use std::{sync::mpsc, thread};
@@ -7,6 +8,8 @@ use std::{sync::mpsc, thread};
 mod github;
 #[cfg(target_os = "windows")]
 mod windows;
+#[cfg(windows)]
+pub(crate) use windows::{open_review, store_install};
 
 #[cfg(target_os = "macos")]
 const RELEASES_URL: &str = "https://github.com/gokcol/Seyir/releases";
@@ -91,12 +94,12 @@ impl State {
         let source = "GitHub Releases";
         #[cfg(target_os = "windows")]
         let source = "Microsoft Store";
-        ui.weak(format!("Update source · {source}"));
+        ui.weak(format!("{} · {source}", tr("Update source")));
         ui.add_space(8.);
         if self.pending.is_some() {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label("Checking for updates…");
+                ui.label(tr("Checking for updates…"));
             });
         } else if dialog_button(ui, Glyph::Refresh, "Check for Updates", true).clicked() {
             self.start(ui.ctx(), frame);
@@ -106,20 +109,22 @@ impl State {
             ui.add_space(6.);
             match result {
                 Ok(Update::Current) => {
-                    ui.label("Seyir is up to date.");
+                    ui.label(tr("Seyir is up to date."));
                 }
                 #[cfg(target_os = "macos")]
                 Ok(Update::Available { version, .. }) => {
-                    ui.strong(format!("Seyir {version} is available."));
+                    ui.strong(format!("{} · Seyir {version}", tr("Update available")));
                 }
                 #[cfg(target_os = "windows")]
                 Ok(Update::StoreUpdateAvailable) => {
-                    ui.strong("A Seyir update is available in Microsoft Store.");
+                    ui.strong(tr("A Seyir update is available in Microsoft Store."));
                 }
                 #[cfg(target_os = "windows")]
                 Ok(Update::StoreInstallRequired) => {
-                    ui.label(
+                    crate::i18n::paragraph(
+                        ui,
                         "In-app update detection requires a Microsoft Store installation of Seyir.",
+                        false,
                     );
                 }
                 Err(message) => {

@@ -9,6 +9,7 @@ pub struct Canvas {
     offset: Vec2,
     display_zoom: f32,
     touch: TouchGesture,
+    last_tap: Option<(f64, Pos2)>,
 }
 
 impl Clone for Canvas {
@@ -19,6 +20,7 @@ impl Clone for Canvas {
             offset: self.offset,
             display_zoom: self.display_zoom,
             touch: TouchGesture::default(),
+            last_tap: None,
         }
     }
 }
@@ -350,7 +352,7 @@ impl Canvas {
         });
         let swipe = if native_touch {
             // winit also supplies mouse events for the first finger.
-            self.touch_input(ui, &response, view, touch_allowed, limit != Vec2::ZERO)
+            self.touch_input(ui, &response, &image, touch_allowed, limit != Vec2::ZERO)
         } else {
             self.touch = TouchGesture::Idle;
             self.pointer_input(ui, &response, view);
@@ -444,10 +446,11 @@ impl Canvas {
         &mut self,
         ui: &egui::Ui,
         response: &egui::Response,
-        view: Rect,
+        image: &ImageView,
         touch_allowed: bool,
         can_pan: bool,
     ) -> Option<Swipe> {
+        let view = image.view;
         let (active, focused, now, pinch, events) = ui.input(|input| {
             let events = input.events.iter().filter_map(|event| match *event {
                 egui::Event::Touch {
@@ -468,6 +471,7 @@ impl Canvas {
             )
         });
         if !touch_allowed || !focused || !response.enabled() {
+            self.last_tap = None;
             self.touch = if active {
                 TouchGesture::Suppressed
             } else {
@@ -504,6 +508,9 @@ impl Canvas {
                         }
                         _ => TouchGesture::Suppressed,
                     };
+                    if !matches!(self.touch, TouchGesture::Single { .. }) {
+                        self.last_tap = None;
+                    }
                 }
                 egui::TouchPhase::Move | egui::TouchPhase::End => {
                     let ending = phase == egui::TouchPhase::End;
@@ -516,12 +523,31 @@ impl Canvas {
                     } = self.touch
                         && first == contact
                     {
+                        if pos.distance(start) > 12. {
+                            self.last_tap = None;
+                        }
                         if pan {
                             self.offset += pos - *last;
                         }
                         *last = pos;
                         if ending {
-                            if !pan && now - started_at <= 0.9 {
+                            let previous = self.last_tap.take();
+                            if now - started_at <= 0.25
+                                && pos.distance(start) <= 12.
+                                && image.quad(self, Layer::new(view)).contains(pos)
+                            {
+                                if previous.is_some_and(|(time, at)| {
+                                    now - time <= 0.38 && pos.distance(at) <= 30.
+                                }) {
+                                    if self.zoom.is_some() {
+                                        self.fit();
+                                    } else {
+                                        self.zoom_around(2., view.center(), pos, pos);
+                                    }
+                                } else {
+                                    self.last_tap = Some((now, pos));
+                                }
+                            } else if !pan && now - started_at <= 0.9 {
                                 swipe = horizontal_swipe(pos - start, view.width());
                             }
                             self.touch = TouchGesture::Idle;
@@ -532,6 +558,7 @@ impl Canvas {
                 }
                 egui::TouchPhase::Cancel => {
                     self.touch = TouchGesture::Suppressed;
+                    self.last_tap = None;
                     swipe = None;
                 }
             }
@@ -872,6 +899,27 @@ mod tests {
         view.finger(TouchPhase::Move, left);
         assert_eq!(view.finger(TouchPhase::End, left), None);
         assert_eq!(view.canvas.offset, left - right);
+    }
+
+    #[test]
+    fn double_tap_zooms_about_finger_and_restores_fit() {
+        let mut view = TouchCanvas::default();
+        view.frame(vec![], true);
+        let at = pos2(195., 150.);
+        let tap = |v: &mut TouchCanvas, pos| {
+            v.finger(TouchPhase::Start, pos);
+            assert_eq!(v.finger(TouchPhase::End, pos), None);
+        };
+        tap(&mut view, pos2(90., 150.));
+        tap(&mut view, at);
+        assert_eq!(view.canvas.zoom, None);
+        tap(&mut view, at);
+        assert!(view.canvas.offset.x < 0.);
+        assert!(view.canvas.zoom.is_some());
+        tap(&mut view, at);
+        tap(&mut view, at);
+        assert_eq!(view.canvas.zoom, None);
+        assert_eq!(view.canvas.offset, Vec2::ZERO);
     }
 
     #[test]

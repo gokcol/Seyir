@@ -1,0 +1,313 @@
+&File	ファイル(&F)
+&Edit	編集(&E)
+&View	表示(&V)
+&Slideshow	スライドショー(&S)
+&Help	ヘルプ(&H)
+File	ファイル
+Open Image…	画像を開く…
+Open Folder…	フォルダを開く…
+Open image	画像を開く
+Open image folder	画像フォルダを開く
+or drop it here	またはここにドロップ
+Opening image…	画像を開いています…
+Recent Images	最近使った画像
+No recent images available	最近使った画像はありません
+Find in This Folder…	このフォルダ内を検索…
+Search filenames…	ファイル名を検索…
+Search folders…	フォルダを検索…
+No matching folders	該当するフォルダはありません
+No matching images	該当する画像はありません
+Save Image	画像を保存
+Save As…	名前を付けて保存…
+Save	保存
+Save Image As	名前を付けて画像を保存
+Choose File…	ファイルを選択…
+Rename…	名前を変更…
+Rename	名前を変更
+Rename image	画像名を変更
+Copy File to Folder…	フォルダにコピー…
+Move to…	移動先を選択…
+Duplicate	複製
+Move to Trash	ゴミ箱に入れる
+Undo Move to Trash	ゴミ箱から戻す
+Print…	印刷…
+Quit Seyir	Seyir を終了
+Undo	元に戻す
+Redo	やり直す
+Revert to Original	元の画像に戻す
+Edit image	画像を編集
+Copy	コピー
+Copy Image	画像をコピー
+Copy Resized…	サイズを変えてコピー…
+Crop…	切り抜き…
+Crop Image	画像を切り抜く
+Apply Crop	適用
+Aspect ratio	縦横比
+Free	自由
+Square	正方形
+Trim empty corners	余白を切り取る
+Grid	グリッド
+Straighten	傾き補正
+Resize Image…	画像サイズを変更…
+Resize Image	画像サイズを変更
+Apply Resize	適用
+Scale	倍率
+Width	幅
+Height	高さ
+On disk	ディスク上
+Original	元の画像
+Custom	カスタム
+Light && Color…	明るさと色…
+Light & Color	明るさと色
+Auto Enhance	自動補正
+Auto Greyscale	自動グレースケール
+Copy adjustments	調整内容をコピー
+Paste adjustments	調整内容をペースト
+Natural	自然
+Vivid	鮮やか
+Warm	暖色
+Cool	寒色
+Mono	モノクロ
+Light	ライト
+Lighting	光
+Color	色
+Detail	細部
+Brightness	明るさ
+Contrast	コントラスト
+Shadows	シャドウ
+Highlights	ハイライト
+Warmth	色温度
+Tint	色合い
+Saturation	彩度
+Vibrance	自然な彩度
+Sharpness	シャープネス
+Compare	比較
+Apply	適用
+Reset	リセット
+Rotation	回転
+Reset rotation	回転をリセット
+Rotate Left 90°	左に90°回転
+Rotate Right 90°	右に90°回転
+90° left	左90°
+90° right	右90°
+Flip Horizontal	左右反転
+Flip Vertical	上下反転
+Edit in Bediz	Bediz で編集
+Copy and Open Bediz	コピーして Bediz を開く
+End Compare	比較を終了
+Compare Side by Side	並べて比較
+Pause Animation	アニメーションを一時停止
+Play Animation	アニメーションを再生
+Lock Zoom While Browsing	閲覧時に倍率を固定
+Unlock Zoom While Browsing	閲覧時の倍率固定を解除
+Fit Image	ウィンドウに合わせる
+Fit image · 0	ウィンドウに合わせる · 0
+Actual Pixels	実際のピクセル
+Actual pixels · 1	実際のピクセル · 1
+Zoom In	拡大
+Zoom Out	縮小
+Show Filmstrip	フィルムストリップを表示
+Hide Filmstrip	フィルムストリップを隠す
+Show Folder Browser	フォルダブラウザを表示
+Hide Folder Browser	フォルダブラウザを隠す
+Show Image Properties	画像のプロパティを表示
+Hide Image Properties	画像のプロパティを隠す
+Image Properties	画像のプロパティ
+Image	画像
+Info	情報
+Full Screen	フルスクリーン
+Exit Full Screen	フルスクリーンを解除
+Full screen · F11	フルスクリーン · F11
+Exit full screen · F11	フルスクリーンを解除 · F11
+Start Slideshow	スライドショーを開始
+Pause Slideshow	スライドショーを一時停止
+Resume Slideshow	スライドショーを再開
+End Slideshow	スライドショーを終了
+Playback Settings…	再生設定…
+Show Menu Bar	メニューバーを表示
+Hide Menu Bar	メニューバーを隠す
+Keyboard Shortcuts…	キーボードショートカット…
+Keyboard Shortcuts	キーボードショートカット
+More Tools	その他のツール
+Settings…	設定…
+Settings	設定
+Interface	画面
+Playback	再生
+Updates	更新
+Language	言語
+Appearance	外観
+System	システム
+Dark	ダーク
+Layout	レイアウト
+Studio Desk	スタジオ
+Filmstrip	フィルムストリップ
+Contact Sheet	コンタクトシート
+Focus Mode	集中モード
+Tool Rail	縦ツールバー
+Floating Controls	フローティング操作
+Thumbnail size	サムネイルのサイズ
+Small	小
+Medium	中
+Large	大
+Panels	パネル
+Folder browser	フォルダブラウザ
+Folder navigation	フォルダ内の移動
+Loop folder browsing	フォルダ内をループ
+Slideshow	スライドショー
+Transition	切り替え
+Interval	間隔
+Loop	繰り返し
+Shuffle	シャッフル
+Instant	なし
+Fade	フェード
+Slide	スライド
+Wipe	ワイプ
+Push	プッシュ
+Done	完了
+Close	閉じる
+Cancel	キャンセル
+Discard	破棄
+Unsaved changes	未保存の変更
+Save your edits before leaving this image?	この画像を閉じる前に変更を保存しますか？
+Save a copy of your edits before moving the original to Trash?	元の画像をゴミ箱に入れる前に編集済みのコピーを保存しますか？
+Saving…	保存中…
+Check for Updates	アップデートを確認
+Checking for updates…	アップデートを確認中…
+Seyir is up to date.	Seyir は最新です。
+Open Store Updates	ストアの更新を開く
+Release notes	リリースノート
+Rate Seyir in Microsoft Store	Microsoft Store で Seyir を評価
+Dismiss	閉じる
+Browse	参照
+Favourites	お気に入り
+Favourite folders	お気に入りのフォルダ
+Remove folder from Favourites	フォルダをお気に入りから削除
+Add folder to Favourites	フォルダをお気に入りに追加
+Open favourite folders	お気に入りのフォルダを開く
+Browse for folder…	フォルダを選択…
+Folder	フォルダ
+Name	名前
+Newest	新しい順
+Newest first	新しい順
+Date taken	撮影日
+Refresh folder	フォルダを更新
+Folder sort order	フォルダの並び順
+First image	最初の画像
+Last image	最後の画像
+Next image	次の画像
+Previous image	前の画像
+Previous image · Left arrow	前の画像 · ←
+Next image · Right arrow	次の画像 · →
+Toggle filmstrip	フィルムストリップ切替
+Previous / next	前へ / 次へ
+Image menu	画像メニュー
+View	表示
+Edit and save	編集と保存
+Find in this folder	このフォルダ内を検索
+Fit / actual pixels	全体表示 / 実寸
+Zoom in / out	拡大 / 縮小
+Magnify under pointer	ポインター位置を拡大
+Exit comparison	比較を終了
+Play / pause animation	アニメの再生 / 一時停止
+Save as	名前を付けて保存
+Print	印刷
+of	/
+image	枚
+images	枚
+folder	フォルダ
+folders	フォルダ
+Find in This Folder	このフォルダ内を検索
+Max width	最大幅
+Max height	最大高さ
+No favourite folders yet.	お気に入りのフォルダはありません。
+Open a folder to browse its images.	フォルダを開いて画像を表示します。
+There are no images or folders to show.	表示できる画像やフォルダはありません。
+Open an image to see its details.	画像を開くと詳細が表示されます。
+Apply the displayed edits to the original image?	表示中の編集を元の画像に適用しますか？
+Seyir will re-encode the original file. Some format-specific metadata may be lost.	Seyir は元のファイルを再エンコードします。形式固有のメタデータが一部失われる場合があります。
+Save metadata	メタデータを保存
+Save replaces the original and may remove format-specific metadata.	保存すると元の画像が上書きされ、形式固有のメタデータが失われることがあります。
+Pinned	ピン留め
+Parent folder	親フォルダ
+Star a folder to save it here.	フォルダに星を付けるとここに保存されます。
+Remove from Favourites	お気に入りから削除
+Save image as	名前を付けて画像を保存
+Image info	画像情報
+Reveal	表示
+Copy path	パスをコピー
+Format	形式
+File size	ファイルサイズ
+Dimensions	サイズ
+Modified	更新日
+Metadata	メタデータ
+Title	タイトル
+Description	説明
+Author	作成者
+Copyright	著作権
+Keywords (comma separated)	キーワード（カンマ区切り）
+Reading image info…	画像情報を読み込み中…
+Saving metadata…	メタデータを保存中…
+Settings · Ctrl+,	設定 · Ctrl+,
+Settings · ⌘,	設定 · ⌘,
+Choose destination folder	保存先フォルダを選択
+Open original	元の画像を開く
+Open rendered PNG copy	描画済みの PNG コピーを開く
+Zoom	ズーム
+Side panels beside the canvas	キャンバスの両側にパネル
+Neighboring images beneath the canvas	キャンバス下に前後の画像を表示
+Thumbnail grid with a large preview	サムネイル一覧と大きなプレビュー
+Large canvas with floating controls	広いキャンバスとフローティング操作
+Vertical controls and a right-side folder	縦の操作バーと右側のフォルダ
+Floating toolbar with a More Tools menu	その他のツールメニュー付きのフローティングバー
+Save metadata first, then review the image edits. Discard drops both.	先にメタデータを保存してから画像の編集内容を確認してください。破棄すると両方の変更が失われます。
+Save the changes to this image’s metadata?	この画像のメタデータの変更を保存しますか？
+Pause	一時停止
+Play	再生
+Replay	もう一度再生
+End Show	終了
+Applying adjustments…	調整を適用中…
+Hold to see the image before these adjustments	長押しで調整前の画像を表示
+Copy or paste adjustments	調整内容をコピーまたはペースト
+Drag to select an area.	ドラッグして範囲を選択します。
+A Seyir update is available in Microsoft Store.	Microsoft Store に Seyir の更新があります。
+In-app update detection requires a Microsoft Store installation of Seyir.	アプリ内で更新を確認するには Microsoft Store から Seyir をインストールしてください。
+Update source	更新元
+Reveal in Finder	Finder に表示
+Reveal in Explorer	エクスプローラーで表示
+Reset metadata	メタデータをリセット
+Estimating…	推定中…
+Estimate unavailable	推定できません
+Unavailable	利用不可
+Replace Original	元の画像を置換
+Pause / resume	一時停止 / 再開
+Space	スペース
+Hold M	M 長押し
+View release	リリースを表示
+Update available	アップデートあり
+Pixel type	ピクセル形式
+ICC profile	ICC プロファイル
+Camera make	メーカー
+Camera model	カメラ機種
+Lens model	レンズ
+Software	ソフトウェア
+Fit within both limits and preserve the aspect ratio	縦横比を保ち両方の上限に収める
+End Slideshow · Esc	スライドショーを終了 · Esc
+Exit Full Screen · Esc	フルスクリーンを解除 · Esc
+EXIF modified	更新日 (EXIF)
+EXIF artist	作成者 (EXIF)
+EXIF copyright	著作権 (EXIF)
+Image edit applied.	編集を適用しました。
+Image edit undone.	編集を取り消しました。
+Image edit redone.	編集をやり直しました。
+Image copied to clipboard.	画像をクリップボードにコピーしました。
+Image sent to printer.	画像をプリンターに送信しました。
+Sent to Bediz.	Bediz に送信しました。
+Paste the copied image into Bediz.	Bediz に画像を貼り付けてください。
+Saved	保存しました
+Copied to	コピー先
+Moved to	移動先
+Moved to Trash	ゴミ箱に移動しました
+About Seyir	Seyir について
+Hide Seyir	Seyir を隠す
+Close Window	ウィンドウを閉じる
+Newest capture first. Photos without an EXIF date appear last.	撮影日の新しい順。EXIF 日付のない写真は最後に表示します。

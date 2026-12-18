@@ -28,27 +28,116 @@ pub(crate) fn mac_system_theme() -> Option<egui::Theme> {
     Some(egui::Theme::from_dark_mode(&*matched == dark))
 }
 
-pub(crate) fn install_ui_font(ctx: &egui::Context) {
+/// Keep large font collections out of normal startup. The language picker
+/// temporarily needs every script for the languages' own names.
+pub(crate) fn install_ui_font(ctx: &egui::Context, picker: bool) {
+    use crate::i18n::Language::*;
+    let language = crate::i18n::current();
+    let id = egui::Id::new("seyir-font-selection");
+    let mode = (language, picker);
+    if ctx.data_mut(|data| data.get_temp(id)) == Some(mode) {
+        return;
+    }
+
     #[cfg(target_os = "macos")]
-    let path = std::path::PathBuf::from("/System/Library/Fonts/Helvetica.ttc");
+    let (directory, primary) = (
+        std::path::PathBuf::from("/System/Library/Fonts"),
+        "Helvetica.ttc",
+    );
     #[cfg(target_os = "windows")]
-    let path = std::env::var_os("WINDIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"))
-        .join("Fonts")
-        .join("segoeui.ttf");
-    if let Ok(bytes) = std::fs::read(path) {
-        let mut fonts = egui::FontDefinitions::default();
-        let family = "system-ui".to_owned();
-        fonts
-            .font_data
-            .insert(family.clone(), egui::FontData::from_owned(bytes).into());
-        fonts
-            .families
-            .entry(egui::FontFamily::Proportional)
-            .or_default()
-            .insert(0, family);
-        ctx.set_fonts(fonts);
+    let (directory, primary) = (
+        std::env::var_os("WINDIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"))
+            .join("Fonts"),
+        "segoeui.ttf",
+    );
+
+    let mut fonts = egui::FontDefinitions::default();
+    let mut load = |candidates: &[&str], first: bool| {
+        for &name in candidates {
+            if fonts.font_data.contains_key(name) {
+                return;
+            }
+            if let Ok(bytes) = std::fs::read(directory.join(name)) {
+                fonts
+                    .font_data
+                    .insert(name.into(), egui::FontData::from_owned(bytes).into());
+                let proportional = fonts
+                    .families
+                    .entry(egui::FontFamily::Proportional)
+                    .or_default();
+                if first {
+                    proportional.insert(0, name.into());
+                } else {
+                    proportional.push(name.into());
+                    fonts
+                        .families
+                        .entry(egui::FontFamily::Monospace)
+                        .or_default()
+                        .push(name.into());
+                }
+                return;
+            }
+        }
+    };
+    load(&[primary], true);
+    #[cfg(target_os = "macos")]
+    load(&["Apple Symbols.ttf"], false);
+    #[cfg(target_os = "windows")]
+    load(&["seguisym.ttf"], false);
+    #[cfg(target_os = "macos")]
+    let scripts: &[(crate::i18n::Language, &[&str])] = &[
+        (Arabic, &["GeezaPro.ttc", "SFArabic.ttf"]),
+        (Hebrew, &["ArialHB.ttc", "SFHebrew.ttf"]),
+        (Thai, &["ThonburiUI.ttc", "Thonburi.ttc"]),
+        (Vietnamese, &["Supplemental/Arial.ttf"]),
+        (Chinese, &["Hiragino Sans GB.ttc", "STHeiti Light.ttc"]),
+        (
+            Japanese,
+            &["ヒラギノ角ゴシック W3.ttc", "Hiragino Sans GB.ttc"],
+        ),
+        (Korean, &["AppleSDGothicNeo.ttc"]),
+    ];
+    #[cfg(target_os = "windows")]
+    let scripts: &[(crate::i18n::Language, &[&str])] = &[
+        (Arabic, &["tahoma.ttf", "arial.ttf"]),
+        (Hebrew, &["tahoma.ttf", "arial.ttf"]),
+        (Thai, &["tahoma.ttf", "LeelawUI.ttf"]),
+        (Chinese, &["msyh.ttc", "msyh.ttf", "simsun.ttc", "Deng.ttf"]),
+        (Japanese, &["YuGothM.ttc", "meiryo.ttc", "msgothic.ttc"]),
+        (Korean, &["malgun.ttf", "gulim.ttc"]),
+    ];
+    for &(script, files) in scripts {
+        if language == script {
+            load(files, false);
+        }
+    }
+    if picker {
+        for &(_, files) in scripts {
+            load(files, false);
+        }
+    }
+    ctx.set_fonts(fonts);
+    ctx.data_mut(|data| data.insert_temp(id, mode));
+    ctx.request_repaint();
+}
+
+/// Fit translated captions in fixed-size tiles without shrinking the hit target.
+pub(crate) fn caption_size(ui: &egui::Ui, label: &str, size: f32, available: f32) -> f32 {
+    let width = ui
+        .painter()
+        .layout_no_wrap(
+            label.into(),
+            egui::FontId::proportional(size),
+            ui.visuals().text_color(),
+        )
+        .size()
+        .x;
+    if width <= available || width == 0. {
+        size
+    } else {
+        (size * available / width).max(9.5)
     }
 }
 

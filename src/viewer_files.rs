@@ -1,4 +1,5 @@
 use super::{Reply, Viewer, path_name, post};
+use crate::i18n::tr;
 use crate::{
     chrome::{Icon, menu_item},
     file_ops::{self, Transfer, Trashed},
@@ -176,14 +177,14 @@ impl Viewer {
                 if self.picker.is_some() {
                     ui.disable();
                 }
-                ui.heading(action.label());
+                ui.heading(tr(action.label()));
                 ui.add(egui::Label::new(path_name(source)).truncate())
                     .on_hover_text(source.display().to_string());
                 ui.add_space(8.);
-                ui.strong("Favourite folders");
+                ui.strong(tr("Favourite folders"));
                 let folders = self.favourites.folders();
                 if folders.is_empty() {
-                    ui.weak("No favourite folders yet.");
+                    crate::i18n::paragraph(ui, "No favourite folders yet.", true);
                 } else {
                     egui::ScrollArea::vertical()
                         .max_height((ctx.content_rect().height() * 0.4).min(240.))
@@ -214,8 +215,8 @@ impl Viewer {
                 }
                 ui.separator();
                 ui.horizontal(|ui| {
-                    browse = ui.button("Browse for folder…").clicked();
-                    if ui.button("Cancel").clicked() {
+                    browse = ui.button(tr("Browse for folder…")).clicked();
+                    if ui.button(tr("Cancel")).clicked() {
                         ui.close();
                     }
                 });
@@ -269,7 +270,7 @@ impl Viewer {
                 if self.folder.as_deref() == path.parent() {
                     self.refresh_folder();
                 }
-                self.report(Ok(format!("Copied to {}", path.display())));
+                self.report(Ok(format!("{} · {}", tr("Copied to"), path.display())));
             }
             Change::Duplicated { source, copy } => {
                 let has_draft = self.metadata_changed();
@@ -302,7 +303,7 @@ impl Viewer {
                     self.refresh_folder();
                 }
                 if changed_folder {
-                    self.report(Ok(format!("Moved to {}", new.display())));
+                    self.report(Ok(format!("{} · {}", tr("Moved to"), new.display())));
                 }
                 self.focus_folder_file = true;
             }
@@ -384,7 +385,7 @@ impl Viewer {
         } else if let Some(rename) = &mut controls.rename {
             let response = egui::Modal::new("rename-image".into()).show(ctx, |ui| {
                 ui.set_width(300.);
-                ui.heading("Rename image");
+                ui.heading(tr("Rename image"));
                 let field = egui::TextEdit::singleline(&mut rename.stem)
                     .desired_width(225.)
                     .show(ui);
@@ -407,10 +408,10 @@ impl Viewer {
                     ui.colored_label(ui.visuals().error_fg_color, error);
                 }
                 ui.horizontal(|ui| {
-                    let submit = ui.button("Rename").clicked()
+                    let submit = ui.button(tr("Rename")).clicked()
                         || (field.response.lost_focus()
                             && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(tr("Cancel")).clicked() {
                         ui.close();
                     }
                     submit
@@ -431,7 +432,7 @@ impl Viewer {
             let response = egui::Modal::new("source-file-error".into()).show(ctx, |ui| {
                 ui.set_max_width(320.);
                 ui.label(error);
-                if ui.button("Close").clicked() {
+                if ui.button(tr("Close")).clicked() {
                     ui.close();
                 }
             });
@@ -455,12 +456,13 @@ impl Viewer {
                                     );
                                     ui.add(
                                         egui::Label::new(format!(
-                                            "Moved {} to Trash",
+                                            "{} · {}",
+                                            tr("Moved to Trash"),
                                             path_name(&item.original)
                                         ))
                                         .truncate(),
                                     );
-                                    ui.button("Undo").clicked()
+                                    ui.button(tr("Undo")).clicked()
                                 })
                                 .inner
                             })

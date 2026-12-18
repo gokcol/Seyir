@@ -1,0 +1,313 @@
+&File	&Dosya
+&Edit	Dü&zen
+&View	&Görünüm
+&Slideshow	&Slayt
+&Help	&Yardım
+File	Dosya
+Open Image…	Resim aç…
+Open Folder…	Klasör aç…
+Open image	Resim aç
+Open image folder	Resim klasörü aç
+or drop it here	veya buraya bırakın
+Opening image…	Resim açılıyor…
+Recent Images	Son resimler
+No recent images available	Son resim yok
+Find in This Folder…	Bu klasörde bul…
+Search filenames…	Dosya adı ara…
+Search folders…	Klasör ara…
+No matching folders	Eşleşen klasör yok
+No matching images	Eşleşen resim yok
+Save Image	Resmi kaydet
+Save As…	Farklı kaydet…
+Save	Kaydet
+Save Image As	Resmi farklı kaydet
+Choose File…	Dosya seç…
+Rename…	Yeniden adlandır…
+Rename	Yeniden adlandır
+Rename image	Resmi yeniden adlandır
+Copy File to Folder…	Klasöre kopyala…
+Move to…	Taşı…
+Duplicate	Çoğalt
+Move to Trash	Çöpe taşı
+Undo Move to Trash	Çöpten geri al
+Print…	Yazdır…
+Quit Seyir	Seyir’den çık
+Undo	Geri al
+Redo	Yinele
+Revert to Original	Özgüne dön
+Edit image	Resmi düzenle
+Copy	Kopyala
+Copy Image	Resmi kopyala
+Copy Resized…	Ölçekli kopyala…
+Crop…	Kırp…
+Crop Image	Resmi kırp
+Apply Crop	Kırp
+Aspect ratio	En boy oranı
+Free	Serbest
+Square	Kare
+Trim empty corners	Boş köşeleri kırp
+Grid	Izgara
+Straighten	Düzelt
+Resize Image…	Boyutlandır…
+Resize Image	Boyutlandır
+Apply Resize	Uygula
+Scale	Ölçek
+Width	Genişlik
+Height	Yükseklik
+On disk	Diskte
+Original	Özgün
+Custom	Özel
+Light && Color…	Işık ve renk…
+Light & Color	Işık ve renk
+Auto Enhance	İyileştir
+Auto Greyscale	Otomatik gri
+Copy adjustments	Ayarları kopyala
+Paste adjustments	Ayarları yapıştır
+Natural	Doğal
+Vivid	Canlı
+Warm	Sıcak
+Cool	Soğuk
+Mono	Gri
+Light	Açık
+Lighting	Işık
+Color	Renk
+Detail	Ayrıntı
+Brightness	Parlaklık
+Contrast	Kontrast
+Shadows	Gölgeler
+Highlights	Aydınlık alanlar
+Warmth	Sıcaklık
+Tint	Ton
+Saturation	Doygunluk
+Vibrance	Canlılık
+Sharpness	Keskinlik
+Compare	Karşılaştır
+Apply	Uygula
+Reset	Sıfırla
+Rotation	Döndürme
+Reset rotation	Sıfırla
+Rotate Left 90°	90° sola döndür
+Rotate Right 90°	90° sağa döndür
+90° left	90° sola
+90° right	90° sağa
+Flip Horizontal	Yatay çevir
+Flip Vertical	Dikey çevir
+Edit in Bediz	Bediz’de düzenle
+Copy and Open Bediz	Kopyala ve Bediz’i aç
+End Compare	Karşılaştırmayı bitir
+Compare Side by Side	Yan yana karşılaştır
+Pause Animation	Animasyonu duraklat
+Play Animation	Animasyonu oynat
+Lock Zoom While Browsing	Gezinirken yakınlaştırmayı kilitle
+Unlock Zoom While Browsing	Yakınlaştırma kilidini aç
+Fit Image	Sığdır
+Fit image · 0	Sığdır · 0
+Actual Pixels	Gerçek boyut
+Actual pixels · 1	Gerçek boyut · 1
+Zoom In	Yakınlaştır
+Zoom Out	Uzaklaştır
+Show Filmstrip	Film şeridini göster
+Hide Filmstrip	Film şeridini gizle
+Show Folder Browser	Klasör gezginini göster
+Hide Folder Browser	Klasör gezginini gizle
+Show Image Properties	Özellikleri göster
+Hide Image Properties	Özellikleri gizle
+Image Properties	Resim özellikleri
+Image	Resim
+Info	Bilgi
+Full Screen	Tam ekran
+Exit Full Screen	Tam ekrandan çık
+Full screen · F11	Tam ekran · F11
+Exit full screen · F11	Tam ekrandan çık · F11
+Start Slideshow	Slayt gösterisini başlat
+Pause Slideshow	Slayt gösterisini duraklat
+Resume Slideshow	Slayt gösterisini sürdür
+End Slideshow	Slayt gösterisini bitir
+Playback Settings…	Oynatma ayarları…
+Show Menu Bar	Menü çubuğunu göster
+Hide Menu Bar	Menü çubuğunu gizle
+Keyboard Shortcuts…	Klavye kısayolları…
+Keyboard Shortcuts	Klavye kısayolları
+More Tools	Diğer araçlar
+Settings…	Ayarlar…
+Settings	Ayarlar
+Interface	Arayüz
+Playback	Oynatma
+Updates	Sürümler
+Language	Dil
+Appearance	Görünüm
+System	Sistem
+Dark	Koyu
+Layout	Düzen
+Studio Desk	Stüdyo
+Filmstrip	Film şeridi
+Contact Sheet	Küçük resimler
+Focus Mode	Odak modu
+Tool Rail	Araç şeridi
+Floating Controls	Yüzen araçlar
+Thumbnail size	Küçük resim boyutu
+Small	Küçük
+Medium	Orta
+Large	Büyük
+Panels	Paneller
+Folder browser	Klasör gezgini
+Folder navigation	Klasörde gezinme
+Loop folder browsing	Klasörde döngüsel gezin
+Slideshow	Slayt gösterisi
+Transition	Geçiş
+Interval	Aralık
+Loop	Döngü
+Shuffle	Karışık
+Instant	Anında
+Fade	Solma
+Slide	Kaydır
+Wipe	Silerek
+Push	İtme
+Done	Bitti
+Close	Kapat
+Cancel	İptal
+Discard	Vazgeç
+Unsaved changes	Kaydedilmemiş değişiklikler
+Save your edits before leaving this image?	Bu resimden çıkmadan önce değişiklikler kaydedilsin mi?
+Save a copy of your edits before moving the original to Trash?	Özgün resmi çöpe taşımadan önce düzenlemeler kopya olarak kaydedilsin mi?
+Saving…	Kaydediliyor…
+Check for Updates	Güncellemeleri denetle
+Checking for updates…	Güncellemeler denetleniyor…
+Seyir is up to date.	Seyir güncel.
+Open Store Updates	Mağaza güncellemelerini aç
+Release notes	Sürüm notları
+Rate Seyir in Microsoft Store	Seyir’i Microsoft Store’da değerlendir
+Dismiss	Kapat
+Browse	Göz at
+Favourites	Favoriler
+Favourite folders	Favori klasörler
+Remove folder from Favourites	Klasörü favorilerden çıkar
+Add folder to Favourites	Klasörü favorilere ekle
+Open favourite folders	Favori klasörleri aç
+Browse for folder…	Klasör seç…
+Folder	Klasör
+Name	Ad
+Newest	En yeni
+Newest first	En yeni önce
+Date taken	Çekim tarihi
+Refresh folder	Klasörü yenile
+Folder sort order	Klasör sıralaması
+First image	İlk resim
+Last image	Son resim
+Next image	Sonraki resim
+Previous image	Önceki resim
+Previous image · Left arrow	Önceki resim · Sol ok
+Next image · Right arrow	Sonraki resim · Sağ ok
+Toggle filmstrip	Film şeridini aç/kapat
+Previous / next	Önceki / sonraki
+Image menu	Resim menüsü
+View	Görünüm
+Edit and save	Düzenle ve kaydet
+Find in this folder	Bu klasörde bul
+Fit / actual pixels	Sığdır / gerçek boyut
+Zoom in / out	Yakınlaştır / uzaklaştır
+Magnify under pointer	İmleç altında büyüt
+Exit comparison	Karşılaştırmayı kapat
+Play / pause animation	Animasyonu oynat / duraklat
+Save as	Farklı kaydet
+Print	Yazdır
+of	/
+image	resim
+images	resim
+folder	klasör
+folders	klasör
+Find in This Folder	Bu klasörde bul
+Max width	Maks. en
+Max height	Maks. boy
+No favourite folders yet.	Henüz favori klasör yok.
+Open a folder to browse its images.	Resimlere göz atmak için bir klasör açın.
+There are no images or folders to show.	Gösterilecek resim veya klasör yok.
+Open an image to see its details.	Ayrıntıları görmek için bir resim açın.
+Apply the displayed edits to the original image?	Düzenlemeler özgün resme uygulansın mı?
+Seyir will re-encode the original file. Some format-specific metadata may be lost.	Seyir özgün dosyayı yeniden kodlayacak. Bazı üst veriler kaybolabilir.
+Save metadata	Üst verileri kaydet
+Save replaces the original and may remove format-specific metadata.	Kaydetmek özgün dosyanın üzerine yazar ve bazı üst verileri silebilir.
+Pinned	Sabit
+Parent folder	Üst klasör
+Star a folder to save it here.	Buraya eklemek için klasörü yıldızlayın.
+Remove from Favourites	Favorilerden çıkar
+Save image as	Resmi farklı kaydet
+Image info	Resim bilgisi
+Reveal	Göster
+Copy path	Yolu kopyala
+Format	Biçim
+File size	Dosya boyutu
+Dimensions	Boyutlar
+Modified	Değiştirilme
+Metadata	Üst veriler
+Title	Başlık
+Description	Açıklama
+Author	Yazar
+Copyright	Telif hakkı
+Keywords (comma separated)	Anahtar sözcükler (virgülle ayırın)
+Reading image info…	Bilgiler okunuyor…
+Saving metadata…	Üst veriler kaydediliyor…
+Settings · Ctrl+,	Ayarlar · Ctrl+,
+Settings · ⌘,	Ayarlar · ⌘,
+Choose destination folder	Hedef klasörü seç
+Open original	Özgün resmi aç
+Open rendered PNG copy	PNG kopyasını aç
+Zoom	Yakınlaştırma
+Side panels beside the canvas	Resmin yanında paneller
+Neighboring images beneath the canvas	Komşu resimler altta
+Thumbnail grid with a large preview	Küçük resim ızgarası ve önizleme
+Large canvas with floating controls	Geniş alan ve yüzen araçlar
+Vertical controls and a right-side folder	Dikey araçlar ve sağda klasör
+Floating toolbar with a More Tools menu	Yüzen araç çubuğu ve ek menü
+Save metadata first, then review the image edits. Discard drops both.	Önce üst verileri kaydedin, sonra resim düzenlemelerini inceleyin. Vazgeç seçeneği ikisini de siler.
+Save the changes to this image’s metadata?	Bu resmin üst veri değişiklikleri kaydedilsin mi?
+Pause	Duraklat
+Play	Oynat
+Replay	Tekrar oynat
+End Show	Bitir
+Applying adjustments…	Ayarlar uygulanıyor…
+Hold to see the image before these adjustments	Önceki hâlini görmek için basılı tutun
+Copy or paste adjustments	Ayarları kopyala veya yapıştır
+Drag to select an area.	Alan seçmek için sürükleyin.
+A Seyir update is available in Microsoft Store.	Microsoft Store’da Seyir güncellemesi var.
+In-app update detection requires a Microsoft Store installation of Seyir.	Güncellemeleri denetlemek için Seyir’i Microsoft Store’dan yükleyin.
+Update source	Güncelleme kaynağı
+Reveal in Finder	Finder’da göster
+Reveal in Explorer	Dosya Gezgini’nde göster
+Reset metadata	Üst verileri sıfırla
+Estimating…	Hesaplanıyor…
+Estimate unavailable	Tahmin yok
+Unavailable	Yok
+Replace Original	Aslını değiştir
+Pause / resume	Duraklat / sürdür
+Space	Boşluk
+Hold M	M’yi basılı tut
+View release	Sürümü göster
+Update available	Güncelleme var
+Pixel type	Piksel türü
+ICC profile	ICC profili
+Camera make	Kamera markası
+Camera model	Kamera modeli
+Lens model	Lens modeli
+Software	Yazılım
+Fit within both limits and preserve the aspect ratio	En boy oranını koruyarak iki sınıra da sığdır
+End Slideshow · Esc	Slayt gösterisini bitir · Esc
+Exit Full Screen · Esc	Tam ekrandan çık · Esc
+EXIF modified	Değiştirilme (EXIF)
+EXIF artist	Yazar (EXIF)
+EXIF copyright	Telif hakkı (EXIF)
+Image edit applied.	Düzenleme uygulandı.
+Image edit undone.	Düzenleme geri alındı.
+Image edit redone.	Düzenleme yinelendi.
+Image copied to clipboard.	Resim panoya kopyalandı.
+Image sent to printer.	Resim yazıcıya gönderildi.
+Sent to Bediz.	Bediz’e gönderildi.
+Paste the copied image into Bediz.	Kopyalanan resmi Bediz’e yapıştırın.
+Saved	Kaydedildi
+Copied to	Kopyalandığı yer
+Moved to	Taşındığı yer
+Moved to Trash	Çöp kutusuna taşındı
+About Seyir	Seyir hakkında
+Hide Seyir	Seyir’i gizle
+Close Window	Pencereyi kapat
+Newest capture first. Photos without an EXIF date appear last.	Önce en yeni çekimler, en son EXIF tarihi olmayanlar.

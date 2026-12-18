@@ -1,0 +1,313 @@
+&File	&Fichier
+&Edit	&Édition
+&View	&Affichage
+&Slideshow	&Diaporama
+&Help	A&ide
+File	Fichier
+Open Image…	Ouvrir une image…
+Open Folder…	Ouvrir un dossier…
+Open image	Ouvrir une image
+Open image folder	Ouvrir un dossier d’images
+or drop it here	ou déposez-la ici
+Opening image…	Ouverture de l’image…
+Recent Images	Images récentes
+No recent images available	Aucune image récente
+Find in This Folder…	Rechercher dans ce dossier…
+Search filenames…	Rechercher par nom de fichier…
+Search folders…	Rechercher un dossier…
+No matching folders	Aucun dossier trouvé
+No matching images	Aucune image trouvée
+Save Image	Enregistrer l’image
+Save As…	Enregistrer sous…
+Save	Enregistrer
+Save Image As	Enregistrer l’image sous
+Choose File…	Choisir un fichier…
+Rename…	Renommer…
+Rename	Renommer
+Rename image	Renommer l’image
+Copy File to Folder…	Copier dans un dossier…
+Move to…	Déplacer vers…
+Duplicate	Dupliquer
+Move to Trash	Mettre à la corbeille
+Undo Move to Trash	Restaurer de la corbeille
+Print…	Imprimer…
+Quit Seyir	Quitter Seyir
+Undo	Annuler
+Redo	Rétablir
+Revert to Original	Revenir à l’original
+Edit image	Modifier l’image
+Copy	Copier
+Copy Image	Copier l’image
+Copy Resized…	Copier à une autre taille…
+Crop…	Recadrer…
+Crop Image	Recadrer l’image
+Apply Crop	Appliquer
+Aspect ratio	Proportions
+Free	Libre
+Square	Carré
+Trim empty corners	Rogner les coins vides
+Grid	Grille
+Straighten	Redresser
+Resize Image…	Redimensionner…
+Resize Image	Redimensionner
+Apply Resize	Appliquer
+Scale	Échelle
+Width	Largeur
+Height	Hauteur
+On disk	Sur le disque
+Original	Original
+Custom	Personnalisé
+Light && Color…	Lumière et couleur…
+Light & Color	Lumière et couleur
+Auto Enhance	Amélioration auto
+Auto Greyscale	Gris auto
+Copy adjustments	Copier les réglages
+Paste adjustments	Coller les réglages
+Natural	Naturel
+Vivid	Vif
+Warm	Chaud
+Cool	Froid
+Mono	Mono
+Light	Clair
+Lighting	Lumière
+Color	Couleur
+Detail	Détail
+Brightness	Luminosité
+Contrast	Contraste
+Shadows	Ombres
+Highlights	Hautes lumières
+Warmth	Chaleur
+Tint	Teinte
+Saturation	Saturation
+Vibrance	Vibrance
+Sharpness	Netteté
+Compare	Comparer
+Apply	Appliquer
+Reset	Réinitialiser
+Rotation	Rotation
+Reset rotation	Annuler la rotation
+Rotate Left 90°	Pivoter de 90° à gauche
+Rotate Right 90°	Pivoter de 90° à droite
+90° left	90° à gauche
+90° right	90° à droite
+Flip Horizontal	Miroir horizontal
+Flip Vertical	Miroir vertical
+Edit in Bediz	Modifier dans Bediz
+Copy and Open Bediz	Copier et ouvrir Bediz
+End Compare	Terminer la comparaison
+Compare Side by Side	Comparer côte à côte
+Pause Animation	Suspendre l’animation
+Play Animation	Lire l’animation
+Lock Zoom While Browsing	Conserver le zoom en naviguant
+Unlock Zoom While Browsing	Déverrouiller le zoom en naviguant
+Fit Image	Ajuster à la fenêtre
+Fit image · 0	Ajuster à la fenêtre · 0
+Actual Pixels	Taille réelle
+Actual pixels · 1	Taille réelle · 1
+Zoom In	Zoom avant
+Zoom Out	Zoom arrière
+Show Filmstrip	Afficher la pellicule
+Hide Filmstrip	Masquer la pellicule
+Show Folder Browser	Afficher les dossiers
+Hide Folder Browser	Masquer les dossiers
+Show Image Properties	Afficher les propriétés
+Hide Image Properties	Masquer les propriétés
+Image Properties	Propriétés de l’image
+Image	Image
+Info	Infos
+Full Screen	Plein écran
+Exit Full Screen	Quitter le plein écran
+Full screen · F11	Plein écran · F11
+Exit full screen · F11	Quitter le plein écran · F11
+Start Slideshow	Démarrer le diaporama
+Pause Slideshow	Suspendre le diaporama
+Resume Slideshow	Reprendre le diaporama
+End Slideshow	Arrêter le diaporama
+Playback Settings…	Réglages de lecture…
+Show Menu Bar	Afficher la barre de menus
+Hide Menu Bar	Masquer la barre de menus
+Keyboard Shortcuts…	Raccourcis clavier…
+Keyboard Shortcuts	Raccourcis clavier
+More Tools	Autres outils
+Settings…	Réglages…
+Settings	Réglages
+Interface	Interface
+Playback	Lecture
+Updates	Mises à jour
+Language	Langue
+Appearance	Apparence
+System	Système
+Dark	Sombre
+Layout	Disposition
+Studio Desk	Atelier
+Filmstrip	Pellicule
+Contact Sheet	Planche-contact
+Focus Mode	Concentration
+Tool Rail	Barre latérale
+Floating Controls	Commandes flottantes
+Thumbnail size	Taille des vignettes
+Small	Petite
+Medium	Moyenne
+Large	Grande
+Panels	Panneaux
+Folder browser	Explorateur de dossiers
+Folder navigation	Navigation dans les dossiers
+Loop folder browsing	Parcourir en boucle
+Slideshow	Diaporama
+Transition	Transition
+Interval	Intervalle
+Loop	En boucle
+Shuffle	Aléatoire
+Instant	Instantanée
+Fade	Fondu
+Slide	Glissement
+Wipe	Balayage
+Push	Poussée
+Done	Terminé
+Close	Fermer
+Cancel	Annuler
+Discard	Ignorer
+Unsaved changes	Modifications non enregistrées
+Save your edits before leaving this image?	Enregistrer les modifications avant de quitter cette image ?
+Save a copy of your edits before moving the original to Trash?	Enregistrer une copie modifiée avant de mettre l’original à la corbeille ?
+Saving…	Enregistrement…
+Check for Updates	Rechercher des mises à jour
+Checking for updates…	Recherche de mises à jour…
+Seyir is up to date.	Seyir est à jour.
+Open Store Updates	Ouvrir les mises à jour du Store
+Release notes	Notes de version
+Rate Seyir in Microsoft Store	Évaluer Seyir sur Microsoft Store
+Dismiss	Masquer
+Browse	Parcourir
+Favourites	Favoris
+Favourite folders	Dossiers favoris
+Remove folder from Favourites	Retirer le dossier des favoris
+Add folder to Favourites	Ajouter le dossier aux favoris
+Open favourite folders	Ouvrir les dossiers favoris
+Browse for folder…	Choisir un dossier…
+Folder	Dossier
+Name	Nom
+Newest	Récentes
+Newest first	Plus récentes d’abord
+Date taken	Date de prise de vue
+Refresh folder	Actualiser le dossier
+Folder sort order	Tri du dossier
+First image	Première image
+Last image	Dernière image
+Next image	Image suivante
+Previous image	Image précédente
+Previous image · Left arrow	Image précédente · ←
+Next image · Right arrow	Image suivante · →
+Toggle filmstrip	Afficher ou masquer la pellicule
+Previous / next	Précédente / suivante
+Image menu	Menu de l’image
+View	Affichage
+Edit and save	Modifier et enregistrer
+Find in this folder	Rechercher dans ce dossier
+Fit / actual pixels	Ajuster / taille réelle
+Zoom in / out	Zoom avant / arrière
+Magnify under pointer	Loupe sous le pointeur
+Exit comparison	Terminer la comparaison
+Play / pause animation	Lire / suspendre l’animation
+Save as	Enregistrer sous
+Print	Imprimer
+of	sur
+image	image
+images	images
+folder	dossier
+folders	dossiers
+Find in This Folder	Rechercher dans ce dossier
+Max width	Largeur max.
+Max height	Hauteur max.
+No favourite folders yet.	Aucun dossier favori.
+Open a folder to browse its images.	Ouvrez un dossier pour voir ses images.
+There are no images or folders to show.	Aucune image ni aucun dossier à afficher.
+Open an image to see its details.	Ouvrez une image pour en voir les détails.
+Apply the displayed edits to the original image?	Appliquer ces modifications à l’image originale ?
+Seyir will re-encode the original file. Some format-specific metadata may be lost.	Seyir réencodera le fichier original. Certaines métadonnées propres au format risquent d’être perdues.
+Save metadata	Enregistrer les métadonnées
+Save replaces the original and may remove format-specific metadata.	L’enregistrement remplace l’original et peut supprimer des métadonnées propres au format.
+Pinned	Épinglés
+Parent folder	Dossier parent
+Star a folder to save it here.	Cliquez sur l’étoile d’un dossier pour l’ajouter ici.
+Remove from Favourites	Retirer des favoris
+Save image as	Enregistrer l’image sous
+Image info	Infos sur l’image
+Reveal	Afficher
+Copy path	Copier le chemin
+Format	Format
+File size	Taille du fichier
+Dimensions	Dimensions
+Modified	Modifié le
+Metadata	Métadonnées
+Title	Titre
+Description	Description
+Author	Auteur
+Copyright	Droits d’auteur
+Keywords (comma separated)	Mots-clés séparés par des virgules
+Reading image info…	Lecture des infos…
+Saving metadata…	Enregistrement des métadonnées…
+Settings · Ctrl+,	Réglages · Ctrl+,
+Settings · ⌘,	Réglages · ⌘,
+Choose destination folder	Choisir le dossier de destination
+Open original	Ouvrir l’original
+Open rendered PNG copy	Ouvrir la copie PNG générée
+Zoom	Zoom
+Side panels beside the canvas	Panneaux de chaque côté de l’image
+Neighboring images beneath the canvas	Images voisines sous l’image principale
+Thumbnail grid with a large preview	Grille de vignettes avec grand aperçu
+Large canvas with floating controls	Grande image et commandes flottantes
+Vertical controls and a right-side folder	Outils verticaux et dossiers à droite
+Floating toolbar with a More Tools menu	Barre flottante avec menu Autres outils
+Save metadata first, then review the image edits. Discard drops both.	Enregistrez les métadonnées, puis vérifiez les retouches. Ignorer abandonne les deux.
+Save the changes to this image’s metadata?	Enregistrer les métadonnées modifiées de cette image ?
+Pause	Pause
+Play	Lire
+Replay	Relire
+End Show	Arrêter
+Applying adjustments…	Application des réglages…
+Hold to see the image before these adjustments	Maintenir pour voir l’image avant ces réglages
+Copy or paste adjustments	Copier ou coller les réglages
+Drag to select an area.	Faites glisser pour sélectionner une zone.
+A Seyir update is available in Microsoft Store.	Une mise à jour de Seyir est disponible dans le Microsoft Store.
+In-app update detection requires a Microsoft Store installation of Seyir.	Pour rechercher des mises à jour dans l’application, installez Seyir depuis le Microsoft Store.
+Update source	Source des mises à jour
+Reveal in Finder	Afficher dans le Finder
+Reveal in Explorer	Afficher dans l’Explorateur
+Reset metadata	Réinitialiser les métadonnées
+Estimating…	Estimation…
+Estimate unavailable	Estimation indisponible
+Unavailable	Indisponible
+Replace Original	Remplacer l’original
+Pause / resume	Pause / reprise
+Space	Espace
+Hold M	Maintenir M
+View release	Voir la version
+Update available	Mise à jour disponible
+Pixel type	Type de pixel
+ICC profile	Profil ICC
+Camera make	Marque
+Camera model	Modèle
+Lens model	Objectif
+Software	Logiciel
+Fit within both limits and preserve the aspect ratio	Respecter les deux limites et garder les proportions
+End Slideshow · Esc	Arrêter le diaporama · Esc
+Exit Full Screen · Esc	Quitter le plein écran · Esc
+EXIF modified	Modifié le (EXIF)
+EXIF artist	Auteur (EXIF)
+EXIF copyright	Droits d’auteur (EXIF)
+Image edit applied.	Modification appliquée.
+Image edit undone.	Modification annulée.
+Image edit redone.	Modification rétablie.
+Image copied to clipboard.	Image copiée dans le presse-papiers.
+Image sent to printer.	Image envoyée à l’imprimante.
+Sent to Bediz.	Envoyé à Bediz.
+Paste the copied image into Bediz.	Collez l’image dans Bediz.
+Saved	Enregistré
+Copied to	Copié dans
+Moved to	Déplacé vers
+Moved to Trash	Mis à la corbeille
+About Seyir	À propos de Seyir
+Hide Seyir	Masquer Seyir
+Close Window	Fermer la fenêtre
+Newest capture first. Photos without an EXIF date appear last.	Photos récentes en premier, photos sans date EXIF en dernier.

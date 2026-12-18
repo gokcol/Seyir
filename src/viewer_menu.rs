@@ -36,6 +36,7 @@ enum Command {
     Shortcuts,
     #[cfg(target_os = "macos")]
     Quit,
+    Filmstrip,
     FolderBrowser,
     Properties,
     Fullscreen,
@@ -50,7 +51,7 @@ enum Command {
 
 impl Command {
     fn label(self, viewer: &Viewer, ctx: &egui::Context) -> &'static str {
-        match self {
+        crate::i18n::native(match self {
             Self::FindInFolder => super::folder_find::TITLE,
             Self::OpenImage => "Open Image…",
             Self::OpenFolder => "Open Folder…",
@@ -85,6 +86,8 @@ impl Command {
             Self::Actual => "Actual Pixels",
             Self::Zoom(factor) if factor > 1. => "Zoom In",
             Self::Zoom(_) => "Zoom Out",
+            Self::Filmstrip if viewer.strip_visible() => "Hide Filmstrip",
+            Self::Filmstrip => "Show Filmstrip",
             Self::FolderBrowser if viewer.browser => "Hide Folder Browser",
             Self::FolderBrowser => "Show Folder Browser",
             Self::Properties if viewer.info.visible => "Hide Image Properties",
@@ -103,7 +106,7 @@ impl Command {
             Self::Settings => "Settings…",
             #[cfg(windows)]
             Self::HideMenu => "Hide Menu Bar",
-        }
+        })
     }
 
     fn shortcut(self) -> Option<Accelerator> {
@@ -154,6 +157,7 @@ impl Command {
                 v.can_transform_image()
             }
             Self::Fit | Self::Actual | Self::Zoom(_) => picture,
+            Self::Filmstrip => !show && ctx.input(|i| i.viewport().fullscreen != Some(true)),
             Self::FolderBrowser => {
                 !show && v.folder.is_some() && ctx.input(|i| i.viewport().fullscreen != Some(true))
             }
@@ -202,6 +206,7 @@ impl Command {
             Self::Fit => v.canvas.fit(),
             Self::Actual => v.canvas.set_zoom(1.),
             Self::Zoom(factor) => v.canvas.step_zoom(factor),
+            Self::Filmstrip => v.toggle_strip(),
             Self::FolderBrowser => v.set_browser_visible(!v.browser),
             Self::Properties => v.toggle_info(),
             Self::Fullscreen => v.toggle_fullscreen(ctx),
@@ -232,6 +237,9 @@ struct Entry {
 
 pub(super) struct MenuBar {
     root: Menu,
+    system_titles: Vec<(SystemItem, &'static str)>,
+    titles: Vec<(Submenu, &'static str)>,
+    language: crate::i18n::Language,
     entries: Vec<Entry>,
     recent_menu: Submenu,
     recent_paths: Vec<PathBuf>,
@@ -264,36 +272,46 @@ impl MenuBar {
         Ok(())
     }
 
+    fn submenu(&mut self, title: &'static str) -> Submenu {
+        let item = Submenu::new(crate::i18n::native(title), true);
+        self.titles.push((item.clone(), title));
+        item
+    }
+
     fn build(&mut self, v: &Viewer, ctx: &egui::Context) -> muda::Result<()> {
         use Command::*;
         let separator = SystemItem::separator;
         #[cfg(target_os = "macos")]
         {
             let app = Submenu::new("Seyir", true);
-            app.append(&SystemItem::about(
-                Some("About Seyir"),
+            let about = SystemItem::about(
+                Some(crate::i18n::native("About Seyir")),
                 Some(muda::AboutMetadata {
                     name: Some("Seyir".into()),
                     version: Some(env!("CARGO_PKG_VERSION").into()),
                     ..Default::default()
                 }),
-            ))?;
+            );
+            let hide = SystemItem::hide(Some(crate::i18n::native("Hide Seyir")));
+            app.append(&about)?;
             app.append(&separator())?;
             self.add(&app, &[Settings], v, ctx)?;
             app.append_items(&[
                 &separator(),
                 &SystemItem::services(None),
                 &separator(),
-                &SystemItem::hide(Some("Hide Seyir")),
+                &hide,
                 &SystemItem::hide_others(None),
                 &SystemItem::show_all(None),
                 &separator(),
             ])?;
+            self.system_titles
+                .extend([(about, "About Seyir"), (hide, "Hide Seyir")]);
             // Route Cmd+Q through the same unsaved-edit check as the window close button.
             self.add(&app, &[Quit], v, ctx)?;
             self.root.append(&app)?;
         }
-        let file = Submenu::new("&File", true);
+        let file = self.submenu("&File");
         self.add(&file, &[OpenImage, OpenFolder], v, ctx)?;
         file.append(&self.recent_menu)?;
         self.add(&file, &[FindInFolder], v, ctx)?;
@@ -304,9 +322,11 @@ impl MenuBar {
         file.append(&separator())?;
         self.add(&file, &[Print], v, ctx)?;
         file.append(&separator())?;
-        file.append(&SystemItem::close_window(None))?;
+        let close = SystemItem::close_window(Some(crate::i18n::native("Close Window")));
+        file.append(&close)?;
+        self.system_titles.push((close, "Close Window"));
 
-        let edit = Submenu::new("&Edit", true);
+        let edit = self.submenu("&Edit");
         self.add(&edit, &[Undo, Redo], v, ctx)?;
         edit.append(&separator())?;
         self.add(&edit, &[Copy, CopyResized], v, ctx)?;
@@ -327,7 +347,7 @@ impl MenuBar {
             ctx,
         )?;
 
-        let view = Submenu::new("&View", true);
+        let view = self.submenu("&View");
         self.add(
             &view,
             &[Fit, Actual, Zoom(1.25), Zoom(0.8), ZoomLock],
@@ -337,17 +357,22 @@ impl MenuBar {
         view.append(&separator())?;
         self.add(&view, &[Compare, Animation], v, ctx)?;
         view.append(&separator())?;
-        self.add(&view, &[FolderBrowser, Properties, Fullscreen], v, ctx)?;
+        self.add(
+            &view,
+            &[FolderBrowser, Filmstrip, Properties, Fullscreen],
+            v,
+            ctx,
+        )?;
         #[cfg(windows)]
         {
             view.append(&separator())?;
             self.add(&view, &[HideMenu, Settings], v, ctx)?;
         }
-        let slideshow = Submenu::new("&Slideshow", true);
+        let slideshow = self.submenu("&Slideshow");
         self.add(&slideshow, &[Start, Pause, Stop], v, ctx)?;
         slideshow.append(&separator())?;
         self.add(&slideshow, &[Playback], v, ctx)?;
-        let help = Submenu::new("&Help", true);
+        let help = self.submenu("&Help");
         self.add(&help, &[Shortcuts], v, ctx)?;
         self.root
             .append_items(&[&file, &edit, &view, &slideshow, &help])?;
@@ -410,8 +435,11 @@ impl Viewer {
         };
         let mut menu = MenuBar {
             root: Menu::new(),
+            titles: Vec::new(),
+            system_titles: Vec::new(),
+            language: crate::i18n::current(),
             entries: Vec::new(),
-            recent_menu: Submenu::new("Recent Images", false),
+            recent_menu: Submenu::new(crate::i18n::native("Recent Images"), false),
             recent_paths: Vec::new(),
             recent_items: Vec::new(),
             #[cfg(windows)]
@@ -446,6 +474,17 @@ impl Viewer {
         let Some(mut menu) = self.menu_bar.take() else {
             return;
         };
+        if menu.language != crate::i18n::current() {
+            menu.language = crate::i18n::current();
+            for (item, title) in &menu.system_titles {
+                item.set_text(crate::i18n::native(title));
+            }
+            for (item, title) in &menu.titles {
+                item.set_text(crate::i18n::native(title));
+            }
+            menu.recent_menu
+                .set_text(crate::i18n::native("Recent Images"));
+        }
         let available = self.native_commands_available();
         let editing_text = text_focused(ctx);
         for entry in &mut menu.entries {

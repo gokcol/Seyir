@@ -1,0 +1,313 @@
+&File	&Tệp
+&Edit	&Sửa
+&View	&Xem
+&Slideshow	&Trình chiếu
+&Help	Trợ &giúp
+File	Tệp
+Open Image…	Mở ảnh…
+Open Folder…	Mở thư mục…
+Open image	Mở ảnh
+Open image folder	Mở thư mục ảnh
+or drop it here	hoặc thả ảnh vào đây
+Opening image…	Đang mở ảnh…
+Recent Images	Ảnh gần đây
+No recent images available	Không có ảnh gần đây
+Find in This Folder…	Tìm trong thư mục này…
+Search filenames…	Tìm tên tệp…
+Search folders…	Tìm thư mục…
+No matching folders	Không tìm thấy thư mục
+No matching images	Không tìm thấy ảnh
+Save Image	Lưu ảnh
+Save As…	Lưu thành…
+Save	Lưu
+Save Image As	Lưu ảnh thành
+Choose File…	Chọn tệp…
+Rename…	Đổi tên…
+Rename	Đổi tên
+Rename image	Đổi tên ảnh
+Copy File to Folder…	Sao chép vào thư mục…
+Move to…	Di chuyển đến…
+Duplicate	Nhân bản
+Move to Trash	Chuyển vào thùng rác
+Undo Move to Trash	Khôi phục từ thùng rác
+Print…	In…
+Quit Seyir	Thoát Seyir
+Undo	Hoàn tác
+Redo	Làm lại
+Revert to Original	Khôi phục ảnh gốc
+Edit image	Chỉnh sửa ảnh
+Copy	Sao chép
+Copy Image	Sao chép ảnh
+Copy Resized…	Sao chép với cỡ mới…
+Crop…	Cắt…
+Crop Image	Cắt ảnh
+Apply Crop	Áp dụng
+Aspect ratio	Tỷ lệ khung hình
+Free	Tự do
+Square	Vuông
+Trim empty corners	Cắt góc trống
+Grid	Lưới
+Straighten	Căn thẳng
+Resize Image…	Đổi kích thước ảnh…
+Resize Image	Đổi kích thước ảnh
+Apply Resize	Áp dụng
+Scale	Tỷ lệ
+Width	Rộng
+Height	Cao
+On disk	Trên đĩa
+Original	Gốc
+Custom	Tùy chỉnh
+Light && Color…	Ánh sáng và màu sắc…
+Light & Color	Ánh sáng và màu sắc
+Auto Enhance	Tự cải thiện
+Auto Greyscale	Thang xám tự động
+Copy adjustments	Sao chép điều chỉnh
+Paste adjustments	Dán điều chỉnh
+Natural	Tự nhiên
+Vivid	Rực rỡ
+Warm	Ấm
+Cool	Lạnh
+Mono	Đơn sắc
+Light	Sáng
+Lighting	Ánh sáng
+Color	Màu sắc
+Detail	Chi tiết
+Brightness	Độ sáng
+Contrast	Tương phản
+Shadows	Vùng tối
+Highlights	Vùng sáng
+Warmth	Độ ấm
+Tint	Sắc thái
+Saturation	Độ bão hòa
+Vibrance	Độ rực
+Sharpness	Độ nét
+Compare	So sánh
+Apply	Áp dụng
+Reset	Đặt lại
+Rotation	Xoay
+Reset rotation	Đặt lại góc
+Rotate Left 90°	Xoay trái 90°
+Rotate Right 90°	Xoay phải 90°
+90° left	Trái 90°
+90° right	Phải 90°
+Flip Horizontal	Lật ngang
+Flip Vertical	Lật dọc
+Edit in Bediz	Sửa trong Bediz
+Copy and Open Bediz	Sao chép và mở Bediz
+End Compare	Kết thúc so sánh
+Compare Side by Side	So sánh cạnh nhau
+Pause Animation	Tạm dừng ảnh động
+Play Animation	Phát ảnh động
+Lock Zoom While Browsing	Khóa mức thu phóng khi duyệt
+Unlock Zoom While Browsing	Mở khóa thu phóng khi duyệt
+Fit Image	Vừa cửa sổ
+Fit image · 0	Vừa cửa sổ · 0
+Actual Pixels	Điểm ảnh thực
+Actual pixels · 1	Điểm ảnh thực · 1
+Zoom In	Phóng to
+Zoom Out	Thu nhỏ
+Show Filmstrip	Hiện dải ảnh
+Hide Filmstrip	Ẩn dải ảnh
+Show Folder Browser	Hiện trình duyệt thư mục
+Hide Folder Browser	Ẩn trình duyệt thư mục
+Show Image Properties	Hiện thuộc tính ảnh
+Hide Image Properties	Ẩn thuộc tính ảnh
+Image Properties	Thuộc tính ảnh
+Image	Ảnh
+Info	Thông tin
+Full Screen	Toàn màn hình
+Exit Full Screen	Thoát toàn màn hình
+Full screen · F11	Toàn màn hình · F11
+Exit full screen · F11	Thoát toàn màn hình · F11
+Start Slideshow	Bắt đầu trình chiếu
+Pause Slideshow	Tạm dừng trình chiếu
+Resume Slideshow	Tiếp tục trình chiếu
+End Slideshow	Kết thúc trình chiếu
+Playback Settings…	Cài đặt phát…
+Show Menu Bar	Hiện thanh menu
+Hide Menu Bar	Ẩn thanh menu
+Keyboard Shortcuts…	Phím tắt…
+Keyboard Shortcuts	Phím tắt
+More Tools	Công cụ khác
+Settings…	Cài đặt…
+Settings	Cài đặt
+Interface	Giao diện
+Playback	Phát
+Updates	Cập nhật
+Language	Ngôn ngữ
+Appearance	Giao diện
+System	Hệ thống
+Dark	Tối
+Layout	Bố cục
+Studio Desk	Bàn làm việc
+Filmstrip	Dải ảnh
+Contact Sheet	Lưới ảnh
+Focus Mode	Tập trung
+Tool Rail	Thanh công cụ dọc
+Floating Controls	Điều khiển nổi
+Thumbnail size	Cỡ ảnh thu nhỏ
+Small	Nhỏ
+Medium	Vừa
+Large	Lớn
+Panels	Bảng
+Folder browser	Trình duyệt thư mục
+Folder navigation	Duyệt thư mục
+Loop folder browsing	Duyệt ảnh theo vòng lặp
+Slideshow	Trình chiếu
+Transition	Chuyển cảnh
+Interval	Khoảng thời gian
+Loop	Lặp lại
+Shuffle	Ngẫu nhiên
+Instant	Tức thì
+Fade	Mờ dần
+Slide	Trượt
+Wipe	Quét
+Push	Đẩy
+Done	Xong
+Close	Đóng
+Cancel	Hủy
+Discard	Bỏ thay đổi
+Unsaved changes	Thay đổi chưa lưu
+Save your edits before leaving this image?	Lưu thay đổi trước khi rời ảnh này?
+Save a copy of your edits before moving the original to Trash?	Lưu bản đã sửa trước khi chuyển ảnh gốc vào thùng rác?
+Saving…	Đang lưu…
+Check for Updates	Kiểm tra cập nhật
+Checking for updates…	Đang kiểm tra cập nhật…
+Seyir is up to date.	Seyir đã được cập nhật.
+Open Store Updates	Mở cập nhật Store
+Release notes	Ghi chú phát hành
+Rate Seyir in Microsoft Store	Đánh giá Seyir trên Microsoft Store
+Dismiss	Bỏ qua
+Browse	Duyệt
+Favourites	Yêu thích
+Favourite folders	Thư mục yêu thích
+Remove folder from Favourites	Xóa thư mục khỏi yêu thích
+Add folder to Favourites	Thêm thư mục vào yêu thích
+Open favourite folders	Mở thư mục yêu thích
+Browse for folder…	Chọn thư mục…
+Folder	Thư mục
+Name	Tên
+Newest	Mới nhất
+Newest first	Mới nhất trước
+Date taken	Ngày chụp
+Refresh folder	Làm mới thư mục
+Folder sort order	Cách sắp xếp thư mục
+First image	Ảnh đầu
+Last image	Ảnh cuối
+Next image	Ảnh tiếp theo
+Previous image	Ảnh trước
+Previous image · Left arrow	Ảnh trước · ←
+Next image · Right arrow	Ảnh tiếp theo · →
+Toggle filmstrip	Bật/tắt dải ảnh
+Previous / next	Trước / sau
+Image menu	Menu ảnh
+View	Xem
+Edit and save	Chỉnh sửa và lưu
+Find in this folder	Tìm trong thư mục này
+Fit / actual pixels	Vừa cửa sổ / cỡ thực
+Zoom in / out	Phóng to / thu nhỏ
+Magnify under pointer	Phóng to tại con trỏ
+Exit comparison	Kết thúc so sánh
+Play / pause animation	Phát / dừng ảnh động
+Save as	Lưu thành
+Print	In
+of	/
+image	ảnh
+images	ảnh
+folder	thư mục
+folders	thư mục
+Find in This Folder	Tìm trong thư mục này
+Max width	Rộng tối đa
+Max height	Cao tối đa
+No favourite folders yet.	Chưa có thư mục yêu thích.
+Open a folder to browse its images.	Mở thư mục để duyệt ảnh.
+There are no images or folders to show.	Không có ảnh hoặc thư mục để hiển thị.
+Open an image to see its details.	Mở ảnh để xem chi tiết.
+Apply the displayed edits to the original image?	Áp dụng các thay đổi này cho ảnh gốc?
+Seyir will re-encode the original file. Some format-specific metadata may be lost.	Seyir sẽ mã hóa lại tệp gốc. Một số siêu dữ liệu riêng của định dạng có thể bị mất.
+Save metadata	Lưu siêu dữ liệu
+Save replaces the original and may remove format-specific metadata.	Lưu sẽ thay thế ảnh gốc và có thể xóa siêu dữ liệu riêng của định dạng.
+Pinned	Đã ghim
+Parent folder	Thư mục cha
+Star a folder to save it here.	Gắn sao thư mục để lưu tại đây.
+Remove from Favourites	Xóa khỏi yêu thích
+Save image as	Lưu ảnh thành
+Image info	Thông tin ảnh
+Reveal	Hiển thị
+Copy path	Sao chép đường dẫn
+Format	Định dạng
+File size	Cỡ tệp
+Dimensions	Kích thước
+Modified	Ngày sửa
+Metadata	Siêu dữ liệu
+Title	Tiêu đề
+Description	Mô tả
+Author	Tác giả
+Copyright	Bản quyền
+Keywords (comma separated)	Từ khóa cách nhau bằng dấu phẩy
+Reading image info…	Đang đọc thông tin ảnh…
+Saving metadata…	Đang lưu siêu dữ liệu…
+Settings · Ctrl+,	Cài đặt · Ctrl+,
+Settings · ⌘,	Cài đặt · ⌘,
+Choose destination folder	Chọn thư mục đích
+Open original	Mở ảnh gốc
+Open rendered PNG copy	Mở bản PNG đã kết xuất
+Zoom	Thu phóng
+Side panels beside the canvas	Bảng hai bên vùng ảnh
+Neighboring images beneath the canvas	Ảnh liền kề bên dưới ảnh chính
+Thumbnail grid with a large preview	Lưới ảnh nhỏ với bản xem trước lớn
+Large canvas with floating controls	Vùng ảnh lớn với điều khiển nổi
+Vertical controls and a right-side folder	Điều khiển dọc và thư mục bên phải
+Floating toolbar with a More Tools menu	Thanh nổi với menu Công cụ khác
+Save metadata first, then review the image edits. Discard drops both.	Lưu siêu dữ liệu trước rồi xem lại chỉnh sửa ảnh. Bỏ thay đổi sẽ hủy cả hai.
+Save the changes to this image’s metadata?	Lưu thay đổi siêu dữ liệu của ảnh này?
+Pause	Tạm dừng
+Play	Phát
+Replay	Phát lại
+End Show	Kết thúc
+Applying adjustments…	Đang áp dụng điều chỉnh…
+Hold to see the image before these adjustments	Nhấn giữ để xem ảnh trước khi điều chỉnh
+Copy or paste adjustments	Sao chép hoặc dán điều chỉnh
+Drag to select an area.	Kéo để chọn vùng.
+A Seyir update is available in Microsoft Store.	Có bản cập nhật Seyir trên Microsoft Store.
+In-app update detection requires a Microsoft Store installation of Seyir.	Để kiểm tra cập nhật trong ứng dụng, hãy cài Seyir từ Microsoft Store.
+Update source	Nguồn cập nhật
+Reveal in Finder	Hiện trong Finder
+Reveal in Explorer	Hiện trong Explorer
+Reset metadata	Đặt lại siêu dữ liệu
+Estimating…	Đang ước tính…
+Estimate unavailable	Không thể ước tính
+Unavailable	Không có
+Replace Original	Thay ảnh gốc
+Pause / resume	Dừng / tiếp tục
+Space	Phím cách
+Hold M	Giữ M
+View release	Xem phiên bản
+Update available	Có bản cập nhật
+Pixel type	Loại điểm ảnh
+ICC profile	Cấu hình ICC
+Camera make	Hãng máy ảnh
+Camera model	Mẫu máy ảnh
+Lens model	Ống kính
+Software	Phần mềm
+Fit within both limits and preserve the aspect ratio	Giữ tỷ lệ trong cả hai giới hạn
+End Slideshow · Esc	Kết thúc trình chiếu · Esc
+Exit Full Screen · Esc	Thoát toàn màn hình · Esc
+EXIF modified	Ngày sửa (EXIF)
+EXIF artist	Tác giả (EXIF)
+EXIF copyright	Bản quyền (EXIF)
+Image edit applied.	Đã áp dụng chỉnh sửa.
+Image edit undone.	Đã hoàn tác chỉnh sửa.
+Image edit redone.	Đã làm lại chỉnh sửa.
+Image copied to clipboard.	Đã sao chép ảnh vào bộ nhớ tạm.
+Image sent to printer.	Đã gửi ảnh đến máy in.
+Sent to Bediz.	Đã gửi tới Bediz.
+Paste the copied image into Bediz.	Dán ảnh vào Bediz.
+Saved	Đã lưu
+Copied to	Đã sao chép vào
+Moved to	Đã di chuyển đến
+Moved to Trash	Đã chuyển vào thùng rác
+About Seyir	Giới thiệu Seyir
+Hide Seyir	Ẩn Seyir
+Close Window	Đóng cửa sổ
+Newest capture first. Photos without an EXIF date appear last.	Ảnh mới nhất trước. Ảnh thiếu ngày EXIF ở cuối.

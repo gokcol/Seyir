@@ -72,6 +72,8 @@ pub(crate) struct Preferences {
     pub appearance: egui::ThemePreference,
     pub folder: Option<bool>,
     pub image_info: bool,
+    pub strip: bool,
+    pub language: crate::i18n::Language,
     pub loop_browsing: bool,
     pub lock_zoom: bool,
     pub thumbnail_size: ThumbnailSize,
@@ -105,6 +107,8 @@ impl Default for Preferences {
             appearance: egui::ThemePreference::System,
             folder: None,
             image_info: false,
+            strip: false,
+            language: Default::default(),
             loop_browsing: true,
             lock_zoom: false,
             thumbnail_size: ThumbnailSize::Medium,
@@ -185,6 +189,14 @@ impl Preferences {
                         _ => egui::ThemePreference::System,
                     };
                 }
+                "language" => {
+                    preferences.language = crate::i18n::Language::ALL
+                        .iter()
+                        .copied()
+                        .find(|lang| lang.id() == value)
+                        .unwrap_or_default()
+                }
+                "strip" => preferences.strip = value == "true",
                 "folder" => preferences.folder = show_or_hide(value),
                 "image-info" => preferences.image_info = show_or_hide(value).unwrap_or(false),
                 "lock-zoom" => preferences.lock_zoom = value == "true",
@@ -240,6 +252,8 @@ impl Preferences {
         };
         writeln!(replacement, "appearance={appearance}")?;
         writeln!(replacement, "loop-browsing={}", self.loop_browsing)?;
+        writeln!(replacement, "language={}", self.language.id())?;
+        writeln!(replacement, "strip={}", self.strip)?;
         if let Some(visible) = self.folder {
             writeln!(
                 replacement,
@@ -314,7 +328,11 @@ fn choice(ui: &mut Ui, layout: Layout, current: Layout, width: f32) -> bool {
             egui::WidgetType::SelectableLabel,
             response.enabled(),
             selected,
-            format!("{} · {}", layout.name(), layout.description()),
+            format!(
+                "{} · {}",
+                crate::i18n::tr(layout.name()),
+                crate::i18n::tr(layout.description())
+            ),
         )
     });
     let visual = ui.visuals();
@@ -337,11 +355,12 @@ fn choice(ui: &mut Ui, layout: Layout, current: Layout, width: f32) -> bool {
     };
     ui.painter().rect(rect, 6, fill, border, StrokeKind::Inside);
     diagram(ui, layout, rect.center_top() + vec2(0., 23.), tint, ink);
-    ui.painter().text(
+    let label = crate::i18n::tr(layout.name());
+    ui.painter().with_clip_rect(rect).text(
         rect.center_bottom() - vec2(0., 7.),
         egui::Align2::CENTER_BOTTOM,
-        layout.name(),
-        FontId::proportional(11.),
+        label,
+        FontId::proportional(theme::caption_size(ui, label, 11., width - 6.)),
         visual.text_color(),
     );
     if selected {
@@ -357,7 +376,7 @@ fn choice(ui: &mut Ui, layout: Layout, current: Layout, width: f32) -> bool {
     }
     response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(layout.description())
+        .on_hover_text(crate::i18n::tr(layout.description()))
         .clicked()
 }
 
@@ -420,6 +439,25 @@ mod tests {
     }
 
     #[test]
+    fn all_language_ids_round_trip_and_unknown_values_fall_back_to_english() {
+        use crate::i18n::Language;
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("settings");
+        for &language in Language::ALL {
+            let prefs = Preferences {
+                language,
+                ..Default::default()
+            };
+            prefs.save_at(&file).unwrap();
+            assert_eq!(Preferences::load_at(&file), prefs);
+        }
+        std::fs::write(&file, "filmstrip\nlanguage=unknown\n").unwrap();
+        let prefs = Preferences::load_at(&file);
+        assert_eq!(prefs.language, Language::English);
+        assert_eq!(prefs.layout, Layout::Filmstrip);
+    }
+
+    #[test]
     fn layout_preference_survives_replacement_and_defaults_when_missing_or_invalid() {
         let directory = tempfile::tempdir().unwrap();
         let setting = directory.path().join("config/layout");
@@ -430,6 +468,8 @@ mod tests {
                 appearance: eframe::egui::ThemePreference::Dark,
                 folder: Some(false),
                 image_info: true,
+                strip: true,
+                language: crate::i18n::Language::Portuguese,
                 loop_browsing: false,
                 lock_zoom: true,
                 thumbnail_size: super::ThumbnailSize::Large,

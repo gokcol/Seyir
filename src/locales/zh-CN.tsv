@@ -1,0 +1,313 @@
+&File	文件(&F)
+&Edit	编辑(&E)
+&View	视图(&V)
+&Slideshow	幻灯片放映(&S)
+&Help	帮助(&H)
+File	文件
+Open Image…	打开图片…
+Open Folder…	打开文件夹…
+Open image	打开图片
+Open image folder	打开图片文件夹
+or drop it here	或将图片拖到这里
+Opening image…	正在打开图片…
+Recent Images	最近打开的图片
+No recent images available	没有最近打开的图片
+Find in This Folder…	在此文件夹中查找…
+Search filenames…	搜索文件名…
+Search folders…	搜索文件夹…
+No matching folders	没有匹配的文件夹
+No matching images	没有匹配的图片
+Save Image	保存图片
+Save As…	另存为…
+Save	保存
+Save Image As	图片另存为
+Choose File…	选择文件…
+Rename…	重命名…
+Rename	重命名
+Rename image	重命名图片
+Copy File to Folder…	复制到文件夹…
+Move to…	移动到…
+Duplicate	创建副本
+Move to Trash	移到回收站
+Undo Move to Trash	从回收站恢复
+Print…	打印…
+Quit Seyir	退出 Seyir
+Undo	撤销
+Redo	重做
+Revert to Original	还原为原图
+Edit image	编辑图片
+Copy	复制
+Copy Image	复制图片
+Copy Resized…	调整大小并复制…
+Crop…	裁剪…
+Crop Image	裁剪图片
+Apply Crop	应用
+Aspect ratio	宽高比
+Free	自由
+Square	正方形
+Trim empty corners	裁掉空白边角
+Grid	网格
+Straighten	校正
+Resize Image…	调整图片大小…
+Resize Image	调整图片大小
+Apply Resize	应用
+Scale	缩放
+Width	宽度
+Height	高度
+On disk	磁盘占用
+Original	原始
+Custom	自定义
+Light && Color…	光线和色彩…
+Light & Color	光线和色彩
+Auto Enhance	自动增强
+Auto Greyscale	自动灰度
+Copy adjustments	复制调整
+Paste adjustments	粘贴调整
+Natural	自然
+Vivid	鲜艳
+Warm	暖色
+Cool	冷色
+Mono	单色
+Light	浅色
+Lighting	光线
+Color	色彩
+Detail	细节
+Brightness	亮度
+Contrast	对比度
+Shadows	阴影
+Highlights	高光
+Warmth	色温
+Tint	色调
+Saturation	饱和度
+Vibrance	自然饱和度
+Sharpness	锐度
+Compare	对比
+Apply	应用
+Reset	重置
+Rotation	旋转
+Reset rotation	重置旋转
+Rotate Left 90°	向左旋转 90°
+Rotate Right 90°	向右旋转 90°
+90° left	左转 90°
+90° right	右转 90°
+Flip Horizontal	水平翻转
+Flip Vertical	垂直翻转
+Edit in Bediz	在 Bediz 中编辑
+Copy and Open Bediz	复制并打开 Bediz
+End Compare	结束对比
+Compare Side by Side	并排对比
+Pause Animation	暂停动画
+Play Animation	播放动画
+Lock Zoom While Browsing	浏览时锁定缩放
+Unlock Zoom While Browsing	浏览时解除缩放锁定
+Fit Image	适应窗口
+Fit image · 0	适应窗口 · 0
+Actual Pixels	实际像素
+Actual pixels · 1	实际像素 · 1
+Zoom In	放大
+Zoom Out	缩小
+Show Filmstrip	显示胶片栏
+Hide Filmstrip	隐藏胶片栏
+Show Folder Browser	显示文件夹浏览器
+Hide Folder Browser	隐藏文件夹浏览器
+Show Image Properties	显示图片属性
+Hide Image Properties	隐藏图片属性
+Image Properties	图片属性
+Image	图片
+Info	信息
+Full Screen	全屏
+Exit Full Screen	退出全屏
+Full screen · F11	全屏 · F11
+Exit full screen · F11	退出全屏 · F11
+Start Slideshow	开始幻灯片放映
+Pause Slideshow	暂停幻灯片放映
+Resume Slideshow	继续幻灯片放映
+End Slideshow	结束幻灯片放映
+Playback Settings…	播放设置…
+Show Menu Bar	显示菜单栏
+Hide Menu Bar	隐藏菜单栏
+Keyboard Shortcuts…	键盘快捷键…
+Keyboard Shortcuts	键盘快捷键
+More Tools	更多工具
+Settings…	设置…
+Settings	设置
+Interface	界面
+Playback	播放
+Updates	更新
+Language	语言
+Appearance	外观
+System	跟随系统
+Dark	深色
+Layout	布局
+Studio Desk	工作台
+Filmstrip	胶片栏
+Contact Sheet	联系表
+Focus Mode	专注模式
+Tool Rail	侧边工具栏
+Floating Controls	浮动控件
+Thumbnail size	缩略图大小
+Small	小
+Medium	中
+Large	大
+Panels	面板
+Folder browser	文件夹浏览器
+Folder navigation	文件夹导航
+Loop folder browsing	循环浏览文件夹
+Slideshow	幻灯片放映
+Transition	过渡
+Interval	间隔
+Loop	循环
+Shuffle	随机
+Instant	立即
+Fade	淡入淡出
+Slide	滑动
+Wipe	擦除
+Push	推进
+Done	完成
+Close	关闭
+Cancel	取消
+Discard	放弃
+Unsaved changes	未保存的更改
+Save your edits before leaving this image?	离开这张图片前要保存更改吗？
+Save a copy of your edits before moving the original to Trash?	将原图移到回收站前，要保存编辑后的副本吗？
+Saving…	正在保存…
+Check for Updates	检查更新
+Checking for updates…	正在检查更新…
+Seyir is up to date.	Seyir 已是最新版本。
+Open Store Updates	打开商店更新
+Release notes	发行说明
+Rate Seyir in Microsoft Store	在 Microsoft Store 评价 Seyir
+Dismiss	忽略
+Browse	浏览
+Favourites	收藏夹
+Favourite folders	收藏的文件夹
+Remove folder from Favourites	从收藏夹移除文件夹
+Add folder to Favourites	收藏此文件夹
+Open favourite folders	打开收藏的文件夹
+Browse for folder…	选择文件夹…
+Folder	文件夹
+Name	名称
+Newest	最新
+Newest first	最新优先
+Date taken	拍摄日期
+Refresh folder	刷新文件夹
+Folder sort order	文件夹排序方式
+First image	第一张图片
+Last image	最后一张图片
+Next image	下一张
+Previous image	上一张
+Previous image · Left arrow	上一张 · ←
+Next image · Right arrow	下一张 · →
+Toggle filmstrip	切换胶片栏
+Previous / next	上一张 / 下一张
+Image menu	图片菜单
+View	视图
+Edit and save	编辑并保存
+Find in this folder	在此文件夹中查找
+Fit / actual pixels	适应窗口 / 实际像素
+Zoom in / out	放大 / 缩小
+Magnify under pointer	放大指针下方区域
+Exit comparison	结束对比
+Play / pause animation	播放 / 暂停动画
+Save as	另存为
+Print	打印
+of	/
+image	张图片
+images	张图片
+folder	个文件夹
+folders	个文件夹
+Find in This Folder	在此文件夹中查找
+Max width	最大宽度
+Max height	最大高度
+No favourite folders yet.	尚未收藏文件夹。
+Open a folder to browse its images.	打开文件夹以浏览图片。
+There are no images or folders to show.	没有可显示的图片或文件夹。
+Open an image to see its details.	打开图片以查看详细信息。
+Apply the displayed edits to the original image?	将当前更改应用到原图吗？
+Seyir will re-encode the original file. Some format-specific metadata may be lost.	Seyir 将重新编码原文件。部分格式特有的元数据可能会丢失。
+Save metadata	保存元数据
+Save replaces the original and may remove format-specific metadata.	保存将覆盖原图，可能会移除格式特有的元数据。
+Pinned	已固定
+Parent folder	上级文件夹
+Star a folder to save it here.	为文件夹加星标即可保存到这里。
+Remove from Favourites	从收藏夹移除
+Save image as	图片另存为
+Image info	图片信息
+Reveal	显示
+Copy path	复制路径
+Format	格式
+File size	文件大小
+Dimensions	尺寸
+Modified	修改时间
+Metadata	元数据
+Title	标题
+Description	描述
+Author	作者
+Copyright	版权
+Keywords (comma separated)	关键词（用逗号分隔）
+Reading image info…	正在读取图片信息…
+Saving metadata…	正在保存元数据…
+Settings · Ctrl+,	设置 · Ctrl+,
+Settings · ⌘,	设置 · ⌘,
+Choose destination folder	选择目标文件夹
+Open original	打开原图
+Open rendered PNG copy	打开渲染后的 PNG 副本
+Zoom	缩放
+Side panels beside the canvas	画布两侧显示面板
+Neighboring images beneath the canvas	画布下方显示相邻图片
+Thumbnail grid with a large preview	缩略图网格和大图预览
+Large canvas with floating controls	大画布和浮动控件
+Vertical controls and a right-side folder	垂直工具栏和右侧文件夹
+Floating toolbar with a More Tools menu	带有更多工具菜单的浮动工具栏
+Save metadata first, then review the image edits. Discard drops both.	请先保存元数据，再检查图片编辑。放弃会丢弃两项更改。
+Save the changes to this image’s metadata?	要保存对此图片元数据的更改吗？
+Pause	暂停
+Play	播放
+Replay	重播
+End Show	结束放映
+Applying adjustments…	正在应用调整…
+Hold to see the image before these adjustments	按住查看本次调整前的图片
+Copy or paste adjustments	复制或粘贴调整
+Drag to select an area.	拖动以选择区域。
+A Seyir update is available in Microsoft Store.	Microsoft Store 中有 Seyir 更新。
+In-app update detection requires a Microsoft Store installation of Seyir.	应用内检查更新需要从 Microsoft Store 安装 Seyir。
+Update source	更新来源
+Reveal in Finder	在访达中显示
+Reveal in Explorer	在文件资源管理器中显示
+Reset metadata	重置元数据
+Estimating…	正在估算…
+Estimate unavailable	无法估算
+Unavailable	不可用
+Replace Original	替换原图
+Pause / resume	暂停 / 继续
+Space	空格
+Hold M	按住 M
+View release	查看版本
+Update available	有可用更新
+Pixel type	像素类型
+ICC profile	ICC 配置文件
+Camera make	相机品牌
+Camera model	相机型号
+Lens model	镜头型号
+Software	软件
+Fit within both limits and preserve the aspect ratio	保持宽高比并适应两个尺寸上限
+End Slideshow · Esc	结束幻灯片放映 · Esc
+Exit Full Screen · Esc	退出全屏 · Esc
+EXIF modified	修改时间 (EXIF)
+EXIF artist	作者 (EXIF)
+EXIF copyright	版权 (EXIF)
+Image edit applied.	已应用编辑。
+Image edit undone.	已撤销编辑。
+Image edit redone.	已重做编辑。
+Image copied to clipboard.	图片已复制到剪贴板。
+Image sent to printer.	图片已发送到打印机。
+Sent to Bediz.	已发送到 Bediz。
+Paste the copied image into Bediz.	请在 Bediz 中粘贴图片。
+Saved	已保存
+Copied to	已复制到
+Moved to	已移动到
+Moved to Trash	已移到回收站
+About Seyir	关于 Seyir
+Hide Seyir	隐藏 Seyir
+Close Window	关闭窗口
+Newest capture first. Photos without an EXIF date appear last.	按拍摄日期从新到旧排序，无 EXIF 日期的照片排在最后。

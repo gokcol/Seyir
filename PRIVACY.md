@@ -12,6 +12,8 @@ Seyir reads files in the folders you browse and opens and processes images on yo
 
 Seyir stores your preferences and paths for up to 12 recently opened images in per-user application data. File and folder names in those paths may contain personal information. On macOS, the files are in `~/Library/Application Support/io.github.gokcol.Seyir`. On Windows, they are normally in `%APPDATA%\gokcol\Seyir\config`. Windows may store this data in package-specific storage for the Microsoft Store edition.
 
+Seyir also remembers favourite folders, the last image viewed in up to 256 folders, and interface choices such as language and filmstrip visibility. The Microsoft Store edition uses two empty local files to time and dismiss a rating invitation. It checks the age of the first marker and the presence of the dismissal marker. Seyir sends no usage history to the developer. Choosing the rating link opens Microsoft Store, where you decide whether to submit a review.
+
 The history is held in the `recent-images` file. You can view it through **File → Recent Images** or clear it by closing Seyir and removing that history file. Exported images stay in the folders you choose. Local storage is protected by your operating system permissions and any disk encryption you enable. If you choose a shared, network, or synced folder, access and syncing are governed by that service and your settings.
 
 ## Copying, printing, and opening in Bediz

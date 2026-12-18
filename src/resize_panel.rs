@@ -4,6 +4,7 @@ use super::{
     panel_ui::{self, Glyph},
     path_name,
 };
+use crate::i18n::tr;
 use crate::theme;
 use eframe::egui::{self, Align2, FontId, Rect, RichText, Sense, Stroke, Ui, Vec2, vec2};
 use std::{
@@ -80,7 +81,7 @@ impl FileSizes {
     fn update(&mut self, ctx: &egui::Context, request: Option<Size>) {
         if self.requested != request {
             self.requested = request;
-            self.estimate = "Estimating…".into();
+            self.estimate = tr("Estimating…").into();
             self.due = request.map(|_| Instant::now() + Duration::from_millis(220));
             // Discard any queued request while the slider is still moving.
             self.worker.submit(None);
@@ -219,9 +220,9 @@ impl ExportOptions {
                     v.weak_text_color(),
                 );
             };
-            caption(left, &format!("On disk · {}", sizes.disk));
+            caption(left, &format!("{} · {}", tr("On disk"), tr(&sizes.disk)));
             if result.is_ok() {
-                caption(right, sizes.proposed());
+                caption(right, tr(sizes.proposed()));
             }
             left.max.y -= 18.;
         }
@@ -286,8 +287,16 @@ fn presets(ui: &mut Ui, size: &mut Size, current: (u32, u32)) {
         ] {
             let active =
                 *size == choice || matches!((*size, choice), (Size::Fit { .. }, Size::Fit { .. }));
-            let mut button =
-                egui::Button::selectable(active, RichText::new(label).size(12.)).corner_radius(9);
+            let mut button = egui::Button::selectable(
+                active,
+                RichText::new(tr(label)).size(crate::theme::caption_size(
+                    ui,
+                    tr(label),
+                    12.,
+                    width - 10.,
+                )),
+            )
+            .corner_radius(9);
             if active {
                 button = button
                     .stroke(ui.visuals().selection.stroke)
@@ -320,9 +329,9 @@ fn size_controls(ui: &mut Ui, size: &mut Size) {
             );
             ui.painter()
                 .circle_filled(center + vec2(0., 3.), 1.5, ui.visuals().window_fill);
-            hint.on_hover_text("Fit within both limits and preserve the aspect ratio");
+            hint.on_hover_text(tr("Fit within both limits and preserve the aspect ratio"));
             for (name, value) in [("Max width", width), ("Max height", height)] {
-                let label = ui.small(name);
+                let label = ui.small(tr(name));
                 ui.add_sized(
                     [84., 28.],
                     egui::DragValue::new(value).range(1..=32_768).suffix(" px"),
@@ -334,7 +343,7 @@ fn size_controls(ui: &mut Ui, size: &mut Size) {
                 Size::Percent(value) => value,
                 _ => 100,
             };
-            let label = ui.label("Scale");
+            let label = ui.label(tr("Scale"));
             let width = ui.available_width() - 72.;
             theme::adjustment_slider(
                 ui,

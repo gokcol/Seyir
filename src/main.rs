@@ -10,6 +10,7 @@ mod crop;
 mod decode;
 mod file_ops;
 mod gallery;
+mod i18n;
 mod layout;
 #[cfg(target_os = "macos")]
 mod mac_open;
@@ -19,6 +20,8 @@ mod open_with_windows;
 mod output;
 mod path_list;
 mod printing;
+#[cfg(any(windows, test))]
+mod review;
 mod theme;
 mod updates;
 mod viewer;

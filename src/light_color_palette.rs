@@ -1,5 +1,6 @@
 //! The adjustments float over the viewer. The canvas owns the photo and its transforms.
 use super::{Adjustments, DialogAction, Session};
+use crate::i18n::tr;
 use crate::{
     theme,
     viewer::panel_ui::{self, Glyph},
@@ -26,7 +27,9 @@ fn tool(
         let id = egui::Id::new(label);
         let mut button = egui::Button::new((
             egui::Atom::custom(id, vec2(16., 16.)),
-            RichText::new(label).size(12.5).color(ink),
+            RichText::new(tr(label))
+                .size(crate::theme::caption_size(ui, tr(label), 12.5, width - 32.))
+                .color(ink),
         ))
         .min_size(vec2(width, 30.))
         .corner_radius(8);
@@ -130,14 +133,14 @@ impl Session {
                 );
             }
             let title = ui.add(
-                egui::Label::new(RichText::new("Light & Color").strong().size(15.))
+                egui::Label::new(RichText::new(tr("Light & Color")).strong().size(15.))
                     .selectable(false)
                     .sense(Sense::hover()),
             );
             panel_ui::drag_cursor(ui, grip.union(title.rect));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let close = panel_ui::action(ui, Glyph::Close, "Cancel", None, false)
-                    .on_hover_text("Cancel (Esc)")
+                    .on_hover_text(format!("{} · Esc", tr("Cancel")))
                     .clicked();
                 ui.menu_button(RichText::new("…").size(18.), |ui| {
                     ui.ctx().move_to_top(ui.layer_id());
@@ -145,7 +148,7 @@ impl Session {
                     if ui
                         .add_enabled(
                             self.values != Adjustments::default(),
-                            egui::Button::new("Copy adjustments"),
+                            egui::Button::new(tr("Copy adjustments")),
                         )
                         .clicked()
                     {
@@ -153,7 +156,10 @@ impl Session {
                         ui.close();
                     }
                     if ui
-                        .add_enabled(clipboard.is_some(), egui::Button::new("Paste adjustments"))
+                        .add_enabled(
+                            clipboard.is_some(),
+                            egui::Button::new(tr("Paste adjustments")),
+                        )
                         .clicked()
                         && let Some(values) = *clipboard
                     {
@@ -162,7 +168,7 @@ impl Session {
                     }
                 })
                 .response
-                .on_hover_text("Copy or paste adjustments");
+                .on_hover_text(tr("Copy or paste adjustments"));
                 close
             })
             .inner
@@ -211,6 +217,7 @@ impl Session {
             let width = (ui.available_width() - 4. * ui.spacing().item_spacing.x) / 5.;
             let height = if compact { 32. } else { 41. };
             for (i, (name, preset)) in Adjustments::presets().into_iter().enumerate() {
+                let name = tr(name);
                 let selected = self.values == preset;
                 let (rect, response) =
                     ui.allocate_exact_size(vec2(width, height + 20.), Sense::click());
@@ -241,11 +248,11 @@ impl Session {
                         StrokeKind::Inside,
                     );
                 }
-                ui.painter().text(
+                ui.painter().with_clip_rect(rect).text(
                     rect.center_bottom(),
                     Align2::CENTER_BOTTOM,
                     name,
-                    FontId::proportional(11.5),
+                    FontId::proportional(crate::theme::caption_size(ui, name, 11.5, width - 3.)),
                     if selected {
                         accent
                     } else {
@@ -271,7 +278,15 @@ impl Session {
                     ui.spacing_mut().item_spacing.x = 2.;
                     let width = (ui.available_width() - 4.) / 3.;
                     for (tab, name, icon) in [
-                        (Tab::Light, "Light", Glyph::Light),
+                        (
+                            Tab::Light,
+                            if crate::i18n::current() == crate::i18n::Language::English {
+                                "Light"
+                            } else {
+                                "Lighting"
+                            },
+                            Glyph::Light,
+                        ),
                         (Tab::Color, "Color", Glyph::Color),
                         (Tab::Detail, "Detail", Glyph::Detail),
                     ] {
@@ -342,7 +357,7 @@ impl Session {
         ui.horizontal(|ui| {
             if self.applying {
                 ui.spinner();
-                ui.label("Applying adjustments…");
+                ui.label(tr("Applying adjustments…"));
                 return None;
             }
             let compare = ui
@@ -356,7 +371,7 @@ impl Session {
                         None,
                     ),
                 )
-                .on_hover_text("Hold to see the image before these adjustments");
+                .on_hover_text(tr("Hold to see the image before these adjustments"));
             self.comparing = compare.enabled()
                 && ui.input(|i| i.focused)
                 && (compare.is_pointer_button_down_on()
@@ -403,7 +418,7 @@ fn slider(ui: &mut Ui, name: &str, value: &mut i32, min: i32, colors: Option<([u
     let accent = ui.visuals().selection.stroke.color;
     let label = ui
         .horizontal(|ui| {
-            let label = ui.label(name);
+            let label = ui.label(tr(name));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.visuals_mut().override_text_color = Some(if *value == 0 {
                     ui.visuals().weak_text_color()

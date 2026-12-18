@@ -86,8 +86,33 @@ fn query(parent: Option<isize>) -> windows::core::Result<Update> {
     Ok(Update::Current)
 }
 
+/// Called only on the discovery worker, never on the window thread.
+pub(crate) fn store_install() -> bool {
+    // SAFETY: The dedicated worker balances initialization with the RAII guard.
+    if unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.is_err() {
+        return false;
+    }
+    let _apartment = WinRtApartment;
+    Package::Current().is_ok_and(|package| {
+        package.SignatureKind().ok() == Some(PackageSignatureKind::Store)
+            && package.IsDevelopmentMode().ok() == Some(false)
+            && package
+                .Id()
+                .and_then(|id| id.Name())
+                .is_ok_and(|name| name == "OrhanGkl.SeyirImageViewer")
+    })
+}
+
+pub(crate) fn open_review() -> Result<(), String> {
+    open_uri("ms-windows-store://review/?ProductId=9N817551Z1JQ")
+}
+
 pub(super) fn open_store() -> Result<(), String> {
-    let uri = HSTRING::from(STORE_UPDATES_URL);
+    open_uri(STORE_UPDATES_URL)
+}
+
+fn open_uri(url: &str) -> Result<(), String> {
+    let uri = HSTRING::from(url);
     // SAFETY: This opens a fixed Store URI through its registered handler, with no command arguments.
     let result = unsafe {
         ShellExecuteW(
