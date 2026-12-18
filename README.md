@@ -36,6 +36,8 @@ Seyir is a native image viewer for macOS and Windows. Open one image and use the
 
 Open **Settings** from the gear, or with **⌘+,** on macOS or **Ctrl+,** on Windows. **Interface → Appearance** offers **System** (the default), **Light**, and **Dark**. System follows the operating system as it changes. The choice applies immediately and is remembered across launches. **Interface** also switches among six layouts and controls the folder and properties panels. **Floating Controls** provides an icon-only dock. Click **…** to open a labelled **More Tools** menu directly above the button. Image Properties starts off by default. **Playback** sets folder and slideshow transitions independently, along with the slideshow interval and looping.
 
+After an update, the start screen shows **What’s new** once in your selected language. Opening a photo directly leaves the card for your next visit to the start screen. You can close it with × or revisit the highlights in **Settings → Updates**. Select **Choose from 17 languages** to go to the language picker.
+
 **Settings → Updates** shows the installed version and checks for newer releases. macOS checks GitHub Releases. Windows uses Microsoft Store update detection, which requires a Store-installed MSIX package.
 
 The Microsoft Store edition has a **Rate Seyir** link in **Settings → Updates**. After one week a dismissible link also appears in Interface settings. It never opens a review window automatically.

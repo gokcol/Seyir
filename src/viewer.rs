@@ -47,6 +47,8 @@ mod resize_panel;
 #[path = "unsaved.rs"]
 mod unsaved;
 use unsaved::Destination;
+#[path = "whats_new.rs"]
+mod whats_new;
 
 enum Reply {
     Menu(muda::MenuId),
@@ -247,6 +249,7 @@ pub struct Viewer {
     #[cfg(windows)]
     review: crate::review::Review,
     updates: updates::State,
+    news: whats_new::Notice,
     loop_browsing: bool,
     lock_zoom: bool,
     thumbnail_size: layout::ThumbnailSize,
@@ -405,6 +408,7 @@ impl Viewer {
             appearance: preferences.appearance,
             next_layout: None,
             settings_open: false,
+            news: whats_new::Notice::load(),
             settings_tab: SettingsTab::Interface,
             updates: updates::State::default(),
             loop_browsing: preferences.loop_browsing,
@@ -1807,6 +1811,10 @@ impl Viewer {
                     .max_height((ctx.content_rect().height() - 158.).max(160.))
                     .show(ui, |ui| {
                         if self.settings_tab == SettingsTab::Updates {
+                            if whats_new::card(ui, false) == whats_new::Action::Language {
+                                self.settings_tab = SettingsTab::Interface;
+                            }
+                            ui.add_space(10.);
                             self.updates.show(ui, app_frame);
                             #[cfg(windows)]
                             if self.review != crate::review::Review::Unavailable {
@@ -3344,26 +3352,64 @@ impl Viewer {
                     }
                 });
         } else {
-            ui.add_space((ui.available_height() * 0.5 - 74.).max(0.));
-            ui.vertical_centered(|ui| {
-                if self.loading {
-                    ui.spinner();
-                    ui.label(tr("Opening image…"));
-                } else if self.error && self.file.is_some() {
-                    ui.label(tr(&self.status));
+            let show_news = !self.loading
+                && self.file.is_none()
+                && self.slideshow.is_none()
+                && !self.settings_open
+                && !self.image_dialog_open()
+                && self.news.on_start_screen();
+            if show_news {
+                let bottom = if self.layout == Layout::FloatingControls {
+                    72.
                 } else {
-                    ui.image((self.app_icon.id(), Vec2::splat(76.)));
-                    ui.add_space(8.);
-                    let open = egui::Button::new(RichText::new(tr("Open an image")).strong())
-                        .corner_radius(8)
-                        .min_size(egui::vec2(136., 36.));
-                    if ui.add(open).clicked() {
-                        self.pick(PickKind::Image);
+                    8.
+                };
+                let height = (ui.available_height() - bottom).max(80.);
+                egui::ScrollArea::vertical()
+                    .id_salt("welcome-scroll")
+                    .max_height(height)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.add_space((height * 0.5 - 180.).max(6.));
+                        ui.vertical_centered(|ui| {
+                            self.open_prompt(ui);
+                            ui.add_space(16.);
+                            match whats_new::card(ui, true) {
+                                whats_new::Action::Dismiss => self.news = whats_new::Notice::Hidden,
+                                whats_new::Action::Language => {
+                                    self.settings_tab = SettingsTab::Interface;
+                                    self.settings_open = true;
+                                }
+                                whats_new::Action::None => {}
+                            }
+                        });
+                    });
+            } else {
+                ui.add_space((ui.available_height() * 0.5 - 74.).max(0.));
+                ui.vertical_centered(|ui| {
+                    if self.loading {
+                        ui.spinner();
+                        ui.label(tr("Opening image…"));
+                    } else if self.error && self.file.is_some() {
+                        ui.label(tr(&self.status));
+                    } else {
+                        self.open_prompt(ui);
                     }
-                    ui.label(RichText::new(tr("or drop it here")).size(12.));
-                }
-            });
+                });
+            }
         }
+    }
+
+    fn open_prompt(&mut self, ui: &mut egui::Ui) {
+        ui.image((self.app_icon.id(), Vec2::splat(76.)));
+        ui.add_space(8.);
+        let open = egui::Button::new(RichText::new(tr("Open an image")).strong())
+            .corner_radius(8)
+            .min_size(egui::vec2(136., 36.));
+        if ui.add(open).clicked() {
+            self.pick(PickKind::Image);
+        }
+        ui.label(RichText::new(tr("or drop it here")).size(12.));
     }
 
     fn image_edit_tools(&self) -> crate::chrome::EditTools {
