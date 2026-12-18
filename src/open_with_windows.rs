@@ -17,7 +17,8 @@ const PROG_ID: &str = "Seyir.Image.1";
 // Advertise the built-in decoders. Optional Windows codecs vary by machine.
 const EXTENSIONS: &[&str] = &[
     ".jpg", ".jpeg", ".jfif", ".png", ".apng", ".webp", ".gif", ".tif", ".tiff", ".bmp", ".ico",
-    ".pnm", ".pbm", ".pgm", ".ppm", ".pam", ".tga", ".dds", ".hdr", ".ff", ".svg", ".svgz",
+    ".pnm", ".pbm", ".pgm", ".ppm", ".pam", ".tga", ".dds", ".hdr", ".ff", ".qoi", ".exr", ".svg",
+    ".svgz",
 ];
 
 pub(crate) fn run_if_requested() {

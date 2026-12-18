@@ -163,6 +163,17 @@ pub struct Entry {
     modified: Option<SystemTime>,
 }
 
+impl Entry {
+    pub(crate) fn selected(path: PathBuf) -> Self {
+        Self {
+            name: display_name(path.file_name().unwrap_or_default()),
+            path,
+            directory: false,
+            taken: None,
+            modified: None,
+        }
+    }
+}
 pub fn display_name(name: &OsStr) -> String {
     let text = name.to_string_lossy();
     if is_nfc(&text) {

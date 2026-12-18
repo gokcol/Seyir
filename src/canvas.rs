@@ -2,8 +2,11 @@
 use eframe::egui::{self, Color32, Pos2, Rect, Vec2};
 use image::{Rgba, RgbaImage};
 
+#[path = "tiles.rs"]
+mod tiles;
 #[derive(Default)]
 pub struct Canvas {
+    detail: tiles::Tiles,
     pub zoom: Option<f32>,
     pub angle: f32,
     offset: Vec2,
@@ -15,6 +18,7 @@ pub struct Canvas {
 impl Clone for Canvas {
     fn clone(&self) -> Self {
         Self {
+            detail: Default::default(),
             zoom: self.zoom,
             angle: self.angle,
             offset: self.offset,
@@ -248,6 +252,14 @@ impl Quad {
     }
 
     fn draw(&self, ui: &egui::Ui, texture: egui::TextureId, layer: Layer) {
+        self.draw_uv(
+            ui,
+            texture,
+            layer,
+            Rect::from_min_size(Pos2::ZERO, Vec2::splat(1.)),
+        );
+    }
+    fn draw_uv(&self, ui: &egui::Ui, texture: egui::TextureId, layer: Layer, source: Rect) {
         if layer.opacity <= 0. || layer.clip.width() <= 0. {
             return;
         }
@@ -266,7 +278,7 @@ impl Quad {
                         corner.x * self.cos - corner.y * self.sin,
                         corner.x * self.sin + corner.y * self.cos,
                     ),
-                uv,
+                uv: source.min + source.size() * uv.to_vec2(),
                 color: tint,
             });
         }
@@ -332,6 +344,7 @@ impl Canvas {
         size: [u32; 2],
         transition: Option<Transition<'_>>,
         touch_allowed: bool,
+        detail: Option<(&RgbaImage, usize)>,
     ) -> (egui::Response, bool, Option<Swipe>) {
         let (view, response) = ui.allocate_exact_size(
             ui.available_size().max(Vec2::splat(1.)),
@@ -355,7 +368,19 @@ impl Canvas {
             self.touch_input(ui, &response, &image, touch_allowed, limit != Vec2::ZERO)
         } else {
             self.touch = TouchGesture::Idle;
-            self.pointer_input(ui, &response, view);
+            if touch_allowed {
+                self.pointer_input(ui, &response, view);
+                if response.double_clicked_by(egui::PointerButton::Primary)
+                    && let Some(p) = response.interact_pointer_pos()
+                    && image.quad(self, Layer::new(view)).contains(p)
+                {
+                    if self.zoom.is_some() {
+                        self.fit();
+                    } else {
+                        self.actual_at(&image, p);
+                    }
+                }
+            }
             None
         };
         let limit = image.pan_limit(self.zoom_ratio());
@@ -377,8 +402,19 @@ impl Canvas {
         } else {
             Layer::new(view)
         };
-        let quad = image.quad(self, layer);
-        quad.draw(ui, texture, layer);
+        let mut quad = image.quad(self, layer);
+        if touch_allowed
+            && !native_touch
+            && response.hovered()
+            && ui.input(|i| i.pointer.button_down(egui::PointerButton::Middle))
+            && let Some(p) = response.hover_pos()
+            && quad.contains(p)
+        {
+            let mut peek = self.clone();
+            peek.actual_at(&image, p);
+            quad = image.quad(&peek, layer);
+        }
+        self.detail.paint(ui, &quad, layer, texture, detail);
         if touch_allowed
             && !native_touch
             && response.hovered()
@@ -403,6 +439,12 @@ impl Canvas {
         (response, image_secondary_click, swipe)
     }
 
+    fn actual_at(&mut self, image: &ImageView, p: Pos2) {
+        self.zoom_around(self.zoom_ratio().recip(), image.view.center(), p, p);
+        self.set_zoom(1.);
+        let limit = image.pan_limit(1.);
+        self.offset = self.offset.clamp(-limit, limit);
+    }
     fn pointer_input(&mut self, ui: &egui::Ui, response: &egui::Response, view: Rect) {
         if response.hovered() {
             let (scroll, pinch, pointer) = ui.input(|input| {
@@ -714,6 +756,39 @@ mod tests {
         canvas: Canvas,
     }
 
+    #[test]
+    fn double_click_toggles_actual_pixels_and_middle_button_is_temporary() {
+        use egui::{Event, Modifiers, PointerButton};
+        let mut v = TouchCanvas::default();
+        let pos = pos2(190., 150.);
+        let button = |button, pressed| Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        v.frame(vec![Event::PointerMoved(pos)], true);
+        v.frame(vec![button(PointerButton::Middle, true)], true);
+        v.frame(vec![button(PointerButton::Middle, false)], true);
+        assert_eq!(v.canvas.zoom, None);
+        for expected in [Some(1.), None] {
+            // egui counts three clicks across buttons in a 600 ms window.
+            for _ in 0..45 {
+                v.frame(vec![], true);
+            }
+            for _ in 0..2 {
+                v.frame(vec![button(PointerButton::Primary, true)], true);
+                v.frame(vec![button(PointerButton::Primary, false)], true);
+            }
+            assert_eq!(v.canvas.zoom, expected);
+            if expected.is_some() {
+                assert!(v.canvas.offset.x < 0.);
+            } else {
+                assert_eq!(v.canvas.offset, Vec2::ZERO);
+            }
+        }
+    }
+
     impl TouchCanvas {
         fn frame(&mut self, events: Vec<egui::Event>, touch_allowed: bool) -> Option<Swipe> {
             let mut swipe = None;
@@ -731,6 +806,7 @@ mod tests {
                             [600, 400],
                             None,
                             touch_allowed,
+                            None,
                         );
                     });
                 },
@@ -760,7 +836,7 @@ mod tests {
                 },
                 |ctx| {
                     egui::CentralPanel::default().show(ctx, |ui| {
-                        canvas.paint(ui, texture, [600, 400], None, allowed);
+                        canvas.paint(ui, texture, [600, 400], None, allowed, None);
                     });
                 },
             );
@@ -807,7 +883,7 @@ mod tests {
                     egui::CentralPanel::default()
                         .frame(egui::Frame::NONE)
                         .show(ctx, |ui| {
-                            canvas.paint(ui, texture, [600, 200], None, true);
+                            canvas.paint(ui, texture, [600, 200], None, true, None);
                         });
                 },
             )
@@ -987,8 +1063,14 @@ mod tests {
                 },
                 |ctx| {
                     egui::CentralPanel::default().show(ctx, |ui| {
-                        (_, hit, _) =
-                            canvas.paint(ui, egui::TextureId::Managed(0), [120, 80], None, true);
+                        (_, hit, _) = canvas.paint(
+                            ui,
+                            egui::TextureId::Managed(0),
+                            [120, 80],
+                            None,
+                            true,
+                            None,
+                        );
                     });
                 },
             );

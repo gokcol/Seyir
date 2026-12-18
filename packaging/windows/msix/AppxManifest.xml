@@ -67,6 +67,8 @@
               <uap:FileType>.dds</uap:FileType>
               <uap:FileType>.hdr</uap:FileType>
               <uap:FileType>.ff</uap:FileType>
+              <uap:FileType>.qoi</uap:FileType>
+              <uap:FileType>.exr</uap:FileType>
               <uap:FileType>.svg</uap:FileType>
               <uap:FileType>.svgz</uap:FileType>
             </uap:SupportedFileTypes>

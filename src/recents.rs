@@ -55,6 +55,14 @@ impl Recents {
         Ok(())
     }
 
+    pub(super) fn clear(&mut self) -> io::Result<()> {
+        if let Some(store) = &self.store {
+            path_list::update(store, MAX_RECENT_IMAGES, Vec::clear)?;
+        }
+        self.paths.clear();
+        self.pending.clear();
+        Ok(())
+    }
     pub(super) fn forget(&mut self, path: &Path) -> io::Result<()> {
         self.paths.retain(|p| p != path);
         self.pending.retain(|p| p != path);

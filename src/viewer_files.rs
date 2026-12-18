@@ -20,6 +20,7 @@ struct Rename {
 pub(super) struct Controls {
     rename: Option<Rename>,
     destination: Option<(Transfer, PathBuf)>,
+    batch: Option<Vec<PathBuf>>,
     busy: bool,
     error: Option<String>,
     undo: Vec<Trashed>,
@@ -35,6 +36,7 @@ impl Controls {
 pub(super) enum Change {
     Relocated(PathBuf, PathBuf),
     Copied(PathBuf),
+    CopiedPicks(usize, Vec<String>),
     Duplicated { source: PathBuf, copy: PathBuf },
     Trashed(Trashed),
     Restored(PathBuf),
@@ -151,10 +153,29 @@ impl Viewer {
         }
     }
 
+    pub(super) fn start_copy_picks(&mut self) {
+        let paths = self.picked_files();
+        if let Some(path) = paths.first() {
+            self.file_controls.destination = Some((Transfer::Copy, path.clone()));
+            self.file_controls.batch = Some(paths);
+        }
+    }
     pub(super) fn transfer_to_folder(&mut self, ctx: &egui::Context, folder: PathBuf) {
         let Some((action, source)) = self.file_controls.destination.clone() else {
             return;
         };
+        if let Some(paths) = self.file_controls.batch.take() {
+            self.run_file_operation(ctx, move || {
+                let mut errors = Vec::new();
+                for path in &paths {
+                    if let Err(e) = Transfer::Copy.to_folder(path, &folder) {
+                        errors.push(format!("{} · {e}", path_name(path)));
+                    }
+                }
+                Ok(Change::CopiedPicks(paths.len() - errors.len(), errors))
+            });
+            return;
+        }
         self.run_file_operation(ctx, move || {
             let target = action.to_folder(&source, &folder)?;
             Ok(match action {
@@ -177,9 +198,13 @@ impl Viewer {
                 if self.picker.is_some() {
                     ui.disable();
                 }
-                ui.heading(tr(action.label()));
-                ui.add(egui::Label::new(path_name(source)).truncate())
-                    .on_hover_text(source.display().to_string());
+                if let Some(paths) = &self.file_controls.batch {
+                    ui.heading(format!("{} · {}", tr("Copy Picks to…"), paths.len()));
+                } else {
+                    ui.heading(tr(action.label()));
+                    ui.add(egui::Label::new(path_name(source)).truncate())
+                        .on_hover_text(source.display().to_string());
+                }
                 ui.add_space(8.);
                 ui.strong(tr("Favourite folders"));
                 let folders = self.favourites.folders();
@@ -229,6 +254,7 @@ impl Viewer {
         } else if browse {
             self.pick(super::PickKind::Destination);
         } else if response.should_close() {
+            self.file_controls.batch = None;
             self.file_controls.destination = None;
             self.file_controls.error = None;
         }
@@ -266,6 +292,14 @@ impl Viewer {
         };
         self.file_controls.destination = None;
         match change {
+            Change::CopiedPicks(count, errors) => {
+                let msg = format!("{} · {count}/{}", tr("Picks"), count + errors.len());
+                if let Some(first) = errors.first() {
+                    self.file_controls.error = Some(format!("{msg}\n{first}"));
+                }
+                self.report(Ok(msg));
+                self.refresh_folder();
+            }
             Change::Copied(path) => {
                 if self.folder.as_deref() == path.parent() {
                     self.refresh_folder();
@@ -289,6 +323,18 @@ impl Viewer {
                 if old == new {
                     return;
                 }
+                if self.browse.picks.contains(&old)
+                    && let Err(e) = self.browse.update_pick(&old, Some(&new))
+                {
+                    self.report(Err(e.to_string()));
+                }
+                if let Some(paths) = &mut self.browse.scope.selection
+                    && let Some(p) = std::sync::Arc::make_mut(paths)
+                        .iter_mut()
+                        .find(|p| **p == old)
+                {
+                    *p = new.clone();
+                }
                 self.forget_file(&old);
                 let changed_folder = old.parent() != new.parent();
                 if self.file.as_ref() == Some(&old) && self.picture.is_none() {
@@ -308,11 +354,21 @@ impl Viewer {
                 self.focus_folder_file = true;
             }
             Change::Trashed(item) => {
+                if self.browse.picks.contains(&item.original)
+                    && self.browse.update_pick(&item.original, None).is_ok()
+                {
+                    self.browse.trash_picks.insert(item.original.clone());
+                }
                 self.after_trashing(&item.original);
                 self.file_controls.undo.push(item);
                 self.file_controls.notice = Some(Instant::now());
             }
             Change::Restored(path) => {
+                if self.browse.trash_picks.remove(&path)
+                    && let Err(e) = self.browse.update_pick(&path, Some(&path))
+                {
+                    self.report(Err(e.to_string()));
+                }
                 self.file_controls.undo.pop();
                 self.file_controls.notice = None;
                 self.open_file(path);
@@ -332,10 +388,7 @@ impl Viewer {
         if self.info.visible {
             self.read_info();
         }
-        self.folder_places.record(path);
-        if let Err(e) = self.recents.record(path) {
-            eprintln!("Could not save recent images: {e}");
-        }
+        self.record_history(path);
         self.boundary_hint = None;
         self.focus_folder_file = true;
     }

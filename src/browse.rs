@@ -1,0 +1,669 @@
+//! A folder or an explicit selection is the source of a single browsing order.
+use super::{Destination, Entry, TransitionStyle, Viewer, absolute, egui, work};
+use crate::{i18n::tr, path_list};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub(super) enum Shape {
+    #[default]
+    All,
+    Landscape,
+    Portrait,
+    Square,
+}
+impl Shape {
+    fn label(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Landscape => "Landscape",
+            Self::Portrait => "Portrait",
+            Self::Square => "Square",
+        }
+    }
+    fn matches(self, path: &Path) -> bool {
+        if self == Self::All {
+            return true;
+        }
+        let Some([w, h]) = crate::decode::display_dimensions(path) else {
+            return false;
+        };
+        match self {
+            Self::Landscape => w > h,
+            Self::Portrait => h > w,
+            Self::Square => w == h,
+            Self::All => true,
+        }
+    }
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub(super) struct Filter {
+    name: String,
+    ext: String,
+    shape: Shape,
+    pub(super) picks: bool,
+}
+
+#[derive(Clone, Default)]
+pub(super) struct Scope {
+    pub(super) selection: Option<Arc<Vec<PathBuf>>>,
+    pub(super) filter: Filter,
+}
+
+impl Scope {
+    pub(super) fn active(&self) -> bool {
+        self.selection.is_some() || self.filter != Filter::default()
+    }
+    pub(super) fn label(&self) -> &'static str {
+        if self.filter.picks {
+            "Picks"
+        } else if self.filter != Filter::default() {
+            "Filter"
+        } else {
+            "Selection"
+        }
+    }
+    pub(super) fn scan(
+        &self,
+        path: &Path,
+        sort: work::Sort,
+        picks: &HashSet<PathBuf>,
+        cancelled: impl Fn() -> bool,
+    ) -> Result<Vec<Entry>, String> {
+        let mut entries = if let Some(selected) = &self.selection {
+            selected
+                .iter()
+                .filter(|p| p.is_file())
+                .map(|p| Entry::selected(p.clone()))
+                .collect()
+        } else {
+            work::scan_folder(path, sort, &cancelled)?
+        };
+        let filter = &self.filter;
+        let query = filter.name.trim().to_lowercase();
+        let ext = filter.ext.trim().trim_start_matches('.');
+        if filter != &Filter::default() {
+            entries.retain(|e| {
+                !cancelled()
+                    && (e.directory
+                        || ((!filter.picks || picks.contains(&e.path))
+                            && (query.is_empty() || e.name.to_lowercase().contains(&query))
+                            && (ext.is_empty()
+                                || e.path
+                                    .extension()
+                                    .is_some_and(|v| v.eq_ignore_ascii_case(ext)))
+                            && filter.shape.matches(&e.path)))
+            });
+        }
+        Ok(entries)
+    }
+}
+
+pub(super) type Scan = (u64, PathBuf, work::Sort, Scope, Arc<HashSet<PathBuf>>);
+
+#[derive(Default)]
+pub(super) struct Browse {
+    pub(super) scope: Scope,
+    pub(super) picks: Arc<HashSet<PathBuf>>,
+    pub(super) draft: Option<Filter>,
+    store: Option<PathBuf>,
+    pub(super) checked: Option<Instant>,
+    pub(super) loading_since: Option<Instant>,
+    pub(super) swapped: bool,
+    pub(super) note: Option<(&'static str, Instant)>,
+    pub(super) private: bool,
+    pub(super) has_picks: bool,
+    pub(super) trash_picks: HashSet<PathBuf>,
+}
+
+impl Browse {
+    pub(super) fn load() -> Self {
+        Self::from_store(path_list::config_path("picks"))
+    }
+    fn from_store(store: Option<PathBuf>) -> Self {
+        let picks = store
+            .as_ref()
+            .and_then(|p| path_list::read_paths(p, usize::MAX).ok())
+            .unwrap_or_default();
+        Self {
+            store,
+            picks: Arc::new(picks.into_iter().collect()),
+            ..Default::default()
+        }
+    }
+    pub(super) fn update_pick(&mut self, old: &Path, new: Option<&Path>) -> std::io::Result<()> {
+        if let Some(store) = &self.store {
+            let paths = path_list::update(store, usize::MAX, |paths| {
+                paths.retain(|p| p != old && Some(p.as_path()) != new);
+                if let Some(path) = new {
+                    paths.push(path.to_owned())
+                }
+            })?;
+            self.picks = Arc::new(paths.into_iter().collect());
+        } else {
+            let picks = Arc::make_mut(&mut self.picks);
+            picks.remove(old);
+            if let Some(p) = new {
+                picks.insert(p.to_owned());
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Viewer {
+    pub(super) fn scope_has(&self, path: &Path) -> bool {
+        let matches = |e: &Entry| e.path == path;
+        if let Some(i) = self.index_hint.get()
+            && [i, i.saturating_sub(1), i.saturating_add(1)]
+                .into_iter()
+                .any(|n| self.entries.get(n).is_some_and(matches))
+        {
+            return true;
+        }
+        self.entries.iter().any(matches)
+    }
+    pub(super) fn watch_tick(&mut self, ctx: &egui::Context) {
+        if self.folder.is_none()
+            || self.browse.scope.selection.is_some()
+            || (self.file.is_none() && !self.browser)
+        {
+            return;
+        }
+        let period = if cfg!(test) {
+            Duration::from_millis(120)
+        } else {
+            Duration::from_millis(1500)
+        };
+        let delay = self
+            .browse
+            .checked
+            .map_or(Duration::ZERO, |when| period.saturating_sub(when.elapsed()));
+        if delay.is_zero() {
+            self.check_folder();
+            ctx.request_repaint_after(period);
+        } else {
+            ctx.request_repaint_after(delay);
+        }
+    }
+    pub(super) fn open_paths(&mut self, paths: Vec<PathBuf>) {
+        let mut seen = HashSet::new();
+        let paths: Vec<_> = paths
+            .into_iter()
+            .map(absolute)
+            .filter(|p| seen.insert(p.clone()))
+            .collect();
+        if paths.len() == 1 {
+            let path = paths.into_iter().next().unwrap();
+            if path.is_dir() {
+                self.open_folder(path);
+                return;
+            }
+            if !self.browse.scope.active() {
+                self.open_path(path);
+                return;
+            }
+            self.request_scope(Scope::default(), Some(path));
+        } else if !paths.is_empty() {
+            let paths: Vec<_> = paths.into_iter().filter(|p| !p.is_dir()).collect();
+            if let Some(first) = paths.first().cloned() {
+                self.request_scope(
+                    Scope {
+                        selection: Some(Arc::new(paths)),
+                        ..Default::default()
+                    },
+                    Some(first),
+                );
+            }
+        }
+    }
+
+    fn request_scope(&mut self, scope: Scope, first: Option<PathBuf>) {
+        if first == self.file || !self.guard_edits(Destination::Scope(scope.clone(), first.clone()))
+        {
+            self.apply_scope(scope, first);
+        }
+    }
+    pub(super) fn apply_scope(&mut self, scope: Scope, first: Option<PathBuf>) {
+        self.browse.scope = scope;
+        self.reference = None;
+        if let Some(paths) = self.browse.scope.selection.as_ref() {
+            self.folder = paths.first().and_then(|p| p.parent()).map(Path::to_owned);
+            if first.is_some() {
+                self.entries = paths.iter().cloned().map(Entry::selected).collect();
+                self.update_pick_state();
+            }
+        } else if let Some(folder) = first
+            .as_deref()
+            .or(self.file.as_deref())
+            .and_then(Path::parent)
+            .map(Path::to_owned)
+            .or(self.folder.clone())
+        {
+            self.folder = Some(folder);
+        }
+        self.refresh_folder();
+        if let Some(path) = first
+            && self.file.as_ref() != Some(&path)
+        {
+            self.load_file(path, TransitionStyle::Instant, true);
+        }
+    }
+    pub(super) fn clear_scope(&mut self) {
+        self.apply_scope(Scope::default(), self.file.clone());
+    }
+    pub(super) fn picked(&self) -> bool {
+        self.file
+            .as_ref()
+            .is_some_and(|p| self.browse.picks.contains(p))
+    }
+    pub(super) fn toggle_pick(&mut self) {
+        // In Picks Only, unmarking the current photo can also navigate away.
+        // Cancel must leave both the mark and the edit intact.
+        let next = if self.picked() && self.browse.scope.filter.picks {
+            self.neighbor(true).or_else(|| self.neighbor(false))
+        } else {
+            None
+        };
+        if let Some(path) = &next
+            && self.guard_edits(Destination::Unpick(path.clone()))
+        {
+            return;
+        }
+        self.apply_pick(next);
+    }
+    pub(super) fn apply_pick(&mut self, next: Option<PathBuf>) {
+        let Some(path) = self.file.clone().filter(|_| self.picture.is_some()) else {
+            return;
+        };
+        let remove = self.picked();
+        if let Err(error) = self.browse.update_pick(&path, (!remove).then_some(&path)) {
+            self.report(Err(error.to_string()));
+            return;
+        }
+        self.update_pick_state();
+        self.browse.note = Some((if remove { "Unpick" } else { "Picked" }, Instant::now()));
+        if self.browse.scope.filter.picks {
+            if let Some(next) = next {
+                self.load_file(next, TransitionStyle::Instant, true);
+            } else if remove {
+                // Keep a multi-file selection and any other active filters.
+                self.browse.scope.filter.picks = false;
+            }
+            self.refresh_folder();
+        }
+    }
+    pub(super) fn toggle_picks_only(&mut self) {
+        let mut scope = self.browse.scope.clone();
+        scope.filter.picks = !scope.filter.picks;
+        self.request_scope(scope, None);
+    }
+    pub(super) fn update_pick_state(&mut self) {
+        self.browse.has_picks = !self.browse.picks.is_empty()
+            && self
+                .entries
+                .iter()
+                .any(|entry| !entry.directory && self.browse.picks.contains(&entry.path));
+    }
+    pub(super) fn can_batch(&self) -> bool {
+        self.browse.has_picks
+            || (self.browse.scope.active() && self.entries.last().is_some_and(|e| !e.directory))
+    }
+    pub(super) fn picked_files(&self) -> Vec<PathBuf> {
+        self.entries
+            .iter()
+            .filter(|e| !e.directory && self.browse.picks.contains(&e.path))
+            .map(|e| e.path.clone())
+            .collect()
+    }
+    pub(super) fn show_filter(&mut self, ctx: &egui::Context) {
+        let Some(filter) = self.browse.draft.as_mut() else {
+            return;
+        };
+        let mut apply = false;
+        let mut reset = false;
+        let dialog = egui::Modal::new("filter".into())
+            .frame(crate::theme::floating(ctx).inner_margin(16))
+            .show(ctx, |ui| {
+                ui.set_width(330.);
+                ui.heading(tr("Filter"));
+                ui.add_space(6.);
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut filter.name)
+                            .hint_text(tr("Search filenames…"))
+                            .desired_width(210.),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut filter.ext)
+                            .hint_text(".jpg")
+                            .desired_width(84.),
+                    );
+                });
+                ui.horizontal_wrapped(|ui| {
+                    for shape in [Shape::All, Shape::Landscape, Shape::Portrait, Shape::Square] {
+                        ui.selectable_value(&mut filter.shape, shape, tr(shape.label()));
+                    }
+                });
+                ui.checkbox(&mut filter.picks, tr("Show Picks Only"));
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    apply = ui.button(tr("Apply")).clicked()
+                        || ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    reset = ui.button(tr("Reset")).clicked();
+                    if ui.button(tr("Cancel")).clicked() {
+                        ui.close();
+                    }
+                });
+            });
+        if reset || apply {
+            let mut scope = self.browse.scope.clone();
+            scope.filter = if reset {
+                Filter::default()
+            } else {
+                filter.clone()
+            };
+            self.browse.draft = None;
+            self.request_scope(scope, None);
+        } else if dialog.should_close() {
+            self.browse.draft = None;
+        }
+    }
+    pub(super) fn start_filter(&mut self) {
+        self.browse.draft = Some(self.browse.scope.filter.clone());
+    }
+    pub(super) fn selection_bar(&mut self, ui: &mut egui::Ui) {
+        if self.browse.scope.active() {
+            ui.horizontal_wrapped(|ui| {
+                let count = self.entries.len() - self.entries.partition_point(|e| e.directory);
+                if ui
+                    .small_button(format!("{} · {count}   ×", tr(self.browse.scope.label())))
+                    .on_hover_text(tr("Show All"))
+                    .clicked()
+                {
+                    self.clear_scope();
+                }
+                if count == 0 {
+                    ui.weak(tr("No matching images"));
+                }
+            });
+        }
+    }
+    pub(super) fn picks_menu(&mut self, ui: &mut egui::Ui) {
+        use crate::chrome::{Icon, menu_item, submenu};
+        submenu(ui, Icon::OpenFolder, "Picks", |ui| {
+            ui.set_min_width(192.);
+            if menu_item(
+                ui,
+                Icon::OpenImage,
+                if self.picked() { "Unpick" } else { "Pick" },
+                self.picture.is_some(),
+                "P",
+            ) {
+                self.toggle_pick();
+            }
+            if menu_item(
+                ui,
+                Icon::OpenFolder,
+                if self.browse.scope.filter.picks {
+                    "Show All"
+                } else {
+                    "Show Picks Only"
+                },
+                self.folder.is_some(),
+                "",
+            ) {
+                self.toggle_picks_only();
+            }
+            if menu_item(ui, Icon::Copy, "Copy Picks to…", self.browse.has_picks, "") {
+                self.start_copy_picks();
+            }
+            if menu_item(ui, Icon::SaveAs, "Batch export…", self.can_batch(), "") {
+                self.open_batch();
+            }
+            if menu_item(ui, Icon::OpenFolder, "Filter", self.folder.is_some(), "") {
+                self.start_filter();
+            }
+        });
+    }
+    pub(super) fn clear_recents(&mut self) {
+        if let Err(e) = self.recents.clear() {
+            self.report(Err(e.to_string()));
+        }
+    }
+    pub(super) fn record_history(&mut self, path: &Path) {
+        if !self.browse.private {
+            self.folder_places.record(path);
+            if let Err(e) = self.recents.record(path) {
+                eprintln!("Could not update recent images: {e}");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{OpenQueue, i18n::Language};
+    use image::RgbaImage;
+
+    fn photo(dir: &Path, name: &str, w: u32, h: u32) -> PathBuf {
+        let path = dir.join(name);
+        RgbaImage::new(w, h).save(&path).unwrap();
+        path
+    }
+    #[test]
+    fn picks_merge_across_windows_and_survive_rename() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = Some(dir.path().join("picks"));
+        let mut first = Browse::from_store(file.clone());
+        let mut second = Browse::from_store(file.clone());
+        let a = dir.path().join("Şehir 1.jpg");
+        let b = dir.path().join("Other.png");
+        let c = dir.path().join("City.jpg");
+        first.update_pick(&a, Some(&a)).unwrap();
+        second.update_pick(&b, Some(&b)).unwrap();
+        first.update_pick(&a, Some(&c)).unwrap();
+        assert_eq!(
+            *Browse::from_store(file.clone()).picks,
+            HashSet::from([b.clone(), c.clone()])
+        );
+        second.update_pick(&b, None).unwrap();
+        assert_eq!(*Browse::from_store(file).picks, HashSet::from([c]));
+    }
+    #[test]
+    fn filters_intersect_and_multiple_files_keep_their_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = photo(dir.path(), "River 10.png", 4, 2);
+        let b = photo(dir.path(), "river 2.png", 2, 4);
+        let c = photo(dir.path(), "Street.png", 4, 4);
+        let mut scope = Scope::default();
+        let picks = HashSet::from([a.clone(), c.clone()]);
+        let scan = |s: &Scope| {
+            s.scan(dir.path(), work::Sort::Name, &picks, || false)
+                .unwrap()
+                .into_iter()
+                .map(|e| e.path)
+                .collect::<Vec<_>>()
+        };
+        scope.filter.name = "RIVER".into();
+        scope.filter.ext = ".PNG".into();
+        assert_eq!(scan(&scope), [b.clone(), a.clone()]);
+        scope.filter.shape = Shape::Portrait;
+        assert_eq!(scan(&scope), std::slice::from_ref(&b));
+        scope.filter.picks = true;
+        assert!(scan(&scope).is_empty());
+        scope.filter = Filter {
+            picks: true,
+            ..Default::default()
+        };
+        scope.selection = Some(Arc::new(vec![c.clone(), b, a.clone()]));
+        assert_eq!(scan(&scope), [c, a]);
+    }
+    #[test]
+    fn selection_keys_picks_comparison_and_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        v.browse.private = true;
+        let a = photo(dir.path(), "a.png", 20, 10);
+        let b = photo(dir.path(), "b.png", 12, 13);
+        let c = photo(dir.path(), "c.png", 4, 6);
+        v.open_paths(vec![a.clone(), b.clone(), a.clone(), c.clone()]);
+        let wait = |v: &mut Viewer| {
+            let start = Instant::now();
+            while v.loading {
+                v.receive(&ctx);
+                assert!(start.elapsed() < Duration::from_secs(5));
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            assert!(!v.error, "{}", v.status);
+        };
+        let key = |v: &mut Viewer, k: egui::Key| {
+            let event = egui::Event::Key {
+                key: k,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            };
+            let _ = ctx.run(
+                egui::RawInput {
+                    events: vec![event],
+                    ..Default::default()
+                },
+                |ctx| v.shortcuts(ctx),
+            );
+            wait(v);
+        };
+        wait(&mut v);
+        assert_eq!(v.image_position(), Some((1, 3)));
+        key(&mut v, egui::Key::P);
+        assert_eq!(v.picked_files(), std::slice::from_ref(&a));
+        key(&mut v, egui::Key::End);
+        assert_eq!(v.file.as_ref(), Some(&c));
+        key(&mut v, egui::Key::Home);
+        assert!(v.picked());
+        v.toggle_comparison();
+        wait(&mut v);
+        assert_eq!(v.file.as_ref(), Some(&b));
+        v.keep_winner();
+        wait(&mut v);
+        assert_eq!(v.reference.as_ref().unwrap().name, "b.png");
+        assert_eq!(v.file.as_ref(), Some(&c));
+        assert!(v.recents.paths().is_empty());
+        v.browse.private = false;
+        v.record_history(&b);
+        v.clear_recents();
+        assert!(v.recents.paths().is_empty());
+        assert!(v.browse.picks.contains(&a));
+    }
+    #[test]
+    fn filtering_and_unpicking_respect_edits_and_preserve_multi_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        let a = photo(dir.path(), "a.png", 10, 10);
+        let b = photo(dir.path(), "b.png", 20, 10);
+        let c = photo(dir.path(), "c.png", 10, 20);
+        let settle = |v: &mut Viewer, expected: usize| {
+            let start = Instant::now();
+            while v.loading || v.entries.len() != expected {
+                v.receive(&ctx);
+                assert!(start.elapsed() < Duration::from_secs(5));
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        };
+        v.open_paths(vec![a.clone(), c.clone(), b.clone()]);
+        settle(&mut v, 3);
+        v.toggle_pick();
+        v.open_file(b.clone());
+        settle(&mut v, 3);
+        v.toggle_pick();
+        v.open_file(c.clone());
+        settle(&mut v, 3);
+        v.canvas.rotate_by(90.);
+        v.toggle_picks_only();
+        assert!(v.pending_leave.is_some());
+        v.continue_leaving(&ctx);
+        settle(&mut v, 2);
+        assert_eq!(v.canvas.angle, 0.);
+        assert!(v.picked());
+        let current = v.file.clone();
+        v.canvas.rotate_by(90.);
+        v.toggle_pick();
+        assert!(v.pending_leave.is_some());
+        v.cancel_leaving();
+        assert!(v.picked());
+        assert_eq!(v.canvas.angle, 90.);
+        v.toggle_pick();
+        v.continue_leaving(&ctx);
+        settle(&mut v, 1);
+        assert_ne!(v.file, current);
+        assert!(v.picked());
+        v.toggle_pick();
+        settle(&mut v, 3);
+        assert!(!v.browse.scope.filter.picks);
+        assert_eq!(v.entries[1].path, c);
+        v.toggle_picks_only();
+        settle(&mut v, 0);
+        v.toggle_pick();
+        settle(&mut v, 1);
+        assert!(v.picked());
+    }
+
+    #[test]
+    fn live_folder_updates_advance_only_clean_images() {
+        let temp = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        let a = photo(temp.path(), "First.png", 8, 4);
+        let b = photo(temp.path(), "Second.png", 3, 4);
+        v.open_file(a.clone());
+        let settle = |v: &mut Viewer, expected: usize| {
+            let start = Instant::now();
+            while v.loading || v.entries.len() != expected {
+                v.receive(&ctx);
+                v.watch_tick(&ctx);
+                assert!(
+                    start.elapsed() < Duration::from_secs(6),
+                    "watcher missing a change, found {}",
+                    v.entries.len()
+                );
+                std::thread::sleep(Duration::from_millis(15));
+            }
+        };
+        settle(&mut v, 2);
+        let _c = photo(temp.path(), "Third.png", 8, 6);
+        settle(&mut v, 3);
+        std::fs::remove_file(&a).unwrap();
+        settle(&mut v, 2);
+        assert_eq!(v.file.as_ref(), Some(&b));
+        v.canvas.rotate_by(90.);
+        std::fs::remove_file(&b).unwrap();
+        settle(&mut v, 1);
+        assert_eq!(v.file.as_ref(), Some(&b));
+        assert_eq!(v.canvas.angle, 90.);
+    }
+
+    #[test]
+    fn locale_matches_regions_and_defaults_to_english() {
+        assert_eq!(Language::from_locale("pt_BR.UTF-8"), Language::Portuguese);
+        assert_eq!(Language::from_locale("tr-TR"), Language::Turkish);
+        assert_eq!(Language::from_locale("xx"), Language::English);
+    }
+}

@@ -1,21 +1,22 @@
 [package]
 name = "seyir"
-version = "2.3.0"
+version = "2.6.0"
 edition = "2024"
 rust-version = "1.93"
 description = "A fast, folder-first image viewer for macOS and Windows"
 
 [dependencies]
+sys-locale = "=0.3.2"
 arabic_reshaper = "=0.4.2"
 arboard = "=3.7.0"
 chrono = "=0.4.45"
 crc32fast = "=1.5.2"
 directories = "=6.0.0"
 muda = { version = "=0.22.0", default-features = false }
-eframe = { version = "=0.33.3", default-features = false, features = ["wgpu", "default_fonts", "accesskit"] }
+eframe = { version = "=0.33.3", default-features = false, features = ["wgpu", "persistence", "default_fonts", "accesskit"] }
 fastrand = "=2.5.0"
 flate2 = "=1.1.10"
-image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp", "bmp", "tiff", "gif", "ico", "pnm", "tga", "dds", "hdr", "ff"] }
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp", "bmp", "tiff", "gif", "ico", "pnm", "tga", "dds", "hdr", "ff", "exr", "qoi"] }
 resvg = { version = "=0.45.1", default-features = false, features = ["text", "raster-images", "system-fonts"] }
 rfd = { version = "=0.17.2", default-features = false }
 roxmltree = "=0.20.0"
@@ -43,6 +44,9 @@ windows = { version = "=0.61.3", features = ["ApplicationModel", "Foundation", "
 
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "=3.0.12"
+
+[dev-dependencies]
+png = "=0.18.1"
 
 [profile.dev]
 debug = "line-tables-only"

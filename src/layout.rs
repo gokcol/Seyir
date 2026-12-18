@@ -147,10 +147,18 @@ impl ThumbnailSize {
 
 impl Preferences {
     pub(crate) fn load() -> Self {
-        preference_path()
-            .as_deref()
-            .map(Self::load_at)
-            .unwrap_or_default()
+        let Some(path) = preference_path() else {
+            return Self::default();
+        };
+        if path.exists() {
+            return Self::load_at(&path);
+        }
+        Self {
+            language: sys_locale::get_locale()
+                .map(|v| crate::i18n::Language::from_locale(&v))
+                .unwrap_or_default(),
+            ..Self::default()
+        }
     }
 
     pub(crate) fn save(self) -> io::Result<()> {

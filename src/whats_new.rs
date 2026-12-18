@@ -14,10 +14,17 @@ use std::{
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const TITLE: &str = "What’s new";
 const LANGUAGES: &str = "Choose from 17 languages";
-const HIGHLIGHTS: [(Glyph, &str); 3] = [
-    (Glyph::Image, "Press T to show or hide thumbnails."),
-    (Glyph::Resize, "Double-tap to zoom in or fit the photo."),
-    (Glyph::Folder, "Large folders are sorted in the background."),
+const HIGHLIGHTS: [(Glyph, &str); 4] = [
+    (Glyph::Check, "Press P to pick photos as you browse."),
+    (
+        Glyph::Image,
+        "Press C to compare. Hold B for the pinned photo.",
+    ),
+    (Glyph::Export, "Export several photos at once."),
+    (
+        Glyph::Play,
+        "Play animated PNGs and open EXR and QOI images.",
+    ),
 ];
 
 #[derive(Default)]
@@ -98,54 +105,128 @@ pub(super) enum Action {
     Language,
 }
 
-/// Used on the start screen and permanently available in Settings → Updates.
+/// A small landscape in the colours of the Seyir icon. Painted at the
+/// viewport's scale so it stays crisp on high-density screens.
+fn skyline(ui: &Ui, rect: egui::Rect, ink: egui::Color32) {
+    use egui::{Color32, Shape, Stroke};
+    let p = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+    let point = |x: f32, y: f32| rect.left_top() + vec2(rect.width() * x, rect.height() * y);
+    let gold = if ui.visuals().dark_mode {
+        Color32::from_rgb(251, 188, 109)
+    } else {
+        Color32::from_rgb(246, 150, 62)
+    };
+    let sun = point(0.61, 0.39);
+    p.circle_filled(sun, 16., gold.gamma_multiply(0.14));
+    p.circle_filled(sun, 11., gold);
+    let ridge = |x, y, span, colour| {
+        p.add(Shape::convex_polygon(
+            vec![point(x - span, 1.), point(x, y), point(x + span, 1.)],
+            colour,
+            Stroke::NONE,
+        ));
+    };
+    ridge(0.34, 0.28, 0.34, ink.gamma_multiply(0.28));
+    ridge(0.76, 0.49, 0.24, ink.gamma_multiply(0.53));
+    ridge(0.5, 0.55, 0.5, ink.gamma_multiply(0.88));
+    for (x, y) in [(0.08, 0.35), (0.88, 0.16)] {
+        let pt = point(x, y);
+        p.line_segment([pt - vec2(0., 3.), pt + vec2(0., 3.)], (1.3, ink));
+        p.line_segment([pt - vec2(3., 0.), pt + vec2(3., 0.)], (1.3, ink));
+    }
+}
+
+/// Also available under Settings → Updates.
 pub(super) fn card(ui: &mut Ui, dismissible: bool) -> Action {
+    use egui::Color32;
     let mut action = Action::None;
-    let accent = ui.visuals().selection.stroke.color;
     let base = ui.visuals().window_fill();
-    let ink = ui.visuals().text_color();
-    let (tint, color) = crate::theme::selected_tool_colors(base, accent, ink);
+    let dark = ui.visuals().dark_mode;
+    let accents = if dark {
+        [
+            Color32::from_rgb(104, 222, 201),
+            Color32::from_rgb(176, 166, 255),
+            Color32::from_rgb(255, 186, 116),
+            Color32::from_rgb(131, 191, 255),
+        ]
+    } else {
+        [
+            Color32::from_rgb(0, 112, 104),
+            Color32::from_rgb(95, 74, 188),
+            Color32::from_rgb(157, 82, 13),
+            Color32::from_rgb(39, 95, 172),
+        ]
+    };
     let width = ui.available_width().min(384.);
     ui.allocate_ui_with_layout(vec2(width, 0.), Layout::top_down(Align::Min), |ui| {
         ui.set_width(width);
         egui::Frame::new()
             .fill(base)
-            .stroke(egui::Stroke::new(1.0_f32, base.lerp_to_gamma(accent, 0.32)))
-            .corner_radius(13)
-            .inner_margin(egui::Margin::symmetric(14, 11))
+            .stroke(egui::Stroke::new(
+                1.0_f32,
+                base.lerp_to_gamma(accents[0], 0.28),
+            ))
+            .corner_radius(17)
+            .inner_margin(egui::Margin::symmetric(14, 12))
             .show(ui, |ui| {
                 ui.set_width((width - 30.).max(1.));
-                ui.spacing_mut().item_spacing = vec2(8., 6.);
+                ui.spacing_mut().item_spacing = vec2(9., 8.);
                 ui.horizontal(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(vec2(24., 24.), egui::Sense::hover());
-                    ui.painter().rect_filled(rect, 7, tint);
-                    panel_ui::glyph(ui, rect.shrink(3.), Glyph::Enhance, color);
-                    ui.label(RichText::new(tr(TITLE)).size(16.).strong());
-                    ui.label(RichText::new(VERSION).color(color).strong());
-                    if dismissible {
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if panel_ui::browser_action(ui, Glyph::Close, "Dismiss").clicked() {
-                                action = Action::Dismiss;
-                            }
-                        });
+                    let available = ui.available_width();
+                    let reserve = if dismissible { 38. } else { 0. };
+                    let title = tr(TITLE);
+                    let font =
+                        crate::theme::caption_size(ui, title, 20., available - reserve - 68.);
+                    ui.vertical(|ui| {
+                        ui.set_width((available - reserve - 80.).max(100.));
+                        ui.spacing_mut().item_spacing.y = 3.;
+                        ui.label(RichText::new(title).size(font).strong());
+                        ui.label(
+                            RichText::new(format!("SEYIR   /   {VERSION}"))
+                                .size(11.)
+                                .color(accents[0])
+                                .strong(),
+                        );
+                    });
+                    let space = (ui.available_width() - reserve).max(0.);
+                    let (rect, _) = ui.allocate_exact_size(vec2(space, 44.), egui::Sense::hover());
+                    if space > 32. {
+                        skyline(ui, rect, accents[0]);
+                    }
+                    if dismissible
+                        && panel_ui::browser_action(ui, Glyph::Close, "Dismiss").clicked()
+                    {
+                        action = Action::Dismiss;
                     }
                 });
+                ui.separator();
+                for ((icon, key), tone) in HIGHLIGHTS.into_iter().zip(accents) {
+                    ui.horizontal(|ui| {
+                        let (rect, _) =
+                            ui.allocate_exact_size(vec2(30., 30.), egui::Sense::hover());
+                        ui.painter()
+                            .rect_filled(rect, 10, base.lerp_to_gamma(tone, 0.15));
+                        panel_ui::glyph(ui, rect.shrink(5.), icon, tone);
+                        ui.vertical(|ui| {
+                            let text = ui.painter().layout(
+                                tr(key).to_owned(),
+                                egui::TextStyle::Body.resolve(ui.style()),
+                                ui.visuals().text_color(),
+                                ui.available_width(),
+                            );
+                            ui.add_space(((30. - text.size().y) * 0.5).max(0.));
+                            i18n::paragraph(ui, key, false);
+                        });
+                    });
+                }
                 let language =
-                    egui::Button::new(RichText::new(tr(LANGUAGES)).strong().color(color))
-                        .min_size(vec2(ui.available_width(), 30.))
+                    egui::Button::new(RichText::new(tr(LANGUAGES)).strong().color(accents[0]))
+                        .min_size(vec2(ui.available_width(), 32.))
                         .wrap()
-                        .fill(tint)
-                        .corner_radius(7);
+                        .fill(base.lerp_to_gamma(accents[0], 0.13))
+                        .corner_radius(10);
                 if ui.vertical_centered(|ui| ui.add(language).clicked()).inner {
                     action = Action::Language;
-                }
-                for (icon, text) in HIGHLIGHTS {
-                    ui.horizontal_top(|ui| {
-                        let (rect, _) =
-                            ui.allocate_exact_size(vec2(16., 16.), egui::Sense::hover());
-                        panel_ui::glyph(ui, rect, icon, color);
-                        ui.vertical(|ui| i18n::paragraph(ui, text, false));
-                    });
                 }
             });
     });
@@ -327,7 +408,10 @@ mod tests {
                         );
                     }
                 }
-                assert!(count >= 6, "{language:?}: missing news content");
+                assert!(
+                    count >= HIGHLIGHTS.len() + 3,
+                    "{language:?}: missing news content"
+                );
             }
         }
         Language::English.activate();

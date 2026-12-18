@@ -6,6 +6,9 @@ use std::path::PathBuf;
 pub(super) enum Destination {
     Image(PathBuf, TransitionStyle, bool),
     Folder(PathBuf),
+    Scope(super::browse::Scope, Option<PathBuf>),
+    Unpick(PathBuf),
+    Winner(PathBuf),
     Trash,
     Close,
 }
@@ -64,6 +67,18 @@ impl Viewer {
         match self.pending_leave.take() {
             Some(Destination::Image(path, style, forward)) => self.load_file(path, style, forward),
             Some(Destination::Folder(path)) => self.load_folder(path),
+            Some(Destination::Scope(scope, first)) => {
+                // A filter may leave this file in view. Resolve the previous draft
+                // before the scan decides which matching image to display.
+                if first.is_none()
+                    && let Some(path) = self.file.clone()
+                {
+                    self.load_file(path, TransitionStyle::Instant, true);
+                }
+                self.apply_scope(scope, first);
+            }
+            Some(Destination::Unpick(next)) => self.apply_pick(Some(next)),
+            Some(Destination::Winner(path)) => self.pin_winner(path),
             Some(Destination::Trash) => self.trash_current(ctx),
             Some(Destination::Close) => {
                 self.closing = true;
@@ -174,7 +189,7 @@ impl Viewer {
         } else if save && let Some(image) = self.output_image() {
             self.write_original(ctx, image);
         } else if copy && let Some(image) = self.output_image() {
-            self.pick_export_path(image, Size::Original);
+            self.pick_export_path(image, Size::Original, Default::default());
         } else if response.should_close() {
             self.cancel_leaving();
         }

@@ -378,7 +378,7 @@ mod tests {
             choose(&mut viewer, "Browse for folder…");
             let picker = viewer.picker.as_mut().expect("native folder picker");
             assert!(matches!(picker.kind, PickKind::Destination));
-            picker.file = Box::pin(std::future::ready(choice));
+            picker.file = Box::pin(std::future::ready(choice.map(|path| vec![path])));
             viewer.poll_picker(&ctx);
         }
         settle(&mut viewer);

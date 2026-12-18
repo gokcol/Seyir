@@ -89,7 +89,7 @@ extern "C-unwind" fn open_files(
     {
         // AppKit supplies an NSArray<NSString*> that remains alive for this callback.
         let count: usize = unsafe { msg_send![filenames, count] };
-        for index in 0..count.min(64) {
+        for index in 0..count {
             let filename: *mut AnyObject = unsafe { msg_send![filenames, objectAtIndex: index] };
             if !filename.is_null() {
                 let bytes: *const std::ffi::c_char =

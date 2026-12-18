@@ -14,12 +14,12 @@ use std::{
 
 pub(crate) fn stream(
     path: &Path,
-    gif: bool,
+    format: &str,
     mut emit: impl FnMut(RgbaImage, Duration) -> bool,
 ) -> Result<(), String> {
     let mut file = File::open(path).map_err(super::read_error)?;
     validate_file(file.metadata().map_err(super::read_error)?)?;
-    if !gif {
+    if format == "WebP" {
         // Avoid buffering ordinary WebP photos a second time. Only extended
         // WebP files with the VP8X animation flag can contain ANMF frames.
         let mut header = [0; 21];
@@ -35,11 +35,20 @@ pub(crate) fn stream(
     // Recreate the decoder for each pass instead of retaining all decoded frames.
     loop {
         let input = Cursor::new(bytes.as_slice());
-        let (mut frames, loops, orientation) = if gif {
+        let (mut frames, loops, orientation) = if format == "GIF" {
             let mut decoder = GifDecoder::new(input).map_err(|e| e.to_string())?;
             check(&mut decoder)?;
             let loops = decoder.loop_count();
             (decoder.into_frames(), loops, Orientation::NoTransforms)
+        } else if format == "APNG" {
+            let mut decoder = image::codecs::png::PngDecoder::with_limits(input, decoder_limits())
+                .map_err(|e| e.to_string())?;
+            let (w, h) = decoder.dimensions();
+            super::validate_animation(w, h)?;
+            let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+            let decoder = decoder.apng().map_err(|e| e.to_string())?;
+            let loops = decoder.loop_count();
+            (decoder.into_frames(), loops, orientation)
         } else {
             let mut decoder = WebPDecoder::new(input).map_err(|e| e.to_string())?;
             if !decoder.has_animation() {
@@ -92,6 +101,39 @@ mod tests {
     };
 
     #[test]
+    fn apng_plays_composited_frames_and_static_png_is_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("animated.png");
+        {
+            let mut encoder = png::Encoder::new(File::create(&file).unwrap(), 2, 1);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            encoder.set_animated(2, 1).unwrap();
+            encoder.set_frame_delay(1, 10).unwrap();
+            let mut writer = encoder.write_header().unwrap();
+            writer
+                .write_image_data(&[1, 2, 3, 255, 1, 2, 3, 255])
+                .unwrap();
+            writer
+                .write_image_data(&[4, 5, 6, 255, 4, 5, 6, 255])
+                .unwrap();
+            writer.finish().unwrap();
+        }
+        let first = crate::decode::decode(&file).unwrap();
+        assert_eq!(first.format, "APNG");
+        assert_eq!(first.pixels.get_pixel(0, 0)[0], 1);
+        let mut shown = Vec::new();
+        stream(&file, "APNG", |image, delay| {
+            shown.push((image.get_pixel(0, 0)[0], delay));
+            true
+        })
+        .unwrap();
+        assert_eq!(shown, [(4, Duration::from_millis(100))]);
+        first.pixels.save(&file).unwrap();
+        assert_eq!(crate::decode::decode(&file).unwrap().format, "PNG");
+    }
+
+    #[test]
     fn gif_plays_frame_delays_and_stops_when_the_viewer_leaves() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("test.gif");
@@ -111,7 +153,7 @@ mod tests {
         }
         assert_eq!(crate::decode::decode(&path).unwrap().pixels[(0, 0)][0], 40);
         let mut frames = Vec::new();
-        stream(&path, true, |img, delay| {
+        stream(&path, "GIF", |img, delay| {
             frames.push((img[(0, 0)][0], delay.as_millis()));
             frames.len() < 3
         })
@@ -140,7 +182,7 @@ mod tests {
                 .write_image(&[v, 0, 0], 1, 1, image::ExtendedColorType::Rgb8)
                 .unwrap();
             std::fs::write(&path, &encoded).unwrap();
-            stream(&path, false, |_, _| panic!("unexpected animation")).unwrap();
+            stream(&path, "WebP", |_, _| panic!("unexpected animation")).unwrap();
             let mut frame = vec![0; 16];
             frame[12] = v;
             frame[15] = 2; // Replace the canvas without alpha blending.
@@ -152,7 +194,7 @@ mod tests {
         std::fs::write(&path, bytes).unwrap();
         assert_eq!(crate::decode::decode(&path).unwrap().pixels[(0, 0)][0], 30);
         let mut frames = Vec::new();
-        stream(&path, false, |img, delay| {
+        stream(&path, "WebP", |img, delay| {
             frames.push((img[(0, 0)][0], delay.as_millis()));
             frames.len() < 5
         })

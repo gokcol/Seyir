@@ -76,6 +76,20 @@ languages! {
 }
 
 impl Language {
+    pub(crate) fn from_locale(locale: &str) -> Self {
+        let code = locale.split(['-', '_', '.']).next().unwrap_or_default();
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|lang| {
+                let id = lang.id();
+                id.split_once('-')
+                    .map_or(id, |(base, _)| base)
+                    .eq_ignore_ascii_case(code)
+            })
+            .unwrap_or_default()
+    }
+
     pub(crate) fn activate(self) {
         LANGUAGE.set(self);
     }

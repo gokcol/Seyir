@@ -13,6 +13,14 @@ enum Command {
     OpenImage,
     OpenFolder,
     FindInFolder,
+    Pick,
+    PicksOnly,
+    CopyPicks,
+    Batch,
+    Filter,
+    ShowAll,
+    ClearRecent,
+    Private,
     Save,
     SaveAs,
     Print,
@@ -52,6 +60,32 @@ enum Command {
 impl Command {
     fn label(self, viewer: &Viewer, ctx: &egui::Context) -> &'static str {
         crate::i18n::native(match self {
+            Self::Pick => {
+                if viewer.picked() {
+                    "Unpick"
+                } else {
+                    "Pick"
+                }
+            }
+            Self::PicksOnly => {
+                if viewer.browse.scope.filter.picks {
+                    "Show All"
+                } else {
+                    "Show Picks Only"
+                }
+            }
+            Self::CopyPicks => "Copy Picks to…",
+            Self::Batch => "Batch export…",
+            Self::Filter => "Filter",
+            Self::ShowAll => "Show All",
+            Self::ClearRecent => "Clear Recent Images",
+            Self::Private => {
+                if viewer.browse.private {
+                    "End private browsing"
+                } else {
+                    "Private browsing"
+                }
+            }
             Self::FindInFolder => super::folder_find::TITLE,
             Self::OpenImage => "Open Image…",
             Self::OpenFolder => "Open Folder…",
@@ -144,6 +178,13 @@ impl Command {
             | Self::OpenFolder
             | Self::Settings
             | Self::Playback => true,
+            Self::Pick => picture && !show,
+            Self::PicksOnly | Self::Filter => !show && v.folder.is_some(),
+            Self::ShowAll => !show && v.browse.scope.active(),
+            Self::Batch => !show && v.can_batch(),
+            Self::CopyPicks => !show && v.browse.has_picks,
+            Self::ClearRecent => !v.recents.paths().is_empty(),
+            Self::Private => true,
             Self::FindInFolder => v.can_find_in_folder(),
             Self::Save => v.can_save_image(),
             Self::SaveAs => picture && !v.saving_image,
@@ -177,6 +218,14 @@ impl Command {
         match self {
             Self::OpenImage => v.pick(PickKind::Image),
             Self::OpenFolder => v.pick(PickKind::Folder),
+            Self::Pick => v.toggle_pick(),
+            Self::PicksOnly => v.toggle_picks_only(),
+            Self::CopyPicks => v.start_copy_picks(),
+            Self::Batch => v.open_batch(),
+            Self::Filter => v.start_filter(),
+            Self::ShowAll => v.clear_scope(),
+            Self::Private => v.browse.private = !v.browse.private,
+            Self::ClearRecent => v.clear_recents(),
             Self::FindInFolder => v.start_folder_find(),
             Self::Save => v.confirm_save_image(),
             Self::SaveAs => v.open_export(ExportKind::SaveAs),
@@ -314,9 +363,15 @@ impl MenuBar {
         let file = self.submenu("&File");
         self.add(&file, &[OpenImage, OpenFolder], v, ctx)?;
         file.append(&self.recent_menu)?;
+        let picks = self.submenu("Picks");
+        self.add(&picks, &[Pick, PicksOnly, CopyPicks], v, ctx)?;
+        file.append(&picks)?;
+        let history = self.submenu("History");
+        self.add(&history, &[Private, ClearRecent], v, ctx)?;
+        file.append(&history)?;
         self.add(&file, &[FindInFolder], v, ctx)?;
         file.append(&separator())?;
-        self.add(&file, &[Save, SaveAs], v, ctx)?;
+        self.add(&file, &[Save, SaveAs, Batch], v, ctx)?;
         file.append(&separator())?;
         self.add(&file, &FileAction::ALL.map(Manage), v, ctx)?;
         file.append(&separator())?;
@@ -355,7 +410,7 @@ impl MenuBar {
             ctx,
         )?;
         view.append(&separator())?;
-        self.add(&view, &[Compare, Animation], v, ctx)?;
+        self.add(&view, &[Compare, Animation, Filter, ShowAll], v, ctx)?;
         view.append(&separator())?;
         self.add(
             &view,
@@ -529,7 +584,7 @@ impl Viewer {
         } else if let Some((_, path)) = menu.recent_items.iter().find(|(item, _)| item.id() == id) {
             let path = path.clone();
             self.stop_slideshow(ctx);
-            self.open_file(path);
+            self.open_paths(vec![path]);
         }
     }
 }

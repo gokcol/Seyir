@@ -50,6 +50,10 @@ use unsaved::Destination;
 #[path = "whats_new.rs"]
 mod whats_new;
 
+#[path = "browse.rs"]
+mod browse;
+#[path = "sharing.rs"]
+mod sharing;
 enum Reply {
     Menu(muda::MenuId),
     Image(u64, Result<Loaded, String>),
@@ -91,12 +95,13 @@ enum PickKind {
     Image,
     Folder,
     Destination,
-    SaveAs(ExportImage, Size),
+    SaveAs(ExportImage, Size, output::Sharing),
+    Batch,
 }
 
 struct Picker {
     kind: PickKind,
-    file: Pin<Box<dyn Future<Output = Option<PathBuf>> + Send>>,
+    file: Pin<Box<dyn Future<Output = Option<Vec<PathBuf>>> + Send>>,
 }
 
 #[derive(Clone, Copy)]
@@ -126,6 +131,7 @@ struct ExportOptions {
     file_sizes: Option<resize_panel::FileSizes>,
     image: ExportImage,
     size: Size,
+    sharing: output::Sharing,
 }
 
 struct Slideshow {
@@ -137,6 +143,7 @@ struct Slideshow {
 }
 
 struct Reference {
+    detail: Option<Arc<Decoded>>,
     name: String,
     texture: egui::TextureHandle,
     size: [u32; 2],
@@ -203,7 +210,9 @@ pub struct Viewer {
     replies: mpsc::Receiver<Reply>,
     sender: mpsc::Sender<Reply>,
     decode: Latest<FolderRequest>,
-    folders: Latest<(u64, PathBuf, work::Sort)>,
+    folders: Latest<browse::Scan>,
+    browse: browse::Browse,
+    batch: Option<sharing::Batch>,
     folder_generation: Arc<std::sync::atomic::AtomicU64>,
     nearby: Latest<Vec<PathBuf>>,
     thumbs: Latest<Vec<PathBuf>>,
@@ -297,7 +306,7 @@ impl Viewer {
         );
         let (tx, rx) = mpsc::channel();
         let cache = Arc::new(Mutex::new(ImageCache::default()));
-        let max_side = ctx.input(|i| i.max_texture_side).clamp(1024, 8192) as u32;
+        let max_side = ctx.input(|i| i.max_texture_side).clamp(1024, 4096) as u32;
 
         let decode = {
             let post = post(tx.clone(), ctx.clone());
@@ -312,9 +321,18 @@ impl Viewer {
         let folders = {
             let post = post(tx.clone(), ctx.clone());
             let generation = folder_generation.clone();
-            Latest::start(move |(token, path, sort): (u64, PathBuf, work::Sort)| {
+            // Stat the directory on the existing worker. Unlike change notifications
+            // this works for sandboxed and aliased directories without opening a
+            // recursive watch on the user's home folder. A new token forces a rescan.
+            let mut previous = None;
+            Latest::start(move |(token, path, sort, scope, picks): browse::Scan| {
+                let stamp = path.metadata().ok().and_then(|m| m.modified().ok());
+                if stamp.is_some() && previous == Some((token, stamp)) {
+                    return;
+                }
+                previous = Some((token, stamp));
                 let cancelled = || generation.load(std::sync::atomic::Ordering::Relaxed) != token;
-                let result = work::scan_folder(&path, sort, cancelled);
+                let result = scope.scan(&path, sort, &picks, cancelled);
                 if !cancelled() {
                     post(Reply::Folder(token, result));
                 }
@@ -323,7 +341,7 @@ impl Viewer {
         let nearby = Latest::start(move |paths: Vec<PathBuf>| {
             for path in paths {
                 // Do not speculatively decompress arbitrarily large files.
-                if path.metadata().is_ok_and(|m| m.len() < 12 * 1024 * 1024) {
+                if decode::preloadable(&path) {
                     let _ = ImageCache::load(&cache, &path);
                 }
             }
@@ -363,6 +381,8 @@ impl Viewer {
             review: Default::default(),
             menu_bar: None,
             incoming,
+            browse: browse::Browse::load(),
+            batch: None,
             replies: rx,
             sender: tx,
             decode,
@@ -470,11 +490,8 @@ impl Viewer {
                             }
                             self.status.clear();
                             self.error = false;
-                            if let Some(path) = &self.file {
-                                self.folder_places.record(path);
-                                if let Err(error) = self.recents.record(path) {
-                                    eprintln!("Could not save recent images: {error}");
-                                }
+                            if let Some(path) = self.file.clone() {
+                                self.record_history(&path);
                             }
                             self.prepare_neighbors();
                         }
@@ -486,7 +503,29 @@ impl Viewer {
                 }
                 Reply::Folder(token, result) if token == self.folder_request => match result {
                     Ok(items) => {
+                        let old_index = self.current_index();
                         self.entries = items;
+                        self.update_pick_state();
+                        if self.slideshow.as_ref().is_some_and(|s| s.current.shuffle) {
+                            self.reset_shuffle();
+                        }
+                        if self.current_index().is_none()
+                            && self.file.is_some()
+                            && (old_index.is_some() || self.browse.scope.active())
+                            && !self.image_dialog_open()
+                            && !self.editing_image
+                            && !self.saving_image
+                            && !self.metadata_changed()
+                            && !self.has_pixel_edits()
+                            && self.canvas.angle == 0.
+                            && let Some(e) = self
+                                .entries
+                                .get(old_index.unwrap_or_default())
+                                .filter(|e| !e.directory)
+                                .or_else(|| self.entries.iter().find(|e| !e.directory))
+                        {
+                            self.open_file(e.path.clone());
+                        }
                         self.focus_folder_file = true;
                         self.focus_strip = true;
                         if self.preview_folder_image
@@ -677,6 +716,9 @@ impl Viewer {
         if self.folder.as_ref() == Some(&path) && self.file.is_some() {
             self.favourites.showing_saved = false;
             self.set_browser_visible(true);
+            if self.browse.scope.active() {
+                self.clear_scope();
+            }
             self.refresh_folder();
             self.focus_folder_file = true;
             self.focus_strip = true;
@@ -702,20 +744,33 @@ impl Viewer {
     }
 
     fn index_folder(&mut self, path: PathBuf) {
+        self.browse.scope = Default::default();
         self.folder_find = None;
         self.folder = Some(path);
         self.entries.clear();
+        self.browse.has_picks = false;
         self.preview_folder_image = false;
         self.refresh_folder();
     }
 
     fn refresh_folder(&mut self) {
-        if let Some(path) = &self.folder {
+        if self.folder.is_some() {
             self.folder_request = self.folder_request.wrapping_add(1);
             self.folder_generation
                 .store(self.folder_request, std::sync::atomic::Ordering::Relaxed);
-            self.folders
-                .submit((self.folder_request, path.clone(), self.sort));
+            self.check_folder();
+        }
+    }
+    fn check_folder(&mut self) {
+        if let Some(path) = &self.folder {
+            self.browse.checked = Some(Instant::now());
+            self.folders.submit((
+                self.folder_request,
+                path.clone(),
+                self.sort,
+                self.browse.scope.clone(),
+                self.browse.picks.clone(),
+            ));
         }
     }
 
@@ -755,7 +810,14 @@ impl Viewer {
                 transition
             })
         };
+        if self.browse.scope.active() && !self.scope_has(&path) {
+            self.browse.scope = Default::default();
+            if let Some(parent) = path.parent() {
+                self.index_folder(parent.to_owned());
+            }
+        }
         if let Some(parent) = path.parent()
+            && self.browse.scope.selection.is_none()
             && self.folder.as_deref() != Some(parent)
         {
             self.index_folder(parent.to_owned());
@@ -766,6 +828,7 @@ impl Viewer {
         self.picture = None;
         self.clear_image_edits();
         self.loading = true;
+        self.browse.loading_since = Some(Instant::now());
         self.error = false;
         self.focus_folder_file = true;
         self.focus_strip = true;
@@ -839,6 +902,7 @@ impl Viewer {
             &self.entries[first..],
             self.file.as_deref(),
             &self.thumbnails.images,
+            &self.browse.picks,
             focus,
             self.thumbnail_size.scale(),
         );
@@ -898,7 +962,7 @@ impl Viewer {
             dialog = dialog.set_directory(folder);
         }
         let image = matches!(kind, PickKind::Image);
-        let folder_title = if matches!(kind, PickKind::Destination) {
+        let folder_title = if matches!(kind, PickKind::Destination | PickKind::Batch) {
             "Choose destination folder"
         } else {
             "Open image folder"
@@ -907,15 +971,21 @@ impl Viewer {
             let handle = if image {
                 dialog
                     .set_title(crate::i18n::native("Open image"))
-                    .pick_file()
+                    .pick_files()
                     .await
             } else {
                 dialog
                     .set_title(crate::i18n::native(folder_title))
                     .pick_folder()
                     .await
+                    .map(|f| vec![f])
             };
-            handle.map(|handle| handle.path().to_owned())
+            handle.map(|files| {
+                files
+                    .into_iter()
+                    .map(|h| h.path().to_owned())
+                    .collect::<Vec<_>>()
+            })
         });
         self.picker = Some(Picker { kind, file });
     }
@@ -927,18 +997,26 @@ impl Viewer {
         let wake = Waker::from(Arc::new(Repaint(ctx.clone())));
         if let Poll::Ready(path) = picker.file.as_mut().poll(&mut Context::from_waker(&wake)) {
             let kind = self.picker.take().expect("active picker").kind;
-            if let Some(path) = path {
+            if let Some(paths) = path.filter(|p| !p.is_empty()) {
+                let path = paths[0].clone();
                 match kind {
                     PickKind::Image => {
                         self.stop_slideshow(ctx);
-                        self.open_file(path);
+                        self.open_paths(paths);
                     }
                     PickKind::Folder => {
                         self.stop_slideshow(ctx);
                         self.open_folder(path);
                     }
                     PickKind::Destination => self.transfer_to_folder(ctx, path),
-                    PickKind::SaveAs(image, size) => self.save_as(ctx, image, size, path),
+                    PickKind::SaveAs(image, size, sharing) => {
+                        self.save_as(ctx, image, size, sharing, path)
+                    }
+                    PickKind::Batch => {
+                        if let Some(batch) = &mut self.batch {
+                            batch.start(ctx, path);
+                        }
+                    }
                 }
             } else if matches!(kind, PickKind::SaveAs(..)) {
                 self.cancel_leaving();
@@ -972,6 +1050,11 @@ impl Viewer {
     }
 
     fn image_label(&self, name: &str) -> String {
+        let name = if self.picked() {
+            format!("✓ {name}")
+        } else {
+            name.to_owned()
+        };
         match self.image_position() {
             Some((position, count)) => format!("{name} · {position} {} {count}", tr("of")),
             None => name.to_owned(),
@@ -1301,23 +1384,39 @@ impl Viewer {
                 file_sizes: None,
                 image,
                 size: Size::Original,
+                sharing: Default::default(),
             });
         }
     }
 
-    fn pick_export_path(&mut self, image: ExportImage, size: Size) {
+    fn pick_export_path(&mut self, image: ExportImage, size: Size, sharing: output::Sharing) {
         let stem = image.path.file_stem().unwrap_or_default().to_string_lossy();
         let mut dialog = rfd::AsyncFileDialog::new()
             .set_title(crate::i18n::native("Save image as"))
-            .set_file_name(format!("{stem} copy.png"))
-            .add_filter("Images (PNG, JPEG, WebP)", &["png", "jpg", "jpeg", "webp"]);
+            .set_file_name(format!(
+                "{stem} copy.{}",
+                if sharing.target_kb.is_some() {
+                    "jpg"
+                } else {
+                    "png"
+                }
+            ));
+        dialog = if sharing.target_kb.is_some() {
+            dialog.add_filter("JPEG", &["jpg", "jpeg"])
+        } else {
+            dialog.add_filter("Images (PNG, JPEG, WebP)", &["png", "jpg", "jpeg", "webp"])
+        };
         if let Some(folder) = image.path.parent() {
             dialog = dialog.set_directory(folder);
         }
-        let file =
-            Box::pin(async move { dialog.save_file().await.map(|file| file.path().to_owned()) });
+        let file = Box::pin(async move {
+            dialog
+                .save_file()
+                .await
+                .map(|file| vec![file.path().to_owned()])
+        });
         self.picker = Some(Picker {
-            kind: PickKind::SaveAs(image, size),
+            kind: PickKind::SaveAs(image, size, sharing),
             file,
         });
     }
@@ -1327,11 +1426,16 @@ impl Viewer {
         ctx: &egui::Context,
         image: ExportImage,
         size: Size,
+        sharing: output::Sharing,
         mut target: PathBuf,
     ) {
         let replace = target.extension().is_some() && target.exists();
         if target.extension().is_none() {
-            target.set_extension("png");
+            target.set_extension(if sharing.target_kb.is_some() {
+                "jpg"
+            } else {
+                "png"
+            });
         }
         if image.path == target
             || (replace
@@ -1346,7 +1450,15 @@ impl Viewer {
         self.saving_image = true;
         let post = post(self.sender.clone(), ctx.clone());
         std::thread::spawn(move || {
-            let result = output::save_as(&target, &image.source.pixels, image.angle, size, replace)
+            let result = sharing
+                .export(
+                    &target,
+                    &image.source.pixels,
+                    image.angle,
+                    size,
+                    replace,
+                    (&image.path, &image.original.pixels),
+                )
                 .map(|_| target);
             post(Reply::SavedImage(result, false));
         });
@@ -1368,7 +1480,9 @@ impl Viewer {
             match options.kind {
                 ExportKind::Resize => self.resize_image(ctx, options.image, options.size),
                 ExportKind::Copy => self.copy_image(ctx, options.image, options.size, false),
-                ExportKind::SaveAs => self.pick_export_path(options.image, options.size),
+                ExportKind::SaveAs => {
+                    self.pick_export_path(options.image, options.size, options.sharing)
+                }
             }
         } else if response.should_close() {
             self.export = None;
@@ -1465,6 +1579,8 @@ impl Viewer {
         self.pending_leave.is_some()
             || self.shortcuts_open
             || self.folder_find.is_some()
+            || self.browse.draft.is_some()
+            || self.batch.is_some()
             || self.file_controls.modal_open()
             || self.picker.is_some()
             || self.export.is_some()
@@ -1490,6 +1606,16 @@ impl Viewer {
             && !egui::Popup::is_any_open(ctx)
             && self.slideshow.is_none()
         {
+            if ctx.input(|i| {
+                i.events.iter().any(|event| {
+                    matches!(event, egui::Event::Key {
+                        key: egui::Key::P, pressed: true, repeat: false, modifiers, ..
+                    } if modifiers.is_none())
+                })
+            }) {
+                self.toggle_pick();
+                return;
+            }
             if ctx.input(|i| {
                 i.viewport().fullscreen != Some(true)
                     && i.events.iter().any(|e| {
@@ -1654,9 +1780,28 @@ impl Viewer {
     }
 
     fn browse_with_arrows(&mut self, ctx: &egui::Context) {
-        if ctx.input(|input| input.key_pressed(egui::Key::ArrowLeft)) {
+        if ctx.input(|i| {
+            i.modifiers.is_none()
+                && (i.key_pressed(egui::Key::Home) || i.key_pressed(egui::Key::End))
+        }) {
+            let last = ctx.input(|i| i.key_pressed(egui::Key::End));
+            let mut images = self.entries.iter().filter(|e| !e.directory);
+            if let Some(e) = if last {
+                images.next_back()
+            } else {
+                images.next()
+            } {
+                self.navigate_to(e.path.clone(), last);
+            }
+        } else if ctx.input(|input| {
+            input.key_pressed(egui::Key::ArrowLeft)
+                || input.pointer.button_pressed(egui::PointerButton::Extra1)
+        }) {
             self.navigate(false);
-        } else if ctx.input(|input| input.key_pressed(egui::Key::ArrowRight)) {
+        } else if ctx.input(|input| {
+            input.key_pressed(egui::Key::ArrowRight)
+                || input.pointer.button_pressed(egui::PointerButton::Extra2)
+        }) {
             self.navigate(true);
         }
     }
@@ -1718,6 +1863,9 @@ impl Viewer {
                                 ("Find in this folder", "Cmd+F"),
                                 ("Previous / next", "← / →"),
                                 ("Toggle filmstrip", "T"),
+                                ("Pick", "P"),
+                                ("First image", "Home"),
+                                ("Last image", "End"),
                                 ("Full screen", "F11"),
                                 ("Image menu", "Shift+F10"),
                                 ("Settings", "Cmd+,"),
@@ -1732,6 +1880,7 @@ impl Viewer {
                                 ("Lock zoom while browsing", "Z"),
                                 ("Magnify under pointer", "Hold M"),
                                 ("Compare side by side", "C"),
+                                ("Hold to compare", "B"),
                                 ("Exit comparison", "Esc"),
                                 ("Play / pause animation", "Space"),
                             ],
@@ -2141,6 +2290,18 @@ impl Viewer {
                             .on_hover_text(tr(
                                 "Newest capture first. Photos without an EXIF date appear last.",
                             ));
+                        ui.separator();
+                        if ui.button(tr("Filter")).clicked() {
+                            self.start_filter();
+                            ui.close();
+                        }
+                        if ui
+                            .selectable_label(self.browse.scope.filter.picks, tr("Show Picks Only"))
+                            .clicked()
+                        {
+                            self.toggle_picks_only();
+                            ui.close();
+                        }
                     })
                     .response
                     .on_hover_text(tr("Folder sort order"));
@@ -2247,6 +2408,9 @@ impl Viewer {
                             }
                         }
 
+                        if self.browse.picks.contains(&entry.path) {
+                            gallery::pick_badge(ui, preview);
+                        }
                         let trailing = if entry.directory { 22. } else { 8. };
                         let name_rect = egui::Rect::from_min_max(
                             rect.left_top() + egui::vec2(19. + thumb_side, 0.),
@@ -2340,6 +2504,7 @@ impl Viewer {
             &self.entries,
             self.file.as_deref(),
             &self.thumbnails.images,
+            &self.browse.picks,
             focus,
             self.thumbnail_size.scale(),
         );
@@ -2520,6 +2685,9 @@ impl Viewer {
 }
 
 impl eframe::App for Viewer {
+    fn persist_egui_memory(&self) -> bool {
+        false
+    }
     #[cfg(target_os = "macos")]
     fn raw_input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
         // AppKit can suppress window theme events while a window has a forced appearance.
@@ -2547,29 +2715,29 @@ impl eframe::App for Viewer {
         }
         self.poll_picker(ctx);
         self.receive(ctx);
+        self.watch_tick(ctx);
         // Queue Finder opens and drops while a modal or write owns the current image.
         let ready = !self.image_dialog_open()
             && !self.saving_image
             && !self.info.saving
             && !self.editing_image;
-        let mut next = None;
+        let mut next = Vec::new();
         if let Ok(mut files) = self.incoming.lock() {
-            if let Some(path) = ctx.input(|i| {
-                i.raw
-                    .dropped_files
-                    .iter()
-                    .find_map(|item| item.path.clone())
-            }) {
-                files.push_back(path);
-            }
+            ctx.input(|i| {
+                files.extend(
+                    i.raw
+                        .dropped_files
+                        .iter()
+                        .filter_map(|item| item.path.clone()),
+                )
+            });
             if ready {
-                next = files.pop_front();
-                files.clear();
+                next.extend(files.drain(..));
             }
         }
-        if let Some(path) = next {
+        if !next.is_empty() {
             self.stop_slideshow(ctx);
-            self.open_path(path);
+            self.open_paths(next);
         }
         self.check_close(ctx);
         self.shortcuts(ctx);
@@ -2597,6 +2765,8 @@ impl eframe::App for Viewer {
         } else if self.crop.is_some() {
             self.show_crop(ctx);
         }
+        self.show_batch(ctx);
+        self.show_filter(ctx);
         self.show_folder_find(ctx);
         self.show_file_controls(ctx);
         self.sync_native_menu(ctx);
@@ -3084,6 +3254,28 @@ impl Viewer {
     }
 
     fn image_caption(&self, ui: &egui::Ui, view: egui::Rect, has_status_bar: bool) {
+        if let Some((text, at)) = self.browse.note
+            && at.elapsed() < Duration::from_millis(1100)
+        {
+            let painter = ui.painter().with_clip_rect(view);
+            let galley = painter.layout_no_wrap(
+                tr(text).to_owned(),
+                egui::FontId::proportional(13.),
+                ui.visuals().text_color(),
+            );
+            let rect = egui::Rect::from_center_size(
+                view.center_top() + egui::vec2(0., 29.),
+                galley.size() + egui::vec2(26., 12.),
+            );
+            painter.rect_filled(rect, 14, ui.visuals().window_fill);
+            painter.galley(
+                rect.min + egui::vec2(13., 6.),
+                galley,
+                ui.visuals().text_color(),
+            );
+            ui.ctx()
+                .request_repaint_after(Duration::from_millis(1100).saturating_sub(at.elapsed()));
+        }
         let Some(path) = &self.file else { return };
         let age = self.caption_since.elapsed().as_secs_f32();
         let boundary = self.boundary_hint.filter(|_| age < 2.2);
@@ -3139,7 +3331,9 @@ impl Viewer {
         let (Some((image, texture)), Some(file)) = (&self.picture, &self.file) else {
             return;
         };
+        self.browse.swapped = false;
         self.reference = Some(Reference {
+            detail: (texture.size()[0] < image.pixels.width() as usize).then(|| image.clone()),
             name: path_name(file),
             texture: texture.clone(),
             size: [image.pixels.width(), image.pixels.height()],
@@ -3150,7 +3344,36 @@ impl Viewer {
         }
     }
 
+    fn keep_winner(&mut self) {
+        if self.reference.is_none() || self.picture.is_none() {
+            return;
+        }
+        let Some(path) = self.neighbor(true).or_else(|| self.neighbor(false)) else {
+            return;
+        };
+        if !self.guard_edits(Destination::Winner(path.clone())) {
+            self.pin_winner(path);
+        }
+    }
+
+    fn pin_winner(&mut self, path: PathBuf) {
+        if let (Some(reference), Some((image, texture)), Some(file)) =
+            (&mut self.reference, &self.picture, &self.file)
+        {
+            reference.name = path_name(file);
+            reference.texture = texture.clone();
+            reference.detail =
+                (texture.size()[0] < image.pixels.width() as usize).then(|| image.clone());
+            reference.size = [image.pixels.width(), image.pixels.height()];
+            reference.canvas = self.canvas.clone();
+            self.load_file(path, TransitionStyle::Instant, true);
+        }
+    }
+
     fn image_stage(&mut self, ui: &mut egui::Ui, quiet: bool) {
+        if self.slideshow.is_none() {
+            self.selection_bar(ui);
+        }
         if self.reference.is_none() {
             self.image_pane(ui, quiet);
             return;
@@ -3159,10 +3382,44 @@ impl Viewer {
             && !self.image_dialog_open()
             && !self.settings_open
             && !egui::Popup::is_any_open(ui.ctx());
+        let mut overlay =
+            input && ui.input(|i| i.focused && i.modifiers.is_none() && i.key_down(egui::Key::B));
+        let mut keep = false;
+        let mut end = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.;
+            if ui.small_button(tr("Swap sides")).clicked() {
+                self.browse.swapped = !self.browse.swapped;
+            }
+            overlay |= ui
+                .small_button(tr("Hold to compare"))
+                .on_hover_text("B")
+                .is_pointer_button_down_on();
+            keep = ui
+                .add_enabled(
+                    self.picture.is_some() && self.image_position().is_some_and(|(_, n)| n > 1),
+                    egui::Button::new(tr("Keep winner")).small(),
+                )
+                .clicked();
+            end = ui
+                .small_button(tr("End Compare"))
+                .on_hover_text("Esc")
+                .clicked();
+        });
+        if end {
+            self.reference = None;
+            self.image_pane(ui, quiet);
+            return;
+        }
+        if keep {
+            self.keep_winner();
+        }
         ui.columns(2, |columns| {
-            let [left, right] = columns else { return };
+            let [a, b] = columns else { return };
+            let split = (a.max_rect().right() + b.max_rect().left()) * 0.5;
+            let (left, right) = if self.browse.swapped { (b, a) } else { (a, b) };
             let reference = self.reference.as_mut().unwrap();
-            let split = (left.max_rect().right() + right.max_rect().left()) * 0.5;
+
             left.painter().vline(
                 split,
                 left.max_rect().y_range(),
@@ -3174,21 +3431,14 @@ impl Viewer {
                 )
                 .truncate(),
             );
-            right.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .small_button(tr("End Compare"))
-                        .on_hover_text("Esc")
-                        .clicked()
-                    {
-                        self.reference = None;
-                    }
-                    ui.add(
-                        egui::Label::new(self.file.as_deref().map(path_name).unwrap_or_default())
-                            .truncate(),
-                    );
-                });
-            });
+            right.add(
+                egui::Label::new(if overlay {
+                    reference.name.clone()
+                } else {
+                    self.file.as_deref().map(path_name).unwrap_or_default()
+                })
+                .truncate(),
+            );
             let top = left.cursor().top().max(right.cursor().top());
             left.add_space(top - left.cursor().top());
             right.add_space(top - right.cursor().top());
@@ -3199,7 +3449,10 @@ impl Viewer {
                         .or(i.pointer.hover_pos())
                         .is_some_and(|p| left.max_rect().contains(p))
                 });
-            if left_active {
+            if overlay {
+                self.reference_pane(left, false);
+                self.reference_pane(right, false);
+            } else if left_active {
                 self.reference_pane(left, input);
                 self.image_pane(right, quiet);
             } else {
@@ -3214,10 +3467,17 @@ impl Viewer {
             return;
         };
         reference.canvas.sync_view(&self.canvas);
-        let (response, _, _) =
+        let (response, _, _) = reference.canvas.paint(
+            ui,
+            reference.texture.id(),
+            reference.size,
+            None,
+            input,
             reference
-                .canvas
-                .paint(ui, reference.texture.id(), reference.size, None, input);
+                .detail
+                .as_ref()
+                .map(|image| (&image.pixels, reference.texture.size()[0])),
+        );
         if input && (response.hovered() || response.dragged()) {
             self.canvas.sync_view(&reference.canvas);
         }
@@ -3263,7 +3523,28 @@ impl Viewer {
                 [image.pixels.width(), image.pixels.height()],
                 transition,
                 canvas_input_allowed,
+                (display == texture.id()
+                    && texture.size()[0] < image.pixels.width() as usize
+                    && self.animation.as_ref().is_none_or(|a| a.paused))
+                .then_some((&image.pixels, texture.size()[0])),
             );
+            if self.transition.is_none()
+                && self.browse.loading_since.is_some()
+                && self.reference.is_none()
+                && self.slideshow.is_none()
+            {
+                let t = self.caption_since.elapsed().as_secs_f32() / 0.125;
+                if t < 1. {
+                    ui.painter().rect_filled(
+                        canvas.rect,
+                        0,
+                        crate::theme::canvas(ui.ctx()).gamma_multiply((1. - t).powi(2)),
+                    );
+                    ui.ctx().request_repaint();
+                } else {
+                    self.browse.loading_since = None;
+                }
+            }
             if let Some(session) = &self.light_color {
                 if session.comparing {
                     let badge = egui::Rect::from_min_size(
@@ -3370,7 +3651,7 @@ impl Viewer {
                     .max_height(height)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        ui.add_space((height * 0.5 - 180.).max(6.));
+                        ui.add_space((height * 0.5 - 228.).max(6.));
                         ui.vertical_centered(|ui| {
                             self.open_prompt(ui);
                             ui.add_space(16.);
@@ -3388,8 +3669,14 @@ impl Viewer {
                 ui.add_space((ui.available_height() * 0.5 - 74.).max(0.));
                 ui.vertical_centered(|ui| {
                     if self.loading {
-                        ui.spinner();
-                        ui.label(tr("Opening image…"));
+                        ui.add(egui::Spinner::new().size(24.));
+                        ui.strong(tr("Opening image…"));
+                        if let Some(path) = &self.file {
+                            ui.add(
+                                egui::Label::new(egui::RichText::new(path_name(path)).weak())
+                                    .truncate(),
+                            );
+                        }
                     } else if self.error && self.file.is_some() {
                         ui.label(tr(&self.status));
                     } else {
@@ -3479,12 +3766,18 @@ impl Viewer {
                     return Some(path.to_owned());
                 }
             }
+            ui.separator();
+            if ui.button(tr("Clear Recent Images")).clicked() {
+                self.clear_recents();
+                ui.close();
+            }
+            ui.checkbox(&mut self.browse.private, tr("Private browsing"));
             None
         });
         if let Some(path) = recent.flatten() {
             egui::Popup::close_all(ui.ctx());
             self.stop_slideshow(ui.ctx());
-            self.open_file(path);
+            self.open_paths(vec![path]);
         }
     }
 
@@ -3505,6 +3798,7 @@ impl Viewer {
         ) {
             self.start_folder_find();
         }
+        self.picks_menu(ui);
         ui.separator();
         self.file_management_actions(ui);
         ui.separator();
@@ -3574,6 +3868,7 @@ impl Viewer {
             if menu_item(ui, Icon::Actual, compare, true, "C") {
                 self.toggle_comparison();
             }
+            self.picks_menu(ui);
             if let Some(animation) = &self.animation {
                 let label = if animation.paused {
                     "Play Animation"
@@ -3714,12 +4009,7 @@ fn slideshow_controls(ui: &mut egui::Ui, settings: &mut SlideshowDefaults, id: &
 fn scaled(image: &RgbaImage, maximum: u32) -> RgbaImage {
     let ratio = f64::from(maximum) / f64::from(image.width().max(image.height()));
     let dimension = |size| (f64::from(size) * ratio).round().max(1.) as u32;
-    image::imageops::resize(
-        image,
-        dimension(image.width()),
-        dimension(image.height()),
-        image::imageops::FilterType::Triangle,
-    )
+    image::imageops::thumbnail(image, dimension(image.width()), dimension(image.height()))
 }
 
 fn load_texture(ctx: &egui::Context, label: &str, pixels: &RgbaImage) -> egui::TextureHandle {

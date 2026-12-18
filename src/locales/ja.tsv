@@ -316,3 +316,35 @@ Choose from 17 languages	17 言語から選択
 Press T to show or hide thumbnails.	T キーでサムネイルの表示を切り替えます。
 Double-tap to zoom in or fit the photo.	ダブルタップで拡大と全体表示を切り替えます。
 Large folders are sorted in the background.	大きなフォルダをバックグラウンドで並べ替えます。
+Picks	選別
+Pick	選択
+Unpick	選択を解除
+Picked	選択済み
+Show Picks Only	選んだ写真のみ表示
+Copy Picks to…	選んだ写真をコピー…
+Show All	すべて表示
+Selection	選択項目
+Filter	フィルター
+All	すべて
+Landscape	横長
+Portrait	縦長
+History	履歴
+Clear Recent Images	最近の画像の履歴を消去
+Private browsing	プライベート閲覧
+End private browsing	プライベート閲覧を終了
+Swap sides	左右を入れ替え
+Keep winner	良い方を残す
+Hold to compare	長押しで比較
+Press P to pick photos as you browse.	閲覧中に P キーで写真を選べます。
+Press C to compare. Hold B for the pinned photo.	C で比較を開始。B を長押しして固定した写真を表示します。
+Double-click for actual pixels.	ダブルクリックで原寸表示。
+Batch export…	一括書き出し…
+Sharing	共有
+Email	メール
+Social media	SNS
+Target size	目標サイズ
+Auto size	必要に応じて縮小
+Remove personal metadata	個人情報を含むメタデータを削除
+Uses saved originals. Existing files are skipped.	保存済みの原本を使用し、既存のファイルをスキップします。
+Export several photos at once.	複数の写真をまとめて書き出せます。
+Play animated PNGs and open EXR and QOI images.	アニメーション PNG の再生と EXR、QOI 画像の表示に対応。

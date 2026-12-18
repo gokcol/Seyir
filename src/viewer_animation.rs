@@ -19,7 +19,7 @@ impl Player {
         format: &str,
         max_side: u32,
     ) -> Option<Self> {
-        if !matches!(format, "GIF" | "WebP") {
+        if !matches!(format, "GIF" | "WebP" | "APNG") {
             return None;
         }
         let path = path.to_owned();
@@ -27,7 +27,7 @@ impl Player {
         let format = format.to_owned();
         let (tx, frames) = mpsc::sync_channel(1);
         std::thread::spawn(move || {
-            let result = decode::animation::stream(&path, format == "GIF", |pixels, delay| {
+            let result = decode::animation::stream(&path, &format, |pixels, delay| {
                 let frame = Loaded::new(
                     Arc::new(Decoded {
                         pixels,

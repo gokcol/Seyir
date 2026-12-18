@@ -30,6 +30,7 @@ pub(crate) fn filmstrip(
     entries: &[Entry],
     file: Option<&Path>,
     images: &Images,
+    picks: &std::collections::HashSet<PathBuf>,
     focus: Option<usize>,
     scale: f32,
 ) -> Outcome {
@@ -70,6 +71,7 @@ pub(crate) fn filmstrip(
                 file,
                 images,
                 Card {
+                    picked: picks.contains(&entries[index].path),
                     rect,
                     preview,
                     name,
@@ -85,6 +87,7 @@ pub(crate) fn contact_sheet(
     entries: &[Entry],
     file: Option<&Path>,
     images: &Images,
+    picks: &std::collections::HashSet<PathBuf>,
     focus: Option<usize>,
     scale: f32,
 ) -> Outcome {
@@ -133,6 +136,7 @@ pub(crate) fn contact_sheet(
                     file,
                     images,
                     Card {
+                        picked: picks.contains(&entry.path),
                         rect,
                         preview,
                         name,
@@ -161,6 +165,7 @@ struct Card {
     rect: Rect,
     preview: Rect,
     name: Rect,
+    picked: bool,
 }
 
 impl Outcome {
@@ -173,6 +178,7 @@ impl Outcome {
         card: Card,
     ) {
         let Card {
+            picked,
             rect,
             preview,
             name,
@@ -238,20 +244,8 @@ impl Outcome {
                 panel_ui::glyph(ui, icon, Glyph::Image, visuals.weak_text_color());
             }
         }
-        if selected && preview.width() >= 24.0 {
-            let mark = preview.right_top() + egui::vec2(-9.0, 9.0);
-            painter.circle(
-                mark,
-                7.0,
-                visuals.faint_bg_color,
-                Stroke::new(1.0_f32, line.color),
-            );
-            panel_ui::glyph(
-                ui,
-                Rect::from_center_size(mark, Vec2::splat(13.0)),
-                Glyph::Check,
-                line.color,
-            );
+        if picked {
+            pick_badge(ui, preview);
         }
         panel_ui::clipped_text(ui, name, &entry.name, 11.5, visuals.text_color());
         if response.clicked() {
@@ -263,6 +257,24 @@ impl Outcome {
     }
 }
 
+pub(crate) fn pick_badge(ui: &egui::Ui, preview: Rect) {
+    if preview.width() < 20. {
+        return;
+    }
+    let mark = preview.right_top() + egui::vec2(-7., 7.);
+    ui.painter().circle(
+        mark,
+        7.5,
+        Color32::from_rgb(0, 117, 103),
+        Stroke::new(1.0_f32, Color32::WHITE),
+    );
+    panel_ui::glyph(
+        ui,
+        Rect::from_center_size(mark, Vec2::splat(13.)),
+        Glyph::Check,
+        Color32::WHITE,
+    );
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -285,7 +297,15 @@ mod tests {
             };
             let _ = context.run(input, |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
-                    let result = render(ui, &entries, Some(selected), &cache, Some(84), 1.);
+                    let result = render(
+                        ui,
+                        &entries,
+                        Some(selected),
+                        &cache,
+                        &Default::default(),
+                        Some(84),
+                        1.,
+                    );
                     assert!(result.missing.iter().any(|path| path == selected));
                     assert!(result.missing.len() <= THUMBNAIL_BATCH);
                     assert!(!result.missing.contains(&entries[0].path));

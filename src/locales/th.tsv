@@ -316,3 +316,35 @@ Choose from 17 languages	เลือกได้จาก 17 ภาษา
 Press T to show or hide thumbnails.	กด T เพื่อแสดงหรือซ่อนภาพย่อ
 Double-tap to zoom in or fit the photo.	แตะสองครั้งเพื่อซูมหรือดูเต็มรูป
 Large folders are sorted in the background.	จัดเรียงไฟล์ในโฟลเดอร์ขนาดใหญ่ในเบื้องหลัง
+Picks	รูปที่เลือก
+Pick	เลือก
+Unpick	เลิกเลือก
+Picked	เลือกแล้ว
+Show Picks Only	แสดงเฉพาะรูปที่เลือก
+Copy Picks to…	คัดลอกรูปที่เลือกไปยัง…
+Show All	แสดงทั้งหมด
+Selection	รายการที่เลือก
+Filter	ตัวกรอง
+All	ทั้งหมด
+Landscape	แนวนอน
+Portrait	แนวตั้ง
+History	ประวัติ
+Clear Recent Images	ล้างรายการรูปล่าสุด
+Private browsing	เรียกดูแบบส่วนตัว
+End private browsing	ออกจากการเรียกดูแบบส่วนตัว
+Swap sides	สลับด้าน
+Keep winner	เก็บรูปที่ดีกว่า
+Hold to compare	กดค้างเพื่อเปรียบเทียบ
+Press P to pick photos as you browse.	กด P เพื่อเลือกรูปขณะเรียกดู
+Press C to compare. Hold B for the pinned photo.	กด C เพื่อเปรียบเทียบ กด B ค้างไว้เพื่อดูรูปที่ปักหมุด
+Double-click for actual pixels.	ดับเบิลคลิกเพื่อดูขนาดจริง
+Batch export…	ส่งออกหลายรูป…
+Sharing	การแชร์
+Email	อีเมล
+Social media	โซเชียลมีเดีย
+Target size	ขนาดเป้าหมาย
+Auto size	ลดขนาดภาพหากจำเป็น
+Remove personal metadata	ลบเมทาดาทาส่วนบุคคล
+Uses saved originals. Existing files are skipped.	ใช้ต้นฉบับที่บันทึกไว้และข้ามไฟล์ที่มีอยู่
+Export several photos at once.	ส่งออกหลายรูปพร้อมกัน
+Play animated PNGs and open EXR and QOI images.	เล่นภาพเคลื่อนไหว PNG และเปิดภาพ EXR และ QOI

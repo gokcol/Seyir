@@ -135,6 +135,137 @@ pub(crate) fn encoded_len(image: &RgbaImage, format: Format) -> Result<u64, Stri
     Ok(count.0)
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Sharing {
+    /// Decimal KB, applied to the complete JPEG including embedded metadata.
+    pub target_kb: Option<u32>,
+    pub keep_metadata: bool,
+}
+impl Sharing {
+    pub(crate) fn preset(long_edge: u32, current: (u32, u32)) -> Size {
+        if current.0.max(current.1) <= long_edge {
+            Size::Original
+        } else {
+            Size::Fit {
+                width: long_edge,
+                height: long_edge,
+            }
+        }
+    }
+
+    pub(crate) fn export(
+        self,
+        target: &Path,
+        source: &RgbaImage,
+        angle: f32,
+        size: Size,
+        replace: bool,
+        original: (&Path, &RgbaImage),
+    ) -> Result<(), String> {
+        if self == Self::default() {
+            return save_as(target, source, angle, size, replace);
+        }
+        let format = output_format(target)?;
+        let existing = target_metadata(target)?;
+        if existing.is_some() && !replace {
+            return Err("An image already exists there.".into());
+        }
+        if self.target_kb.is_some() && format != Format::Jpeg {
+            return Err("Choose a .jpg filename for a target file size.".into());
+        }
+        let (embedded, packet) = if self.keep_metadata {
+            let (path, pixels) = original;
+            let source_format = output_format(path)?;
+            let stamp = fs::metadata(path).map_err(file_error)?;
+            let (mut data, packet) = inspect_original(path, &stamp, source_format, pixels)?;
+            // Exports are RGBA. Never force edits back to the original greyscale.
+            data.grayscale = false;
+            if data
+                .icc
+                .as_deref()
+                .is_some_and(|p| p.get(16..20) != Some(b"RGB "))
+            {
+                data.icc = None;
+            }
+            (data, packet)
+        } else {
+            (Embedded::default(), None)
+        };
+        let image = render(source, angle, size)?;
+        let mut encode_copy = |pixels: &RgbaImage, quality: u8| -> Result<Vec<u8>, String> {
+            let mut encoded = Vec::new();
+            encode(
+                format,
+                pixels,
+                Embedded {
+                    quality: Some(quality),
+                    ..embedded.clone()
+                },
+                &mut encoded,
+            )?;
+            if let Some(xmp) = &packet {
+                let mut out = Vec::new();
+                metadata::write_reencoded_xmp(&encoded, xmp, &mut out)?;
+                Ok(out)
+            } else {
+                Ok(encoded)
+            }
+        };
+        let bytes = if let Some(kb) = self.target_kb {
+            fit_jpeg(image, kb as usize * 1000, &mut encode_copy)?
+        } else {
+            encode_copy(&image, 92)?
+        };
+        write_file(target, existing, |out| {
+            out.write_all(&bytes).map_err(file_error)
+        })
+    }
+}
+
+/// At each resolution keep the highest tested quality under the exact byte
+/// ceiling. Only reduce dimensions if the quality floor still misses it.
+fn fit_jpeg(
+    mut pixels: RgbaImage,
+    limit: usize,
+    encode: &mut impl FnMut(&RgbaImage, u8) -> Result<Vec<u8>, String>,
+) -> Result<Vec<u8>, String> {
+    loop {
+        let mut best = None;
+        let mut low = 45u8;
+        let mut high = 94u8;
+        let mut q = high;
+        let mut last_len = 0;
+        while low <= high {
+            let bytes = encode(&pixels, q)?;
+            last_len = bytes.len();
+            if bytes.len() <= limit {
+                best = Some(bytes);
+                low = q + 1;
+            } else {
+                high = q - 1;
+            }
+            q = low + (high.saturating_sub(low)) / 2;
+        }
+        if let Some(bytes) = best {
+            return Ok(bytes);
+        }
+        let edge = pixels.width().max(pixels.height());
+        if edge <= 32 {
+            return Err("The target is too small. Increase it or remove metadata.".into());
+        }
+        let ratio = ((limit as f64 / last_len as f64).sqrt() * 0.93).clamp(0.25, 0.85);
+        let side = ((edge as f64 * ratio) as u32).max(32);
+        pixels = render(
+            &pixels,
+            0.,
+            Size::Fit {
+                width: side,
+                height: side,
+            },
+        )?;
+    }
+}
+
 pub(crate) fn save_as(
     target: &Path,
     source: &RgbaImage,
@@ -223,8 +354,9 @@ fn write_file(
     Ok(())
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Embedded {
+    quality: Option<u8>,
     icc: Option<Vec<u8>>,
     exif: Option<Vec<u8>>,
     grayscale: bool,
@@ -306,6 +438,7 @@ fn inspect_original(
     }
     Ok((
         Embedded {
+            quality: None,
             icc,
             exif,
             grayscale,
@@ -371,7 +504,7 @@ fn encode(
                 )
             };
             write_pixels(
-                JpegEncoder::new_with_quality(output, 92),
+                JpegEncoder::new_with_quality(output, embedded.quality.unwrap_or(92)),
                 &bytes,
                 (width, height),
                 color_type,
@@ -450,6 +583,21 @@ mod tests {
         let packet = b"<xmp>keep this data</xmp>";
         let original = fs::read(&dst).unwrap();
         metadata::write_reencoded_xmp(&original, packet, &mut File::create(&dst).unwrap()).unwrap();
+        for keep_metadata in [false, true] {
+            let copy = folder.path().join(format!("{keep_metadata}.jpg"));
+            Sharing {
+                target_kb: Some(10),
+                keep_metadata,
+            }
+            .export(&copy, &image, 90., Size::Original, false, (&dst, &image))
+            .unwrap();
+            let bytes = fs::read(&copy).unwrap();
+            assert!(bytes.len() <= 10000);
+            assert_eq!(
+                metadata::xmp_for_reencoding(&bytes).unwrap().as_deref(),
+                keep_metadata.then_some(packet.as_slice())
+            );
+        }
         save_original(&dst, &image, &edited, 90.).unwrap();
         assert_eq!(
             image::open(&dst).unwrap().into_rgba8(),

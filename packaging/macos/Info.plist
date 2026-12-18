@@ -29,8 +29,8 @@
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>Seyir</string>
   <key>CFBundleExecutable</key><string>Seyir</string>
-  <key>CFBundleShortVersionString</key><string>2.3.0</string>
-  <key>CFBundleVersion</key><string>21</string>
+  <key>CFBundleShortVersionString</key><string>2.6.0</string>
+  <key>CFBundleVersion</key><string>24</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>CFBundleDocumentTypes</key>
@@ -53,6 +53,8 @@
         <string>pnm</string>
         <string>pam</string>
         <string>ff</string>
+        <string>qoi</string>
+        <string>exr</string>
       </array>
     </dict>
   </array>

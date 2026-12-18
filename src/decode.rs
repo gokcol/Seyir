@@ -30,7 +30,7 @@ pub(crate) const EXTENSIONS: &[&str] = &[
     "jpg", "jpeg", "jfif", "png", "apng", "webp", "gif", "tif", "tiff", "bmp", "ico", "pnm", "pbm",
     "pgm", "ppm", "pam", "tga", "dds", "hdr", "ff", "svg", "svgz", "heic", "heif", "heics", "avif",
     "jp2", "j2k", "jpf", "jpx", "psd", "raw", "dng", "arw", "cr2", "cr3", "nef", "raf", "orf",
-    "rw2", "jxl", "exr",
+    "rw2", "jxl", "exr", "qoi",
 ];
 
 /// For folder browsing only. Explicit opens also detect renamed files by signature.
@@ -61,7 +61,6 @@ pub(crate) fn decode(path: &Path) -> Result<Decoded, String> {
     let exact_format = detected.or_else(|| extension.and_then(ImageFormat::from_extension));
     let native = native_label(&probe, None).or_else(|| match detected {
         Some(ImageFormat::Avif) => Some("AVIF"),
-        Some(ImageFormat::OpenExr) => Some("OpenEXR"),
         // TIFF-based RAW images can include a small ordinary TIFF preview.
         Some(ImageFormat::Tiff) => {
             native_label(&probe, extension).filter(|label| *label == "Camera RAW")
@@ -71,7 +70,20 @@ pub(crate) fn decode(path: &Path) -> Result<Decoded, String> {
     });
     if let Some(label) = native {
         let bytes = read_bounded(reader, MAX_FILE_BYTES)?;
-        return platform_image(&bytes, label).map(|pixels| Decoded {
+        let result = platform_image(&bytes, label);
+        #[cfg(windows)]
+        let result = result.map_err(|error| {
+            if let Some(extension) = match label {
+                "HEIF" | "HEIC" => Some("HEIF Image Extensions"),
+                "Camera RAW" => Some("Raw Image Extension"),
+                "AVIF" => Some("AV1 Video Extension"),
+                _ => None,
+            } {
+                return format!("{label} · Microsoft Store → {extension}\n{error}");
+            }
+            error
+        });
+        return result.map(|pixels| Decoded {
             pixels,
             format: label.into(),
         });
@@ -121,6 +133,35 @@ pub(crate) fn thumbnail(path: &Path, max_edge: u32) -> Result<RgbaImage, String>
         .into_rgba8())
 }
 
+/// A compressed file can still expand to hundreds of megabytes. Only prefetch
+/// raster images whose headers predict a modest memory footprint.
+pub(crate) fn preloadable(path: &Path) -> bool {
+    path.metadata().is_ok_and(|m| m.len() < 12 * 1024 * 1024)
+        && raster_dimensions(path)
+            .is_some_and(|[w, h]| u64::from(w) * u64::from(h) <= 16 * 1024 * 1024)
+}
+
+pub(crate) fn display_dimensions(path: &Path) -> Option<[u32; 2]> {
+    raster_dimensions(path).or_else(|| {
+        let preview = thumbnail(path, 256).ok()?;
+        Some([preview.width(), preview.height()])
+    })
+}
+fn raster_dimensions(path: &Path) -> Option<[u32; 2]> {
+    validate_file(fs::metadata(path).ok()?).ok()?;
+    let mut reader = ImageReader::open(path).ok()?.with_guessed_format().ok()?;
+    reader.limits(decoder_limits());
+    if let Ok(mut decoder) = reader.into_decoder() {
+        let (w, h) = decoder.dimensions();
+        return Some(if decoder.orientation().is_ok_and(|o| o.to_exif() >= 5) {
+            [h, w]
+        } else {
+            [w, h]
+        });
+    }
+    None
+}
+
 fn read_error(error: std::io::Error) -> String {
     format!("Could not read the image. {error}")
 }
@@ -139,11 +180,50 @@ fn decode_raster<R: std::io::BufRead + Seek>(
     reader: R,
     format: ImageFormat,
 ) -> Result<Decoded, String> {
+    if format == ImageFormat::Png {
+        let mut decoder = image::codecs::png::PngDecoder::with_limits(reader, decoder_limits())
+            .map_err(|e| e.to_string())?;
+        if decoder.is_apng().map_err(|e| e.to_string())? {
+            use image::AnimationDecoder;
+            let (w, h) = decoder.dimensions();
+            validate_animation(w, h)?;
+            let orientation = decoder
+                .orientation()
+                .unwrap_or(image::metadata::Orientation::NoTransforms);
+            let frame = decoder
+                .apng()
+                .map_err(|e| e.to_string())?
+                .into_frames()
+                .next()
+                .ok_or("No PNG animation frames")?
+                .map_err(|e| e.to_string())?;
+            let mut image = DynamicImage::ImageRgba8(frame.into_buffer());
+            image.apply_orientation(orientation);
+            return Ok(Decoded {
+                pixels: image.into_rgba8(),
+                format: "APNG".into(),
+            });
+        }
+        return decode_pixels(decoder, format);
+    }
     let mut reader = ImageReader::with_format(reader, format);
     reader.limits(decoder_limits());
-    let mut decoder = reader
+    let decoder = reader
         .into_decoder()
         .map_err(|error| format!("Could not open the {format:?} image. {error}"))?;
+    decode_pixels(decoder, format)
+}
+
+fn validate_animation(w: u32, h: u32) -> Result<(), String> {
+    validate_dimensions(w, h)?;
+    // The APNG compositor uses several canvas-sized buffers in addition to the frame queue.
+    if u64::from(w) * u64::from(h) > 16 * 1024 * 1024 {
+        return Err("Animation exceeds the frame memory limit.".into());
+    }
+    Ok(())
+}
+
+fn decode_pixels(mut decoder: impl ImageDecoder, format: ImageFormat) -> Result<Decoded, String> {
     let (width, height) = decoder.dimensions();
     validate_dimensions(width, height)?;
     if decoder.total_bytes() > MAX_DECODE_BYTES {
@@ -253,7 +333,7 @@ fn native_label(probe: &[u8], extension: Option<&str>) -> Option<&'static str> {
         "psd" => Some("Photoshop (composite)"),
         "raw" | "dng" | "arw" | "cr2" | "cr3" | "nef" | "raf" | "orf" | "rw2" => Some("Camera RAW"),
         "jxl" => Some("JPEG XL"),
-        "exr" => Some("OpenEXR"),
+
         _ => None,
     }
 }
@@ -272,6 +352,8 @@ fn raster_name(format: ImageFormat) -> &'static str {
         ImageFormat::Dds => "DDS",
         ImageFormat::Hdr => "Radiance HDR",
         ImageFormat::Farbfeld => "farbfeld",
+        ImageFormat::OpenExr => "OpenEXR",
+        ImageFormat::Qoi => "QOI",
         _ => "Image",
     }
 }
@@ -395,6 +477,22 @@ fn straight_pixels(width: u32, height: u32, mut pixels: Vec<u8>) -> Result<RgbaI
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn qoi_and_openexr_use_the_bundled_decoders() {
+        let dir = tempfile::tempdir().unwrap();
+        let qoi = dir.path().join("sample.qoi");
+        let exr = dir.path().join("sample.exr");
+        let image = RgbaImage::from_pixel(31, 17, image::Rgba([12, 34, 56, 230]));
+        image.save(&qoi).unwrap();
+        assert_eq!(decode(&qoi).unwrap().pixels, image);
+        DynamicImage::ImageRgba8(image)
+            .into_rgba32f()
+            .save(&exr)
+            .unwrap();
+        assert_eq!(decode(&exr).unwrap().pixels.dimensions(), (31, 17));
+        assert!(recognized_path(&qoi) && recognized_path(&exr));
+    }
 
     #[test]
     fn identifies_native_brands_and_prefers_avif() {

@@ -135,7 +135,29 @@ impl ExportOptions {
         let current = canvas::oriented_size(pixels.dimensions(), self.image.angle);
         // Reserve the preview first, then paint it with this frame's input.
         let resize = matches!(self.kind, ExportKind::Resize);
-        let height = if resize { 146. } else { 128. };
+        let save = matches!(self.kind, ExportKind::SaveAs);
+        if save {
+            ui.horizontal_wrapped(|ui| {
+                for (label, edge) in [("Email", 1280), ("Social media", 2048)] {
+                    if ui.small_button(format!("{} · {edge}", tr(label))).clicked() {
+                        self.size = output::Sharing::preset(edge, current);
+                    }
+                }
+                ui.menu_button(tr("Sharing"), |ui| {
+                    super::sharing::settings(ui, &mut self.sharing);
+                });
+            });
+            if let Some(kb) = self.sharing.target_kb {
+                ui.weak(format!("JPEG ≤ {kb} KB · {}", tr("Auto size")));
+            }
+        }
+        let height = if resize {
+            146.
+        } else if save && ui.ctx().content_rect().height() < 520. {
+            80.
+        } else {
+            128.
+        };
         let (preview, summary) =
             ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
         presets(ui, &mut self.size, current);
