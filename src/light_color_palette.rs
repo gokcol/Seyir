@@ -1143,7 +1143,8 @@ mod tests {
                 .iter()
                 .find_map(|s| match &s.shape {
                     Shape::Text(t) if t.galley.job.text == name => {
-                        Some(t.visual_bounding_rect().center())
+                        // Use the layout box. Glyph bounds depend on the platform font.
+                        Some(t.pos + t.galley.size() * 0.5)
                     }
                     _ => None,
                 })
@@ -1182,9 +1183,9 @@ mod tests {
             .iter()
             .find_map(|s| match &s.shape {
                 Shape::Rect(r)
-                    if (r.rect.center().y - y).abs() < 2.
+                    if (r.rect.center().y - y).abs() < 5.
                         && r.rect.width() > 110.
-                        && r.rect.height() == 5. =>
+                        && (r.rect.height() - 5.).abs() < 0.5 =>
                 {
                     Some(r.rect)
                 }
@@ -1200,8 +1201,8 @@ mod tests {
             .iter()
             .find_map(|s| match &s.shape {
                 Shape::Rect(r)
-                    if r.rect.size() == vec2(18., 16.)
-                        && (r.rect.center().y - label(&out, "Compare").y).abs() < 3. =>
+                    if (r.rect.size() - vec2(18., 16.)).length() < 0.5
+                        && (r.rect.center().y - label(&out, "Compare").y).abs() < 5. =>
                 {
                     Some(r.rect.center())
                 }
@@ -1219,7 +1220,21 @@ mod tests {
         frame(&mut v, vec![Event::PointerMoved(left)]);
         out = frame(&mut v, vec![button(left, false)]);
         assert!(out.shapes.iter().any(|s| matches!(&s.shape,Shape::Mesh(m) if m.texture_id==source && (s.clip_rect.right()-left.x).abs()<1.)));
-        let bar = label(&out, "Warmth") + vec2(45., 22.);
+        let row = label(&out, "Warmth");
+        let bar = out
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                Shape::Mesh(m)
+                    if m.texture_id == egui::TextureId::default() && m.vertices.len() == 6 =>
+                {
+                    let rail = m.calc_bounds();
+                    (rail.width() > 150. && (row.y..row.y + 36.).contains(&rail.center().y))
+                        .then(|| rail.left_center() + vec2(rail.width() * 0.25, 0.))
+                }
+                _ => None,
+            })
+            .expect("warmth rail");
         click(&mut v, bar);
         let warmth = v.light_color.as_ref().unwrap().values.warmth;
         frame(
