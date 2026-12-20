@@ -1038,7 +1038,7 @@ mod tests {
                 "Sharpness" | "Noise reduction" | "Vignette" => 0.,
                 _ => -100.,
             };
-            let x = egui::remap(value as f32, min..=100., rail.x_range().shrink(8.));
+            let x = egui::remap(value as f32, min..=100., rail.x_range());
             assert!(
                 (knob - x).abs() < 1.,
                 "{name} {value} expected {x}, got {knob}"

@@ -344,7 +344,7 @@ impl Session {
     fn preset_strip(&mut self, ui: &mut Ui, compact: bool) {
         let height = if compact { 32. } else { 43. };
         let side = vec2(18., height + 20.);
-        ui.horizontal(|ui| {
+        let page = ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.;
             let width = (ui.available_width() - side.x * 2. - 18.) / 5.;
             let viewport = width * 5. + 12.;
@@ -390,19 +390,30 @@ impl Session {
                         );
                         if let Some(texture) = self.thumbnails.get(i) {
                             egui::Image::new(texture)
-                                .corner_radius(6)
+                                .corner_radius(8)
                                 .paint_at(ui, image);
                         } else {
                             ui.painter()
-                                .rect_filled(image, 6, ui.visuals().selection.bg_fill);
+                                .rect_filled(image, 8, ui.visuals().selection.bg_fill);
                         }
                         let accent = ui.visuals().selection.stroke.color;
                         if selected || response.hovered() || response.has_focus() {
                             ui.painter().rect_stroke(
                                 image.expand(2.),
-                                8,
+                                10,
                                 Stroke::new(if selected { 2.0_f32 } else { 1.0_f32 }, accent),
                                 StrokeKind::Inside,
+                            );
+                        }
+                        if selected {
+                            let center = image.right_top() + vec2(-9., 9.);
+                            ui.painter()
+                                .circle_filled(center, 7., ui.visuals().window_fill);
+                            panel_ui::glyph(
+                                ui,
+                                Rect::from_center_size(center, vec2(14., 14.)),
+                                Glyph::Check,
+                                accent,
                             );
                         }
                         ui.painter().with_clip_rect(rect).text(
@@ -427,17 +438,33 @@ impl Session {
                     }
                 });
             let next = arrow(ui, true);
+            let mut state = scroll.state;
+            let end = (scroll.content_size.x - viewport).max(0.);
             if next || prev {
-                let mut state = scroll.state;
-                state.offset.x = if next {
-                    (scroll.content_size.x - viewport).max(0.)
-                } else {
-                    0.
-                };
+                state.offset.x = if next { end } else { 0. };
                 state.store(ui.ctx(), scroll.id);
                 ui.ctx().request_repaint();
             }
+            (
+                state.offset.x.clamp(0., end),
+                scroll.content_size.x,
+                viewport,
+            )
         });
+        let (offset, total, viewport) = page.inner;
+        if !compact && total > viewport {
+            let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 3.), Sense::hover());
+            let rail = Rect::from_center_size(row.center(), vec2(48., 3.));
+            let scale = rail.width() / total;
+            let visible = Rect::from_min_size(
+                rail.min + vec2(offset * scale, 0.),
+                vec2(viewport * scale, 3.),
+            );
+            ui.painter()
+                .rect_filled(rail, 2, ui.visuals().window_stroke.color);
+            ui.painter()
+                .rect_filled(visible, 2, ui.visuals().selection.stroke.color);
+        }
     }
 
     fn tabs(&mut self, ui: &mut Ui) {
@@ -505,34 +532,52 @@ impl Session {
                 slider(ui, "Blacks", &mut v.blacks, -100, None);
             }
             Tab::Color => {
-                slider(
-                    ui,
-                    "Warmth",
-                    &mut v.warmth,
-                    -100,
-                    Some(([72, 150, 247], [245, 174, 58])),
-                );
-                slider(
-                    ui,
-                    "Tint",
-                    &mut v.tint,
-                    -100,
-                    Some(([39, 177, 114], [218, 96, 190])),
-                );
-                slider(
-                    ui,
-                    "Saturation",
-                    &mut v.saturation,
-                    -100,
-                    Some(([144, 153, 168], [242, 109, 73])),
-                );
-                slider(
-                    ui,
-                    "Vibrance",
-                    &mut v.vibrance,
-                    -100,
-                    Some(([57, 187, 171], [162, 100, 222])),
-                );
+                let rgb = Color32::from_rgb;
+                let visual = ui.visuals();
+                let dark = visual.dark_mode;
+                let neutral = visual
+                    .window_fill
+                    .lerp_to_gamma(visual.text_color(), if dark { 0.46 } else { 0.16 });
+                for (name, value, ramp) in [
+                    (
+                        "Warmth",
+                        &mut v.warmth,
+                        [rgb(71, 123, 240), neutral, rgb(255, 173, 53)],
+                    ),
+                    (
+                        "Tint",
+                        &mut v.tint,
+                        [rgb(25, 183, 130), neutral, rgb(224, 98, 179)],
+                    ),
+                    (
+                        "Saturation",
+                        &mut v.saturation,
+                        [
+                            rgb(146, 156, 170),
+                            if dark {
+                                rgb(165, 129, 118)
+                            } else {
+                                rgb(233, 189, 172)
+                            },
+                            rgb(246, 92, 63),
+                        ],
+                    ),
+                    (
+                        "Vibrance",
+                        &mut v.vibrance,
+                        [
+                            rgb(20, 179, 175),
+                            if dark {
+                                rgb(116, 141, 203)
+                            } else {
+                                rgb(167, 191, 232)
+                            },
+                            rgb(153, 80, 234),
+                        ],
+                    ),
+                ] {
+                    slider(ui, name, value, -100, Some(ramp));
+                }
             }
             Tab::Detail => {
                 slider(ui, "Clarity", &mut v.clarity, -100, None);
@@ -705,7 +750,7 @@ fn repeat_click(ui: &Ui, response: &egui::Response) -> bool {
     })
 }
 
-type Spectrum = Option<([u8; 3], [u8; 3])>;
+type Spectrum = Option<[Color32; 3]>;
 
 fn inline_slider(ui: &mut Ui, name: &str, value: &mut i32, min: i32, colors: Spectrum) {
     control(ui, name, value, min, colors, true)
@@ -717,11 +762,6 @@ fn control(ui: &mut Ui, name: &str, value: &mut i32, min: i32, colors: Spectrum,
     let accent = ui.visuals().selection.stroke.color;
     let strength = name == "Strength";
     let reset = if strength { 100 } else { 0 };
-    let ink = if *value != reset {
-        accent
-    } else {
-        ui.visuals().text_color()
-    };
     let label = ui
         .horizontal(|ui| {
             let size = if inline {
@@ -730,7 +770,7 @@ fn control(ui: &mut Ui, name: &str, value: &mut i32, min: i32, colors: Spectrum,
                 13.
             };
             let label = ui.add(
-                egui::Label::new(RichText::new(tr(name)).size(size).color(ink))
+                egui::Label::new(RichText::new(tr(name)).size(size))
                     .selectable(false)
                     .sense(Sense::click()),
             );
@@ -740,14 +780,29 @@ fn control(ui: &mut Ui, name: &str, value: &mut i32, min: i32, colors: Spectrum,
             if inline {
                 ui.add_space((104. - label.rect.width()).max(0.));
                 let width = (ui.available_width() - 62.).max(44.);
-                track(ui, label.id, value, min, colors, width, reset);
+                track(ui, label.id, value, min, colors, Some(width), reset);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.visuals_mut().override_text_color = Some(if *value == reset {
-                    ui.visuals().weak_text_color()
-                } else {
+                let changed = *value != reset;
+                ui.spacing_mut().interact_size.x = 42.;
+                let visual = ui.visuals_mut();
+                visual.override_text_color = Some(if changed {
                     accent
+                } else {
+                    visual.weak_text_color()
                 });
+                let fill = if changed {
+                    visual
+                        .window_fill
+                        .lerp_to_gamma(accent, if visual.dark_mode { 0.14 } else { 0.10 })
+                } else {
+                    Color32::TRANSPARENT
+                };
+                let idle = &mut visual.widgets.inactive;
+                idle.weak_bg_fill = fill;
+                idle.bg_fill = fill;
+                idle.bg_stroke = Stroke::NONE;
+                idle.corner_radius = 6.into();
                 let number = egui::DragValue::new(value)
                     .range(min..=100)
                     .custom_formatter(move |n, _| {
@@ -766,15 +821,7 @@ fn control(ui: &mut Ui, name: &str, value: &mut i32, min: i32, colors: Spectrum,
         })
         .inner;
     if !inline {
-        track(
-            ui,
-            label.id,
-            value,
-            min,
-            colors,
-            ui.available_width(),
-            reset,
-        );
+        track(ui, label.id, value, min, colors, None, reset);
     }
 }
 
@@ -784,9 +831,11 @@ fn track(
     value: &mut i32,
     min: i32,
     colors: Spectrum,
-    width: f32,
+    inline_width: Option<f32>,
     reset: i32,
 ) {
+    let compact = inline_width.is_some();
+    let width = inline_width.unwrap_or_else(|| ui.available_width());
     let accent = ui.visuals().selection.stroke.color;
     // Keep egui's slider input, keyboard and accessibility behavior. Paint a
     // bipolar track from neutral for light and a spectrum for color controls.
@@ -824,67 +873,133 @@ fn track(
         }
     }
     let rect = response.rect;
-    if *value != reset {
-        ui.painter()
-            .rect_filled(rect.shrink2(vec2(0., 1.)), 6, accent.gamma_multiply(0.075));
-    }
-    let rail = Rect::from_center_size(rect.center(), vec2(rect.width(), 4.));
-    let span = rect.x_range().shrink(rect.height() / 2.5);
+    // Match egui's circular slider bounds so the thumb stays under the pointer.
+    let radius = rect.height() / 2.5;
+    let span = rect.x_range().shrink(radius);
     let x = egui::remap(*value as f32, min as f32..=100., span);
+    let center = pos2(x, rect.center().y);
+    let thickness = match (colors.is_some(), compact) {
+        (true, false) => 8.,
+        (true, true) | (false, false) => 6.,
+        (false, true) => 5.,
+    };
+    let rail = Rect::from_center_size(rect.center(), vec2(span.span(), thickness));
     let painter = ui.painter();
-    if let Some((from, to)) = colors {
-        let mut mesh = egui::Mesh::default();
-        for (point, rgb) in [
-            (rail.left_top(), from),
-            (rail.left_bottom(), from),
-            (rail.right_top(), to),
-            (rail.right_bottom(), to),
-        ] {
-            let [r, g, b] = rgb;
-            mesh.colored_vertex(point, Color32::from_rgb(r, g, b));
+    let visual = ui.visuals();
+    let surface = visual.window_fill;
+    let muted = visual.weak_text_color();
+    let zero = if min == 0 { span.min } else { rect.center().x };
+    let dot = if let Some(ramp) = colors {
+        paint_spectrum(painter, rail, ramp);
+        if *value == 0 {
+            muted
+        } else {
+            ramp[if *value < 0 { 0 } else { 2 }]
         }
-        mesh.add_triangle(0, 1, 2);
-        mesh.add_triangle(2, 1, 3);
-        painter.add(mesh);
     } else {
-        painter.rect_filled(
-            rail,
-            2,
-            ui.visuals()
-                .window_fill
-                .lerp_to_gamma(ui.visuals().text_color(), 0.21),
-        );
-        let zero = if min == 0 { span.min } else { rect.center().x };
+        painter.rect_filled(rail, 3, surface.lerp_to_gamma(visual.text_color(), 0.21));
         painter.rect_filled(
             Rect::from_two_pos(pos2(zero, rail.top()), pos2(x, rail.bottom())),
-            2,
+            3,
             accent,
         );
-    }
-    if min < 0 {
+        accent
+    };
+    let dragging = dragging_slider(&response);
+    if dragging {
+        let divisions = if min < 0 && !compact { 40 } else { 20 };
+        paint_ruler(
+            ui,
+            rail,
+            divisions,
+            colors.is_none().then_some(zero.min(x)..=zero.max(x)),
+        );
+    } else if min < 0 {
         painter.vline(
-            rect.center().x,
+            zero,
             rail.y_range().expand(2.),
-            Stroke::new(1.0_f32, ui.visuals().weak_text_color()),
+            Stroke::new(1.0_f32, muted.gamma_multiply(0.75)),
         );
     }
-    painter.circle(
-        pos2(x, rail.center().y),
-        if response.hovered() || response.has_focus() {
-            7.
-        } else {
-            5.7
-        },
-        if *value != reset {
-            accent
-        } else {
-            ui.visuals().window_fill
-        },
-        Stroke::new(2.0_f32, accent),
-    );
-    if *value != reset {
-        painter.circle_filled(pos2(x, rail.center().y), 2.2, ui.visuals().window_fill);
+
+    let r = radius.min(if compact { 7. } else { 8. });
+    if dragging || response.hovered() || response.has_focus() {
+        painter.circle_filled(
+            center,
+            r + if compact { 1.5 } else { 2. },
+            accent.gamma_multiply(0.24),
+        );
     }
+    painter.circle_filled(
+        center + vec2(0., 1.),
+        r + 0.5,
+        Color32::from_black_alpha(if visual.dark_mode { 70 } else { 34 }),
+    );
+    painter.circle(
+        center,
+        r,
+        Color32::WHITE,
+        Stroke::new(1.0_f32, Color32::from_black_alpha(36)),
+    );
+    painter.circle_filled(center, r * 0.47, dot);
+}
+
+// egui sliders capture on press. Wait for motion, then keep the ruler until
+// release, including when the user pauses or drags back through the origin.
+fn dragging_slider(response: &egui::Response) -> bool {
+    if !response.dragged_by(egui::PointerButton::Primary) {
+        return false;
+    }
+    let moved = response.ctx.input(|i| {
+        i.pointer
+            .total_drag_delta()
+            .is_some_and(|delta| delta.x.abs() >= 1.)
+    });
+    response.ctx.data_mut(|data| {
+        let active = data.get_temp_mut_or_default::<bool>(response.id.with("ruler"));
+        *active = moved || (*active && !response.drag_started());
+        *active
+    })
+}
+
+fn paint_ruler(ui: &Ui, rail: Rect, divisions: i32, filled: Option<std::ops::RangeInclusive<f32>>) {
+    for tick in 0..=divisions {
+        let position = egui::lerp(rail.x_range(), tick as f32 / divisions as f32);
+        let major = tick % 5 == 0;
+        let height = if major { 14. } else { 9. };
+        let ink = if filled
+            .as_ref()
+            .is_some_and(|range| range.contains(&position))
+        {
+            ui.visuals().window_fill
+        } else {
+            ui.visuals().text_color()
+        };
+        ui.painter().vline(
+            position,
+            rail.center().y - height * 0.5..=rail.center().y + height * 0.5,
+            Stroke::new(1.0_f32, ink.gamma_multiply(if major { 0.76 } else { 0.44 })),
+        );
+    }
+}
+
+fn paint_spectrum(painter: &egui::Painter, rail: Rect, colors: [Color32; 3]) {
+    let mut mesh = egui::Mesh::default();
+    for (x, color) in [rail.left(), rail.center().x, rail.right()]
+        .into_iter()
+        .zip(colors)
+    {
+        mesh.colored_vertex(pos2(x, rail.top()), color);
+        mesh.colored_vertex(pos2(x, rail.bottom()), color);
+    }
+    for start in [0, 2] {
+        mesh.add_triangle(start, start + 1, start + 2);
+        mesh.add_triangle(start + 2, start + 1, start + 3);
+    }
+    painter.add(mesh);
+    let radius = rail.height() * 0.5;
+    painter.circle_filled(rail.left_center(), radius, colors[0]);
+    painter.circle_filled(rail.right_center(), radius, colors[2]);
 }
 
 #[cfg(test)]
@@ -893,6 +1008,103 @@ mod tests {
     use super::*;
     use egui::{Event, FullOutput, Key, Modifiers, Shape};
     use std::sync::Arc;
+
+    #[test]
+    fn spectrum_ruler_follows_only_the_dragged_slider_in_both_themes() {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx, crate::layout::Layout::FloatingControls);
+        let photo = Arc::new(Decoded {
+            pixels: image::RgbaImage::new(12, 12),
+            format: "PNG".into(),
+        });
+        let mut palette = Session::new(&ctx, photo, 0.);
+        palette.tab = Tab::Color;
+        let mut previous_neutral = None;
+        for mode in [egui::Theme::Light, egui::Theme::Dark] {
+            ctx.set_theme(mode);
+            for compact in [false, true] {
+                palette.values = Adjustments::default();
+                let mut frame = |events| {
+                    ctx.run(
+                        egui::RawInput {
+                            events,
+                            screen_rect: Some(Rect::from_min_size(
+                                egui::Pos2::ZERO,
+                                vec2(354., 280.),
+                            )),
+                            ..Default::default()
+                        },
+                        |ctx| {
+                            egui::CentralPanel::default()
+                                .show(ctx, |ui| palette.sliders(ui, compact));
+                        },
+                    )
+                };
+                let idle = frame(vec![]);
+                let spectra: Vec<_> = idle
+                    .shapes
+                    .iter()
+                    .filter_map(|s| match &s.shape {
+                        Shape::Mesh(mesh) if mesh.vertices.len() == 6 => Some(mesh),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(spectra.len(), 4);
+                let warmth = spectra[0];
+                let neutral = warmth.vertices[2].color;
+                if !compact {
+                    assert_ne!(previous_neutral, Some(neutral));
+                    previous_neutral = Some(neutral);
+                }
+                let rail = warmth.calc_bounds();
+                let start = rail.center();
+                let end = pos2(start.x + rail.width() / 4., start.y);
+                let press = |pressed| Event::PointerButton {
+                    pos: start,
+                    pressed,
+                    button: egui::PointerButton::Primary,
+                    modifiers: Modifiers::NONE,
+                };
+                let ticks = |out: &FullOutput| {
+                    out.shapes
+                        .iter()
+                        .filter(|s| match &s.shape {
+                            Shape::LineSegment { points: [a, b], .. }
+                                if a.x == b.x && matches!((b.y - a.y).abs(), 9. | 14.) =>
+                            {
+                                assert!(
+                                    ((a.y + b.y) * 0.5 - start.y).abs() < 0.5,
+                                    "ruler leaked into another row"
+                                );
+                                true
+                            }
+                            _ => false,
+                        })
+                        .count()
+                };
+                let count = if compact { 21 } else { 41 };
+                assert_eq!(ticks(&idle), 0);
+                assert_eq!(ticks(&frame(vec![Event::PointerMoved(start)])), 0);
+                assert_eq!(ticks(&frame(vec![press(true)])), 0);
+                assert_eq!(ticks(&frame(vec![])), 0);
+                assert_eq!(ticks(&frame(vec![Event::PointerMoved(end)])), count);
+                assert_eq!(ticks(&frame(vec![])), count);
+                assert_eq!(ticks(&frame(vec![Event::PointerMoved(start)])), count);
+                assert_eq!(ticks(&frame(vec![press(false)])), 0);
+                assert_eq!(ticks(&frame(vec![press(true)])), 0);
+                assert_eq!(ticks(&frame(vec![press(false)])), 0);
+                assert_eq!(
+                    ticks(&frame(vec![Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Line,
+                        delta: vec2(0., 1.),
+                        modifiers: Modifiers::NONE
+                    }])),
+                    0
+                );
+                assert_eq!(palette.values.warmth, 1);
+            }
+        }
+    }
 
     #[test]
     fn palette_strength_histogram_split_and_slider_input_work_together() {
@@ -972,7 +1184,7 @@ mod tests {
                 Shape::Rect(r)
                     if (r.rect.center().y - y).abs() < 2.
                         && r.rect.width() > 110.
-                        && r.rect.height() == 4. =>
+                        && r.rect.height() == 5. =>
                 {
                     Some(r.rect)
                 }
