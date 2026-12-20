@@ -55,6 +55,8 @@ mod culling;
 mod local_edits;
 #[path = "organize.rs"]
 mod organize;
+#[path = "grid_preview.rs"]
+mod preview;
 #[path = "quick_grid.rs"]
 mod quick_grid;
 #[path = "split_view.rs"]
@@ -989,7 +991,12 @@ impl Viewer {
             self.thumbnail_size.scale(),
         );
         self.request_thumbnails(result.missing);
-        if let Some((path, _)) = result.selected {
+        if let Some(hover) = result.hovered_image {
+            self.tools.hover_photo = Some(hover);
+        }
+        if let Some((path, _)) = result.selected
+            && !self.can_peek(ui.ctx())
+        {
             self.open_thumbnail(path, result.origin);
         }
     }
@@ -1751,6 +1758,12 @@ impl Viewer {
                 self.toggle_comparison();
                 return;
             }
+            if self.tools.hover_photo.as_ref().is_some_and(|(_, rect)| {
+                ctx.input(|i| i.pointer.hover_pos().is_some_and(|p| rect.contains(p)))
+            }) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Space))
+            {
+                return;
+            }
             if self.animation.is_some()
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Space))
             {
@@ -1973,7 +1986,7 @@ impl Viewer {
                                 ("Toggle filmstrip", "T"),
                                 ("Pick", "P"),
                                 ("Quick Grid", "G"),
-                                ("Hold to preview", "G → Space"),
+                                ("Hold to preview", "Space"),
                                 ("Smart Review", "R"),
                                 ("Reject", "X"),
                                 ("Undo Review", "Backspace"),
@@ -2478,6 +2491,7 @@ impl Viewer {
             }
             self.focus_folder_file = false;
         }
+        let peek = self.can_peek(ui.ctx());
         let clicked = scroll.show_rows(ui, row_height, self.entries.len(), |ui, rows| {
             let mut chosen = None;
             for entry in &self.entries[rows] {
@@ -2552,12 +2566,24 @@ impl Viewer {
                             );
                             panel_ui::glyph(ui, marker, Glyph::Chevron, visuals.weak_text_color());
                         }
-                        response
-                            .on_hover_text(entry.name.as_str())
-                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+                        if !entry.directory && response.hovered() {
+                            self.tools.hover_photo = Some((entry.path.clone(), rect));
+                            if peek {
+                                return response;
+                            }
+                            response.on_hover_text(format!(
+                                "{}\n{}  ·  {}",
+                                entry.name,
+                                tr("Space"),
+                                tr("Hold to preview")
+                            ))
+                        } else {
+                            response.on_hover_text(entry.name.as_str())
+                        }
                     })
                     .inner;
-                if response.clicked() {
+                if response.clicked() && !peek {
                     chosen = Some((entry.path.clone(), entry.directory));
                 }
             }
@@ -2643,7 +2669,12 @@ impl Viewer {
             self.thumbnail_size.scale(),
         );
         self.request_thumbnails(outcome.missing);
-        if let Some((path, directory)) = outcome.selected {
+        if let Some(hover) = outcome.hovered_image {
+            self.tools.hover_photo = Some(hover);
+        }
+        if let Some((path, directory)) = outcome.selected
+            && !self.can_peek(ui.ctx())
+        {
             if directory {
                 self.open_folder(path);
             } else {
@@ -2884,7 +2915,9 @@ impl eframe::App for Viewer {
         if self.light_color.is_some() {
             self.show_light_color(ctx);
         }
+        self.tools.hover_photo = None;
         self.workspace(ctx);
+        self.folder_peek(ctx);
         if !ctx.input(|input| input.pointer.primary_down()) {
             self.edit_history.finish_rotation(self.canvas.angle);
         }
@@ -3742,22 +3775,14 @@ impl Viewer {
                     self.browse.loading_since = None;
                 }
             }
-            if let Some(session) = &self.light_color {
-                if session.comparing {
-                    let badge = egui::Rect::from_min_size(
-                        canvas.rect.min + egui::vec2(12., 12.),
-                        egui::vec2(74., 27.),
-                    );
-                    let painter = ui.painter().with_clip_rect(canvas.rect);
-                    painter.rect_filled(badge, 7, ui.visuals().window_fill);
-                    painter.text(
-                        badge.center(),
-                        egui::Align2::CENTER_CENTER,
-                        "Original",
-                        egui::FontId::proportional(13.),
-                        ui.visuals().text_color(),
-                    );
-                }
+            if let Some(session) = &mut self.light_color {
+                session.paint_comparison(
+                    ui,
+                    &self.canvas,
+                    canvas.rect,
+                    texture.id(),
+                    [image.pixels.width(), image.pixels.height()],
+                );
                 return;
             }
             self.paint_split(ui, canvas.rect, canvas_input_allowed);

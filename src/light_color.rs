@@ -7,11 +7,22 @@ use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
 use image::RgbaImage;
 use std::sync::{Arc, mpsc};
 
+#[path = "light_color_histogram.rs"]
+mod histogram;
+use histogram::Histogram;
 #[path = "adjustment_presets.rs"]
 mod presets;
+#[path = "light_color_tone.rs"]
+mod tone;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub(super) struct Adjustments {
+    exposure: i32,
+    whites: i32,
+    blacks: i32,
+    clarity: i32,
+    vignette: i32,
+    dehaze: i32,
     brightness: i32,
     contrast: i32,
     shadows: i32,
@@ -74,7 +85,7 @@ fn smooth(image: &RgbaImage, x: u32, y: u32, center: [u8; 3], strength: i32) -> 
 }
 
 impl Adjustments {
-    fn presets() -> [(&'static str, Self); 5] {
+    fn presets() -> [(&'static str, Self); 10] {
         let base = Self::default();
         [
             (
@@ -116,6 +127,61 @@ impl Adjustments {
                 Self {
                     contrast: 10,
                     saturation: -100,
+                    ..base
+                },
+            ),
+            (
+                "Portrait",
+                Self {
+                    contrast: -8,
+                    warmth: 11,
+                    shadows: 14,
+                    clarity: -12,
+                    highlights: -9,
+                    ..base
+                },
+            ),
+            (
+                "Landscape",
+                Self {
+                    contrast: 12,
+                    clarity: 20,
+                    vibrance: 28,
+                    dehaze: 10,
+                    sharpness: 12,
+                    ..base
+                },
+            ),
+            (
+                "Golden Hour",
+                Self {
+                    warmth: 42,
+                    tint: 9,
+                    brightness: 4,
+                    highlights: -16,
+                    vibrance: 12,
+                    ..base
+                },
+            ),
+            (
+                "Vintage",
+                Self {
+                    warmth: 18,
+                    contrast: -8,
+                    saturation: -22,
+                    blacks: 28,
+                    vignette: 18,
+                    ..base
+                },
+            ),
+            (
+                "Dramatic",
+                Self {
+                    contrast: 30,
+                    shadows: -18,
+                    highlights: -15,
+                    clarity: 24,
+                    vignette: 28,
                     ..base
                 },
             ),
@@ -166,15 +232,6 @@ impl Adjustments {
         }
     }
 
-    fn enhance(self) -> Self {
-        // Use a gentler stretch for color photos to limit channel clipping.
-        Self {
-            brightness: (self.brightness / 2).clamp(-25, 25),
-            contrast: (self.contrast / 2).clamp(0, 20),
-            ..Default::default()
-        }
-    }
-
     fn render(self, source: &RgbaImage) -> RgbaImage {
         let mut output = source.clone();
         if self == Self::default() {
@@ -192,14 +249,22 @@ impl Adjustments {
         let levels: [[f32; 3]; 256] = std::array::from_fn(|i| {
             let midtone = (i as f32 - 127.5) / 127.5;
             let weight = 1. - midtone * midtone;
-            let value = (i as f32 - 127.5) * contrast + 127.5 + brightness;
+            let value =
+                (tone::exposed(i as f32, self.exposure) - 127.5) * contrast + 127.5 + brightness;
             [
                 value + weight * (warmth + tint),
                 value - weight * tint,
                 value + weight * (tint - warmth),
             ]
         });
+        let mut local = (self.clarity != 0).then(|| tone::LocalMean::new(source));
+        let haze = (self.dehaze != 0).then(|| tone::Haze::new(source));
         for (x, y, pixel) in output.enumerate_pixels_mut() {
+            if x == 0
+                && let Some(local) = &mut local
+            {
+                local.next_row(source, y as usize);
+            }
             let [r, g, b, a] = pixel.0;
             if a == 0 {
                 continue;
@@ -214,6 +279,12 @@ impl Adjustments {
                 levels[g as usize][1],
                 levels[b as usize][2],
             ];
+            let rgb = if let Some(haze) = &haze {
+                let gain = haze.transmission_gain(x, y, self.dehaze);
+                rgb.map(|c| 245. + (c - 245.) * gain)
+            } else {
+                rgb
+            };
             let luma = luminance(rgb);
             // Taper each adjustment to zero at black, middle grey, and white.
             let tone = luma.clamp(0., 255.) / 255.;
@@ -224,6 +295,16 @@ impl Adjustments {
             };
             let distance = 4. * (tone - center);
             let mut shift = strength as f32 * 0.30 * (1. - distance * distance);
+            // End-point controls retain influence at pure black and white,
+            // where Shadows and Highlights taper to zero.
+            let endpoint = (2. * tone - 1.).abs().powi(3);
+            shift += (if tone < 0.5 { self.blacks } else { self.whites }) as f32 * 0.55 * endpoint;
+            if let Some(local) = &local {
+                let original = luminance([r, g, b].map(f32::from));
+                shift += local.contrast(x, original)
+                    * (self.clarity as f32 * 0.009)
+                    * (4. * tone * (1. - tone));
+            }
             if sharpness > 0. {
                 shift += sharpness * detail(source, x, y, luminance([r, g, b].map(f32::from)));
             }
@@ -235,8 +316,14 @@ impl Adjustments {
             } else {
                 saturation
             };
-            let [r, g, b] =
-                rgb.map(|channel| (luma + shift + saturation * (channel - luma)).round() as u8);
+            let falloff = if self.vignette > 0 {
+                1. - self.vignette as f32 * 0.007 * tone::falloff(x, y, source.dimensions())
+            } else {
+                1.
+            };
+            let [r, g, b] = rgb.map(|channel| {
+                ((luma + shift + saturation * (channel - luma)) * falloff).round() as u8
+            });
             pixel.0 = [r, g, b, a];
         }
         output
@@ -247,13 +334,26 @@ enum Preview {
     Ready {
         thumbnails: Vec<ColorImage>,
         levels: Adjustments,
+        enhance: Adjustments,
+        histogram: Box<Histogram>,
     },
-    Adjusted(Adjustments, ColorImage),
+    Adjusted(Adjustments, ColorImage, Box<Histogram>),
 }
 
 pub(super) struct Session {
     presets: presets::Presets,
     levels: Option<Adjustments>,
+    enhance: Option<Adjustments>,
+    recipe: Option<Adjustments>,
+    strength: i32,
+    histogram_open: bool,
+    source_histogram: Option<Box<Histogram>>,
+    histogram: Option<Box<Histogram>>,
+    split: Option<f32>,
+    dragging_split: bool,
+    panel: egui::Rect,
+    fade_next: bool,
+    fade: Option<(f64, Option<TextureHandle>)>,
     values: Adjustments,
     thumbnails: Vec<TextureHandle>,
     tab: palette::Tab,
@@ -296,16 +396,21 @@ impl Session {
                     .into_iter()
                     .map(|(_, preset)| to_texture(&preset.render(&thumb)))
                     .collect();
+                let levels = Adjustments::auto_levels(&source.pixels);
                 publish(Preview::Ready {
                     thumbnails,
-                    levels: Adjustments::auto_levels(&source.pixels),
+                    levels,
+                    enhance: levels.enhance(&p),
+                    histogram: Box::new(Histogram::new(&p)),
                 });
                 p
             });
             if values != Adjustments::default() {
+                let adjusted = values.render(pixels);
                 publish(Preview::Adjusted(
                     values,
-                    to_texture(&values.render(pixels)),
+                    to_texture(&adjusted),
+                    Box::new(Histogram::new(&adjusted)),
                 ));
             }
         });
@@ -317,6 +422,17 @@ impl Session {
             comparing: false,
             adjusted: None,
             levels: None,
+            enhance: None,
+            recipe: None,
+            strength: 100,
+            histogram_open: false,
+            source_histogram: None,
+            histogram: None,
+            split: None,
+            dragging_split: false,
+            panel: egui::Rect::NOTHING,
+            fade_next: false,
+            fade: None,
             presets: presets::Presets::load(),
             worker,
             previews,
@@ -327,7 +443,14 @@ impl Session {
     fn receive_preview(&mut self, ctx: &egui::Context) {
         for preview in self.previews.try_iter() {
             match preview {
-                Preview::Ready { thumbnails, levels } => {
+                Preview::Ready {
+                    thumbnails,
+                    levels,
+                    enhance,
+                    histogram,
+                } => {
+                    self.enhance = Some(enhance);
+                    self.source_histogram = Some(histogram);
                     self.thumbnails = thumbnails
                         .into_iter()
                         .map(|image| {
@@ -336,14 +459,20 @@ impl Session {
                         .collect();
                     self.levels = Some(levels);
                 }
-                Preview::Adjusted(values, image) => {
+                Preview::Adjusted(values, image, histogram) => {
                     // While dragging, display the latest completed frame. Ignore
                     // late results after a reset or a different preset selection.
                     if self.values == Adjustments::default()
-                        || (values != self.values && !ctx.input(|i| i.pointer.primary_down()))
+                        || (values != self.values
+                            && (self.fade_next || !ctx.input(|i| i.pointer.primary_down())))
                     {
                         continue;
                     }
+                    self.histogram = Some(histogram);
+                    if self.fade_next && ctx.style().animation_time > 0. {
+                        self.fade = Some((ctx.input(|i| i.time), self.adjusted.take()));
+                    }
+                    self.fade_next = false;
                     if let Some(texture) = &mut self.adjusted {
                         texture.set(image, TextureOptions::LINEAR);
                     } else {
@@ -356,6 +485,80 @@ impl Session {
                 }
             }
         }
+    }
+
+    pub(super) fn paint_comparison(
+        &mut self,
+        ui: &mut egui::Ui,
+        canvas: &super::Canvas,
+        view: egui::Rect,
+        source: egui::TextureId,
+        size: [u32; 2],
+    ) {
+        use egui::{Rect, pos2, vec2};
+        if self.comparing {
+            self.dragging_split = false;
+            super::view_tools::pill(
+                ui,
+                view.left_top() + vec2(66., 26.),
+                crate::i18n::tr("Original"),
+                1.,
+            );
+            return;
+        }
+        if let Some((start, old)) = &self.fade {
+            let t = ((ui.input(|i| i.time) - start) / 0.14).clamp(0., 1.) as f32;
+            if t >= 1. {
+                self.fade = None;
+            } else {
+                let previous = old.as_ref().map_or(source, TextureHandle::id);
+                ui.scope(|ui| {
+                    ui.set_opacity(1. - t * t * (3. - 2. * t));
+                    canvas.paint_region(ui, previous, size, view, view);
+                });
+                ui.ctx().request_repaint();
+            }
+        }
+        let Some(fraction) = &mut self.split else {
+            return;
+        };
+        let x = |f: f32| view.left() + view.width() * f;
+        let hit = Rect::from_center_size(
+            pos2(x(*fraction), view.center().y),
+            vec2(28., view.height()),
+        )
+        .intersect(view);
+        // The palette is modal. Admit just the divider gesture on the canvas,
+        // excluding presses on the palette itself and its floating menus.
+        let blocked = self.applying || egui::Popup::is_any_open(ui.ctx());
+        let resize = ui.input(|input| {
+            let p = &input.pointer;
+            let Some(pos) = p.interact_pos().filter(|_| input.focused && !blocked) else {
+                self.dragging_split = false;
+                return false;
+            };
+            let over = hit.contains(pos) && !self.panel.contains(pos);
+            if p.primary_pressed() {
+                self.dragging_split = over;
+            }
+            if self.dragging_split {
+                *fraction = ((pos.x - view.left()) / view.width()).clamp(0.02, 0.98);
+                if p.button_double_clicked(egui::PointerButton::Primary) {
+                    *fraction = 0.5;
+                }
+                self.dragging_split = p.primary_down();
+            }
+            over || self.dragging_split
+        });
+        if resize {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+        }
+        let edge = x(*fraction);
+        let left = Rect::from_min_max(view.min, pos2(edge, view.bottom()));
+        ui.painter()
+            .rect_filled(left, 0, crate::theme::canvas(ui.ctx()));
+        canvas.paint_region(ui, source, size, view, left);
+        super::split_view::divider(ui, view, edge, false);
     }
 
     pub(super) fn preview(&self) -> Option<egui::TextureId> {
@@ -656,8 +859,11 @@ mod tests {
                     "Light",
                     "Color",
                     "Detail",
+                    "Exposure",
                     "Brightness",
                     "Highlights",
+                    "Whites",
+                    "Blacks",
                     "Compare",
                     "Reset",
                     "Apply",
@@ -683,6 +889,39 @@ mod tests {
                             "palette obscured in {layout:?}"
                         );
                     }
+                }
+                let session = viewer.light_color.as_mut().unwrap();
+                assert!(!session.histogram_open);
+                session.histogram_open = true;
+                session.source_histogram = Some(Box::new(Histogram::new(
+                    &viewer.original.as_ref().unwrap().pixels,
+                )));
+                session.values = Adjustments::presets()[0].1;
+                session.recipe = Some(session.values);
+                frame(&mut viewer, vec![]);
+                let expanded = frame(&mut viewer, vec![]);
+                for label in ["Strength", "RGB histogram", "Compare", "Reset", "Apply"] {
+                    let (rect, clip) = expanded
+                        .shapes
+                        .iter()
+                        .find_map(|s| match &s.shape {
+                            Shape::Text(t) if t.galley.job.text == label => {
+                                Some((Rect::from_min_size(t.pos, t.galley.size()), s.clip_rect))
+                            }
+                            Shape::Rect(r)
+                                if label == "RGB histogram"
+                                    && r.rect.width() > 260.
+                                    && (r.rect.height() - 66.).abs() < 0.5 =>
+                            {
+                                Some((r.rect, s.clip_rect))
+                            }
+                            _ => None,
+                        })
+                        .unwrap_or_else(|| panic!("missing {label} in {layout:?} {mode:?}"));
+                    assert!(
+                        screen.contains_rect(rect) && clip.expand(1.).contains_rect(rect),
+                        "{layout:?} {mode:?} {label} {rect:?} clipped by {clip:?}"
+                    );
                 }
                 let pos = pos2(35., 130.);
                 for pressed in [true, false] {
@@ -762,6 +1001,67 @@ mod tests {
                 })
                 .unwrap_or_else(|| panic!("missing {name}"))
         };
+        let track = |out: &egui::FullOutput, name: &str| {
+            let pos = label(out, name);
+            out.shapes
+                .iter()
+                .find_map(|s| {
+                    let rect = match &s.shape {
+                        Shape::Rect(r) if r.fill != ctx.style().visuals.window_fill => r.rect,
+                        Shape::Mesh(m) if m.texture_id == TextureId::default() => m.calc_bounds(),
+                        _ => return None,
+                    };
+                    (rect.width() > 150.
+                        && rect.height() < 10.
+                        && rect.center().y > pos.y
+                        && rect.center().y < pos.y + 35.)
+                        .then_some(rect)
+                })
+                .unwrap_or_else(|| panic!("missing {name} track"))
+        };
+        // Check the painted knob and the number next to its label, not just the recipe.
+        let check_slider = |out: &egui::FullOutput, name: &str, value: i32| {
+            let rail = track(out, name);
+            let knob = out
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    Shape::Circle(c)
+                        if (c.center.y - rail.center().y).abs() < 0.5 && c.radius >= 5. =>
+                    {
+                        Some(c.center.x)
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("missing {name} knob"));
+            let min = match name {
+                "Sharpness" | "Noise reduction" | "Vignette" => 0.,
+                _ => -100.,
+            };
+            let x = egui::remap(value as f32, min..=100., rail.x_range().shrink(8.));
+            assert!(
+                (knob - x).abs() < 1.,
+                "{name} {value} expected {x}, got {knob}"
+            );
+            let row = label(out, name);
+            let number = if value == 0 {
+                "0".into()
+            } else {
+                format!("{value:+}")
+            };
+            let displayed = out.shapes.iter().any(|s| {
+                matches!(&s.shape, Shape::Text(t)
+                    if t.galley.job.text == number
+                        && t.pos.x > row.x
+                        && (t.pos.y + t.galley.size().y * 0.5 - row.y).abs() < 3.)
+            });
+            assert!(displayed, "{name} should show {number}");
+        };
+        let marked_tabs = |out: &egui::FullOutput| {
+            out.shapes.iter().filter(|s| {
+                matches!(&s.shape, Shape::Circle(c) if c.radius == 2.4 && c.fill == ctx.style().visuals.selection.stroke.color)
+            }).count()
+        };
         let painted = |out: &egui::FullOutput| -> TextureId {
             out.shapes
                 .iter()
@@ -821,11 +1121,55 @@ mod tests {
                     Adjustments::auto_levels(&source.pixels).greyscale()
                 );
             }
-            for (name, expected) in Adjustments::presets() {
+            for (i, (name, expected)) in Adjustments::presets().into_iter().enumerate() {
+                if i == 5 {
+                    click(&mut viewer, label(&out, "›"));
+                    out = frame(&mut viewer, vec![]);
+                }
                 click(&mut viewer, label(&out, name));
                 assert_eq!(viewer.light_color.as_ref().unwrap().values, expected);
+                out = frame(&mut viewer, vec![]);
+                let focus = match name {
+                    "Portrait" | "Vintage" | "Dramatic" => "Exposure",
+                    _ => "Warmth",
+                };
+                label(&out, focus);
+                if focus != "Warmth" {
+                    click(&mut viewer, label(&out, "Color"));
+                    out = frame(&mut viewer, vec![]);
+                }
+                check_slider(&out, "Warmth", expected.warmth);
+                check_slider(&out, "Tint", expected.tint);
+                check_slider(&out, "Saturation", expected.saturation);
+                check_slider(&out, "Vibrance", expected.vibrance);
+                let count = match name {
+                    "Natural" | "Landscape" | "Portrait" | "Vintage" => 3,
+                    "Warm" | "Cool" => 1,
+                    _ => 2,
+                };
+                assert_eq!(marked_tabs(&out), count, "{name}");
+                click(&mut viewer, label(&out, "Detail"));
+                out = frame(&mut viewer, vec![]);
+                check_slider(&out, "Sharpness", expected.sharpness);
+                check_slider(&out, "Clarity", expected.clarity);
+                check_slider(&out, "Dehaze", expected.dehaze);
+                check_slider(&out, "Vignette", expected.vignette);
+                check_slider(&out, "Noise reduction", expected.denoise);
+                click(&mut viewer, label(&out, "Light"));
+                out = frame(&mut viewer, vec![]);
+                check_slider(&out, "Contrast", expected.contrast);
+                check_slider(&out, "Brightness", expected.brightness);
+                check_slider(&out, "Shadows", expected.shadows);
+                check_slider(&out, "Highlights", expected.highlights);
+                check_slider(&out, "Exposure", expected.exposure);
+                check_slider(&out, "Whites", expected.whites);
+                check_slider(&out, "Blacks", expected.blacks);
             }
+            click(&mut viewer, label(&out, "‹"));
+            out = frame(&mut viewer, vec![]);
             click(&mut viewer, label(&out, "Reset"));
+            out = frame(&mut viewer, vec![]);
+            assert_eq!(marked_tabs(&out), 0);
             assert_eq!(
                 viewer.light_color.as_ref().unwrap().values,
                 Adjustments::default()
@@ -841,27 +1185,7 @@ mod tests {
                 click(&mut viewer, label(&out, tab));
                 out = frame(&mut viewer, vec![]);
                 for name in sliders {
-                    let pos = label(&out, name);
-                    let rail = out
-                        .shapes
-                        .iter()
-                        .find_map(|s| {
-                            let rect = match &s.shape {
-                                Shape::Rect(r) if r.fill != ctx.style().visuals.window_fill => {
-                                    r.rect
-                                }
-                                Shape::Mesh(m) if m.texture_id == TextureId::default() => {
-                                    m.calc_bounds()
-                                }
-                                _ => return None,
-                            };
-                            (rect.width() > 150.
-                                && rect.height() < 10.
-                                && rect.center().y > pos.y
-                                && rect.center().y < pos.y + 35.)
-                                .then_some(rect)
-                        })
-                        .unwrap_or_else(|| panic!("missing {name} track"));
+                    let rail = track(&out, name);
                     let old = viewer.light_color.as_ref().unwrap().values;
                     click(
                         &mut viewer,
@@ -878,15 +1202,26 @@ mod tests {
                 assert!(start.elapsed() < Duration::from_secs(5));
                 std::thread::yield_now();
             }
-            assert_eq!(viewer.light_color.as_ref().unwrap().thumbnails.len(), 5);
+            assert_eq!(viewer.light_color.as_ref().unwrap().thumbnails.len(), 10);
             let levels = Adjustments::auto_levels(&source.pixels);
             let (button_name, preset) = if apply {
-                ("Auto Enhance", levels.enhance())
+                ("Auto Enhance", levels.enhance(&source.pixels))
             } else {
                 ("Auto Greyscale", levels.greyscale())
             };
+            if apply {
+                click(&mut viewer, label(&out, "Color"));
+            }
             click(&mut viewer, label(&out, button_name));
             assert_eq!(viewer.light_color.as_ref().unwrap().values, preset);
+            out = frame(&mut viewer, vec![]);
+            if !apply {
+                check_slider(&out, "Saturation", -100);
+                click(&mut viewer, label(&out, "Light"));
+                out = frame(&mut viewer, vec![]);
+            }
+            check_slider(&out, "Brightness", preset.brightness);
+            check_slider(&out, "Contrast", preset.contrast);
             let start = Instant::now();
             let adjusted = loop {
                 let out = frame(&mut viewer, vec![]);

@@ -1,6 +1,5 @@
 //! Temporary gallery. Cancel restores the original folder scope, sort and view.
-#[path = "grid_preview.rs"]
-mod preview;
+use super::preview;
 use super::{Destination, Entry, TransitionStyle, Viewer, browse::Scope, view_tools::tapped};
 use crate::{gallery, i18n::tr, work::Sort};
 use eframe::egui::{self, Key, Rect};
@@ -259,7 +258,7 @@ impl Viewer {
                     let cached = self.thumbnails.images.get(file).and_then(Option::as_ref);
                     grid.preview
                         .get_or_insert_with(|| preview::Preview::new(ctx))
-                        .show(ui, area, file, cached);
+                        .show(ui.painter(), area, file, cached);
                 }
                 missing = out.missing;
             });

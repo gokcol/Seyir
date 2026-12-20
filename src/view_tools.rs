@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 #[derive(Default)]
 pub(super) struct Tools {
     pub grid: Option<Grid>,
+    pub hover_photo: Option<(std::path::PathBuf, Rect)>,
+    pub peek: Option<super::preview::Preview>,
     pub review: Review,
     pub info: bool,
     pub split: Option<f32>,

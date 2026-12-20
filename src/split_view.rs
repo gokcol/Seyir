@@ -50,56 +50,7 @@ impl Viewer {
             before.sync_view(&self.canvas);
         }
         before.paint_region(ui, texture.id(), [dims.0, dims.1], view, left);
-        painter.vline(
-            edge,
-            view.y_range(),
-            Stroke::new(3_f32, Color32::from_black_alpha(115)),
-        );
-        painter.vline(edge, view.y_range(), Stroke::new(1.4_f32, Color32::WHITE));
-        let handle = pos2(edge, view.center().y);
-        painter.circle(
-            handle,
-            14.,
-            ui.visuals().window_fill(),
-            Stroke::new(1_f32, ui.visuals().window_stroke.color),
-        );
-        for direction in [-1., 1.] {
-            let points = [vec2(3.5, -4.), vec2(7., 0.), vec2(3.5, 4.)]
-                .map(|p| handle + vec2(p.x * direction, p.y));
-            painter.add(egui::Shape::line(
-                points.to_vec(),
-                Stroke::new(1.7_f32, ui.visuals().text_color()),
-            ));
-        }
-        let y = view.top()
-            + if self.tools.info {
-                view.height() * 0.74
-            } else {
-                25.
-            };
-        for (label, side, reserve) in [
-            ("Original", left, 0.),
-            (
-                "Edited",
-                Rect::from_min_max(pos2(edge, view.top()), view.max),
-                44.,
-            ),
-        ] {
-            let text = tr(label);
-            let w = painter
-                .layout_no_wrap(text.into(), egui::FontId::proportional(13.), Color32::WHITE)
-                .size()
-                .x
-                + 36.;
-            if w + reserve < side.width() {
-                let center = if side == left {
-                    edge - w * 0.5
-                } else {
-                    edge + w * 0.5
-                };
-                pill(ui, pos2(center, y), text, 1.);
-            }
-        }
+        divider(ui, view, edge, self.tools.info);
         let button = Rect::from_center_size(view.right_top() + vec2(-25., 25.), vec2(28., 28.));
         painter.circle_filled(button.center(), 14., ui.visuals().window_fill());
         panel_ui::glyph(
@@ -119,6 +70,56 @@ impl Viewer {
             {
                 self.tools.split = None;
             }
+        }
+    }
+}
+
+pub(super) fn divider(ui: &egui::Ui, view: Rect, edge: f32, info: bool) {
+    let painter = ui.painter().with_clip_rect(view);
+    let left = Rect::from_min_max(view.min, pos2(edge, view.bottom()));
+    painter.vline(
+        edge,
+        view.y_range(),
+        Stroke::new(3_f32, Color32::from_black_alpha(115)),
+    );
+    painter.vline(edge, view.y_range(), Stroke::new(1.4_f32, Color32::WHITE));
+    let handle = pos2(edge, view.center().y);
+    painter.circle(
+        handle,
+        14.,
+        ui.visuals().window_fill(),
+        Stroke::new(1_f32, ui.visuals().window_stroke.color),
+    );
+    for direction in [-1., 1.] {
+        let points = [vec2(3.5, -4.), vec2(7., 0.), vec2(3.5, 4.)]
+            .map(|p| handle + vec2(p.x * direction, p.y));
+        painter.add(egui::Shape::line(
+            points.to_vec(),
+            Stroke::new(1.7_f32, ui.visuals().text_color()),
+        ));
+    }
+    let y = view.top() + if info { view.height() * 0.74 } else { 25. };
+    for (label, side, reserve) in [
+        ("Original", left, 0.),
+        (
+            "Edited",
+            Rect::from_min_max(pos2(edge, view.top()), view.max),
+            44.,
+        ),
+    ] {
+        let text = tr(label);
+        let w = painter
+            .layout_no_wrap(text.into(), egui::FontId::proportional(13.), Color32::WHITE)
+            .size()
+            .x
+            + 36.;
+        if w + reserve < side.width() {
+            let center = if side == left {
+                edge - w * 0.5
+            } else {
+                edge + w * 0.5
+            };
+            pill(ui, pos2(center, y), text, 1.);
         }
     }
 }

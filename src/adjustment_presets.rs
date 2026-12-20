@@ -17,6 +17,11 @@ fn read(file: &Path) -> io::Result<Recipes> {
         if name.trim().is_empty()
             || name.chars().count() > 48
             || ![
+                a.exposure,
+                a.blacks,
+                a.whites,
+                a.clarity,
+                a.dehaze,
                 a.brightness,
                 a.contrast,
                 a.warmth,
@@ -30,6 +35,7 @@ fn read(file: &Path) -> io::Result<Recipes> {
             .all(|v| (-100..=100).contains(&v))
             || !(0..=100).contains(&a.sharpness)
             || !(0..=100).contains(&a.denoise)
+            || !(0..=100).contains(&a.vignette)
         {
             return Err(io::Error::other("Invalid preset"));
         }
@@ -90,7 +96,8 @@ impl Presets {
             Err(e) => self.error = e.to_string(),
         }
     }
-    pub(super) fn show(&mut self, ui: &mut egui::Ui, values: &mut Adjustments) {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, values: Adjustments) -> Option<Adjustments> {
+        let mut selected = None;
         ui.separator();
         ui.strong(tr("My presets"));
         let mut change = None;
@@ -104,12 +111,12 @@ impl Presets {
                                 [151., 24.],
                                 egui::Button::new(name)
                                     .truncate()
-                                    .selected(values == preset),
+                                    .selected(values == *preset),
                             )
                             .on_hover_text(name)
                             .clicked()
                         {
-                            *values = *preset;
+                            selected = Some(*preset);
                             ui.close();
                         }
                         if ui.small_button("×").on_hover_text(tr("Remove")).clicked() {
@@ -129,12 +136,12 @@ impl Presets {
             .add_enabled(
                 !name.is_empty()
                     && !self.entries.contains_key(name)
-                    && *values != Adjustments::default(),
+                    && values != Adjustments::default(),
                 egui::Button::new(tr("Save preset")),
             )
             .clicked()
         {
-            change = Some((name.to_owned(), Some(*values)));
+            change = Some((name.to_owned(), Some(values)));
         }
         if let Some((name, value)) = change
             && let Some(file) = path_list::config_path("presets.json")
@@ -144,6 +151,7 @@ impl Presets {
         if !self.error.is_empty() {
             ui.colored_label(ui.visuals().error_fg_color, &self.error);
         }
+        selected
     }
 }
 #[test]

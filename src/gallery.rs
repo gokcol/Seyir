@@ -22,6 +22,7 @@ type Images = HashMap<PathBuf, Option<egui::TextureHandle>>;
 #[derive(Default)]
 pub(crate) struct Outcome {
     pub origin: Option<Rect>,
+    pub hovered_image: Option<(PathBuf, Rect)>,
     pub selected: Option<(PathBuf, bool)>,
     pub toggle_pick: Option<(PathBuf, usize)>,
     pub missing: Vec<PathBuf>,
@@ -364,9 +365,21 @@ impl Outcome {
             self.origin = Some(preview);
             self.selected = Some((entry.path.clone(), entry.directory));
         }
-        response
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text(&entry.name);
+        let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+        if quick_index.is_none() && !entry.directory && response.hovered() {
+            self.hovered_image = Some((entry.path.clone(), rect.intersect(ui.clip_rect())));
+            if !ui.input(|i| i.key_down(egui::Key::Space)) {
+                use crate::i18n::tr;
+                response.on_hover_text(format!(
+                    "{}\n{}  ·  {}",
+                    entry.name,
+                    tr("Space"),
+                    tr("Hold to preview")
+                ));
+            }
+        } else {
+            response.on_hover_text(&entry.name);
+        }
     }
 }
 
