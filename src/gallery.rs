@@ -21,8 +21,21 @@ type Images = HashMap<PathBuf, Option<egui::TextureHandle>>;
 
 #[derive(Default)]
 pub(crate) struct Outcome {
+    pub origin: Option<Rect>,
     pub selected: Option<(PathBuf, bool)>,
+    pub toggle_pick: Option<(PathBuf, usize)>,
     pub missing: Vec<PathBuf>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Marks<'a> {
+    pub picks: &'a std::collections::HashSet<PathBuf>,
+    pub rejected: &'a std::collections::HashSet<PathBuf>,
+}
+
+pub(crate) fn columns(ui: &egui::Ui, scale: f32) -> usize {
+    let width = (ui.available_width() - ui.spacing().scroll.allocated_width()).max(1.);
+    (((width + GAP) / (GRID_MIN_WIDTH * scale + GAP)).floor() as usize).max(1)
 }
 
 pub(crate) fn filmstrip(
@@ -30,7 +43,7 @@ pub(crate) fn filmstrip(
     entries: &[Entry],
     file: Option<&Path>,
     images: &Images,
-    picks: &std::collections::HashSet<PathBuf>,
+    marks: Marks<'_>,
     focus: Option<usize>,
     scale: f32,
 ) -> Outcome {
@@ -71,7 +84,9 @@ pub(crate) fn filmstrip(
                 file,
                 images,
                 Card {
-                    picked: picks.contains(&entries[index].path),
+                    quick_index: None,
+                    picked: marks.picks.contains(&entries[index].path),
+                    rejected: marks.rejected.contains(&entries[index].path),
                     rect,
                     preview,
                     name,
@@ -87,19 +102,52 @@ pub(crate) fn contact_sheet(
     entries: &[Entry],
     file: Option<&Path>,
     images: &Images,
-    picks: &std::collections::HashSet<PathBuf>,
+    marks: Marks<'_>,
     focus: Option<usize>,
     scale: f32,
 ) -> Outcome {
+    sheet(
+        ui,
+        Sheet {
+            entries,
+            indices: None,
+            quick: false,
+        },
+        file,
+        images,
+        marks,
+        focus,
+        scale,
+    )
+}
+
+/// Indices map a temporary search result to the original folder order.
+/// Only visible cards borrow entries, even if the result has thousands of rows.
+pub(crate) struct Sheet<'a> {
+    pub entries: &'a [Entry],
+    pub indices: Option<&'a [usize]>,
+    pub quick: bool,
+}
+
+pub(crate) fn sheet(
+    ui: &mut egui::Ui,
+    sheet: Sheet<'_>,
+    file: Option<&Path>,
+    images: &Images,
+    marks: Marks<'_>,
+    focus: Option<usize>,
+    scale: f32,
+) -> Outcome {
+    let len = sheet.indices.map_or(sheet.entries.len(), <[usize]>::len);
     let width = (ui.available_width() - ui.spacing().scroll.allocated_width()).max(1.0);
-    let columns = (((width + GAP) / (GRID_MIN_WIDTH * scale + GAP)).floor() as usize).max(1);
+    let columns = columns(ui, scale);
     let card_width = ((width + GAP) / columns as f32 - GAP).max(1.0);
     let preview_height = (card_width * 0.64).clamp(45.0, 112.0 * scale);
     let card_height = preview_height + 29.0;
     let row_stride = card_height + GAP;
-    let row_count = entries.len().div_ceil(columns);
+    let row_count = len.div_ceil(columns);
     let scroll = egui::ScrollArea::vertical()
-        .id_salt("contact-sheet-thumbnails")
+        .id_salt(("contact-sheet-thumbnails", sheet.quick))
         .auto_shrink([false, false]);
     let scroll = if let Some(index) = focus {
         let offset = selected_offset(index, columns, row_stride, ui.available_height());
@@ -113,8 +161,9 @@ pub(crate) fn contact_sheet(
         let origin = ui.min_rect().left_top();
         for row in visible(viewport.min.y, viewport.max.y, row_stride, row_count) {
             let row_start = row * columns;
-            let row_end = (row_start + columns).min(entries.len());
-            for (column, entry) in entries[row_start..row_end].iter().enumerate() {
+            let row_end = (row_start + columns).min(len);
+            for (column, index) in (row_start..row_end).enumerate() {
+                let entry = &sheet.entries[sheet.indices.map_or(index, |indices| indices[index])];
                 let rect = Rect::from_min_size(
                     origin
                         + egui::vec2(column as f32 * (card_width + GAP), row as f32 * row_stride),
@@ -136,7 +185,9 @@ pub(crate) fn contact_sheet(
                     file,
                     images,
                     Card {
-                        picked: picks.contains(&entry.path),
+                        quick_index: sheet.quick.then_some(index),
+                        picked: marks.picks.contains(&entry.path),
+                        rejected: marks.rejected.contains(&entry.path),
                         rect,
                         preview,
                         name,
@@ -162,10 +213,12 @@ fn visible(min: f32, max: f32, stride: f32, count: usize) -> Range<usize> {
 }
 
 struct Card {
+    quick_index: Option<usize>,
     rect: Rect,
     preview: Rect,
     name: Rect,
     picked: bool,
+    rejected: bool,
 }
 
 impl Outcome {
@@ -178,7 +231,9 @@ impl Outcome {
         card: Card,
     ) {
         let Card {
+            quick_index,
             picked,
+            rejected,
             rect,
             preview,
             name,
@@ -198,12 +253,24 @@ impl Outcome {
         });
         let visuals = ui.visuals();
         let line = if selected || response.has_focus() {
-            visuals.selection.stroke
+            Stroke::new(1.7_f32, visuals.selection.stroke.color)
+        } else if response.hovered() {
+            Stroke::new(
+                1_f32,
+                visuals
+                    .window_stroke
+                    .color
+                    .lerp_to_gamma(visuals.selection.stroke.color, 0.55),
+            )
         } else {
             visuals.window_stroke
         };
-        let fill = if selected || response.hovered() {
+        let fill = if selected {
             visuals.selection.bg_fill
+        } else if response.hovered() {
+            visuals
+                .faint_bg_color
+                .lerp_to_gamma(visuals.selection.bg_fill, 0.55)
         } else {
             visuals.faint_bg_color
         };
@@ -244,11 +311,57 @@ impl Outcome {
                 panel_ui::glyph(ui, icon, Glyph::Image, visuals.weak_text_color());
             }
         }
-        if picked {
-            pick_badge(ui, preview);
+        if let Some(index) = quick_index {
+            let center = preview.right_top() + egui::vec2(-10., 10.);
+            let hit = Rect::from_center_size(center, Vec2::splat(27.));
+            let pick = ui.interact(hit, response.id.with("pick"), Sense::click());
+            let action = crate::i18n::tr(if picked { "Unpick" } else { "Pick" });
+            pick.widget_info(|| {
+                egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, picked, action)
+            });
+            if picked
+                || rejected
+                || selected
+                || response.hovered()
+                || pick.hovered()
+                || pick.has_focus()
+            {
+                let color = if picked {
+                    Color32::from_rgb(0, 117, 103)
+                } else if rejected {
+                    Color32::from_rgb(175, 64, 74)
+                } else {
+                    Color32::from_black_alpha(if pick.hovered() { 180 } else { 90 })
+                };
+                painter.circle(center, 9., color, Stroke::new(1.3_f32, Color32::WHITE));
+                if picked || rejected || pick.hovered() {
+                    panel_ui::glyph(
+                        ui,
+                        hit.shrink(6.),
+                        if rejected && !pick.hovered() {
+                            Glyph::Close
+                        } else {
+                            Glyph::Check
+                        },
+                        Color32::WHITE,
+                    );
+                }
+            }
+            if pick.clicked() {
+                self.toggle_pick = Some((entry.path.clone(), index));
+            }
+            pick.on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text(format!("{action}  ·  P"));
+        } else if picked || rejected {
+            badge(ui, preview, rejected, 1.);
         }
+        if selected && self.selected.is_none() {
+            self.origin = Some(preview);
+        }
+
         panel_ui::clipped_text(ui, name, &entry.name, 11.5, visuals.text_color());
-        if response.clicked() {
+        if response.clicked() && self.toggle_pick.is_none() {
+            self.origin = Some(preview);
             self.selected = Some((entry.path.clone(), entry.directory));
         }
         response
@@ -257,21 +370,25 @@ impl Outcome {
     }
 }
 
-pub(crate) fn pick_badge(ui: &egui::Ui, preview: Rect) {
+pub(crate) fn badge(ui: &egui::Ui, preview: Rect, rejected: bool, scale: f32) {
     if preview.width() < 20. {
         return;
     }
     let mark = preview.right_top() + egui::vec2(-7., 7.);
     ui.painter().circle(
         mark,
-        7.5,
-        Color32::from_rgb(0, 117, 103),
+        7.5 * scale,
+        if rejected {
+            Color32::from_rgb(175, 64, 74)
+        } else {
+            Color32::from_rgb(0, 117, 103)
+        },
         Stroke::new(1.0_f32, Color32::WHITE),
     );
     panel_ui::glyph(
         ui,
-        Rect::from_center_size(mark, Vec2::splat(13.)),
-        Glyph::Check,
+        Rect::from_center_size(mark, Vec2::splat(13. * scale)),
+        if rejected { Glyph::Close } else { Glyph::Check },
         Color32::WHITE,
     );
 }
@@ -302,7 +419,10 @@ mod tests {
                         &entries,
                         Some(selected),
                         &cache,
-                        &Default::default(),
+                        Marks {
+                            picks: &Default::default(),
+                            rejected: &Default::default(),
+                        },
                         Some(84),
                         1.,
                     );

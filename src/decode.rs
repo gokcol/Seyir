@@ -110,7 +110,32 @@ pub(crate) fn decode(path: &Path) -> Result<Decoded, String> {
     Err("Seyir could not identify a supported image format in this file.".into())
 }
 
+// Explorer placeholders must only be hydrated by an explicit open.
+#[cfg(any(windows, test))]
+fn placeholder(attributes: u32) -> bool {
+    attributes & (0x1000 | 0x40000 | 0x400000) != 0
+}
+#[cfg(windows)]
+pub(crate) fn online_only(path: &Path) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    path.metadata()
+        .is_ok_and(|m| placeholder(m.file_attributes()))
+}
+#[cfg(not(windows))]
+pub(crate) fn online_only(_: &Path) -> bool {
+    false
+}
+#[test]
+fn placeholder_flags_exclude_normal_hidden_and_pinned_files() {
+    for attr in [0x1000, 0x40020, 0x400000] {
+        assert!(placeholder(attr))
+    }
+    assert!(!placeholder(0x80022));
+}
 pub(crate) fn thumbnail(path: &Path, max_edge: u32) -> Result<RgbaImage, String> {
+    if online_only(path) {
+        return Err("Online-only file".into());
+    }
     let max_edge = max_edge.clamp(1, MAX_THUMBNAIL_SIDE);
     // Use the same bounded SVG renderer for previews and full-size opens.
     #[cfg(any(target_os = "macos", windows))]
@@ -136,12 +161,16 @@ pub(crate) fn thumbnail(path: &Path, max_edge: u32) -> Result<RgbaImage, String>
 /// A compressed file can still expand to hundreds of megabytes. Only prefetch
 /// raster images whose headers predict a modest memory footprint.
 pub(crate) fn preloadable(path: &Path) -> bool {
-    path.metadata().is_ok_and(|m| m.len() < 12 * 1024 * 1024)
+    !online_only(path)
+        && path.metadata().is_ok_and(|m| m.len() < 12 * 1024 * 1024)
         && raster_dimensions(path)
             .is_some_and(|[w, h]| u64::from(w) * u64::from(h) <= 16 * 1024 * 1024)
 }
 
 pub(crate) fn display_dimensions(path: &Path) -> Option<[u32; 2]> {
+    if online_only(path) {
+        return None;
+    }
     raster_dimensions(path).or_else(|| {
         let preview = thumbnail(path, 256).ok()?;
         Some([preview.width(), preview.height()])

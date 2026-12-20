@@ -10,6 +10,7 @@ use std::{path::PathBuf, sync::Arc};
 
 #[derive(Clone, Copy)]
 enum Command {
+    Tool(super::view_tools::Tool),
     OpenImage,
     OpenFolder,
     FindInFolder,
@@ -42,6 +43,7 @@ enum Command {
     Compare,
     Animation,
     Shortcuts,
+    About,
     #[cfg(target_os = "macos")]
     Quit,
     Filmstrip,
@@ -60,6 +62,7 @@ enum Command {
 impl Command {
     fn label(self, viewer: &Viewer, ctx: &egui::Context) -> &'static str {
         crate::i18n::native(match self {
+            Self::Tool(tool) => tool.label(viewer),
             Self::Pick => {
                 if viewer.picked() {
                     "Unpick"
@@ -116,6 +119,7 @@ impl Command {
             #[cfg(target_os = "macos")]
             Self::Quit => "Quit Seyir",
             Self::Shortcuts => "Keyboard Shortcuts…",
+            Self::About => "About Seyir",
             Self::Fit => "Fit Image",
             Self::Actual => "Actual Pixels",
             Self::Zoom(factor) if factor > 1. => "Zoom In",
@@ -174,10 +178,12 @@ impl Command {
             Self::Animation => !show && v.animation.is_some() && !v.has_pixel_edits(),
             Self::ZoomLock => !show,
             Self::Shortcuts
+            | Self::About
             | Self::OpenImage
             | Self::OpenFolder
             | Self::Settings
             | Self::Playback => true,
+            Self::Tool(tool) => tool.enabled(v),
             Self::Pick => picture && !show,
             Self::PicksOnly | Self::Filter => !show && v.folder.is_some(),
             Self::ShowAll => !show && v.browse.scope.active(),
@@ -218,6 +224,7 @@ impl Command {
         match self {
             Self::OpenImage => v.pick(PickKind::Image),
             Self::OpenFolder => v.pick(PickKind::Folder),
+            Self::Tool(tool) => tool.run(v, ctx),
             Self::Pick => v.toggle_pick(),
             Self::PicksOnly => v.toggle_picks_only(),
             Self::CopyPicks => v.start_copy_picks(),
@@ -252,6 +259,7 @@ impl Command {
             Self::Animation => v.toggle_animation(),
             Self::ZoomLock => v.toggle_zoom_lock(),
             Self::Shortcuts => v.shortcuts_open = true,
+            Self::About => v.about_open = true,
             Self::Fit => v.canvas.fit(),
             Self::Actual => v.canvas.set_zoom(1.),
             Self::Zoom(factor) => v.canvas.step_zoom(factor),
@@ -333,16 +341,8 @@ impl MenuBar {
         #[cfg(target_os = "macos")]
         {
             let app = Submenu::new("Seyir", true);
-            let about = SystemItem::about(
-                Some(crate::i18n::native("About Seyir")),
-                Some(muda::AboutMetadata {
-                    name: Some("Seyir".into()),
-                    version: Some(env!("CARGO_PKG_VERSION").into()),
-                    ..Default::default()
-                }),
-            );
             let hide = SystemItem::hide(Some(crate::i18n::native("Hide Seyir")));
-            app.append(&about)?;
+            self.add(&app, &[About], v, ctx)?;
             app.append(&separator())?;
             self.add(&app, &[Settings], v, ctx)?;
             app.append_items(&[
@@ -354,8 +354,7 @@ impl MenuBar {
                 &SystemItem::show_all(None),
                 &separator(),
             ])?;
-            self.system_titles
-                .extend([(about, "About Seyir"), (hide, "Hide Seyir")]);
+            self.system_titles.push((hide, "Hide Seyir"));
             // Route Cmd+Q through the same unsaved-edit check as the window close button.
             self.add(&app, &[Quit], v, ctx)?;
             self.root.append(&app)?;
@@ -369,10 +368,19 @@ impl MenuBar {
         let history = self.submenu("History");
         self.add(&history, &[Private, ClearRecent], v, ctx)?;
         file.append(&history)?;
-        self.add(&file, &[FindInFolder], v, ctx)?;
+        self.add(
+            &file,
+            &[FindInFolder, Tool(super::view_tools::Tool::Organize)],
+            v,
+            ctx,
+        )?;
         file.append(&separator())?;
         self.add(&file, &[Save, SaveAs, Batch], v, ctx)?;
+        let local = self.submenu("Local edits");
+        self.add(&local, &super::view_tools::Tool::LOCAL.map(Tool), v, ctx)?;
+        file.append(&local)?;
         file.append(&separator())?;
+        self.add(&file, &super::view_tools::Tool::FILE.map(Tool), v, ctx)?;
         self.add(&file, &FileAction::ALL.map(Manage), v, ctx)?;
         file.append(&separator())?;
         self.add(&file, &[Print], v, ctx)?;
@@ -410,6 +418,8 @@ impl MenuBar {
             ctx,
         )?;
         view.append(&separator())?;
+        self.add(&view, &super::view_tools::Tool::VIEW.map(Tool), v, ctx)?;
+        view.append(&separator())?;
         self.add(&view, &[Compare, Animation, Filter, ShowAll], v, ctx)?;
         view.append(&separator())?;
         self.add(
@@ -429,6 +439,11 @@ impl MenuBar {
         self.add(&slideshow, &[Playback], v, ctx)?;
         let help = self.submenu("&Help");
         self.add(&help, &[Shortcuts], v, ctx)?;
+        #[cfg(windows)]
+        {
+            help.append(&separator())?;
+            self.add(&help, &[About], v, ctx)?;
+        }
         self.root
             .append_items(&[&file, &edit, &view, &slideshow, &help])?;
         Ok(())
@@ -440,7 +455,7 @@ impl MenuBar {
                 let _ = self.recent_menu.remove(&item);
             }
             self.recent_paths = v.recents.paths().to_vec();
-            for path in v.recents.available() {
+            for path in v.recents.paths() {
                 let item = MenuItem::new(path_name(path).replace('&', "&&"), true, None);
                 if self.recent_menu.append(&item).is_ok() {
                     self.recent_items.push((item, path.to_owned()));
@@ -522,7 +537,7 @@ impl Viewer {
     }
 
     fn native_commands_available(&self) -> bool {
-        !self.settings_open && !self.image_dialog_open()
+        self.tools.grid.is_none() && !self.settings_open && !self.image_dialog_open()
     }
 
     pub(super) fn sync_native_menu(&mut self, ctx: &egui::Context) {

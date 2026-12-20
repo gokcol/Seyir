@@ -281,7 +281,7 @@ pub(super) fn io_error(error: std::io::Error) -> String {
     error.to_string()
 }
 
-pub(crate) fn date_taken(path: &Path) -> Option<chrono::NaiveDateTime> {
+pub(crate) fn capture_tags(path: &Path) -> Option<Vec<(String, String)>> {
     // Only inspect image headers. Loading editable XMP would read the entire file.
     let file = File::open(path).ok()?;
     let mut reader = image::ImageReader::new(BufReader::new(file))
@@ -289,7 +289,10 @@ pub(crate) fn date_taken(path: &Path) -> Option<chrono::NaiveDateTime> {
         .ok()?;
     reader.limits(crate::decode::decoder_limits());
     let exif = reader.into_decoder().ok()?.exif_metadata().ok()??;
-    exif_details(&exif).into_iter().find_map(|(name, value)| {
+    Some(exif_details(&exif))
+}
+pub(crate) fn date_taken(path: &Path) -> Option<chrono::NaiveDateTime> {
+    capture_tags(path)?.into_iter().find_map(|(name, value)| {
         if name != "Date taken" {
             return None;
         }
@@ -344,6 +347,31 @@ fn exif_details(bytes: &[u8]) -> Vec<(String, String)> {
                 subdirectory = u32_at(entry + 8);
                 continue;
             }
+            if count == 1
+                && tag == 0x8827
+                && kind == 3
+                && let Some(iso) = u16_at(entry + 8)
+                && iso > 0
+            {
+                entries.push(("ISO".into(), format!("ISO {iso}")));
+            }
+            if count == 1
+                && kind == 5
+                && matches!(tag, 0x829a | 0x829d | 0x920a)
+                && let Some(off) = u32_at(entry + 8).map(|v| v as usize)
+                && let (Some(n), Some(d)) = (u32_at(off), off.checked_add(4).and_then(u32_at))
+                && n > 0
+                && d > 0
+            {
+                let x = f64::from(n) / f64::from(d);
+                let (label, value) = match tag {
+                    0x829a if x < 0.5 => ("Exposure", format!("1/{:.0} s", 1. / x)),
+                    0x829a => ("Exposure", format!("{x:.2} s")),
+                    0x829d => ("Aperture", format!("f/{x:.1}")),
+                    _ => ("Focal length", format!("{x:.1} mm")),
+                };
+                entries.push((label.into(), value));
+            }
             let label = match tag {
                 0x010f => "Camera make",
                 0x0110 => "Camera model",
@@ -384,6 +412,21 @@ fn exif_details(bytes: &[u8]) -> Vec<(String, String)> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn camera_tags_require_valid_rational_offsets_and_denominators() {
+        let mut tiff=b"II*\x00\x08\0\0\0\x02\0\x27\x88\x03\0\x01\0\0\0\xc8\0\0\0\x9a\x82\x05\0\x01\0\0\0\x26\0\0\0\0\0\0\0\x01\0\0\0\xfa\0\0\0".to_vec();
+        assert_eq!(
+            exif_details(&tiff),
+            [
+                ("ISO".into(), "ISO 200".into()),
+                ("Exposure".into(), "1/250 s".into())
+            ]
+        );
+        tiff[42] = 0;
+        assert_eq!(exif_details(&tiff).len(), 1);
+        tiff[30..34].fill(255);
+        assert_eq!(exif_details(&tiff).len(), 1);
+    }
     #[test]
     fn atomic_save_updates_metadata_without_changing_image_and_rejects_stale_revision() {
         let directory = tempfile::tempdir().unwrap();

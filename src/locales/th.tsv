@@ -348,3 +348,48 @@ Remove personal metadata	ลบเมทาดาทาส่วนบุคค�
 Uses saved originals. Existing files are skipped.	ใช้ต้นฉบับที่บันทึกไว้และข้ามไฟล์ที่มีอยู่
 Export several photos at once.	ส่งออกหลายรูปพร้อมกัน
 Play animated PNGs and open EXR and QOI images.	เล่นภาพเคลื่อนไหว PNG และเปิดภาพ EXR และ QOI
+Quick Grid	ตารางด่วน
+Smart Review	คัดภาพอัจฉริยะ
+End Review	จบการคัดภาพ
+Show Rejected	แสดงภาพที่คัดออก
+Info Overlay	ข้อมูลซ้อนภาพ
+Hide Info Overlay	ซ่อนข้อมูล
+Always on Top	อยู่บนสุดเสมอ
+Normal Window Level	หน้าต่างปกติ
+Copy File Path	คัดลอกเส้นทางไฟล์
+Set as Desktop Wallpaper…	ตั้งเป็นพื้นหลังเดสก์ท็อป…
+Desktop wallpaper updated	เปลี่ยนพื้นหลังแล้ว
+Review complete	คัดภาพเสร็จแล้ว
+Rejected	คัดออกแล้ว
+Reject	คัดออก
+Undo Review	เลิกทำการคัดภาพ
+Before & After	ก่อนและหลัง
+Retry	ลองอีกครั้ง
+Local edits	การแก้ไขในเครื่อง
+Save local version	บันทึกเวอร์ชันในเครื่อง
+Restore local version	คืนค่าเวอร์ชันในเครื่อง
+No local version	ไม่มีเวอร์ชันในเครื่อง
+Local version saved	บันทึกเวอร์ชันในเครื่องแล้ว
+My presets	ค่าปรับแต่งของฉัน
+Preset name	ชื่อค่าปรับแต่ง
+Save preset	บันทึกค่าปรับแต่ง
+Remove	เอาออก
+Noise reduction	ลดสัญญาณรบกวน
+Restore faded photo	ฟื้นฟูภาพสีซีด
+Folder tools	เครื่องมือโฟลเดอร์
+Find duplicates	ค้นหาภาพซ้ำ
+Include subfolders	รวมโฟลเดอร์ย่อย
+Exact duplicates	ภาพซ้ำที่เหมือนกัน
+No exact duplicates	ไม่มีภาพซ้ำ
+Skipped	ข้ามแล้ว
+Advanced search	ค้นหาขั้นสูง
+Year taken	ปีที่ถ่าย
+Minimum	ขั้นต่ำ
+Move to top	ย้ายไปบนสุด
+Split comparison	เปรียบเทียบแบบแบ่งหน้าจอ
+Edited	หลังแก้ไข
+Hold to preview	กดค้างเพื่อดูตัวอย่าง
+No preview	ไม่มีตัวอย่าง
+Image viewer by Orhan Gökçöl	โปรแกรมดูภาพโดย Orhan Gökçöl
+Preview	รุ่นตัวอย่าง
+Copy version	คัดลอกข้อมูลเวอร์ชัน

@@ -15,16 +15,10 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const TITLE: &str = "What’s new";
 const LANGUAGES: &str = "Choose from 17 languages";
 const HIGHLIGHTS: [(Glyph, &str); 4] = [
-    (Glyph::Check, "Press P to pick photos as you browse."),
-    (
-        Glyph::Image,
-        "Press C to compare. Hold B for the pinned photo.",
-    ),
-    (Glyph::Export, "Export several photos at once."),
-    (
-        Glyph::Play,
-        "Play animated PNGs and open EXR and QOI images.",
-    ),
+    (Glyph::Image, "Quick Grid"),
+    (Glyph::Check, "Smart Review"),
+    (Glyph::Export, "Local edits"),
+    (Glyph::Play, "Folder tools"),
 ];
 
 #[derive(Default)]

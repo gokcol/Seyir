@@ -348,3 +348,48 @@ Remove personal metadata	個人情報を含むメタデータを削除
 Uses saved originals. Existing files are skipped.	保存済みの原本を使用し、既存のファイルをスキップします。
 Export several photos at once.	複数の写真をまとめて書き出せます。
 Play animated PNGs and open EXR and QOI images.	アニメーション PNG の再生と EXR、QOI 画像の表示に対応。
+Quick Grid	クイックグリッド
+Smart Review	スマート選別
+End Review	選別を終了
+Show Rejected	除外した写真を表示
+Info Overlay	情報を重ねて表示
+Hide Info Overlay	情報を隠す
+Always on Top	常に手前に表示
+Normal Window Level	通常のウインドウ
+Copy File Path	ファイルパスをコピー
+Set as Desktop Wallpaper…	壁紙に設定…
+Desktop wallpaper updated	壁紙を更新しました
+Review complete	選別完了
+Rejected	除外済み
+Reject	除外
+Undo Review	選別を取り消す
+Before & After	編集前と編集後
+Retry	再試行
+Local edits	ローカル編集
+Save local version	ローカル版を保存
+Restore local version	ローカル版を復元
+No local version	ローカル版はありません
+Local version saved	ローカル版を保存しました
+My presets	マイプリセット
+Preset name	プリセット名
+Save preset	プリセットを保存
+Remove	削除
+Noise reduction	ノイズ軽減
+Restore faded photo	色あせた写真を補正
+Folder tools	フォルダツール
+Find duplicates	重複を検索
+Include subfolders	サブフォルダを含める
+Exact duplicates	完全に一致するファイル
+No exact duplicates	完全に一致するファイルなし
+Skipped	スキップ
+Advanced search	詳細検索
+Year taken	撮影年
+Minimum	最小
+Move to top	先頭に移動
+Split comparison	分割して比較
+Edited	編集後
+Hold to preview	長押しでプレビュー
+No preview	プレビューなし
+Image viewer by Orhan Gökçöl	Orhan Gökçöl 作の画像ビューア
+Preview	プレビュー版
+Copy version	バージョン情報をコピー

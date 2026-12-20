@@ -323,6 +323,7 @@ impl Viewer {
                 if old == new {
                     return;
                 }
+                self.tools.review.relocate(&old, Some(&new));
                 if self.browse.picks.contains(&old)
                     && let Err(e) = self.browse.update_pick(&old, Some(&new))
                 {
@@ -354,6 +355,7 @@ impl Viewer {
                 self.focus_folder_file = true;
             }
             Change::Trashed(item) => {
+                self.tools.review.relocate(&item.original, None);
                 if self.browse.picks.contains(&item.original)
                     && self.browse.update_pick(&item.original, None).is_ok()
                 {
@@ -385,9 +387,11 @@ impl Viewer {
         let edited_draft = self.take_metadata_changes();
         self.clear_info();
         self.info.draft = edited_draft;
-        if self.info.visible {
+        if self.info.visible || self.tools.info {
             self.read_info();
         }
+        self.local.reset();
+        self.discover_local();
         self.record_history(path);
         self.boundary_hint = None;
         self.focus_folder_file = true;

@@ -16,7 +16,10 @@ type Picture = (Arc<Decoded>, egui::TextureHandle);
 
 enum EditStep {
     Rotation(f32),
-    Pixels { picture: Picture, canvas: Canvas },
+    Pixels {
+        picture: Picture,
+        canvas: Box<Canvas>,
+    },
 }
 
 impl EditStep {
@@ -35,7 +38,7 @@ impl EditStep {
             Self::Rotation(angle) => std::mem::swap(angle, &mut view.angle),
             Self::Pixels { picture, canvas } => {
                 std::mem::swap(picture, current);
-                std::mem::swap(canvas, view);
+                std::mem::swap(canvas.as_mut(), view);
             }
         }
     }
@@ -84,7 +87,7 @@ impl EditHistory {
                     stack,
                     EditStep::Pixels {
                         picture: picture.clone(),
-                        canvas: view,
+                        canvas: Box::new(view),
                     },
                 );
             }
@@ -102,6 +105,9 @@ impl EditHistory {
 
 impl Viewer {
     pub(super) fn clear_image_edits(&mut self) {
+        self.tools.original = None;
+        self.tools.split = None;
+        self.local.reset();
         self.original = None;
         self.animation = None;
         self.edit_history = EditHistory::default();
@@ -308,8 +314,10 @@ impl Viewer {
                 };
                 if let Some(picture) = previous {
                     self.edit_history.finish_rotation(canvas.angle);
-                    self.edit_history
-                        .record(EditStep::Pixels { picture, canvas });
+                    self.edit_history.record(EditStep::Pixels {
+                        picture,
+                        canvas: Box::new(canvas),
+                    });
                 }
                 self.transition = None;
                 self.report(Ok("Image edit applied.".into()));
@@ -573,6 +581,80 @@ mod tests {
     }
 
     #[test]
+    fn dragging_split_changes_only_the_divider() {
+        use egui::{Event, Key, Modifiers as M, pos2};
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.png");
+        image::RgbaImage::from_fn(500, 300, |x, _| image::Rgba([x as u8, 0, 0, 255]))
+            .save(&path)
+            .unwrap();
+        v.open_file(path);
+        settle(&mut v, &ctx);
+        v.flip_image(&ctx, true);
+        settle(&mut v, &ctx);
+        v.canvas.set_zoom(2.);
+        key(&mut v, &ctx, M::SHIFT, Key::O);
+        assert_eq!(v.tools.split, Some(0.5));
+        let frame = |v: &mut Viewer, events| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(680., 420.),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default()
+                        .frame(egui::Frame::NONE)
+                        .show(ctx, |ui| v.image_stage(ui, false));
+                },
+            )
+        };
+        let photo = |out: &egui::FullOutput, id| {
+            out.shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Mesh(m) if m.texture_id == id => {
+                        Some((s.clip_rect, m.vertices[0].pos))
+                    }
+                    _ => None,
+                })
+                .expect("visible photo")
+        };
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: M::NONE,
+        };
+        let start = pos2(340., 210.);
+        let end = pos2(476., 210.);
+        let edited = v.picture.as_ref().unwrap().1.id();
+        let initial = photo(&frame(&mut v, vec![Event::PointerMoved(start)]), edited);
+        frame(&mut v, vec![button(start, true)]);
+        frame(&mut v, vec![Event::PointerMoved(end)]);
+        let out = frame(&mut v, vec![button(end, false)]);
+        assert!((v.tools.split.unwrap() - 0.7).abs() < 0.001);
+        let original = photo(&out, v.tools.original.as_ref().unwrap().id());
+        assert!((original.0.right() - end.x).abs() < 1.);
+        assert_eq!(original.1, initial.1);
+        assert_eq!(photo(&out, edited), initial);
+        assert_eq!(v.canvas.zoom_ratio(), 2.);
+        key(&mut v, &ctx, M::NONE, Key::Escape);
+        assert!(v.tools.split.is_none());
+        assert!(v.has_pixel_edits());
+        v.step_edit_history(false);
+        assert!(!v.has_pixel_edits());
+    }
+
+    #[test]
     fn comparison_pins_left_tracks_zoom_and_browses_right() {
         use egui::{Key, Modifiers as M};
         let ctx = egui::Context::default();
@@ -656,6 +738,9 @@ mod tests {
         assert!(!viewer.image_edit_tools().can_revert);
         viewer.canvas.rotate_by(90.);
         viewer.apply_image_edit(&ctx, EditAction::Revert);
+        assert!(viewer.tools.reset);
+        viewer.tools.reset = false;
+        viewer.revert_image(&ctx);
         assert_eq!(viewer.canvas.angle, 0.);
         viewer.step_edit_history(false);
         assert_eq!(viewer.canvas.angle, 90.);
@@ -665,6 +750,9 @@ mod tests {
         let edited = viewer.picture.as_ref().unwrap().0.clone();
         assert!(viewer.image_edit_tools().can_revert);
         viewer.apply_image_edit(&ctx, EditAction::Revert);
+        assert!(viewer.tools.reset);
+        viewer.tools.reset = false;
+        viewer.revert_image(&ctx);
         settle(&mut viewer, &ctx);
         assert!(!viewer.image_edit_tools().can_revert);
         assert_eq!(viewer.picture.as_ref().unwrap().0.pixels, pixels);

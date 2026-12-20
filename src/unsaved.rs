@@ -7,6 +7,8 @@ pub(super) enum Destination {
     Image(PathBuf, TransitionStyle, bool),
     Folder(PathBuf),
     Scope(super::browse::Scope, Option<PathBuf>),
+    Grid(PathBuf, egui::Rect),
+    Decision(super::culling::Decision, Option<PathBuf>),
     Unpick(PathBuf),
     Winner(PathBuf),
     Trash,
@@ -33,7 +35,9 @@ impl Viewer {
     }
 
     fn image_changed(&self) -> bool {
-        self.picture.is_some() && (self.canvas.angle != 0. || self.has_pixel_edits())
+        !self.local_is_current()
+            && self.picture.is_some()
+            && (self.canvas.angle != 0. || self.has_pixel_edits())
     }
 
     pub(super) fn guard_edits(&mut self, destination: Destination) -> bool {
@@ -77,6 +81,8 @@ impl Viewer {
                 }
                 self.apply_scope(scope, first);
             }
+            Some(Destination::Decision(action, next)) => self.finish_decision(action, next),
+            Some(Destination::Grid(path, rect)) => self.select_grid(path, rect),
             Some(Destination::Unpick(next)) => self.apply_pick(Some(next)),
             Some(Destination::Winner(path)) => self.pin_winner(path),
             Some(Destination::Trash) => self.trash_current(ctx),
@@ -107,6 +113,7 @@ impl Viewer {
         let trash = matches!(destination, Destination::Trash);
         let metadata = self.metadata_changed();
         let busy = self.saving_image || self.info.saving;
+        let mut local = false;
         let mut discard = false;
         let mut save = false;
         let mut copy = false;
@@ -167,6 +174,9 @@ impl Viewer {
                             )
                             .clicked();
                     } else {
+                        if !trash {
+                            local = ui.button(tr("Save local version")).clicked();
+                        }
                         let replace = !trash && self.can_save_image();
                         if replace {
                             save = dialog_button(ui, Glyph::Save, "Save", true).clicked();
@@ -182,7 +192,9 @@ impl Viewer {
         if busy {
             return;
         }
-        if discard {
+        if local {
+            self.local_version(ctx, true)
+        } else if discard {
             self.continue_leaving(ctx);
         } else if save && metadata {
             self.write_metadata(ctx);

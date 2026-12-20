@@ -2,6 +2,32 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
+## What’s new in Seyir 3.0
+
+The standard 3.0 app uses your existing Seyir settings. It includes all the features introduced in these previews.
+
+| First preview | Try this |
+| --- | --- |
+| 2.7 | Press **G** for Quick Grid. Use the size slider, filter, sort or move with the arrow keys. Enter opens the selection. Escape returns to the original view. |
+| 2.7 | **R** starts Smart Review. **P** picks, **X** rejects, and both advance. Use **→** to skip, **←** to revisit, and **Backspace** to undo the last decision. Escape ends the review. Picks persist. Rejections last for the session and are available under **View → Show Rejected**. Neither modifies an image. |
+| 2.7 | Hold **O** after an edit to see the original. **I** toggles image and camera information. See **View** for Always on Top and **File** for Copy File Path and Set as Desktop Wallpaper. The wallpaper confirmation shows the saved file. |
+| 2.8 | **File → Local edits → Save local version** keeps one full-resolution PNG of your edited image. Reopen the source and choose **Restore local version** to load that result in one undo step. The saved version is tied to the original path and pixels. Renaming or changing the source can make it unavailable. |
+| 2.8 | Use **Light & Color → … → My presets** to save, apply and remove named settings. In **Detail**, try Noise reduction and Restore faded photo. |
+| 2.9 | **File → Folder tools** lets you browse a collection or find exact duplicates. Include subfolders is optional. Select a duplicate group to browse it. Nothing is deleted. Open **View → Filter → Advanced search** for camera, year, minimum megapixels and file size. Right-click a favourite to move it to the top. |
+| 3.0 | The new start screen offers image and folder shortcuts. Private browsing hides history and favourite shortcuts there. The grid loads visible thumbnails on two background workers. |
+| 3.0 Preview 2 | Press **G** and **⌘F** to search filenames. Press **↓** to move from search to the results. Hold **Space** for a larger preview and press **P** or click the checkmark to toggle a Pick. |
+| 3.0 Preview 2 | After an edit, press **Shift+O** and drag the divider. Double-click it to center it. The original follows zoom and pan when the dimensions match and the view is unrotated. Otherwise it fits the window. Press **Esc** to finish. |
+| 3.0 Preview 2 | Image Properties shows the saved local version’s size and offers to reveal or restore it. Restore is available when there is a matching local version to load. |
+| 3.0 Preview 3 | Open **About Seyir** from the Mac app menu or Settings. Click the version to copy the build details, or jump to What’s New and Keyboard Shortcuts. |
+
+### Mac development previews
+
+The 2.7 through 3.0 preview builds share a separate **Seyir Preview** profile. Finder keeps the installed viewer as the image handler. Launch a preview and drop files into its window. Save Image, Move and Trash still affect real files, so use copies when testing them.
+
+To build a standalone local Mac preview, run `sh scripts/preview-macos.sh`. The app and ZIP appear under `dist/development/Mac Previews`. The script signs locally and leaves the installed app in place.
+
+## Using Seyir
+
 - The native menu bar groups commands under **File**, **Edit**, **View**, **Slideshow**, and **Help**. Press **F1** or choose **Help → Keyboard Shortcuts…** for the shortcut reference. On macOS, use the system menu bar. On Windows, press **Alt** or choose **More Tools (…) → Show Menu Bar** to reveal it. Choose **View → Hide Menu Bar** to hide it again.
 - Open **File** or **More Tools (…) → File** to open an image or folder, save, export, or print. You can also drop an image into the window or open it from Finder or Explorer. The folder browser starts at your home folder and follows the parent of the image you open.
 - Click the star beside the current folder name to add or remove it from **Favourites**. Switch between the **Browse** and **Favourites** tabs in the folder browser. Selecting a favourite returns to Browse in that folder. Each saved folder shows its parent path, and lists with more than four favourites include search. Filmstrip offers a compact, scrollable Favourites menu. Use the × beside a folder to remove it from the list. Favourites are remembered across launches.
@@ -22,8 +48,8 @@ Seyir is a native image viewer for macOS and Windows. Open one image and use the
 - **Edit image → Crop…** offers Free, Original, Square, 4:3 and 16:9 framing. Drag a corner to resize the crop or drag inside to reposition it. Use **Straighten** with the grid to level the image. Turn on **Trim empty corners** to keep the crop inside the rotated image. **Apply Crop** commits the rotation and crop together.
 - **Edit image → Resize Image…** previews the current and proposed sizes side by side. The left shows the file size on disk. The right estimates the resized file in KB or MB using JPEG, PNG, or WebP, with PNG as the fallback for other formats. Saving with metadata or choosing another format can change the final size. Pick a preset, adjust the scale from 1% to 200%, or choose **Custom** to fit within a maximum width and height. Seyir preserves the aspect ratio. Apply the resize as one undoable edit, then use **Save Image** or **Save As…** to write it to disk.
 - **Edit image → Light & Color…** opens a floating palette. Drag its title bar to uncover any part of the photo. The main image previews changes at the current zoom and rotation. Pick **Natural**, **Vivid**, **Warm**, **Cool**, or **Mono** from thumbnails of the current photo, or try **Auto Enhance** and **Auto Greyscale**.
-- **Light** adjusts brightness, contrast, shadows, and highlights. **Color** adjusts warmth, tint, saturation, and vibrance. **Detail** adjusts sharpness. Choose **… → Copy adjustments** to keep the slider values for this session, then **… → Paste adjustments** on another photo.
-- Hold **Compare** to see the photo as it looked when you opened the palette. **Reset** clears all nine controls. **Esc** or **×** discards the preview. **Apply** commits the full-resolution adjustment as one undoable edit.
+- **Light** adjusts brightness, contrast, shadows, and highlights. **Color** adjusts warmth, tint, saturation, and vibrance. **Detail** adjusts sharpness and noise reduction. Choose **… → Copy adjustments** to keep the slider values for this session, then **… → Paste adjustments** on another photo.
+- Hold **Compare** to see the photo as it looked when you opened the palette. **Reset** clears all ten controls. **Esc** or **×** discards the preview. **Apply** commits the full-resolution adjustment as one undoable edit.
 - **Undo** and **Redo** are in **Edit**, **More Tools (…)**, and the image context menu. They step through rotations, crops, flips, and color adjustments on the current image. A rotation slider drag counts as one edit. **Edit → Revert to Original** restores the loaded image and clears rotation in one undoable step. It leaves metadata and the file on disk alone. Use **Ctrl+Z** and **Ctrl+Y** on Windows, or **⌘Z** and **⇧⌘Z** on Mac. Choose **Save Image** to write the current result. Before you leave an edited image, Seyir prompts you to save, discard, or cancel. **Save As…** writes a separate copy. Opening another image starts a fresh history.
 - Right-click an image and choose **Copy Image** for a full-size copy at its displayed angle, or **Copy Resized…** to choose a size. **⌘C** on Mac or **Ctrl+C** on Windows also copies the full-size image. **Save As…** exports PNG, JPEG, or WebP with the same resize choices. Both offer percentages and custom dimensions that preserve the aspect ratio.
 - In **Save As…**, choose **Email** (1280 pixels) or **Social media** (2048 pixels) to limit the long edge without enlarging smaller photos. **Sharing → Target size** adjusts JPEG quality and, if needed, reduces dimensions to stay within the chosen limit. Exports remove embedded personal metadata by default. Turn off **Remove personal metadata** to keep supported EXIF and XMP from compatible JPEG, PNG and WebP originals.

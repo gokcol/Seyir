@@ -20,6 +20,7 @@ pub(crate) enum Glyph {
     Crop,
     Resize,
     Interface,
+    Keyboard,
     Play,
     Pause,
     Light,
@@ -201,6 +202,20 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
         Glyph::Crop => {
             line(&[(-4., -8.), (-4., 4.), (8., 4.)]);
             line(&[(-8., -4.), (4., -4.), (4., 8.)]);
+        }
+        Glyph::Keyboard => {
+            painter.rect_stroke(
+                Rect::from_min_max(pos(-9., -6.5), pos(9., 6.5)),
+                2,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            for y in [-3., 0.] {
+                for x in [-5., -1.7, 1.7, 5.] {
+                    painter.circle_filled(pos(x, y), 0.85 * scale, ink);
+                }
+            }
+            line(&[(-3., 3.), (3., 3.)]);
         }
         Glyph::Interface => {
             painter.rect_stroke(

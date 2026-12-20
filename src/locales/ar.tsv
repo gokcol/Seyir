@@ -348,3 +348,48 @@ Remove personal metadata	إزالة البيانات الوصفية الشخصي
 Uses saved originals. Existing files are skipped.	يتم استخدام النسخ الأصلية المحفوظة وتخطي الملفات الموجودة.
 Export several photos at once.	صدّر عدة صور دفعة واحدة.
 Play animated PNGs and open EXR and QOI images.	شغّل صور PNG المتحركة وافتح صور EXR وQOI.
+Quick Grid	شبكة سريعة
+Smart Review	مراجعة ذكية
+End Review	إنهاء المراجعة
+Show Rejected	عرض المرفوضة
+Info Overlay	طبقة المعلومات
+Hide Info Overlay	إخفاء المعلومات
+Always on Top	دائما في المقدمة
+Normal Window Level	نافذة عادية
+Copy File Path	نسخ مسار الملف
+Set as Desktop Wallpaper…	تعيين كخلفية لسطح المكتب…
+Desktop wallpaper updated	تم تحديث الخلفية
+Review complete	اكتملت المراجعة
+Rejected	مرفوضة
+Reject	رفض
+Undo Review	تراجع عن التقييم
+Before & After	قبل وبعد
+Retry	إعادة المحاولة
+Local edits	تعديلات محلية
+Save local version	حفظ نسخة محلية
+Restore local version	استعادة نسخة محلية
+No local version	لا توجد نسخة محلية
+Local version saved	تم حفظ نسخة محلية
+My presets	إعداداتي المسبقة
+Preset name	اسم الإعداد
+Save preset	حفظ الإعداد
+Remove	إزالة
+Noise reduction	تقليل التشويش
+Restore faded photo	استعادة صورة باهتة
+Folder tools	أدوات المجلد
+Find duplicates	البحث عن التكرارات
+Include subfolders	تضمين المجلدات الفرعية
+Exact duplicates	نسخ متطابقة
+No exact duplicates	لا توجد نسخ متطابقة
+Skipped	تم تخطيها
+Advanced search	بحث متقدم
+Year taken	سنة التصوير
+Minimum	الحد الأدنى
+Move to top	نقل إلى الأعلى
+Split comparison	مقارنة بشاشة منقسمة
+Edited	بعد التعديل
+Hold to preview	اضغط مطولاً للمعاينة
+No preview	لا تتوفر معاينة
+Image viewer by Orhan Gökçöl	عارض صور من تطوير Orhan Gökçöl
+Preview	نسخة تجريبية
+Copy version	نسخ معلومات الإصدار

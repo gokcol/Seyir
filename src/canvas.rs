@@ -7,6 +7,7 @@ mod tiles;
 #[derive(Default)]
 pub struct Canvas {
     detail: tiles::Tiles,
+    entrance: Option<(Rect, Option<f64>)>,
     pub zoom: Option<f32>,
     pub angle: f32,
     offset: Vec2,
@@ -19,6 +20,7 @@ impl Clone for Canvas {
     fn clone(&self) -> Self {
         Self {
             detail: Default::default(),
+            entrance: None,
             zoom: self.zoom,
             angle: self.angle,
             offset: self.offset,
@@ -304,6 +306,9 @@ impl Canvas {
         self.offset = source.offset;
     }
 
+    pub(crate) fn enter_from(&mut self, rect: Rect) {
+        self.entrance = Some((rect, None));
+    }
     pub fn fit(&mut self) {
         self.zoom = None;
         self.offset = Vec2::ZERO;
@@ -332,8 +337,21 @@ impl Canvas {
             ui.available_size().max(Vec2::splat(1.)),
             egui::Sense::hover(),
         );
+        self.paint_region(ui, texture, size, view, view);
+    }
+
+    /// Compute geometry against the full canvas. Moving the divider changes
+    /// the scissor rectangle without resizing or resampling either image.
+    pub(crate) fn paint_region(
+        &self,
+        ui: &egui::Ui,
+        texture: egui::TextureId,
+        size: [u32; 2],
+        view: Rect,
+        clip: Rect,
+    ) {
         let image = ImageView::new(view, size, ui.ctx().pixels_per_point(), self.angle);
-        let layer = Layer::new(view);
+        let layer = Layer::new(view.intersect(clip));
         image.quad(self, layer).draw(ui, texture, layer);
     }
 
@@ -402,6 +420,20 @@ impl Canvas {
         } else {
             Layer::new(view)
         };
+        let mut layer = layer;
+        if let Some((from, started)) = &mut self.entrance {
+            let now = ui.input(|i| i.time);
+            let t = ((now - *started.get_or_insert(now)) / 0.18) as f32;
+            if t >= 1. || ui.style().animation_time == 0. {
+                self.entrance = None;
+            } else {
+                let left = (1. - t.max(0.)).powi(3);
+                layer.scale =
+                    1. - left * (1. - (from.size() / view.size()).min_elem().clamp(0.08, 1.));
+                layer.offset = (from.center() - view.center()) * left;
+                ui.ctx().request_repaint();
+            }
+        }
         let mut quad = image.quad(self, layer);
         if touch_allowed
             && !native_touch

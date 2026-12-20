@@ -8,6 +8,7 @@ mod canvas;
 mod chrome;
 mod crop;
 mod decode;
+mod desktop;
 mod file_ops;
 mod gallery;
 mod i18n;
@@ -20,6 +21,11 @@ mod open_with_windows;
 mod output;
 mod path_list;
 mod printing;
+pub(crate) const APP_NAME: &str = if cfg!(feature = "preview") {
+    "Seyir Preview"
+} else {
+    "Seyir"
+};
 #[cfg(any(windows, test))]
 mod review;
 mod theme;
@@ -75,7 +81,7 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     let mut app = eframe::create_native(
-        "Seyir",
+        APP_NAME,
         options,
         Box::new(|context| {
             #[cfg(target_os = "macos")]

@@ -144,7 +144,7 @@ impl Session {
                     .clicked();
                 ui.menu_button(RichText::new("…").size(18.), |ui| {
                     ui.ctx().move_to_top(ui.layer_id());
-                    ui.set_min_width(156.);
+                    ui.set_width(198.);
                     if ui
                         .add_enabled(
                             self.values != Adjustments::default(),
@@ -166,9 +166,10 @@ impl Session {
                         self.values = values;
                         ui.close();
                     }
+                    self.presets.show(ui, &mut self.values);
                 })
                 .response
-                .on_hover_text(tr("Copy or paste adjustments"));
+                .on_hover_text(tr("My presets"));
                 close
             })
             .inner
@@ -348,7 +349,29 @@ impl Session {
                     Some(([57, 187, 171], [162, 100, 222])),
                 );
             }
-            Tab::Detail => slider(ui, "Sharpness", &mut v.sharpness, 0, None),
+            Tab::Detail => {
+                slider(ui, "Sharpness", &mut v.sharpness, 0, None);
+                slider(ui, "Noise reduction", &mut v.denoise, 0, None);
+                ui.add_space(6.);
+                if ui
+                    .add_enabled(
+                        self.levels.is_some(),
+                        egui::Button::new(tr("Restore faded photo")).corner_radius(8),
+                    )
+                    .clicked()
+                    && let Some(auto) = self.levels
+                {
+                    *v = Adjustments {
+                        contrast: auto.contrast.clamp(8, 42),
+                        brightness: auto.brightness.clamp(-28, 28),
+                        vibrance: 24,
+                        shadows: 9,
+                        highlights: -8,
+                        denoise: 32,
+                        ..Default::default()
+                    };
+                }
+            }
         });
     }
 

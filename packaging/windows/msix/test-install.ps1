@@ -55,7 +55,8 @@ try {
     $manifest = Get-AppxPackageManifest -Package $installed.PackageFullName
     $fileAssociation = $manifest.SelectSingleNode("//*[local-name()='FileTypeAssociation']")
     if ($manifest.Package.Applications.Application.Id -cne 'Seyir' -or
-        -not $fileAssociation -or $fileAssociation.GetAttribute('Parameters') -cne '"%1"' -or
+        -not $fileAssociation -or $fileAssociation.GetAttribute('MultiSelectModel') -cne 'Player' -or
+        $fileAssociation.GetAttribute('Parameters') -cne '"%1"' -or
         -not ($fileAssociation.SelectNodes(".//*[local-name()='FileType']") | Where-Object { $_.InnerText -eq '.png' })) {
         throw 'The installed package needs a desktop entry and an image association.'
     }

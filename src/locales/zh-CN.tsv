@@ -348,3 +348,48 @@ Remove personal metadata	移除个人元数据
 Uses saved originals. Existing files are skipped.	使用已保存的原图。跳过已有文件。
 Export several photos at once.	一次导出多张照片。
 Play animated PNGs and open EXR and QOI images.	播放动态 PNG，打开 EXR 和 QOI 图片。
+Quick Grid	快速网格
+Smart Review	智能筛选
+End Review	结束筛选
+Show Rejected	显示已拒绝的照片
+Info Overlay	信息叠层
+Hide Info Overlay	隐藏信息
+Always on Top	始终置顶
+Normal Window Level	普通窗口
+Copy File Path	复制文件路径
+Set as Desktop Wallpaper…	设为桌面壁纸…
+Desktop wallpaper updated	桌面壁纸已更新
+Review complete	筛选完成
+Rejected	已拒绝
+Reject	拒绝
+Undo Review	撤销筛选
+Before & After	编辑前后
+Retry	重试
+Local edits	本地编辑
+Save local version	保存本地版本
+Restore local version	恢复本地版本
+No local version	没有本地版本
+Local version saved	本地版本已保存
+My presets	我的预设
+Preset name	预设名称
+Save preset	保存预设
+Remove	移除
+Noise reduction	降噪
+Restore faded photo	修复褪色照片
+Folder tools	文件夹工具
+Find duplicates	查找重复文件
+Include subfolders	包含子文件夹
+Exact duplicates	完全相同的文件
+No exact duplicates	没有完全相同的文件
+Skipped	已跳过
+Advanced search	高级搜索
+Year taken	拍摄年份
+Minimum	最小值
+Move to top	移至顶部
+Split comparison	分屏对比
+Edited	编辑后
+Hold to preview	按住预览
+No preview	无预览
+Image viewer by Orhan Gökçöl	由 Orhan Gökçöl 开发的图片查看器
+Preview	预览版
+Copy version	复制版本信息

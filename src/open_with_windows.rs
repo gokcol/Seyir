@@ -52,6 +52,11 @@ fn register(executable: &Path) -> io::Result<()> {
     set_string(&prog_id, "", &app_name)?;
     set_string(APPLICATION, "FriendlyAppName", &app_name)?;
     for key in [&*prog_id, APPLICATION] {
+        set_string(
+            &format!(r"{key}\shell\open"),
+            "MultiSelectModel",
+            &wide("Player"),
+        )?;
         set_string(&format!(r"{key}\DefaultIcon"), "", &icon)?;
         set_string(&format!(r"{key}\shell\open\command"), "", &command)?;
     }

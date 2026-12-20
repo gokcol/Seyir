@@ -118,7 +118,16 @@ impl ImageCache {
             cache.entries.push_back(item);
             return Ok(image);
         }
-        let image = Arc::new(decode::decode(path)?);
+        let image = Arc::new(decode::decode(path).map_err(|cause| {
+            let hint = if decode::online_only(path) {
+                "Download this file to your device and retry."
+            } else if !path.exists() {
+                "Check that the folder or drive is available."
+            } else {
+                "Check that the image is complete and readable."
+            };
+            format!("{hint}\n{cause}")
+        })?);
         if stamp(path)? != before {
             return Err("The image changed while opening. Open it again to refresh.".into());
         }
@@ -254,7 +263,9 @@ pub(crate) fn read_dates(entries: &mut [Entry], cancelled: impl Fn() -> bool) {
         if cancelled() {
             return;
         }
-        entry.taken = crate::metadata::date_taken(&entry.path);
+        if !decode::online_only(&entry.path) {
+            entry.taken = crate::metadata::date_taken(&entry.path);
+        }
     }
 }
 

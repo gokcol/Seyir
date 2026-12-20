@@ -105,6 +105,7 @@ impl Viewer {
             "Animation",
             frame.preview.as_ref().unwrap_or(&frame.image.pixels),
         );
+        self.tools.original = Some(texture.clone());
         self.original = Some(frame.image.clone());
         self.picture = Some((frame.image, texture));
         ctx.request_repaint();

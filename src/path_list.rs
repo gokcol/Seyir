@@ -19,7 +19,7 @@ pub(crate) fn config_path(name: &str) -> Option<PathBuf> {
     if cfg!(test) {
         return None;
     }
-    directories::ProjectDirs::from("io.github", "gokcol", "Seyir")
+    directories::ProjectDirs::from("io.github", "gokcol", crate::APP_NAME)
         .map(|dirs| dirs.config_dir().join(name))
 }
 

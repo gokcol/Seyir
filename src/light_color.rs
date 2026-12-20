@@ -7,7 +7,10 @@ use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
 use image::RgbaImage;
 use std::sync::{Arc, mpsc};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[path = "adjustment_presets.rs"]
+mod presets;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(super) struct Adjustments {
     brightness: i32,
     contrast: i32,
@@ -18,6 +21,7 @@ pub(super) struct Adjustments {
     tint: i32,
     vibrance: i32,
     sharpness: i32,
+    denoise: i32,
 }
 
 fn luminance([r, g, b]: [f32; 3]) -> f32 {
@@ -45,6 +49,28 @@ fn detail(source: &RgbaImage, x: u32, y: u32, center: f32) -> f32 {
     } else {
         center - sum / weight
     }
+}
+
+// Range-weighted 3x3 smoothing. Ignore transparent pixels and strong colour edges.
+fn smooth(image: &RgbaImage, x: u32, y: u32, center: [u8; 3], strength: i32) -> [u8; 3] {
+    let amount = strength as f32 / 100.;
+    let cutoff = 16. + 44. * amount;
+    let mut total = 0.;
+    let mut sum = [0.; 3];
+    for ny in y.saturating_sub(1)..=(y + 1).min(image.height() - 1) {
+        for nx in x.saturating_sub(1)..=(x + 1).min(image.width() - 1) {
+            let other = image[(nx, ny)].0;
+            let diff = (0..3).map(|i| other[i].abs_diff(center[i])).max().unwrap();
+            let weight = (1. - f32::from(diff) / cutoff).max(0.) * f32::from(other[3]);
+            for i in 0..3 {
+                sum[i] += weight * f32::from(other[i]);
+            }
+            total += weight;
+        }
+    }
+    std::array::from_fn(|i| {
+        (f32::from(center[i]) * (1. - amount) + amount * sum[i] / total).round() as u8
+    })
 }
 
 impl Adjustments {
@@ -178,6 +204,11 @@ impl Adjustments {
             if a == 0 {
                 continue;
             }
+            let [r, g, b] = if self.denoise > 0 {
+                smooth(source, x, y, [r, g, b], self.denoise)
+            } else {
+                [r, g, b]
+            };
             let rgb = [
                 levels[r as usize][0],
                 levels[g as usize][1],
@@ -221,6 +252,7 @@ enum Preview {
 }
 
 pub(super) struct Session {
+    presets: presets::Presets,
     levels: Option<Adjustments>,
     values: Adjustments,
     thumbnails: Vec<TextureHandle>,
@@ -285,6 +317,7 @@ impl Session {
             comparing: false,
             adjusted: None,
             levels: None,
+            presets: presets::Presets::load(),
             worker,
             previews,
             applying: false,
@@ -395,6 +428,25 @@ mod tests {
     use image::Rgba;
     use std::time::{Duration, Instant};
 
+    #[test]
+    fn noise_reduction_smooths_flat_areas_without_bleeding_across_edges() {
+        let mut p = RgbaImage::from_pixel(5, 3, Rgba([105, 105, 105, 255]));
+        p[(1, 1)] = Rgba([120, 120, 120, 200]);
+        for y in 0..3 {
+            p[(3, y)] = Rgba([255, 0, 0, 255]);
+            p[(4, y)] = Rgba([255, 99, 99, 0]);
+        }
+        let adjusted = Adjustments {
+            denoise: 80,
+            ..Default::default()
+        }
+        .render(&p);
+        assert!((105..120).contains(&adjusted[(1, 1)][0]));
+        assert_eq!(adjusted[(1, 1)][3], 200);
+        for x in [3, 4] {
+            assert_eq!(adjusted[(x, 1)], p[(x, 1)]);
+        }
+    }
     #[test]
     fn color_and_detail_controls_preserve_alpha_and_respect_edges() {
         let source = RgbaImage::from_fn(4, 1, |x, _| {

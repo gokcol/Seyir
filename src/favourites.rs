@@ -39,6 +39,19 @@ impl Favourites {
         }
     }
 
+    fn prioritize(&mut self, path: &Path) -> io::Result<()> {
+        let store = self
+            .store
+            .as_deref()
+            .ok_or_else(|| io::Error::other("Settings folder unavailable"))?;
+        self.paths = path_list::update(store, usize::MAX, |paths| {
+            if let Some(i) = paths.iter().position(|p| p == path) {
+                paths[..=i].rotate_right(1);
+            }
+        })?;
+        Ok(())
+    }
+
     fn set(&mut self, path: &Path, saved: bool) -> io::Result<()> {
         let store = self
             .store
@@ -206,6 +219,7 @@ impl Viewer {
         }
         let mut open = None;
         let mut remove = None;
+        let mut first = None;
         let mut scroll = egui::ScrollArea::vertical().id_salt("favourite-folders");
         if popup {
             scroll = scroll.max_height(
@@ -249,11 +263,17 @@ impl Viewer {
                     ui.horizontal(|ui| {
                         let width =
                             (ui.available_width() - 28. - ui.spacing().item_spacing.x).max(1.);
-                        if folder_choice(ui, path, self.folder.as_ref() == Some(path), width)
-                            .clicked()
-                        {
+                        let row =
+                            folder_choice(ui, path, self.folder.as_ref() == Some(path), width);
+                        if row.clicked() {
                             open = Some(path.clone());
                         }
+                        row.context_menu(|ui| {
+                            if ui.button(tr("Move to top")).clicked() {
+                                first = Some(path.clone());
+                                ui.close();
+                            }
+                        });
                         if panel_ui::browser_action(
                             ui,
                             panel_ui::Glyph::Close,
@@ -267,6 +287,11 @@ impl Viewer {
                 });
             }
         });
+        if let Some(path) = first
+            && let Err(e) = self.favourites.prioritize(&path)
+        {
+            self.report(Err(e.to_string()));
+        }
         if let Some(path) = remove
             && let Err(error) = self.favourites.set(&path, false)
         {
@@ -567,6 +592,18 @@ mod tests {
         assert!(position(&frame(&mut viewer, vec![]), "Folder contents").is_some());
     }
 
+    #[test]
+    fn reordering_favourites_survives_window_changes() {
+        let root = tempfile::tempdir().unwrap();
+        let store = root.path().join("folders");
+        let mut a = Favourites::at(store.clone());
+        let one = root.path().join("one");
+        let two = root.path().join("two");
+        a.set(&one, true).unwrap();
+        Favourites::at(store.clone()).set(&two, true).unwrap();
+        a.prioritize(&two).unwrap();
+        assert_eq!(Favourites::at(store).folders(), [two, one]);
+    }
     #[test]
     fn favourites_survive_restarts_and_changes_from_separate_windows() {
         let temp = tempfile::tempdir().unwrap();

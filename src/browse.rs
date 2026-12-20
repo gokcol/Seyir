@@ -25,13 +25,16 @@ impl Shape {
             Self::Square => "Square",
         }
     }
-    fn matches(self, path: &Path) -> bool {
-        if self == Self::All {
+    fn matches(self, path: &Path, min_mp: u32) -> bool {
+        if self == Self::All && min_mp == 0 {
             return true;
         }
         let Some([w, h]) = crate::decode::display_dimensions(path) else {
             return false;
         };
+        if u64::from(w) * u64::from(h) < u64::from(min_mp) * 1_000_000 {
+            return false;
+        }
         match self {
             Self::Landscape => w > h,
             Self::Portrait => h > w,
@@ -46,9 +49,54 @@ pub(super) struct Filter {
     name: String,
     ext: String,
     shape: Shape,
+    camera: String,
+    year: String,
+    min_mp: u32,
+    min_kb: u32,
     pub(super) picks: bool,
 }
 
+impl Filter {
+    fn metadata_matches(&self, path: &Path, camera: &str) -> bool {
+        if self.min_kb > 0
+            && !path
+                .metadata()
+                .is_ok_and(|m| m.len() >= u64::from(self.min_kb) * 1024)
+        {
+            return false;
+        }
+        if !self.shape.matches(path, self.min_mp) {
+            return false;
+        }
+        let year = self.year.trim();
+        if year.is_empty() && camera.is_empty() {
+            return true;
+        }
+        if crate::decode::online_only(path) {
+            return false;
+        }
+        let Some(tags) = crate::metadata::capture_tags(path) else {
+            return false;
+        };
+        Self::tags_match(&tags, camera, year)
+    }
+    fn tags_match(tags: &[(String, String)], camera: &str, year: &str) -> bool {
+        (year.is_empty()
+            || tags
+                .iter()
+                .any(|(k, v)| k == "Date taken" && v.split(':').next() == Some(year)))
+            && (camera.is_empty()
+                || tags
+                    .iter()
+                    .filter(|(k, _)| {
+                        matches!(k.as_str(), "Camera make" | "Camera model" | "Lens model")
+                    })
+                    .map(|(_, v)| v.to_lowercase())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .contains(camera))
+    }
+}
 #[derive(Clone, Default)]
 pub(super) struct Scope {
     pub(super) selection: Option<Arc<Vec<PathBuf>>>,
@@ -78,6 +126,7 @@ impl Scope {
         let mut entries = if let Some(selected) = &self.selection {
             selected
                 .iter()
+                .take_while(|_| !cancelled())
                 .filter(|p| p.is_file())
                 .map(|p| Entry::selected(p.clone()))
                 .collect()
@@ -86,6 +135,7 @@ impl Scope {
         };
         let filter = &self.filter;
         let query = filter.name.trim().to_lowercase();
+        let camera = filter.camera.trim().to_lowercase();
         let ext = filter.ext.trim().trim_start_matches('.');
         if filter != &Filter::default() {
             entries.retain(|e| {
@@ -97,7 +147,7 @@ impl Scope {
                                 || e.path
                                     .extension()
                                     .is_some_and(|v| v.eq_ignore_ascii_case(ext)))
-                            && filter.shape.matches(&e.path)))
+                            && filter.metadata_matches(&e.path, &camera)))
             });
         }
         Ok(entries)
@@ -210,7 +260,10 @@ impl Viewer {
             }
             self.request_scope(Scope::default(), Some(path));
         } else if !paths.is_empty() {
-            let paths: Vec<_> = paths.into_iter().filter(|p| !p.is_dir()).collect();
+            let paths: Vec<_> = paths
+                .into_iter()
+                .filter(|p| crate::decode::recognized_path(p) || !p.is_dir())
+                .collect();
             if let Some(first) = paths.first().cloned() {
                 self.request_scope(
                     Scope {
@@ -223,13 +276,20 @@ impl Viewer {
         }
     }
 
-    fn request_scope(&mut self, scope: Scope, first: Option<PathBuf>) {
+    pub(super) fn request_scope(&mut self, scope: Scope, first: Option<PathBuf>) {
+        if self.tools.grid.is_some() && first.is_none() {
+            self.browse.scope = scope;
+            self.refresh_folder();
+            return;
+        }
         if first == self.file || !self.guard_edits(Destination::Scope(scope.clone(), first.clone()))
         {
             self.apply_scope(scope, first);
         }
     }
     pub(super) fn apply_scope(&mut self, scope: Scope, first: Option<PathBuf>) {
+        self.end_review();
+        self.tools.grid = None;
         self.browse.scope = scope;
         self.reference = None;
         if let Some(paths) = self.browse.scope.selection.as_ref() {
@@ -263,6 +323,10 @@ impl Viewer {
             .is_some_and(|p| self.browse.picks.contains(p))
     }
     pub(super) fn toggle_pick(&mut self) {
+        if self.tools.review.active {
+            self.review_decide(super::culling::Decision::Pick);
+            return;
+        }
         // In Picks Only, unmarking the current photo can also navigate away.
         // Cancel must leave both the mark and the edit intact.
         let next = if self.picked() && self.browse.scope.filter.picks {
@@ -286,6 +350,7 @@ impl Viewer {
             self.report(Err(error.to_string()));
             return;
         }
+        self.tools.review.rejects.remove(&path);
         self.update_pick_state();
         self.browse.note = Some((if remove { "Unpick" } else { "Picked" }, Instant::now()));
         if self.browse.scope.filter.picks {
@@ -304,6 +369,7 @@ impl Viewer {
         self.request_scope(scope, None);
     }
     pub(super) fn update_pick_state(&mut self) {
+        self.review_counts();
         self.browse.has_picks = !self.browse.picks.is_empty()
             && self
                 .entries
@@ -351,6 +417,34 @@ impl Viewer {
                     }
                 });
                 ui.checkbox(&mut filter.picks, tr("Show Picks Only"));
+                ui.collapsing(tr("Advanced search"), |ui| {
+                    ui.horizontal(|ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut filter.camera)
+                                .hint_text(tr("Camera model"))
+                                .desired_width(188.),
+                        );
+                        ui.add(
+                            egui::TextEdit::singleline(&mut filter.year)
+                                .hint_text(tr("Year taken"))
+                                .char_limit(4)
+                                .desired_width(104.),
+                        );
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(tr("Minimum"));
+                        ui.add(
+                            egui::DragValue::new(&mut filter.min_mp)
+                                .suffix(" MP")
+                                .range(0..=1000),
+                        );
+                        ui.add(
+                            egui::DragValue::new(&mut filter.min_kb)
+                                .suffix(" KB")
+                                .range(0..=1000000),
+                        );
+                    });
+                });
                 ui.separator();
                 ui.horizontal_wrapped(|ui| {
                     apply = ui.button(tr("Apply")).clicked()
@@ -475,6 +569,29 @@ mod tests {
         );
         second.update_pick(&b, None).unwrap();
         assert_eq!(*Browse::from_store(file).picks, HashSet::from([c]));
+    }
+    #[test]
+    fn metadata_and_resolution_search() {
+        let tags = [
+            ("Camera make".into(), "Nikon".into()),
+            ("Camera model".into(), "Z9".into()),
+            ("Date taken".into(), "2025:04:01".into()),
+        ];
+        assert!(Filter::tags_match(&tags, "nikon z9", "2025"));
+        assert!(!Filter::tags_match(&tags, "nikon", "2024"));
+        assert!(!Filter::tags_match(&tags, "canon", "2025"));
+        let root = tempfile::tempdir().unwrap();
+        let p = photo(root.path(), "small.png", 50, 20);
+        let mut filter = Filter {
+            min_mp: 1,
+            ..Default::default()
+        };
+        assert!(!filter.metadata_matches(&p, ""));
+        filter.min_mp = 0;
+        filter.min_kb = 8;
+        assert!(!filter.metadata_matches(&p, ""));
+        filter.min_kb = 0;
+        assert!(filter.metadata_matches(&p, ""));
     }
     #[test]
     fn filters_intersect_and_multiple_files_keep_their_order() {
