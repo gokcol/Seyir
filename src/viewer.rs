@@ -420,6 +420,7 @@ pub struct Viewer {
     textures: VecDeque<(Arc<Decoded>, egui::TextureHandle)>,
     thumbnails: ThumbnailCache,
     canvas: Canvas,
+    image_menu_anchor: Option<egui::Pos2>,
     reference: Option<Reference>,
     compare_next: Option<(u64, PathBuf)>,
     animation: Option<animation::Player>,
@@ -616,6 +617,7 @@ impl Viewer {
             textures: VecDeque::new(),
             thumbnails: ThumbnailCache::new(),
             canvas: Canvas::default(),
+            image_menu_anchor: None,
             reference: None,
             compare_next: None,
             animation: None,
@@ -4470,7 +4472,8 @@ impl Viewer {
             self.canvas.smooth = self.extras.appearance.smooth
                 && self.reference.is_none()
                 && self.tools.split.is_none();
-            let (canvas, image_clicked, swipe) = self.canvas.paint(
+            let holding_menu = self.canvas.holding_menu();
+            let (canvas, menu_point, swipe) = self.canvas.paint(
                 ui,
                 display,
                 [image.pixels.width(), image.pixels.height()],
@@ -4517,22 +4520,25 @@ impl Viewer {
             let keyboard_open = canvas_input_allowed
                 && canvas.has_focus()
                 && ui.input_mut(|input| input.consume_key(egui::Modifiers::SHIFT, egui::Key::F10));
-            if canvas.secondary_clicked() && !image_clicked {
+            if canvas.clicked_by(egui::PointerButton::Secondary) && menu_point.is_none() {
                 egui::Popup::close_id(ui.ctx(), menu_id);
             } else {
-                if keyboard_open {
+                if keyboard_open || menu_point.is_some() {
+                    self.image_menu_anchor = menu_point;
                     egui::Popup::open_id(ui.ctx(), menu_id);
                 }
-                let mut popup = egui::Popup::context_menu(&canvas);
-                // A keyboard-opened popup has no stored pointer position.
-                let keyboard_menu = !canvas.secondary_clicked()
-                    && egui::Popup::is_id_open(ui.ctx(), menu_id)
-                    && egui::Popup::position_of_id(ui.ctx(), menu_id).is_none();
-                if keyboard_menu {
-                    popup = popup.at_position(canvas.rect.center());
-                }
-                popup
-                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                let keyboard_menu =
+                    self.image_menu_anchor.is_none() && egui::Popup::is_id_open(ui.ctx(), menu_id);
+                // A platform can also emit a click on finger-up. Consume the
+                // opening gesture, then allow the next tap to choose a command.
+                egui::Popup::menu(&canvas)
+                    .open_memory(None)
+                    .at_position(self.image_menu_anchor.unwrap_or(canvas.rect.center()))
+                    .close_behavior(if holding_menu {
+                        egui::PopupCloseBehavior::IgnoreClicks
+                    } else {
+                        egui::PopupCloseBehavior::CloseOnClickOutside
+                    })
                     .frame(crate::theme::menu_frame(ui.style()))
                     .style(crate::theme::menu_style)
                     .show(|ui| {
@@ -6416,12 +6422,13 @@ mod tests {
         frame(&mut viewer, 4.1, primary_touch(TouchPhase::End, margin));
         frame(&mut viewer, 5., primary_touch(TouchPhase::Start, point));
         frame(&mut viewer, 5.1, primary_touch(TouchPhase::Move, other));
+        frame(&mut viewer, 5.2, primary_touch(TouchPhase::Move, point));
         frame(&mut viewer, 6., vec![]);
         assert!(
             !egui::Popup::is_any_open(&ctx),
             "moving a finger cancels the hold"
         );
-        frame(&mut viewer, 6.1, primary_touch(TouchPhase::End, other));
+        frame(&mut viewer, 6.1, primary_touch(TouchPhase::End, point));
         frame(&mut viewer, 7., primary_touch(TouchPhase::Start, point));
         frame(&mut viewer, 7.1, vec![]);
         assert!(!egui::Popup::is_any_open(&ctx));
@@ -6431,6 +6438,46 @@ mod tests {
         let held = frame(&mut viewer, 8.2, vec![]);
         assert!(has(&held, "Edit image") && has(&held, "Copy Image"));
         assert!(viewer.crop.is_none());
+        frame(&mut viewer, 8.3, key(Key::Escape, Modifiers::NONE));
+
+        // Some touch devices don't send a matching pointer press. A little
+        // movement still counts as a hold and the menu uses the contact point.
+        let start = point - egui::vec2(110., 65.);
+        frame(&mut viewer, 9., vec![touch(4, TouchPhase::Start, start)]);
+        let jitter = start + egui::vec2(8., 2.);
+        frame(&mut viewer, 9.4, vec![touch(4, TouchPhase::Move, jitter)]);
+        assert!(!egui::Popup::is_any_open(&ctx));
+        frame(&mut viewer, 9.6, vec![]);
+        assert_eq!(viewer.image_menu_anchor, Some(start));
+        frame(&mut viewer, 9.65, vec![touch(4, TouchPhase::End, jitter)]);
+        let held = frame(&mut viewer, 9.7, vec![]);
+        assert!(has(&held, "Edit image") && has(&held, "Copy Image"));
+        frame(&mut viewer, 9.8, key(Key::Escape, Modifiers::NONE));
+        assert!(!egui::Popup::is_any_open(&ctx));
+        frame(&mut viewer, 9.9, vec![]);
+
+        // Finger-up before egui's own long-click deadline can emit a normal
+        // click. The menu must survive that click and accept the next tap.
+        frame(&mut viewer, 10., primary_touch(TouchPhase::Start, point));
+        frame(&mut viewer, 10.6, vec![]);
+        assert!(viewer.canvas.holding_menu(), "missing hold");
+        assert!(egui::Popup::is_any_open(&ctx), "missing menu");
+        frame(&mut viewer, 10.65, primary_touch(TouchPhase::End, point));
+        assert!(egui::Popup::is_any_open(&ctx), "closed on release");
+        let held = frame(&mut viewer, 10.7, vec![]);
+        let edit = held
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == "Edit image" => {
+                    Some(t.pos + t.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .expect("menu remains open after lift");
+        frame(&mut viewer, 10.75, primary_touch(TouchPhase::Start, edit));
+        frame(&mut viewer, 10.8, primary_touch(TouchPhase::End, edit));
+        assert!(has(&frame(&mut viewer, 10.9, vec![]), "Edit Area…"));
     }
 
     #[test]

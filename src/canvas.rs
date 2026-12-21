@@ -48,6 +48,8 @@ pub(crate) enum Swipe {
 }
 
 type ContactId = (egui::TouchDeviceId, egui::TouchId);
+const HOLD_SECONDS: f64 = 0.55;
+const TOUCH_SLOP: f32 = 12.;
 
 #[derive(Clone, Copy, Default)]
 enum TouchGesture {
@@ -59,8 +61,10 @@ enum TouchGesture {
         last: Pos2,
         started_at: f64,
         pan: bool,
+        moved: bool,
     },
     Pinch,
+    Menu,
     Suppressed,
 }
 
@@ -402,7 +406,7 @@ impl Canvas {
         transition: Option<Transition<'_>>,
         touch_allowed: bool,
         detail: Option<(&RgbaImage, usize)>,
-    ) -> (egui::Response, bool, Option<Swipe>) {
+    ) -> (egui::Response, Option<Pos2>, Option<Swipe>) {
         let (view, response) = ui.allocate_exact_size(
             ui.available_size().max(Vec2::splat(1.)),
             egui::Sense::click_and_drag(),
@@ -417,7 +421,8 @@ impl Canvas {
             image
                 .quad(&Self::default(), Layer::new(view))
                 .draw(ui, texture, Layer::new(view));
-            return (response, false, None);
+            self.touch = TouchGesture::Suppressed;
+            return (response, None, None);
         }
         if std::mem::take(&mut self.restore)
             && let Some(focus) = self.focus
@@ -535,13 +540,39 @@ impl Canvas {
         if response.clicked_by(egui::PointerButton::Primary) {
             response.request_focus();
         }
-        let image_secondary_click = response.secondary_clicked()
-            && (!response.long_touched() || matches!(self.touch, TouchGesture::Single { .. }))
-            && layer.opacity > 0.
-            && response
-                .interact_pointer_pos()
-                .is_some_and(|pos| layer.clip.contains(pos) && quad.contains(pos));
-        (response, image_secondary_click, swipe)
+        let on_photo = |p| layer.opacity > 0. && layer.clip.contains(p) && quad.contains(p);
+        let menu = if let TouchGesture::Single {
+            start,
+            last,
+            started_at,
+            moved: false,
+            ..
+        } = self.touch
+            && on_photo(start)
+            && on_photo(last)
+        {
+            // A stationary finger may send no further events. Wake once at the
+            // deadline and use the actual contact, even without mouse emulation.
+            let remaining = HOLD_SECONDS - (ui.input(|i| i.time) - started_at);
+            if remaining > 0. {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_secs_f64(remaining));
+                None
+            } else {
+                self.last_tap = None;
+                self.touch = TouchGesture::Menu;
+                Some(start)
+            }
+        } else if response.clicked_by(egui::PointerButton::Secondary) && !native_touch {
+            response.interact_pointer_pos().filter(|&pos| on_photo(pos))
+        } else {
+            None
+        };
+        (response, menu, swipe)
+    }
+
+    pub(crate) fn holding_menu(&self) -> bool {
+        matches!(self.touch, TouchGesture::Menu)
     }
 
     fn actual_at(&mut self, image: &ImageView, p: Pos2) {
@@ -617,6 +648,12 @@ impl Canvas {
                 events.collect::<Vec<_>>(),
             )
         });
+        if self.holding_menu() {
+            if !active {
+                self.touch = TouchGesture::Idle;
+            }
+            return None;
+        }
         if !touch_allowed || !focused || !response.enabled() {
             self.last_tap = None;
             self.touch = if active {
@@ -645,6 +682,7 @@ impl Canvas {
                             last: pos,
                             started_at: now,
                             pan: can_pan,
+                            moved: false,
                         },
                         TouchGesture::Single { contact: first, .. }
                             if first != contact
@@ -667,20 +705,24 @@ impl Canvas {
                         ref mut last,
                         started_at,
                         pan,
+                        ref mut moved,
                     } = self.touch
                         && first == contact
                     {
-                        if pos.distance(start) > 12. {
+                        let pan_from = if *moved { *last } else { start };
+                        if pos.distance(start) > TOUCH_SLOP {
+                            *moved = true;
                             self.last_tap = None;
                         }
-                        if pan {
-                            self.offset += pos - *last;
+                        if pan && *moved {
+                            self.offset += pos - pan_from;
                         }
                         *last = pos;
+                        let dragged = *moved;
                         if ending {
                             let previous = self.last_tap.take();
                             if now - started_at <= 0.25
-                                && pos.distance(start) <= 12.
+                                && !dragged
                                 && image.quad(self, Layer::new(view)).contains(pos)
                             {
                                 if previous.is_some_and(|(time, at)| {
@@ -1077,6 +1119,8 @@ mod tests {
 
         view.canvas.set_zoom(2.);
         view.finger(TouchPhase::Start, right);
+        view.finger(TouchPhase::Move, right - vec2(8., 2.));
+        assert_eq!(view.canvas.offset, Vec2::ZERO, "a hold should not pan");
         view.finger(TouchPhase::Move, left);
         assert_eq!(view.finger(TouchPhase::End, left), None);
         assert_eq!(view.canvas.offset, left - right);
@@ -1159,7 +1203,7 @@ mod tests {
             ..Default::default()
         };
         let frame = |canvas: &mut Canvas, events| {
-            let mut hit = false;
+            let mut hit = None;
             let _ = ctx.run(
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(300., 300.))),
@@ -1179,7 +1223,7 @@ mod tests {
                     });
                 },
             );
-            hit
+            hit.is_some()
         };
         let secondary_click = |pos, pressed| egui::Event::PointerButton {
             pos,

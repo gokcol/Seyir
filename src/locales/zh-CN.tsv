@@ -662,10 +662,10 @@ Undo point	撤销顶点
 Click to add points. Double-click to finish.	点击添加顶点，双击完成。
 Item only	仅旋转对象
 Draw	绘制
-Trace around an area and lift to close.	沿区域边缘描画，抬起手指即可闭合选区。
+Trace around an area and release to close the shape.	沿区域边缘描画，松开即可闭合选区。
 Category	类别
 Skin tone	肤色
-Right-click a photo and choose Edit image → Edit Area. Under Select Area, use an ellipse to brighten a face or trace a roof with a polygon. Changes stay inside the shape.	右键点击照片，选择“编辑图片 → 编辑区域”。在“选择区域”中，用椭圆框住人脸来提亮面部，或用多边形沿屋顶边缘勾勒轮廓。调整只在选区内生效。
+Right-click a photo or press and hold it. Choose Edit image → Edit Area. Under Select Area, use an ellipse to brighten a face or trace a roof with a polygon. Changes stay inside the shape.	右键点击或长按照片，选择“编辑图片 → 编辑区域”。在“选择区域”中，用椭圆框住人脸来提亮面部，或用多边形沿屋顶边缘勾勒轮廓。调整只在选区内生效。
 Blur a face, then choose Add Area to pixelate a license plate. Select either thumbnail to refine the effect before you apply both edits. One Undo reverses both.	先模糊人脸，再选择“添加区域”给车牌打马赛克。应用前，点选任一缩略图即可微调对应效果。两处修改可以一步撤销。
 To recolor a shirt, pick a color from the fabric and choose a replacement. Raise the tolerance to include darker folds while keeping the shading.	想给衬衫换个颜色？先从布料上取色，再选择新颜色。调高容差可以让较暗的褶皱也换色，同时保留原有的明暗层次。
 Brush over a dust spot in the sky. Seyir blends in texture from nearby pixels. For a larger mark, try a few short strokes and undo just the last one if needed.	用画笔涂过天空中的灰尘斑点，Seyir 会将附近的纹理融合到该处。遇到较大的污点，可以试着分几笔涂抹，必要时单独撤销最后一笔。
@@ -673,4 +673,4 @@ Add a caption, a logo or an SVG graphic. Drag the round handle to rotate it with
 Browse 3,944 emoji offline. Choose a category to narrow the results. For people and gestures, use the hand icons to filter by skin tone without leaving the picker.	离线浏览 3,944 个表情符号。先选择类别缩小范围。查找人物和手势时，可以直接点击手形图标按肤色筛选，无需退出选择器。
 Paste a copied screenshot in the viewer to open it as a new image. In Edit Area, the same shortcut fits it into the selection. You can crop the screenshot separately.	在查看器中粘贴复制的屏幕截图，即可将它作为新图片打开。在“编辑区域”中，同一个快捷键会让截图适应选区大小。你还可以单独裁剪截图。
 Choose File → Saved Edit to keep a local copy of your changes. When you reopen the photo, use the same menu to restore or delete that copy. The original file stays intact.	选择“文件 → 已保存的编辑”，在本地保留修改后的副本。再次打开照片时，可以在同一菜单中恢复或删除副本。原始文件会保持不变。
-On a touchscreen, choose Draw under Select Area and trace a shape with your finger. To draw on the photo, choose Draw under Insert. You can move and resize the finished drawing.	在触摸屏上，从“选择区域”中选择“绘制”，用手指沿着形状描出轮廓。要直接在照片上画画，请选择“插入 → 绘制”。画好后可以移动图案或调整其大小。
+Choose Draw under Select Area to trace a freehand selection. To draw on the photo, choose Draw under Insert. You can move, resize and rotate the finished drawing.	在“选择区域”中选择“绘制”，可自由勾勒选区。要在照片上画画，请选择“插入 → 绘制”。画好后可以移动图案、调整大小或旋转。

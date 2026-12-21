@@ -662,10 +662,10 @@ Undo point	점 실행 취소
 Click to add points. Double-click to finish.	클릭하여 점을 추가하고 두 번 클릭하여 마칩니다.
 Item only	항목만
 Draw	그리기
-Trace around an area and lift to close.	영역을 따라 그린 후 손가락을 떼면 선택 영역이 닫힙니다.
+Trace around an area and release to close the shape.	영역을 따라 그린 후 놓으면 선택 영역이 닫힙니다.
 Category	카테고리
 Skin tone	피부색
-Right-click a photo and choose Edit image → Edit Area. Under Select Area, use an ellipse to brighten a face or trace a roof with a polygon. Changes stay inside the shape.	사진을 마우스 오른쪽 버튼으로 클릭하고 ‘이미지 편집 → 영역 편집’을 선택하세요. ‘영역 선택’에서 타원으로 얼굴을 감싸 밝게 하거나 다각형으로 지붕의 윤곽을 따라 그려 보세요. 선택한 부분에만 효과가 적용됩니다.
+Right-click a photo or press and hold it. Choose Edit image → Edit Area. Under Select Area, use an ellipse to brighten a face or trace a roof with a polygon. Changes stay inside the shape.	사진을 마우스 오른쪽 버튼으로 클릭하거나 길게 누른 다음 ‘이미지 편집 → 영역 편집’을 선택하세요. ‘영역 선택’에서 타원으로 얼굴을 감싸 밝게 하거나 다각형으로 지붕의 윤곽을 따라 그려 보세요. 선택한 부분에만 효과가 적용됩니다.
 Blur a face, then choose Add Area to pixelate a license plate. Select either thumbnail to refine the effect before you apply both edits. One Undo reverses both.	얼굴을 흐리게 한 다음 ‘영역 추가’를 선택해 자동차 번호판에 모자이크를 넣어 보세요. 적용하기 전에 각 썸네일을 선택하면 효과를 조정할 수 있습니다. 두 편집은 한 번에 취소할 수 있습니다.
 To recolor a shirt, pick a color from the fabric and choose a replacement. Raise the tolerance to include darker folds while keeping the shading.	셔츠 색상을 바꾸려면 옷감에서 색상을 찍고 새 색상을 선택하세요. 허용 범위를 늘리면 명암을 유지하면서 어두운 주름까지 색상을 바꿀 수 있습니다.
 Brush over a dust spot in the sky. Seyir blends in texture from nearby pixels. For a larger mark, try a few short strokes and undo just the last one if needed.	하늘에 찍힌 먼지 자국을 브러시로 쓸어 보세요. Seyir가 주변 픽셀의 질감을 자연스럽게 섞어 줍니다. 자국이 크면 짧게 여러 번 칠해 보세요. 마지막 획만 취소할 수도 있습니다.
@@ -673,4 +673,4 @@ Add a caption, a logo or an SVG graphic. Drag the round handle to rotate it with
 Browse 3,944 emoji offline. Choose a category to narrow the results. For people and gestures, use the hand icons to filter by skin tone without leaving the picker.	오프라인에서 이모지 3,944개를 둘러보세요. 카테고리를 고르면 검색 범위가 좁아집니다. 사람과 손짓 이모지는 선택 창을 닫지 않고 손 아이콘으로 피부색을 고를 수 있습니다.
 Paste a copied screenshot in the viewer to open it as a new image. In Edit Area, the same shortcut fits it into the selection. You can crop the screenshot separately.	복사한 스크린샷을 뷰어에 붙여넣으면 새 이미지로 열립니다. ‘영역 편집’에서 같은 단축키를 누르면 스크린샷이 선택 영역에 맞춰집니다. 스크린샷만 따로 자를 수도 있습니다.
 Choose File → Saved Edit to keep a local copy of your changes. When you reopen the photo, use the same menu to restore or delete that copy. The original file stays intact.	‘파일 → 저장된 편집본’을 선택해 수정한 사본을 기기에 보관하세요. 사진을 다시 열면 같은 메뉴에서 사본을 복원하거나 삭제할 수 있습니다. 원본 파일은 그대로 유지됩니다.
-On a touchscreen, choose Draw under Select Area and trace a shape with your finger. To draw on the photo, choose Draw under Insert. You can move and resize the finished drawing.	터치스크린에서는 ‘영역 선택’에서 ‘그리기’를 선택하고 손가락으로 윤곽을 따라 그리세요. 사진 위에 그림을 그리려면 ‘삽입 → 그리기’를 선택하세요. 완성된 그림은 옮기거나 크기를 조절할 수 있습니다.
+Choose Draw under Select Area to trace a freehand selection. To draw on the photo, choose Draw under Insert. You can move, resize and rotate the finished drawing.	‘영역 선택’에서 ‘그리기’를 선택해 원하는 모양으로 영역을 그리세요. 사진 위에 그림을 그리려면 ‘삽입 → 그리기’를 선택하세요. 완성된 그림은 이동하거나 크기를 조절하고 회전할 수 있습니다.

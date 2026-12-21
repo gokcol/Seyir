@@ -662,10 +662,10 @@ Undo point	เลิกทำจุด
 Click to add points. Double-click to finish.	คลิกเพื่อเพิ่มจุด ดับเบิลคลิกเพื่อเสร็จสิ้น
 Item only	เฉพาะวัตถุ
 Draw	วาด
-Trace around an area and lift to close.	ลากเส้นรอบพื้นที่แล้วยกนิ้วเพื่อปิดเส้นรอบรูป
+Trace around an area and release to close the shape.	ลากเส้นรอบพื้นที่แล้วปล่อยเพื่อปิดรูปทรง
 Category	หมวดหมู่
 Skin tone	สีผิว
-Right-click a photo and choose Edit image → Edit Area. Under Select Area, use an ellipse to brighten a face or trace a roof with a polygon. Changes stay inside the shape.	คลิกขวาที่ภาพแล้วเลือก แก้ไขรูปภาพ → แก้ไขพื้นที่ ในเมนูเลือกพื้นที่ ใช้วงรีล้อมใบหน้าเพื่อปรับให้สว่างขึ้น หรือลากรูปหลายเหลี่ยมตามแนวหลังคา การเปลี่ยนแปลงจะอยู่ภายในขอบเขตที่เลือก
+Right-click a photo or press and hold it. Choose Edit image → Edit Area. Under Select Area, use an ellipse to brighten a face or trace a roof with a polygon. Changes stay inside the shape.	คลิกขวาหรือกดค้างที่ภาพ แล้วเลือก แก้ไขรูปภาพ → แก้ไขพื้นที่ ในเมนูเลือกพื้นที่ ใช้วงรีล้อมใบหน้าเพื่อปรับให้สว่างขึ้น หรือลากรูปหลายเหลี่ยมตามแนวหลังคา การเปลี่ยนแปลงจะอยู่ภายในขอบเขตที่เลือก
 Blur a face, then choose Add Area to pixelate a license plate. Select either thumbnail to refine the effect before you apply both edits. One Undo reverses both.	เบลอใบหน้า แล้วเลือก เพิ่มพื้นที่ เพื่อทำป้ายทะเบียนให้เป็นพิกเซล เลือกภาพขนาดย่อของแต่ละพื้นที่เพื่อปรับเอฟเฟกต์ก่อนนำทั้งสองรายการไปใช้ คุณเลิกทำทั้งสองรายการได้ในครั้งเดียว
 To recolor a shirt, pick a color from the fabric and choose a replacement. Raise the tolerance to include darker folds while keeping the shading.	หากต้องการเปลี่ยนสีเสื้อ ให้ดูดสีจากเนื้อผ้าแล้วเลือกสีใหม่ เพิ่มค่าความคลาดเคลื่อนให้ครอบคลุมรอยพับที่เข้มกว่าโดยยังคงแสงเงาไว้
 Brush over a dust spot in the sky. Seyir blends in texture from nearby pixels. For a larger mark, try a few short strokes and undo just the last one if needed.	ระบายแปรงบนจุดฝุ่นในท้องฟ้า Seyir จะเกลี่ยพื้นผิวจากพิกเซลใกล้เคียงให้กลมกลืน หากรอยใหญ่ขึ้น ลองระบายสั้น ๆ หลายครั้ง คุณสามารถเลิกทำเฉพาะเส้นล่าสุดได้
@@ -673,4 +673,4 @@ Add a caption, a logo or an SVG graphic. Drag the round handle to rotate it with
 Browse 3,944 emoji offline. Choose a category to narrow the results. For people and gestures, use the hand icons to filter by skin tone without leaving the picker.	เลือกดูอีโมจิ 3,944 แบบได้แม้ออฟไลน์ เลือกหมวดหมู่เพื่อจำกัดผลลัพธ์ สำหรับอีโมจิคนและท่าทาง ให้ใช้ไอคอนรูปมือเพื่อกรองตามสีผิวได้ในหน้าต่างเดิม
 Paste a copied screenshot in the viewer to open it as a new image. In Edit Area, the same shortcut fits it into the selection. You can crop the screenshot separately.	วางภาพหน้าจอที่คัดลอกไว้ในตัวดูภาพเพื่อเปิดเป็นภาพใหม่ เมื่อใช้ แก้ไขพื้นที่ คีย์ลัดเดียวกันจะปรับภาพให้พอดีกับพื้นที่ที่เลือก คุณสามารถครอบตัดภาพหน้าจอแยกได้
 Choose File → Saved Edit to keep a local copy of your changes. When you reopen the photo, use the same menu to restore or delete that copy. The original file stays intact.	เลือก ไฟล์ → การแก้ไขที่บันทึกไว้ เพื่อเก็บสำเนาภาพที่แก้ไขไว้ในเครื่อง เมื่อเปิดภาพอีกครั้ง คุณกู้คืนหรือลบสำเนาจากเมนูเดิมได้ ไฟล์ต้นฉบับยังคงเดิม
-On a touchscreen, choose Draw under Select Area and trace a shape with your finger. To draw on the photo, choose Draw under Insert. You can move and resize the finished drawing.	บนหน้าจอสัมผัส ให้เลือก วาด ในเมนูเลือกพื้นที่ แล้วใช้นิ้วลากตามขอบรูปทรง หากต้องการวาดลงบนภาพ ให้เลือก แทรก → วาด เมื่อวาดเสร็จแล้ว คุณย้ายและปรับขนาดรูปวาดได้
+Choose Draw under Select Area to trace a freehand selection. To draw on the photo, choose Draw under Insert. You can move, resize and rotate the finished drawing.	เลือก วาด ในเมนูเลือกพื้นที่เพื่อลากเส้นรอบพื้นที่อย่างอิสระ หากต้องการวาดลงบนภาพ ให้เลือก แทรก → วาด เมื่อวาดเสร็จแล้ว คุณย้าย ปรับขนาด และหมุนรูปวาดได้

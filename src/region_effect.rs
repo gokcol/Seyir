@@ -849,13 +849,12 @@ impl RegionEffect {
                         ui.close();
                     }
                 }
-                if crate::crop::touch_available(ui)
-                    && ui
-                        .add(
-                            ActionButton::row(Glyph::Rename, tr("Draw"))
-                                .toggle(matches!(self.shape, Shape::Freehand(_))),
-                        )
-                        .clicked()
+                if ui
+                    .add(
+                        ActionButton::row(Glyph::Rename, tr("Draw"))
+                            .toggle(matches!(self.shape, Shape::Freehand(_))),
+                    )
+                    .clicked()
                 {
                     self.stop_picking();
                     action = Some(crate::crop::CropAction::Trace);
@@ -902,10 +901,7 @@ impl RegionEffect {
         });
         ui.horizontal_wrapped(|ui| {
             let compact = ui.available_width() < 940. && !self.insert;
-            if self.insert
-                && crate::crop::touch_available(ui)
-                && ui.add(ActionButton::new(Glyph::Rename, "Draw")).clicked()
-            {
+            if self.insert && ui.add(ActionButton::new(Glyph::Rename, "Draw")).clicked() {
                 self.stop_picking();
                 action = Some(CropAction::Draw);
             }

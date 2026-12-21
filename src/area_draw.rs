@@ -1,21 +1,7 @@
-//! Touch-only lasso and pen tools. A finished drawing becomes an ordinary
+//! Lasso and pen tools for touch, mouse and trackpad. A finished drawing becomes an ordinary
 //! transparent insert, so all the existing area transforms work on it.
 use super::*;
 use resvg::tiny_skia::{LineCap, LineJoin, Paint, PathBuilder, Pixmap, Transform};
-
-pub(crate) fn touch_available(ui: &egui::Ui) -> bool {
-    if ui.input(|i| i.has_touch_screen()) {
-        return true;
-    }
-    #[cfg(windows)]
-    {
-        use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_MAXIMUMTOUCHES};
-        // SAFETY: this read-only metric takes a constant, with no pointers.
-        unsafe { GetSystemMetrics(SM_MAXIMUMTOUCHES) > 0 }
-    }
-    #[cfg(not(windows))]
-    false
-}
 
 struct StrokePath {
     points: Vec<Pos2>,
@@ -257,11 +243,16 @@ mod tests {
             Self { ctx, crop }
         }
         fn frame(&mut self, events: Vec<Event>) -> egui::FullOutput {
+            self.input(egui::RawInput {
+                events,
+                ..Default::default()
+            })
+        }
+        fn input(&mut self, input: egui::RawInput) -> egui::FullOutput {
             self.ctx.run(
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1000., 760.))),
-                    events,
-                    ..Default::default()
+                    ..input
                 },
                 |ctx| {
                     assert!(
@@ -302,8 +293,6 @@ mod tests {
     #[test]
     fn edit_area_touch_trace_and_ink_are_separate_and_can_undo_strokes() {
         let mut ed = Editor::new();
-        #[cfg(not(windows))]
-        assert!(ed.label("Draw").is_none());
         ed.tap("Select Area");
         ed.tap("Draw");
         assert!(ed.crop.drawing.is_some());
@@ -334,7 +323,55 @@ mod tests {
     }
 
     #[test]
-    fn edit_area_guides_are_only_for_the_interacting_shape() {
+    fn mouse_can_trace_a_selection_and_insert_a_drawing_without_touch() {
+        let mut ed = Editor::new();
+        fn drag(ed: &mut Editor, points: &[Pos2]) {
+            let button = |pos, pressed| Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            ed.frame(vec![
+                Event::PointerMoved(points[0]),
+                button(points[0], true),
+            ]);
+            for &p in &points[1..] {
+                ed.frame(vec![Event::PointerMoved(p)]);
+            }
+            ed.frame(vec![button(*points.last().unwrap(), false)]);
+        }
+        fn click(ed: &mut Editor, name: &str) {
+            let pos = ed.label(name).unwrap_or_else(|| panic!("Missing {name}"));
+            drag(ed, &[pos]);
+        }
+        click(&mut ed, "Select Area");
+        click(&mut ed, "Draw");
+        drag(
+            &mut ed,
+            &[
+                pos2(380., 290.),
+                pos2(610., 300.),
+                pos2(550., 460.),
+                pos2(390., 465.),
+            ],
+        );
+        assert!(matches!(ed.crop.areas[0].effect.shape, Shape::Freehand(_)));
+        assert!(ed.crop.drawing.is_none());
+        click(&mut ed, "Insert");
+        click(&mut ed, "Draw");
+        drag(
+            &mut ed,
+            &[pos2(390., 390.), pos2(500., 430.), pos2(620., 300.)],
+        );
+        click(&mut ed, "Done");
+        assert_eq!(ed.crop.areas.len(), 2);
+        assert_eq!(ed.crop.areas[ed.crop.active].effect.description().1, "Draw");
+        assert!(!ed.ctx.input(|i| i.has_touch_screen()));
+    }
+
+    #[test]
+    fn only_the_active_outline_persists_after_lift_and_focus_loss() {
         let mut ed = Editor::new();
         ed.crop.add_area(true);
         for (idx, area) in ed.crop.areas.iter_mut().enumerate() {
@@ -370,7 +407,8 @@ mod tests {
             }
             ellipses
         };
-        assert_eq!(counts(&first), 0);
+        // Two contrast strokes on one ellipse. The inactive area has no guide.
+        assert_eq!(counts(&first), 2);
         let over = ed.frame(vec![Event::PointerMoved(
             image.center() + vec2(0.25 * image.width(), 0.),
         )]);
@@ -378,7 +416,21 @@ mod tests {
         let away = ed.frame(vec![Event::PointerMoved(
             image.center() - vec2(0.25 * image.width(), 0.),
         )]);
-        assert_eq!(counts(&away), 0);
+        assert_eq!(counts(&away), 2);
+        let p = image.center() - vec2(0.25 * image.width(), 0.);
+        ed.trace(&[p]);
+        assert_eq!(ed.crop.active, 0);
+        let idle = ed.input(egui::RawInput {
+            time: Some(10.),
+            focused: false,
+            events: vec![Event::PointerGone, Event::WindowFocused(false)],
+            ..Default::default()
+        });
+        assert_eq!(counts(&idle), 2);
+        assert!(idle.shapes.iter().any(|s| matches!(&s.shape,
+            egui::Shape::Ellipse(e) if e.center.distance(p) < 1.)));
+        ed.crop.areas[0].visible = false;
+        assert_eq!(counts(&ed.frame(vec![])), 0);
     }
 
     #[test]

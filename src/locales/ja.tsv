@@ -662,10 +662,10 @@ Undo point	点を取り消す
 Click to add points. Double-click to finish.	クリックで点を追加し、ダブルクリックで完了します。
 Item only	アイテムのみ
 Draw	描画
-Trace around an area and lift to close.	範囲をなぞり、指を離すと選択範囲が閉じます。
+Trace around an area and release to close the shape.	範囲をなぞり、離すと輪郭が閉じます。
 Category	カテゴリ
 Skin tone	肌の色
-Right-click a photo and choose Edit image → Edit Area. Under Select Area, use an ellipse to brighten a face or trace a roof with a polygon. Changes stay inside the shape.	写真を右クリックし、「画像を編集 → 範囲を編集」を選びます。「範囲を選択」で顔を楕円で囲んで明るくしたり、屋根の輪郭を多角形でなぞったりできます。変更は選択範囲内だけに反映されます。
+Right-click a photo or press and hold it. Choose Edit image → Edit Area. Under Select Area, use an ellipse to brighten a face or trace a roof with a polygon. Changes stay inside the shape.	写真を右クリックまたは長押しし、「画像を編集 → 範囲を編集」を選びます。「範囲を選択」で顔を楕円で囲んで明るくしたり、屋根の輪郭を多角形でなぞったりできます。変更は選択範囲内だけに反映されます。
 Blur a face, then choose Add Area to pixelate a license plate. Select either thumbnail to refine the effect before you apply both edits. One Undo reverses both.	顔をぼかしたら、「範囲を追加」で車のナンバープレートにモザイクをかけましょう。適用前にそれぞれのサムネイルを選ぶと効果を微調整できます。適用後は両方の編集を一度に取り消せます。
 To recolor a shirt, pick a color from the fabric and choose a replacement. Raise the tolerance to include darker folds while keeping the shading.	シャツの色を変えるには、生地から色を拾い、新しい色を選びます。許容範囲を広げると、陰影を残しながら、しわの暗い部分まで色を変えられます。
 Brush over a dust spot in the sky. Seyir blends in texture from nearby pixels. For a larger mark, try a few short strokes and undo just the last one if needed.	空に写り込んだ小さなほこりをブラシでなぞると、Seyir が周囲の質感をなじませます。大きめの汚れには短い線を何度か重ねてみてください。最後のひと筆だけを取り消せます。
@@ -673,4 +673,4 @@ Add a caption, a logo or an SVG graphic. Drag the round handle to rotate it with
 Browse 3,944 emoji offline. Choose a category to narrow the results. For people and gestures, use the hand icons to filter by skin tone without leaving the picker.	3,944 種類の絵文字をオフラインで探せます。カテゴリを選んで候補を絞り込みましょう。人物やジェスチャーは、選択画面を開いたまま手のアイコンで肌の色を絞り込めます。
 Paste a copied screenshot in the viewer to open it as a new image. In Edit Area, the same shortcut fits it into the selection. You can crop the screenshot separately.	コピーしたスクリーンショットをビューアに貼り付けると、新しい画像として開きます。「範囲を編集」では同じショートカットで選択範囲に収まります。スクリーンショットだけを切り抜くこともできます。
 Choose File → Saved Edit to keep a local copy of your changes. When you reopen the photo, use the same menu to restore or delete that copy. The original file stays intact.	「ファイル → 保存済みの編集」から編集後のコピーを端末に保存できます。写真を開き直すと、同じメニューからコピーを復元または削除できます。元のファイルはそのまま残ります。
-On a touchscreen, choose Draw under Select Area and trace a shape with your finger. To draw on the photo, choose Draw under Insert. You can move and resize the finished drawing.	タッチ画面では「範囲を選択」の「描画」で輪郭を指でなぞります。写真に絵を描くには「挿入 → 描画」を選びます。描き終わった絵は移動やサイズ変更ができます。
+Choose Draw under Select Area to trace a freehand selection. To draw on the photo, choose Draw under Insert. You can move, resize and rotate the finished drawing.	「範囲を選択」の「描画」で選択範囲を自由になぞれます。写真に絵を描くには「挿入 → 描画」を選びます。描き終わった絵は移動、サイズ変更、回転ができます。

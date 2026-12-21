@@ -99,7 +99,7 @@ impl CropSelection {
         if draft.freehand {
             ui.horizontal_wrapped(|ui| {
                 ui.strong(tr("Draw"));
-                ui.label(tr("Trace around an area and lift to close."));
+                ui.label(tr("Trace around an area and release to close the shape."));
                 if ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked() {
                     self.stop_polygon(true);
                 }

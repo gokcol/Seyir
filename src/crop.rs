@@ -3,7 +3,6 @@
 mod area_draw;
 #[path = "area_editor.rs"]
 mod area_editor;
-pub(crate) use area_draw::touch_available;
 #[path = "area_rotation.rs"]
 mod area_rotation;
 use crate::{
@@ -104,7 +103,6 @@ pub(crate) struct CropSelection {
     drawing: Option<PolygonDraft>,
     ink: Option<area_draw::Ink>,
     vertex: Option<usize>,
-    touch_guides_until: f64,
     reveal: Option<usize>,
     trim_editor: Option<Trim>,
     photo_crop: Option<Rect>,
@@ -173,7 +171,6 @@ impl CropSelection {
             drawing: None,
             ink: None,
             vertex: None,
-            touch_guides_until: 0.,
             reveal: None,
             trim_editor: None,
             photo_crop: None,
@@ -1251,32 +1248,9 @@ impl CropSelection {
                 if !self.areas[self.active].visible {
                     return;
                 }
+                // Selection belongs to the active area, even after a finger lifts
+                // or keyboard focus moves to a control outside the photo.
                 let active = &self.areas[self.active];
-                let now = ui.input(|i| i.time);
-                let over = interaction.hover_pos().is_some_and(|p| {
-                    let local =
-                        rotate_point(p, rect.center(), Vec2::splat(1.), -active.effect.rotation);
-                    rect.expand(10.).contains(local)
-                        || p.distance(active.knob(image, frame.size).1) <= 17.
-                });
-                if (over || interaction.clicked() || interaction.dragged())
-                    && ui.input(|i| {
-                        i.events
-                            .iter()
-                            .any(|e| matches!(e, egui::Event::Touch { .. }))
-                    })
-                {
-                    self.touch_guides_until = now + 1.8;
-                    ui.ctx()
-                        .request_repaint_after(std::time::Duration::from_millis(1810));
-                }
-                if !over
-                    && self.drag.is_none()
-                    && self.vertex.is_none()
-                    && now >= self.touch_guides_until
-                {
-                    return;
-                }
                 active.draw_outline(
                     painter,
                     rect,

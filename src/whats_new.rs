@@ -17,18 +17,53 @@ const LANGUAGES: &str = "Choose from 17 languages";
 const WELCOME_WIDTH: f32 = 536.;
 
 // Keep the heading identical to the command, then show how it helps on a real photo.
-fn highlights(touch: bool) -> impl Iterator<Item = (Glyph, &'static str, &'static str)> {
-    [
-        (Glyph::Polygon, "Edit Area", "Right-click a photo and choose Edit image → Edit Area. Under Select Area, use an ellipse to brighten a face or trace a roof with a polygon. Changes stay inside the shape."),
-        (Glyph::Plus, "Add Area", "Blur a face, then choose Add Area to pixelate a license plate. Select either thumbnail to refine the effect before you apply both edits. One Undo reverses both."),
-        (Glyph::Color, "Replace Color", "To recolor a shirt, pick a color from the fabric and choose a replacement. Raise the tolerance to include darker folds while keeping the shading."),
-        (Glyph::Enhance, "Healing Brush", "Brush over a dust spot in the sky. Seyir blends in texture from nearby pixels. For a larger mark, try a few short strokes and undo just the last one if needed."),
-        (Glyph::TurnRight, "Insert", "Add a caption, a logo or an SVG graphic. Drag the round handle to rotate it with the frame. Turn on Item only to tilt the insert while keeping the frame in place."),
-        (Glyph::Smile, "Choose Emoji", "Browse 3,944 emoji offline. Choose a category to narrow the results. For people and gestures, use the hand icons to filter by skin tone without leaving the picker."),
-        (Glyph::Paste, "From Clipboard", "Paste a copied screenshot in the viewer to open it as a new image. In Edit Area, the same shortcut fits it into the selection. You can crop the screenshot separately."),
-        (Glyph::Save, "Saved Edit", "Choose File → Saved Edit to keep a local copy of your changes. When you reopen the photo, use the same menu to restore or delete that copy. The original file stays intact."),
-    ].into_iter().chain(touch.then_some((Glyph::Rename, "Draw", "On a touchscreen, choose Draw under Select Area and trace a shape with your finger. To draw on the photo, choose Draw under Insert. You can move and resize the finished drawing.")))
-}
+const HIGHLIGHTS: [(Glyph, &str, &str); 9] = [
+    (
+        Glyph::Polygon,
+        "Edit Area",
+        "Right-click a photo or press and hold it. Choose Edit image → Edit Area. Under Select Area, use an ellipse to brighten a face or trace a roof with a polygon. Changes stay inside the shape.",
+    ),
+    (
+        Glyph::Plus,
+        "Add Area",
+        "Blur a face, then choose Add Area to pixelate a license plate. Select either thumbnail to refine the effect before you apply both edits. One Undo reverses both.",
+    ),
+    (
+        Glyph::Color,
+        "Replace Color",
+        "To recolor a shirt, pick a color from the fabric and choose a replacement. Raise the tolerance to include darker folds while keeping the shading.",
+    ),
+    (
+        Glyph::Enhance,
+        "Healing Brush",
+        "Brush over a dust spot in the sky. Seyir blends in texture from nearby pixels. For a larger mark, try a few short strokes and undo just the last one if needed.",
+    ),
+    (
+        Glyph::TurnRight,
+        "Insert",
+        "Add a caption, a logo or an SVG graphic. Drag the round handle to rotate it with the frame. Turn on Item only to tilt the insert while keeping the frame in place.",
+    ),
+    (
+        Glyph::Rename,
+        "Draw",
+        "Choose Draw under Select Area to trace a freehand selection. To draw on the photo, choose Draw under Insert. You can move, resize and rotate the finished drawing.",
+    ),
+    (
+        Glyph::Smile,
+        "Choose Emoji",
+        "Browse 3,944 emoji offline. Choose a category to narrow the results. For people and gestures, use the hand icons to filter by skin tone without leaving the picker.",
+    ),
+    (
+        Glyph::Paste,
+        "From Clipboard",
+        "Paste a copied screenshot in the viewer to open it as a new image. In Edit Area, the same shortcut fits it into the selection. You can crop the screenshot separately.",
+    ),
+    (
+        Glyph::Save,
+        "Saved Edit",
+        "Choose File → Saved Edit to keep a local copy of your changes. When you reopen the photo, use the same menu to restore or delete that copy. The original file stays intact.",
+    ),
+];
 
 #[derive(Default)]
 pub(super) enum Notice {
@@ -211,7 +246,7 @@ pub(super) fn card(ui: &mut Ui, dismissible: bool) -> Action {
                 };
                 let column = Layout::top_down(if rtl { Align::Max } else { Align::Min });
                 for ((icon, title, body), tone) in
-                    highlights(crate::crop::touch_available(ui)).zip(accents.into_iter().cycle())
+                    HIGHLIGHTS.into_iter().zip(accents.into_iter().cycle())
                 {
                     ui.allocate_ui_with_layout(vec2(ui.available_width(), 0.), row, |ui| {
                         let (rect, _) =
@@ -410,10 +445,11 @@ mod tests {
         for &language in Language::ALL {
             language.activate();
             crate::theme::install_ui_font(&ctx, false);
-            for key in [TITLE, LANGUAGES]
-                .into_iter()
-                .chain(highlights(true).flat_map(|(_, title, body)| [title, body]))
-            {
+            for key in [TITLE, LANGUAGES].into_iter().chain(
+                HIGHLIGHTS
+                    .into_iter()
+                    .flat_map(|(_, title, body)| [title, body]),
+            ) {
                 assert!(
                     language == Language::English || tr(key) != key,
                     "{language:?} {key}"
@@ -456,21 +492,11 @@ mod tests {
                     }
                 }
                 assert!(
-                    count >= highlights(false).count() * 2 + 3,
+                    count >= HIGHLIGHTS.len() * 2 + 3,
                     "{language:?}: missing news content"
                 );
             }
         }
         Language::English.activate();
-    }
-
-    #[test]
-    fn drawing_help_matches_touch_availability() {
-        for touch in [false, true] {
-            assert_eq!(
-                highlights(touch).any(|(_, title, _)| title == "Draw"),
-                touch
-            );
-        }
     }
 }

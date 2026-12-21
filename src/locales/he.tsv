@@ -662,10 +662,10 @@ Undo point	ביטול נקודה
 Click to add points. Double-click to finish.	לחיצה להוספת נקודות. לחיצה כפולה לסיום.
 Item only	רק הפריט
 Draw	ציור
-Trace around an area and lift to close.	הקיפו את האזור והרימו את האצבע כדי לסגור את הבחירה.
+Trace around an area and release to close the shape.	הקיפו את האזור ושחררו כדי לסגור את הצורה.
 Category	קטגוריה
 Skin tone	גוון עור
-Right-click a photo and choose Edit image → Edit Area. Under Select Area, use an ellipse to brighten a face or trace a roof with a polygon. Changes stay inside the shape.	לחצו לחיצה ימנית על תמונה ובחרו ב״עריכת תמונה״ ואז ב״עריכת אזור״. תחת ״בחירת אזור״ אפשר להקיף פנים באליפסה כדי להבהיר אותן או לסמן קווי מתאר של גג במצולע. השינוי חל רק בתוך הצורה.
+Right-click a photo or press and hold it. Choose Edit image → Edit Area. Under Select Area, use an ellipse to brighten a face or trace a roof with a polygon. Changes stay inside the shape.	לחצו לחיצה ימנית או לחיצה ממושכת על תמונה ובחרו ב״עריכת תמונה״ ואז ב״עריכת אזור״. תחת ״בחירת אזור״ אפשר להקיף פנים באליפסה כדי להבהיר אותן או לסמן קווי מתאר של גג במצולע. השינוי חל רק בתוך הצורה.
 Blur a face, then choose Add Area to pixelate a license plate. Select either thumbnail to refine the effect before you apply both edits. One Undo reverses both.	טשטשו פנים ואז בחרו ב״הוספת אזור״ כדי לפקסל לוחית רישוי. בחרו בתמונה הממוזערת של כל אזור כדי לכוונן את האפקט לפני החלת שני השינויים. אפשר לבטל את שניהם בפעולה אחת.
 To recolor a shirt, pick a color from the fabric and choose a replacement. Raise the tolerance to include darker folds while keeping the shading.	כדי לשנות צבע של חולצה, דגמו צבע מהבד ובחרו צבע חלופי. הגדילו את טווח ההתאמה כדי לכלול גם קפלים כהים ולשמור על ההצללה.
 Brush over a dust spot in the sky. Seyir blends in texture from nearby pixels. For a larger mark, try a few short strokes and undo just the last one if needed.	העבירו את המברשת על כתם אבק בשמיים. Seyir משלב במקום הכתם מרקם מהפיקסלים הסמוכים. לכתם גדול יותר נסו כמה משיכות קצרות. אפשר לבטל רק את המשיכה האחרונה.
@@ -673,4 +673,4 @@ Add a caption, a logo or an SVG graphic. Drag the round handle to rotate it with
 Browse 3,944 emoji offline. Choose a category to narrow the results. For people and gestures, use the hand icons to filter by skin tone without leaving the picker.	אפשר לעיין ב־3,944 סמלי אימוג׳י גם בלי חיבור לאינטרנט. בחרו קטגוריה כדי לצמצם את התוצאות. באנשים ובמחוות אפשר לסנן לפי גוון עור בעזרת סמלי הידיים בלי לסגור את חלון הבחירה.
 Paste a copied screenshot in the viewer to open it as a new image. In Edit Area, the same shortcut fits it into the selection. You can crop the screenshot separately.	הדביקו צילום מסך שהעתקתם במציג כדי לפתוח אותו כתמונה חדשה. במצב ״עריכת אזור״ אותו קיצור מקשים מתאים את הצילום לאזור שנבחר. אפשר לחתוך את צילום המסך בנפרד.
 Choose File → Saved Edit to keep a local copy of your changes. When you reopen the photo, use the same menu to restore or delete that copy. The original file stays intact.	בתפריט ״קובץ״ בחרו ב״עריכה שמורה״ כדי לשמור עותק מקומי של השינויים. כשתפתחו שוב את התמונה תוכלו לשחזר את העותק או למחוק אותו מאותו תפריט. הקובץ המקורי יישאר ללא שינוי.
-On a touchscreen, choose Draw under Select Area and trace a shape with your finger. To draw on the photo, choose Draw under Insert. You can move and resize the finished drawing.	במסך מגע בחרו ב״ציור״ תחת ״בחירת אזור״ ושרטטו באצבע את קווי המתאר. כדי לצייר על התמונה בחרו ב״ציור״ תחת ״הוספה״. בסיום אפשר להזיז את הציור ולשנות את גודלו.
+Choose Draw under Select Area to trace a freehand selection. To draw on the photo, choose Draw under Insert. You can move, resize and rotate the finished drawing.	בחרו ב״ציור״ תחת ״בחירת אזור״ כדי לסמן אזור ביד חופשית. כדי לצייר על התמונה בחרו ב״ציור״ תחת ״הוספה״. בסיום אפשר להזיז את הציור, לשנות את גודלו ולסובב אותו.
