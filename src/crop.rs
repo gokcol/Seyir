@@ -960,7 +960,7 @@ impl CropSelection {
             if self.is_area_editor()
                 && (interaction.clicked() || interaction.drag_started())
                 && let Some(pos) = origin.or(pointer)
-                && !selection.is_some_and(|r| corner_at(r, image, pos).is_some())
+                && selection.is_none_or(|r| corner_at(r, image, pos).is_none())
                 && let Some(idx) = self.areas.iter().rposition(|a| {
                     a.visible
                         && !a.effect.healing()
