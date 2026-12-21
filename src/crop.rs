@@ -1421,8 +1421,6 @@ mod tests {
         let source = image::RgbaImage::new(400, 300);
         let texture = egui::TextureId::Managed(777);
         editor.set_effect(RegionEffect::new(&ctx, &source, 0., Mode::Fill).unwrap());
-        editor.areas[0].effect.shape = Shape::Ellipse;
-        editor.add_area(true);
         let frame = |editor: &mut CropSelection, events| {
             ctx.run(
                 egui::RawInput {
@@ -1464,7 +1462,25 @@ mod tests {
                 .unwrap_or_else(|| panic!("not visible: {text}"));
             click(editor, pos);
         };
-        label(&mut editor, "Polygon");
+        let select = |editor: &mut CropSelection, shape: &str| {
+            let closed = frame(editor, vec![]);
+            assert!(!closed.shapes.iter().any(|s| matches!(
+                &s.shape,
+                egui::Shape::Text(t)
+                    if matches!(t.galley.job.text.as_str(), "Rectangle" | "Ellipse" | "Polygon")
+            )));
+            label(editor, "Select Area");
+            assert!(egui::Popup::is_any_open(&ctx));
+            label(editor, shape);
+            assert!(!egui::Popup::is_any_open(&ctx));
+        };
+        select(&mut editor, "Ellipse");
+        assert_eq!(editor.areas[0].effect.shape.name(), "Ellipse");
+        editor.add_area(true);
+        select(&mut editor, "Rectangle");
+        assert_eq!(editor.areas[1].effect.shape.name(), "Rectangle");
+        select(&mut editor, "Ellipse");
+        select(&mut editor, "Polygon");
         assert!(editor.drawing.is_some());
         let before = editor.areas[1].rect;
         for done in [false, true] {
@@ -1479,7 +1495,7 @@ mod tests {
                 label(&mut editor, "Cancel");
                 assert!(matches!(editor.areas[1].effect.shape, Shape::Ellipse));
                 assert_eq!(editor.areas[1].rect, before);
-                label(&mut editor, "Polygon");
+                select(&mut editor, "Polygon");
             }
         }
         assert!(editor.drawing.is_none());

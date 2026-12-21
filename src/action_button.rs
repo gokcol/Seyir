@@ -12,6 +12,7 @@ pub(crate) struct ActionButton<'a> {
     active: bool,
     selected: Option<bool>,
     row: bool,
+    dropdown: bool,
 }
 
 impl<'a> ActionButton<'a> {
@@ -28,6 +29,7 @@ impl<'a> ActionButton<'a> {
             active: false,
             selected: None,
             row: false,
+            dropdown: false,
         }
     }
 
@@ -46,6 +48,11 @@ impl<'a> ActionButton<'a> {
 
     pub(crate) fn compact(mut self, compact: bool) -> Self {
         self.compact = compact;
+        self
+    }
+
+    pub(crate) fn dropdown(mut self) -> Self {
+        self.dropdown = true;
         self
     }
 
@@ -88,7 +95,14 @@ impl<'a> ActionButton<'a> {
             ui.visuals().text_color(),
         );
         let key = self.key_width(ui);
-        (39. + text.size().x + if key > 0. { key + 7. } else { 0. }).ceil()
+        let suffix = if self.dropdown {
+            18.
+        } else if key > 0. {
+            key + 7.
+        } else {
+            0.
+        };
+        (39. + text.size().x + suffix).ceil()
     }
 
     fn tone(self, ui: &Ui) -> Color32 {
@@ -166,7 +180,18 @@ impl Widget for ActionButton<'_> {
             if !icon_only {
                 let mut text = rect.shrink2(vec2(9., 0.));
                 text.min.x = rect.left() + 30.;
-                if show_key {
+                if self.dropdown {
+                    glyph(
+                        ui,
+                        Rect::from_center_size(
+                            rect.right_center() - vec2(14., 0.),
+                            Vec2::splat(16.),
+                        ),
+                        Glyph::Down,
+                        v.text_color(),
+                    );
+                    text.max.x -= 18.;
+                } else if show_key {
                     let cap = Rect::from_center_size(
                         rect.right_center() - vec2(7. + key * 0.5, 0.),
                         vec2(key, 18.),

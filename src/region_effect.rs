@@ -743,6 +743,42 @@ impl RegionEffect {
         );
     }
 
+    fn shape_menu(&mut self, ui: &mut egui::Ui) -> Option<crate::crop::CropAction> {
+        let current = match self.shape {
+            Shape::Rectangle => Glyph::Rectangle,
+            Shape::Ellipse => Glyph::Ellipse,
+            Shape::Polygon(_) => Glyph::Polygon,
+        };
+        let button = ui
+            .add(ActionButton::new(current, "Select Area").dropdown())
+            .on_hover_text(tr(self.shape.name()));
+        let mut action = None;
+        egui::Popup::menu(&button).show(|ui| {
+            ui.set_width(180.);
+            for (icon, name) in [
+                (Glyph::Rectangle, "Rectangle"),
+                (Glyph::Ellipse, "Ellipse"),
+                (Glyph::Polygon, "Polygon"),
+            ] {
+                if ui
+                    .add(ActionButton::row(icon, tr(name)).toggle(self.shape.name() == name))
+                    .clicked()
+                {
+                    match icon {
+                        Glyph::Rectangle => self.shape = Shape::Rectangle,
+                        Glyph::Ellipse => self.shape = Shape::Ellipse,
+                        _ => {
+                            self.stop_picking();
+                            action = Some(crate::crop::CropAction::Polygon);
+                        }
+                    }
+                    ui.close();
+                }
+            }
+        });
+        action
+    }
+
     pub(crate) fn controls(
         &mut self,
         ui: &mut egui::Ui,
@@ -754,6 +790,10 @@ impl RegionEffect {
         let mut next = self.settings;
         ui.horizontal_wrapped(|ui| {
             ui.strong(tr("Edit Area"));
+            if !self.healing() {
+                action = self.shape_menu(ui);
+                ui.separator();
+            }
             if ui
                 .add(ActionButton::new(Glyph::Light, "Adjust").toggle(!self.insert))
                 .clicked()
@@ -772,41 +812,6 @@ impl RegionEffect {
                 .clicked()
             {
                 action = Some(CropAction::CropPhoto);
-            }
-            if !self.healing() {
-                ui.separator();
-                let compact = ui.available_width() < 320.;
-                for (icon, label, selected) in [
-                    (
-                        Glyph::Rectangle,
-                        "Rectangle",
-                        self.shape == Shape::Rectangle,
-                    ),
-                    (Glyph::Ellipse, "Ellipse", self.shape == Shape::Ellipse),
-                    (
-                        Glyph::Polygon,
-                        "Polygon",
-                        matches!(self.shape, Shape::Polygon(_)),
-                    ),
-                ] {
-                    if ui
-                        .add(
-                            ActionButton::new(icon, label)
-                                .compact(compact)
-                                .toggle(selected),
-                        )
-                        .clicked()
-                    {
-                        match icon {
-                            Glyph::Rectangle => self.shape = Shape::Rectangle,
-                            Glyph::Ellipse => self.shape = Shape::Ellipse,
-                            _ => {
-                                self.stop_picking();
-                                action = Some(CropAction::Polygon);
-                            }
-                        }
-                    }
-                }
             }
         });
         ui.horizontal_wrapped(|ui| {
