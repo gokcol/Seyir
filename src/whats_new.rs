@@ -14,12 +14,21 @@ use std::{
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const TITLE: &str = "What’s new";
 const LANGUAGES: &str = "Choose from 17 languages";
-const HIGHLIGHTS: [(Glyph, &str); 4] = [
-    (Glyph::Blur, "Edit Area"),
-    (Glyph::Color, "Replace Color"),
-    (Glyph::Smile, "Choose Emoji"),
-    (Glyph::Save, "Saved Edit"),
-];
+const WELCOME_WIDTH: f32 = 536.;
+
+// Keep the heading identical to the command, then show how it helps on a real photo.
+fn highlights(touch: bool) -> impl Iterator<Item = (Glyph, &'static str, &'static str)> {
+    [
+        (Glyph::Polygon, "Edit Area", "Right-click a photo and choose Edit image → Edit Area. Under Select Area, use an ellipse to brighten a face or trace a roof with a polygon. Changes stay inside the shape."),
+        (Glyph::Plus, "Add Area", "Blur a face, then choose Add Area to pixelate a license plate. Select either thumbnail to refine the effect before you apply both edits. One Undo reverses both."),
+        (Glyph::Color, "Replace Color", "To recolor a shirt, pick a color from the fabric and choose a replacement. Raise the tolerance to include darker folds while keeping the shading."),
+        (Glyph::Enhance, "Healing Brush", "Brush over a dust spot in the sky. Seyir blends in texture from nearby pixels. For a larger mark, try a few short strokes and undo just the last one if needed."),
+        (Glyph::TurnRight, "Insert", "Add a caption, a logo or an SVG graphic. Drag the round handle to rotate it with the frame. Turn on Item only to tilt the insert while keeping the frame in place."),
+        (Glyph::Smile, "Choose Emoji", "Browse 3,944 emoji offline. Choose a category to narrow the results. For people and gestures, use the hand icons to filter by skin tone without leaving the picker."),
+        (Glyph::Paste, "From Clipboard", "Paste a copied screenshot in the viewer to open it as a new image. In Edit Area, the same shortcut fits it into the selection. You can crop the screenshot separately."),
+        (Glyph::Save, "Saved Edit", "Choose File → Saved Edit to keep a local copy of your changes. When you reopen the photo, use the same menu to restore or delete that copy. The original file stays intact."),
+    ].into_iter().chain(touch.then_some((Glyph::Rename, "Draw", "On a touchscreen, choose Draw under Select Area and trace a shape with your finger. To draw on the photo, choose Draw under Insert. You can move and resize the finished drawing.")))
+}
 
 #[derive(Default)]
 pub(super) enum Notice {
@@ -151,7 +160,7 @@ pub(super) fn card(ui: &mut Ui, dismissible: bool) -> Action {
             Color32::from_rgb(39, 95, 172),
         ]
     };
-    let width = ui.available_width().min(384.);
+    let width = ui.available_width().min(WELCOME_WIDTH);
     ui.allocate_ui_with_layout(vec2(width, 0.), Layout::top_down(Align::Min), |ui| {
         ui.set_width(width);
         egui::Frame::new()
@@ -194,24 +203,42 @@ pub(super) fn card(ui: &mut Ui, dismissible: bool) -> Action {
                     }
                 });
                 ui.separator();
-                for ((icon, key), tone) in HIGHLIGHTS.into_iter().zip(accents) {
-                    ui.horizontal(|ui| {
+                let rtl = i18n::current().rtl();
+                let row = if rtl {
+                    Layout::right_to_left(Align::Min)
+                } else {
+                    Layout::left_to_right(Align::Min)
+                };
+                let column = Layout::top_down(if rtl { Align::Max } else { Align::Min });
+                for ((icon, title, body), tone) in
+                    highlights(crate::crop::touch_available(ui)).zip(accents.into_iter().cycle())
+                {
+                    ui.allocate_ui_with_layout(vec2(ui.available_width(), 0.), row, |ui| {
                         let (rect, _) =
                             ui.allocate_exact_size(vec2(30., 30.), egui::Sense::hover());
                         ui.painter()
                             .rect_filled(rect, 10, base.lerp_to_gamma(tone, 0.15));
                         panel_ui::glyph(ui, rect.shrink(5.), icon, tone);
-                        ui.vertical(|ui| {
-                            let text = ui.painter().layout(
-                                tr(key).to_owned(),
-                                egui::TextStyle::Body.resolve(ui.style()),
-                                ui.visuals().text_color(),
-                                ui.available_width(),
-                            );
-                            ui.add_space(((30. - text.size().y) * 0.5).max(0.));
-                            i18n::paragraph(ui, key, false);
+                        ui.allocate_ui_with_layout(vec2(ui.available_width(), 0.), column, |ui| {
+                            ui.spacing_mut().item_spacing.y = 3.;
+                            let mut label = tr(title).to_owned();
+                            if matches!(icon, Glyph::Paste) {
+                                let shortcut = if cfg!(target_os = "macos") {
+                                    "⌘V"
+                                } else {
+                                    "Ctrl+V"
+                                };
+                                label = if rtl {
+                                    format!("{shortcut}  ·  {label}")
+                                } else {
+                                    format!("{label}  ·  {shortcut}")
+                                };
+                            }
+                            ui.label(RichText::new(label).strong().size(15.).color(tone));
+                            i18n::paragraph(ui, body, false);
                         });
                     });
+                    ui.add_space(4.);
                 }
                 let language =
                     egui::Button::new(RichText::new(tr(LANGUAGES)).strong().color(accents[0]))
@@ -221,6 +248,11 @@ pub(super) fn card(ui: &mut Ui, dismissible: bool) -> Action {
                         .corner_radius(10);
                 if ui.vertical_centered(|ui| ui.add(language).clicked()).inner {
                     action = Action::Language;
+                }
+                if dismissible
+                    && panel_ui::dialog_button(ui, Glyph::Check, "Dismiss", false).clicked()
+                {
+                    action = Action::Dismiss;
                 }
             });
     });
@@ -289,8 +321,28 @@ mod tests {
         viewer.file = None;
         viewer.settings_tab = SettingsTab::Updates;
         let _ = draw(&mut viewer, vec![]);
-        let out = draw(&mut viewer, vec![]);
+        let top = draw(&mut viewer, vec![]);
         assert!(path.exists());
+        let scroll = |viewer: &mut Viewer, delta| {
+            let _ = draw(
+                viewer,
+                vec![
+                    egui::Event::PointerMoved(egui::pos2(430., 320.)),
+                    egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: vec2(0., delta),
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+            );
+            for _ in 0..30 {
+                let _ = draw(viewer, vec![]);
+            }
+            draw(viewer, vec![])
+        };
+        assert!(top.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text().starts_with("Right-click a photo"))));
+        let out = scroll(&mut viewer, -1200.);
+        assert!(out.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text().starts_with("Choose File → Saved Edit"))));
         let pos = out
             .shapes
             .iter()
@@ -318,7 +370,7 @@ mod tests {
         }
         assert!(viewer.settings_open && viewer.settings_tab == SettingsTab::Interface);
         viewer.settings_open = false;
-        let title_y = out
+        let title_y = scroll(&mut viewer, 1200.)
             .shapes
             .iter()
             .find_map(|s| match &s.shape {
@@ -328,7 +380,7 @@ mod tests {
                 _ => None,
             })
             .unwrap();
-        let close = egui::pos2(430. + 192. - 15. - 14., title_y);
+        let close = egui::pos2(430. + WELCOME_WIDTH / 2. - 15. - 14., title_y);
         for pressed in [true, false] {
             let _ = draw(
                 &mut viewer,
@@ -360,7 +412,7 @@ mod tests {
             crate::theme::install_ui_font(&ctx, false);
             for key in [TITLE, LANGUAGES]
                 .into_iter()
-                .chain(HIGHLIGHTS.map(|(_, k)| k))
+                .chain(highlights(true).flat_map(|(_, title, body)| [title, body]))
             {
                 assert!(
                     language == Language::English || tr(key) != key,
@@ -377,7 +429,8 @@ mod tests {
                     egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(
                             egui::Pos2::ZERO,
-                            vec2(320., 420.),
+                            // Measure the full scroll contents at the narrowest settings width.
+                            vec2(280., 2400.),
                         )),
                         ..Default::default()
                     },
@@ -403,11 +456,21 @@ mod tests {
                     }
                 }
                 assert!(
-                    count >= HIGHLIGHTS.len() + 3,
+                    count >= highlights(false).count() * 2 + 3,
                     "{language:?}: missing news content"
                 );
             }
         }
         Language::English.activate();
+    }
+
+    #[test]
+    fn drawing_help_matches_touch_availability() {
+        for touch in [false, true] {
+            assert_eq!(
+                highlights(touch).any(|(_, title, _)| title == "Draw"),
+                touch
+            );
+        }
     }
 }

@@ -199,7 +199,7 @@ enum ExportKind {
     SaveAs,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum SettingsTab {
     Interface,
     Playback,
@@ -2535,19 +2535,20 @@ impl Viewer {
                 });
                 ui.add_space(9.);
                 let selected = egui::ScrollArea::vertical()
+                    .id_salt(self.settings_tab)
                     .auto_shrink([false, true])
                     .max_height((ctx.content_rect().height() - 158.).max(160.))
                     .show(ui, |ui| {
                         if self.settings_tab == SettingsTab::Updates {
-                            if whats_new::card(ui, false) == whats_new::Action::Language {
-                                self.settings_tab = SettingsTab::Interface;
-                            }
-                            ui.add_space(10.);
                             self.updates.show(ui, app_frame);
                             #[cfg(windows)]
                             if self.review != crate::review::Review::Unavailable {
                                 ui.separator();
                                 self.review_button(ui);
+                            }
+                            ui.add_space(10.);
+                            if whats_new::card(ui, false) == whats_new::Action::Language {
+                                self.settings_tab = SettingsTab::Interface;
                             }
                             return None;
                         }
@@ -4612,7 +4613,7 @@ impl Viewer {
                     .max_height(height)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        ui.add_space((height * 0.5 - 228.).max(6.));
+                        ui.add_space(12.);
                         ui.vertical_centered(|ui| {
                             self.open_prompt(ui);
                             ui.add_space(16.);

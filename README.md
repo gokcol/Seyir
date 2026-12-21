@@ -2,7 +2,9 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
-## What’s new in Seyir 3.3.2 (build 50)
+## What’s new in Seyir 3.3.2 (build 51)
+
+- **What’s new** now walks you through real edits in your language. For example, try changing a shirt’s color while preserving the folds, or blur a face and pixelate a license plate in one pass. Find the guide in **Settings → Updates**.
 
 - Choose **Edit → Edit Area…** or right-click an image and choose **Edit image → Edit Area…**. Under **Adjust**, blur, pixelate, adjust shadows and highlights, replace a sampled color, convert to black and white, sharpen, fill, or use the Healing Brush for small spots.
 - Open **Select Area** and choose **Rectangle**, **Ellipse** or **Polygon** to limit an effect or trim an insert. Click to add polygon points. Double-click, press Enter or click the first point to close the shape. Drag individual points to refine it. The strip above **Apply** shows a live thumbnail for each area. Select a thumbnail to return to that edit.

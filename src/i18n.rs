@@ -94,7 +94,7 @@ impl Language {
         LANGUAGE.set(self);
     }
 
-    fn rtl(self) -> bool {
+    pub(crate) fn rtl(self) -> bool {
         matches!(self, Self::Arabic | Self::Hebrew)
     }
 
