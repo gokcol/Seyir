@@ -417,8 +417,10 @@ No supported images in this archive.	Nenhuma imagem compatível neste arquivo.
 Password-protected ZIP files are not supported.	Arquivos ZIP protegidos por senha não são compatíveis.
 Create Collage…	Criar colagem…
 Collage	Colagem
-Choose 2–9 photos	Escolha de 2 a 9 fotos
-Only the first 9 photos were added.	Somente as 9 primeiras fotos foram adicionadas.
+Choose 2–64 photos	Escolha de 2 a 64 fotos
+Choose 2–400 photos	Escolha de 2 a 400 fotos
+Only the first 64 photos were added.	Somente as 64 primeiras fotos foram adicionadas.
+Only the first 400 photos were added.	Somente as 400 primeiras fotos foram adicionadas.
 Add photos…	Adicionar fotos…
 Remove from collage	Remover da colagem
 Theme	Tema
@@ -468,8 +470,8 @@ Next templates	Próximos modelos
 Choose a template	Escolha um modelo
 Output size	Tamanho de saída
 Back to collage	Voltar à colagem
-Create collages with 2–9 photos	Crie colagens com 2 a 9 fotos
-12 layouts and 8 themes	12 layouts e 8 temas
+Create collages with 2–64 photos	Crie colagens com 2 a 64 fotos
+21 layouts and 9 themes	21 layouts e 9 temas
 7 new photo filters	7 novos filtros de fotos
 Crop to 4:5 or 9:16	Recorte em 4:5 ou 9:16
 Open Picks	Abrir escolhidas
@@ -506,3 +508,47 @@ Open folder	Abrir pasta
 Removed from Favourites	Removido dos Favoritos
 Folder unavailable	Pasta indisponível
 See all	Ver tudo
+Previous photos	Fotos anteriores
+Next photos	Próximas fotos
+Photo Wall	Mural de fotos
+Heart	Coração
+Circle	Círculo
+Diamond	Losango
+Hexagon	Hexágono
+Scattered Prints	Espalhadas
+Photo Strips	Tiras de fotos
+Daisy	Margarida
+Milky Way	Via Láctea
+Space theme	Espaço
+Design your own	Crie seu modelo
+Edit layout	Editar layout
+Frames	Molduras
+Rows	Linhas
+Merge	Mesclar
+Split	Dividir
+Drag across cells to merge. Select a frame to split.	Arraste pelas células para mesclá-las. Selecione uma moldura para dividi-la.
+Save template	Salvar modelo
+My templates	Meus modelos
+Match frames to photos before export.	Ajuste o número de molduras ao de fotos antes de exportar.
+Puzzle	Quebra-cabeça
+Clothesline	Varal
+Frame text	Texto da moldura
+Caption or slogan	Legenda ou slogan
+Font	Fonte
+Bold	Negrito
+Italic	Itálico
+Underline	Sublinhado
+Text color	Cor do texto
+Effect color	Cor do efeito
+Plain	Simples
+Shadow	Sombra
+Outline	Contorno
+Banner	Faixa
+Arch	Arco
+Wave	Onda
+Blow	Inflar
+Explode	Explosão
+Text size	Tamanho do texto
+Text position	Posição do texto
+Remove text	Remover texto
+Apply to selection	Aplicar à seleção

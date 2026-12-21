@@ -417,8 +417,10 @@ No supported images in this archive.	압축 파일에 지원되는 이미지가 
 Password-protected ZIP files are not supported.	암호로 보호된 ZIP 파일은 지원되지 않습니다.
 Create Collage…	콜라주 만들기…
 Collage	콜라주
-Choose 2–9 photos	사진 2~9장 선택
-Only the first 9 photos were added.	처음 9장만 추가되었습니다.
+Choose 2–64 photos	사진 2~64장 선택
+Choose 2–400 photos	사진 2~400장 선택
+Only the first 64 photos were added.	처음 64장만 추가되었습니다.
+Only the first 400 photos were added.	처음 400장만 추가되었습니다.
 Add photos…	사진 추가…
 Remove from collage	콜라주에서 빼기
 Theme	테마
@@ -468,8 +470,8 @@ Next templates	다음 템플릿
 Choose a template	템플릿 선택
 Output size	출력 크기
 Back to collage	콜라주로 돌아가기
-Create collages with 2–9 photos	사진 2~9장으로 콜라주 만들기
-12 layouts and 8 themes	레이아웃 12개와 테마 8개
+Create collages with 2–64 photos	사진 2~64장으로 콜라주 만들기
+21 layouts and 9 themes	레이아웃 21개와 테마 9개
 7 new photo filters	새 사진 필터 7개
 Crop to 4:5 or 9:16	4:5 또는 9:16 비율로 자르기
 Open Picks	선택한 사진 열기
@@ -506,3 +508,47 @@ Open folder	폴더 열기
 Removed from Favourites	즐겨찾기에서 제거됨
 Folder unavailable	폴더를 사용할 수 없습니다
 See all	모두 보기
+Previous photos	이전 사진
+Next photos	다음 사진
+Photo Wall	포토 월
+Heart	하트
+Circle	원
+Diamond	마름모
+Hexagon	육각형
+Scattered Prints	흩어진 사진
+Photo Strips	사진 띠
+Daisy	데이지
+Milky Way	은하수
+Space theme	우주
+Design your own	직접 디자인
+Edit layout	배치 편집
+Frames	프레임
+Rows	행
+Merge	병합
+Split	분할
+Drag across cells to merge. Select a frame to split.	셀을 드래그해 병합하세요. 나눌 프레임을 선택하세요.
+Save template	템플릿 저장
+My templates	내 템플릿
+Match frames to photos before export.	내보내기 전에 프레임 수와 사진 수를 맞추세요.
+Puzzle	퍼즐
+Clothesline	빨랫줄
+Frame text	프레임 텍스트
+Caption or slogan	설명 또는 문구
+Font	글꼴
+Bold	굵게
+Italic	기울임꼴
+Underline	밑줄
+Text color	글자색
+Effect color	효과 색상
+Plain	기본
+Shadow	그림자
+Outline	윤곽선
+Banner	배너
+Arch	아치
+Wave	물결
+Blow	부풀리기
+Explode	폭발
+Text size	글자 크기
+Text position	텍스트 위치
+Remove text	텍스트 제거
+Apply to selection	선택 항목에 적용

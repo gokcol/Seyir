@@ -417,8 +417,10 @@ No supported images in this archive.	Brak obsługiwanych obrazów w tym archiwum
 Password-protected ZIP files are not supported.	Archiwa ZIP zabezpieczone hasłem nie są obsługiwane.
 Create Collage…	Utwórz kolaż…
 Collage	Kolaż
-Choose 2–9 photos	Wybierz 2–9 zdjęć
-Only the first 9 photos were added.	Dodano tylko pierwszych 9 zdjęć.
+Choose 2–64 photos	Wybierz 2–64 zdjęć
+Choose 2–400 photos	Wybierz 2–400 zdjęć
+Only the first 64 photos were added.	Dodano tylko pierwszych 64 zdjęć.
+Only the first 400 photos were added.	Dodano tylko pierwszych 400 zdjęć.
 Add photos…	Dodaj zdjęcia…
 Remove from collage	Usuń z kolażu
 Theme	Motyw
@@ -468,8 +470,8 @@ Next templates	Następne szablony
 Choose a template	Wybierz szablon
 Output size	Rozmiar wynikowy
 Back to collage	Wróć do kolażu
-Create collages with 2–9 photos	Twórz kolaże z 2–9 zdjęć
-12 layouts and 8 themes	12 układów i 8 motywów
+Create collages with 2–64 photos	Twórz kolaże z 2–64 zdjęć
+21 layouts and 9 themes	21 układów i 9 motywów
 7 new photo filters	7 nowych filtrów do zdjęć
 Crop to 4:5 or 9:16	Kadruj do proporcji 4:5 lub 9:16
 Open Picks	Otwórz wybrane
@@ -506,3 +508,47 @@ Open folder	Otwórz folder
 Removed from Favourites	Usunięto z ulubionych
 Folder unavailable	Folder niedostępny
 See all	Zobacz wszystkie
+Previous photos	Poprzednie zdjęcia
+Next photos	Następne zdjęcia
+Photo Wall	Ściana zdjęć
+Heart	Serce
+Circle	Koło
+Diamond	Romb
+Hexagon	Sześciokąt
+Scattered Prints	Rozsypane
+Photo Strips	Paski zdjęć
+Daisy	Stokrotka
+Milky Way	Droga Mleczna
+Space theme	Kosmos
+Design your own	Zaprojektuj własny szablon
+Edit layout	Edytuj układ
+Frames	Ramki
+Rows	Wiersze
+Merge	Scal
+Split	Podziel
+Drag across cells to merge. Select a frame to split.	Przeciągnij po komórkach, aby je scalić. Wybierz ramkę, aby ją podzielić.
+Save template	Zapisz szablon
+My templates	Moje szablony
+Match frames to photos before export.	Przed eksportem dopasuj liczbę ramek do liczby zdjęć.
+Puzzle	Puzzle
+Clothesline	Na sznurku
+Frame text	Tekst w ramce
+Caption or slogan	Podpis lub hasło
+Font	Czcionka
+Bold	Pogrubienie
+Italic	Kursywa
+Underline	Podkreślenie
+Text color	Kolor tekstu
+Effect color	Kolor efektu
+Plain	Zwykły
+Shadow	Cień
+Outline	Obrys
+Banner	Baner
+Arch	Łuk
+Wave	Fala
+Blow	Wypukłość
+Explode	Wybuch
+Text size	Rozmiar tekstu
+Text position	Położenie tekstu
+Remove text	Usuń tekst
+Apply to selection	Zastosuj do zaznaczenia

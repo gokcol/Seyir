@@ -417,8 +417,10 @@ No supported images in this archive.	В архиве нет поддержива
 Password-protected ZIP files are not supported.	ZIP-архивы с паролем не поддерживаются.
 Create Collage…	Создать коллаж…
 Collage	Коллаж
-Choose 2–9 photos	Выберите от 2 до 9 фото
-Only the first 9 photos were added.	Добавлены только первые 9 фото.
+Choose 2–64 photos	Выберите от 2 до 64 фото
+Choose 2–400 photos	Выберите от 2 до 400 фото
+Only the first 64 photos were added.	Добавлены только первые 64 фото.
+Only the first 400 photos were added.	Добавлены только первые 400 фото.
 Add photos…	Добавить фото…
 Remove from collage	Убрать из коллажа
 Theme	Тема
@@ -468,8 +470,8 @@ Next templates	Следующие шаблоны
 Choose a template	Выберите шаблон
 Output size	Размер результата
 Back to collage	Вернуться к коллажу
-Create collages with 2–9 photos	Создавайте коллажи из 2–9 фото
-12 layouts and 8 themes	12 макетов и 8 тем
+Create collages with 2–64 photos	Создавайте коллажи из 2–64 фото
+21 layouts and 9 themes	21 макетов и 9 тем
 7 new photo filters	7 новых фотофильтров
 Crop to 4:5 or 9:16	Кадрирование в формате 4:5 или 9:16
 Open Picks	Открыть отобранные
@@ -506,3 +508,47 @@ Open folder	Открыть папку
 Removed from Favourites	Удалено из избранного
 Folder unavailable	Папка недоступна
 See all	Показать все
+Previous photos	Предыдущие фото
+Next photos	Следующие фото
+Photo Wall	Фотостена
+Heart	Сердце
+Circle	Круг
+Diamond	Ромб
+Hexagon	Шестиугольник
+Scattered Prints	Россыпь
+Photo Strips	Фотополоски
+Daisy	Ромашка
+Milky Way	Млечный Путь
+Space theme	Космос
+Design your own	Создать свой шаблон
+Edit layout	Правка макета
+Frames	Рамки
+Rows	Строки
+Merge	Объединить
+Split	Разделить
+Drag across cells to merge. Select a frame to split.	Проведите по ячейкам для объединения. Выберите рамку для разделения.
+Save template	Сохранить шаблон
+My templates	Мои шаблоны
+Match frames to photos before export.	Перед экспортом уравняйте число рамок и фотографий.
+Puzzle	Пазл
+Clothesline	На верёвке
+Frame text	Текст в рамке
+Caption or slogan	Подпись или слоган
+Font	Шрифт
+Bold	Полужирный
+Italic	Курсив
+Underline	Подчёркивание
+Text color	Цвет текста
+Effect color	Цвет эффекта
+Plain	Обычный
+Shadow	Тень
+Outline	Контур
+Banner	Лента
+Arch	Арка
+Wave	Волна
+Blow	Выпуклый
+Explode	Взрыв
+Text size	Размер текста
+Text position	Положение текста
+Remove text	Удалить текст
+Apply to selection	Применить к выбранным

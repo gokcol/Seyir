@@ -514,7 +514,7 @@ pub(crate) fn decode_svg(bytes: &[u8]) -> Result<RgbaImage, String> {
     straight_pixels(width, height, pixmap.take())
 }
 
-fn svg_fonts() -> Arc<resvg::usvg::fontdb::Database> {
+pub(crate) fn svg_fonts() -> Arc<resvg::usvg::fontdb::Database> {
     static FONTS: OnceLock<Arc<resvg::usvg::fontdb::Database>> = OnceLock::new();
     Arc::clone(FONTS.get_or_init(|| {
         let mut db = resvg::usvg::fontdb::Database::new();

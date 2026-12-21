@@ -46,6 +46,7 @@ pub(crate) enum Glyph {
     Filter,
     Grid,
     Collage,
+    Text,
     More,
     List,
     Covers,
@@ -186,6 +187,11 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
             for x in [-6., 0., 6.] {
                 painter.circle_filled(pos(x, 0.), 1.65 * scale, ink);
             }
+        }
+        Glyph::Text => {
+            line(&[(-7., -4.), (-7., -7.), (7., -7.), (7., -4.)]);
+            line(&[(0., -7.), (0., 7.)]);
+            line(&[(-3., 7.), (3., 7.)]);
         }
         Glyph::Collage => {
             for (min, max) in [

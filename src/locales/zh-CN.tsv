@@ -417,8 +417,10 @@ No supported images in this archive.	压缩包中没有支持的图像。
 Password-protected ZIP files are not supported.	不支持有密码保护的 ZIP 文件。
 Create Collage…	创建拼贴画…
 Collage	拼贴画
-Choose 2–9 photos	选择 2 至 9 张照片
-Only the first 9 photos were added.	仅添加了前 9 张照片。
+Choose 2–64 photos	选择 2 至 64 张照片
+Choose 2–400 photos	选择 2 至 400 张照片
+Only the first 64 photos were added.	仅添加了前 64 张照片。
+Only the first 400 photos were added.	仅添加了前 400 张照片。
 Add photos…	添加照片…
 Remove from collage	从拼贴画中移除
 Theme	主题
@@ -468,8 +470,8 @@ Next templates	下一组模板
 Choose a template	选择模板
 Output size	输出尺寸
 Back to collage	返回拼贴画
-Create collages with 2–9 photos	用 2 至 9 张照片制作拼图
-12 layouts and 8 themes	12 种布局和 8 种主题
+Create collages with 2–64 photos	用 2 至 64 张照片制作拼图
+21 layouts and 9 themes	21 种布局和 9 种主题
 7 new photo filters	7 款新照片滤镜
 Crop to 4:5 or 9:16	裁剪为 4:5 或 9:16
 Open Picks	打开精选
@@ -506,3 +508,47 @@ Open folder	打开文件夹
 Removed from Favourites	已从收藏夹移除
 Folder unavailable	文件夹不可用
 See all	查看全部
+Previous photos	上一组照片
+Next photos	下一组照片
+Photo Wall	照片墙
+Heart	心形
+Circle	圆形
+Diamond	菱形
+Hexagon	六边形
+Scattered Prints	散落相片
+Photo Strips	照片条
+Daisy	雏菊
+Milky Way	银河
+Space theme	太空
+Design your own	自行设计
+Edit layout	编辑布局
+Frames	相框
+Rows	行
+Merge	合并
+Split	拆分
+Drag across cells to merge. Select a frame to split.	拖过多个单元格即可合并。选择一个相框即可拆分。
+Save template	保存模板
+My templates	我的模板
+Match frames to photos before export.	导出前请确保相框数量与照片数量一致。
+Puzzle	拼图
+Clothesline	晾衣绳
+Frame text	相框文字
+Caption or slogan	说明或标语
+Font	字体
+Bold	粗体
+Italic	斜体
+Underline	下划线
+Text color	文字颜色
+Effect color	效果颜色
+Plain	普通
+Shadow	阴影
+Outline	描边
+Banner	横幅
+Arch	拱形
+Wave	波浪
+Blow	膨胀
+Explode	爆炸
+Text size	文字大小
+Text position	文字位置
+Remove text	移除文字
+Apply to selection	应用到所选照片

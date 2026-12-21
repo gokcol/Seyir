@@ -88,6 +88,26 @@ impl Grid {
     }
 }
 impl Viewer {
+    // With many saved Picks offer a nine-photo starting selection. The user
+    // can change it without modifying the Picks, including in a filtered grid.
+    pub(super) fn choose_collage_picks(&mut self) {
+        if self.tools.grid.is_none() {
+            self.toggle_grid();
+        }
+        if let Some(grid) = &mut self.tools.grid {
+            let files = &self.entries[self.entries.partition_point(|e| e.directory)..];
+            let count = grid.matches.as_ref().map_or(files.len(), Vec::len);
+            grid.choosing_collage = true;
+            grid.selection.clear();
+            grid.selection.mode = true;
+            grid.selection.indices = (0..count)
+                .filter(|&i| self.browse.picks.contains(&files[grid.index(i)].path))
+                .take(super::collage::DEFAULT_COUNT)
+                .collect();
+            grid.selection.anchor = grid.selection.indices.last().copied();
+        }
+    }
+
     pub(super) fn toggle_grid(&mut self) {
         #[cfg(mac_app_store)]
         if self.tools.grid.is_none()
@@ -290,7 +310,11 @@ impl Viewer {
                         ui.strong(format!(
                             "{} · {}",
                             tr(if grid.choosing_collage {
-                                super::collage::CHOOSE
+                                if grid.selection.indices.len() > super::collage::LIMIT {
+                                    super::collage::CHOOSE_WALL
+                                } else {
+                                    super::collage::CHOOSE
+                                }
                             } else {
                                 "Selection"
                             }),

@@ -417,8 +417,10 @@ No supported images in this archive.	אין תמונות נתמכות בארכי
 Password-protected ZIP files are not supported.	אין תמיכה בקובצי ZIP המוגנים בסיסמה.
 Create Collage…	יצירת קולאז׳…
 Collage	קולאז׳
-Choose 2–9 photos	בחרו 2–9 תמונות
-Only the first 9 photos were added.	נוספו רק 9 התמונות הראשונות.
+Choose 2–64 photos	בחרו 2–64 תמונות
+Choose 2–400 photos	בחרו 2–400 תמונות
+Only the first 64 photos were added.	נוספו רק 64 התמונות הראשונות.
+Only the first 400 photos were added.	נוספו רק 400 התמונות הראשונות.
 Add photos…	הוספת תמונות…
 Remove from collage	הסרה מהקולאז׳
 Theme	ערכת נושא
@@ -468,8 +470,8 @@ Next templates	התבניות הבאות
 Choose a template	בחרו תבנית
 Output size	גודל הפלט
 Back to collage	חזרה לקולאז׳
-Create collages with 2–9 photos	יצירת קולאז׳ מ־2 עד 9 תמונות
-12 layouts and 8 themes	12 פריסות ו־8 ערכות נושא
+Create collages with 2–64 photos	יצירת קולאז׳ מ־2 עד 64 תמונות
+21 layouts and 9 themes	21 פריסות ו־9 ערכות נושא
 7 new photo filters	7 מסנני תמונה חדשים
 Crop to 4:5 or 9:16	חיתוך ליחס 4:5 או 9:16
 Open Picks	פתיחת הנבחרות
@@ -506,3 +508,47 @@ Open folder	פתיחת תיקייה
 Removed from Favourites	הוסר מהמועדפים
 Folder unavailable	התיקייה אינה זמינה
 See all	הצג הכול
+Previous photos	התמונות הקודמות
+Next photos	התמונות הבאות
+Photo Wall	קיר תמונות
+Heart	לב
+Circle	עיגול
+Diamond	מעוין
+Hexagon	משושה
+Scattered Prints	פיזור
+Photo Strips	רצועות תמונות
+Daisy	חיננית
+Milky Way	שביל החלב
+Space theme	חלל
+Design your own	עיצוב אישי
+Edit layout	עריכת פריסה
+Frames	מסגרות
+Rows	שורות
+Merge	מיזוג
+Split	פיצול
+Drag across cells to merge. Select a frame to split.	גררו מעל תאים כדי למזג אותם. בחרו מסגרת כדי לפצל אותה.
+Save template	שמירת תבנית
+My templates	התבניות שלי
+Match frames to photos before export.	יש להתאים את מספר המסגרות למספר התמונות לפני הייצוא.
+Puzzle	פאזל
+Clothesline	חבל כביסה
+Frame text	טקסט במסגרת
+Caption or slogan	כיתוב או סיסמה
+Font	גופן
+Bold	מודגש
+Italic	נטוי
+Underline	קו תחתון
+Text color	צבע הטקסט
+Effect color	צבע האפקט
+Plain	רגיל
+Shadow	צל
+Outline	מתאר
+Banner	כרזה
+Arch	קשת
+Wave	גל
+Blow	ניפוח
+Explode	פיצוץ
+Text size	גודל הטקסט
+Text position	מיקום הטקסט
+Remove text	הסרת טקסט
+Apply to selection	החלה על הבחירה

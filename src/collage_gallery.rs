@@ -25,7 +25,13 @@ impl History {
         let down = ctx.input(|i| i.pointer.primary_down());
         let editing = super::super::native_menu::text_focused(ctx);
         if before != *after {
-            let typing = editing && before.title != after.title;
+            let typing = editing
+                && (before.title != after.title
+                    || before
+                        .photos
+                        .iter()
+                        .zip(&after.photos)
+                        .any(|(a, b)| a.text.words != b.text.words));
             if !(self.dragging || typing && self.typing) {
                 self.push(before);
             }
@@ -173,10 +179,11 @@ impl Editor {
                 StrokeKind::Inside,
             );
         }
-        let mut sample = rect.shrink(7.);
+        let mut sample = rect.shrink(if rect.height() < 48. { 3. } else { 7. });
         sample.max.y -= 17.;
         if let Some(template) = template {
-            self.paint(ui, template, sample);
+            let (_, mask, _) = self.paint(ui, template, sample);
+            self.paint_mask(ui, mask);
         } else {
             panel_ui::glyph(
                 ui,
@@ -204,11 +211,16 @@ impl Editor {
         );
         if resp
             .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text(label)
+            .on_hover_text(if template == Some(Template::Custom) {
+                tr("Design your own")
+            } else {
+                label
+            })
             .clicked()
         {
             if let Some(t) = template {
                 self.plan.template = t;
+                self.designer.editing = t == Template::Custom;
                 self.strip_view = None;
             }
             self.gallery = template.is_none();
@@ -322,7 +334,13 @@ impl Editor {
         });
         let area = ui.available_rect_before_wrap();
         let gap = 6.;
-        let columns = 4;
+        let columns = if area.width() >= 650. {
+            7
+        } else if area.width() >= 480. {
+            5
+        } else {
+            4
+        };
         let lines = Template::ALL.len().div_ceil(columns);
         let step = (area.size() + Vec2::splat(gap)) / vec2(columns as f32, lines as f32);
         let cell = |i: usize| {

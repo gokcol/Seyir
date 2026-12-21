@@ -417,8 +417,10 @@ No supported images in this archive.	Aucune image compatible dans cette archive.
 Password-protected ZIP files are not supported.	Les fichiers ZIP protégés par mot de passe ne sont pas pris en charge.
 Create Collage…	Créer un collage…
 Collage	Collage
-Choose 2–9 photos	Choisir 2 à 9 photos
-Only the first 9 photos were added.	Seules les 9 premières photos ont été ajoutées.
+Choose 2–64 photos	Choisir 2 à 64 photos
+Choose 2–400 photos	Choisir 2 à 400 photos
+Only the first 64 photos were added.	Seules les 64 premières photos ont été ajoutées.
+Only the first 400 photos were added.	Seules les 400 premières photos ont été ajoutées.
 Add photos…	Ajouter des photos…
 Remove from collage	Retirer du collage
 Theme	Thème
@@ -468,8 +470,8 @@ Next templates	Modèles suivants
 Choose a template	Choisissez un modèle
 Output size	Taille de sortie
 Back to collage	Retour au collage
-Create collages with 2–9 photos	Créez des collages de 2 à 9 photos
-12 layouts and 8 themes	12 mises en page et 8 thèmes
+Create collages with 2–64 photos	Créez des collages de 2 à 64 photos
+21 layouts and 9 themes	21 mises en page et 9 thèmes
 7 new photo filters	7 nouveaux filtres photo
 Crop to 4:5 or 9:16	Recadrez en 4:5 ou 9:16
 Open Picks	Ouvrir la sélection
@@ -506,3 +508,47 @@ Open folder	Ouvrir le dossier
 Removed from Favourites	Retiré des favoris
 Folder unavailable	Dossier indisponible
 See all	Tout voir
+Previous photos	Photos précédentes
+Next photos	Photos suivantes
+Photo Wall	Mur de photos
+Heart	Cœur
+Circle	Cercle
+Diamond	Losange
+Hexagon	Hexagone
+Scattered Prints	Éparpillées
+Photo Strips	Bandes photo
+Daisy	Marguerite
+Milky Way	Voie lactée
+Space theme	Espace
+Design your own	Créer son modèle
+Edit layout	Modifier la grille
+Frames	Cadres
+Rows	Lignes
+Merge	Fusionner
+Split	Diviser
+Drag across cells to merge. Select a frame to split.	Faites glisser sur des cellules pour les fusionner. Sélectionnez un cadre pour le diviser.
+Save template	Enregistrer le modèle
+My templates	Mes modèles
+Match frames to photos before export.	Il faut autant de cadres que de photos pour exporter.
+Puzzle	Puzzle
+Clothesline	Fil à linge
+Frame text	Texte du cadre
+Caption or slogan	Légende ou slogan
+Font	Police
+Bold	Gras
+Italic	Italique
+Underline	Souligné
+Text color	Couleur du texte
+Effect color	Couleur de l’effet
+Plain	Simple
+Shadow	Ombre
+Outline	Contour
+Banner	Bandeau
+Arch	Arc
+Wave	Vague
+Blow	Gonflé
+Explode	Explosion
+Text size	Taille du texte
+Text position	Position du texte
+Remove text	Retirer le texte
+Apply to selection	Appliquer à la sélection

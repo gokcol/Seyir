@@ -1,6 +1,6 @@
 //! A .seyir project is a versioned manifest and one original per occupied
 //! slot. Never follow a path from the manifest or extract a ZIP entry by name.
-use super::{Adjustments, LIMIT, OUTPUT_EDGES, Plan, RATIOS};
+use super::{Adjustments, Plan, RATIOS, WALL_LIMIT};
 use crate::{archive, decode, metadata::Revision, output};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::{
@@ -13,7 +13,8 @@ use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 const INVALID: &str = "This collage project is damaged or unsupported.";
 const CHANGED: &str = "The project changed on disk. Save a copy with a new name.";
 const MANIFEST: &str = "collage.json";
-const MAX_MANIFEST: u64 = 64 * 1024;
+// Each wall slot carries a portable filename and its framing.
+const MAX_MANIFEST: u64 = 1024 * 1024;
 const VERSION: u32 = 1;
 
 #[derive(Serialize, Deserialize)]
@@ -86,16 +87,21 @@ fn safe_name(name: &str) -> bool {
 }
 
 fn valid(plan: &Plan) -> bool {
-    (1..=LIMIT).contains(&plan.photos.len())
+    (1..=plan.limit()).contains(&plan.photos.len())
+        && plan
+            .design
+            .as_ref()
+            .is_none_or(|d| d.valid() && (plan.wall || d.fits_collage()))
         && plan.spacing <= 42
         && plan.margin <= 80
         && plan.corners <= 50
         && RATIOS.contains(&plan.ratio)
-        && OUTPUT_EDGES.contains(&plan.long_edge)
+        && plan.edges().contains(&plan.long_edge)
         && (0..=100).contains(&plan.strength)
         && plan.title.chars().count() <= 48
         && plan.photos.iter().all(|photo| {
-            (1.0..=4.0).contains(&photo.zoom)
+            photo.text.valid()
+                && (1.0..=4.0).contains(&photo.zoom)
                 && (0.0..=1.0).contains(&photo.focus.x)
                 && (0.0..=1.0).contains(&photo.focus.y)
         })
@@ -147,6 +153,9 @@ pub(super) fn save(
         jpeg,
     };
     let json = serde_json::to_vec(&manifest).map_err(|e| e.to_string())?;
+    if json.len() as u64 > MAX_MANIFEST {
+        return Err(INVALID.into());
+    }
     output::write_file(&path, target, |out| {
         // Most photos are already compressed. Stored entries stream directly
         // to the staging file and ZIP supplies an integrity check for each one.
@@ -173,11 +182,12 @@ pub(super) fn save(
 pub(super) fn open(path: PathBuf) -> Result<Opened, String> {
     let file = File::open(&path).map_err(|e| e.to_string())?;
     let meta = file.metadata().map_err(|e| e.to_string())?;
-    if !meta.is_file() || meta.len() > LIMIT as u64 * decode::MAX_FILE_BYTES + 2 * MAX_MANIFEST {
+    if !meta.is_file() || meta.len() > WALL_LIMIT as u64 * decode::MAX_FILE_BYTES + 2 * MAX_MANIFEST
+    {
         return Err(INVALID.into());
     }
     let mut zip = archive::open_zip(file).map_err(|_| INVALID)?;
-    if !(2..=LIMIT + 1).contains(&zip.len()) {
+    if !(2..=WALL_LIMIT + 1).contains(&zip.len()) {
         return Err(INVALID.into());
     }
     let mut read = |name: &str, limit: u64, mut out: &mut dyn Write| -> Result<(), String> {

@@ -417,8 +417,10 @@ No supported images in this archive.	Arşivde desteklenen bir görüntü yok.
 Password-protected ZIP files are not supported.	Parolalı ZIP dosyaları desteklenmiyor.
 Create Collage…	Kolaj oluştur…
 Collage	Kolaj
-Choose 2–9 photos	2–9 fotoğraf seçin
-Only the first 9 photos were added.	Yalnızca ilk 9 fotoğraf eklendi.
+Choose 2–64 photos	2–64 fotoğraf seçin
+Choose 2–400 photos	2–400 fotoğraf seçin
+Only the first 64 photos were added.	Yalnızca ilk 64 fotoğraf eklendi.
+Only the first 400 photos were added.	Yalnızca ilk 400 fotoğraf eklendi.
 Add photos…	Fotoğraf ekle…
 Remove from collage	Kolajdan kaldır
 Theme	Tema
@@ -468,8 +470,8 @@ Next templates	Sonraki şablonlar
 Choose a template	Bir şablon seçin
 Output size	Çıktı boyutu
 Back to collage	Kolaja dön
-Create collages with 2–9 photos	2–9 fotoğrafla kolaj oluşturun
-12 layouts and 8 themes	12 düzen ve 8 tema
+Create collages with 2–64 photos	2–64 fotoğrafla kolaj oluşturun
+21 layouts and 9 themes	21 düzen ve 9 tema
 7 new photo filters	7 yeni fotoğraf filtresi
 Crop to 4:5 or 9:16	4:5 veya 9:16 oranında kırpın
 Open Picks	Seçilenleri aç
@@ -506,3 +508,47 @@ Open folder	Klasörü aç
 Removed from Favourites	Favorilerden kaldırıldı
 Folder unavailable	Klasöre ulaşılamıyor
 See all	Tümünü gör
+Previous photos	Önceki fotoğraflar
+Next photos	Sonraki fotoğraflar
+Photo Wall	Fotoğraf Duvarı
+Heart	Kalp
+Circle	Daire
+Diamond	Eşkenar dörtgen
+Hexagon	Altıgen
+Scattered Prints	Dağınık
+Photo Strips	Fotoğraf Şeritleri
+Daisy	Papatya
+Milky Way	Samanyolu
+Space theme	Uzay
+Design your own	Kendi şablonunu tasarla
+Edit layout	Düzeni değiştir
+Frames	Çerçeve
+Rows	Satırlar
+Merge	Birleştir
+Split	Böl
+Drag across cells to merge. Select a frame to split.	Birleştirmek için hücrelerin üzerinde sürükleyin. Bölmek için çerçeveyi seçin.
+Save template	Şablonu kaydet
+My templates	Şablonlarım
+Match frames to photos before export.	Dışa aktarmadan önce çerçeve ve fotoğraf sayılarını eşitleyin.
+Puzzle	Yapboz
+Clothesline	Çamaşır İpi
+Frame text	Çerçeve metni
+Caption or slogan	Yazı veya slogan
+Font	Yazı tipi
+Bold	Kalın
+Italic	İtalik
+Underline	Altı çizili
+Text color	Metin rengi
+Effect color	Efekt rengi
+Plain	Sade
+Shadow	Gölgeli
+Outline	Kontur
+Banner	Bant
+Arch	Kemer
+Wave	Dalga
+Blow	Şişir
+Explode	Patlama
+Text size	Metin boyutu
+Text position	Metin konumu
+Remove text	Metni kaldır
+Apply to selection	Seçime uygula

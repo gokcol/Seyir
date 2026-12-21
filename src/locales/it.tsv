@@ -417,8 +417,10 @@ No supported images in this archive.	Nessuna immagine supportata in questo archi
 Password-protected ZIP files are not supported.	I file ZIP protetti da password non sono supportati.
 Create Collage…	Crea collage…
 Collage	Collage
-Choose 2–9 photos	Scegli da 2 a 9 foto
-Only the first 9 photos were added.	Sono state aggiunte solo le prime 9 foto.
+Choose 2–64 photos	Scegli da 2 a 64 foto
+Choose 2–400 photos	Scegli da 2 a 400 foto
+Only the first 64 photos were added.	Sono state aggiunte solo le prime 64 foto.
+Only the first 400 photos were added.	Sono state aggiunte solo le prime 400 foto.
 Add photos…	Aggiungi foto…
 Remove from collage	Rimuovi dal collage
 Theme	Tema
@@ -468,8 +470,8 @@ Next templates	Modelli successivi
 Choose a template	Scegli un modello
 Output size	Dimensioni di uscita
 Back to collage	Torna al collage
-Create collages with 2–9 photos	Crea collage con 2–9 foto
-12 layouts and 8 themes	12 layout e 8 temi
+Create collages with 2–64 photos	Crea collage con 2–64 foto
+21 layouts and 9 themes	21 layout e 9 temi
 7 new photo filters	7 nuovi filtri fotografici
 Crop to 4:5 or 9:16	Ritaglia in 4:5 o 9:16
 Open Picks	Apri preferite
@@ -506,3 +508,47 @@ Open folder	Apri cartella
 Removed from Favourites	Rimosso dai Preferiti
 Folder unavailable	Cartella non disponibile
 See all	Vedi tutti
+Previous photos	Foto precedenti
+Next photos	Foto successive
+Photo Wall	Parete di foto
+Heart	Cuore
+Circle	Cerchio
+Diamond	Rombo
+Hexagon	Esagono
+Scattered Prints	Foto sparse
+Photo Strips	Strisce foto
+Daisy	Margherita
+Milky Way	Via Lattea
+Space theme	Spazio
+Design your own	Crea il tuo modello
+Edit layout	Modifica griglia
+Frames	Riquadri
+Rows	Righe
+Merge	Unisci
+Split	Dividi
+Drag across cells to merge. Select a frame to split.	Trascina sulle celle per unirle. Seleziona un riquadro per dividerlo.
+Save template	Salva modello
+My templates	I miei modelli
+Match frames to photos before export.	Prima di esportare, verifica che il numero di riquadri e foto coincida.
+Puzzle	Puzzle
+Clothesline	Stendibiancheria
+Frame text	Testo nella cornice
+Caption or slogan	Didascalia o slogan
+Font	Carattere
+Bold	Grassetto
+Italic	Corsivo
+Underline	Sottolineato
+Text color	Colore del testo
+Effect color	Colore dell’effetto
+Plain	Semplice
+Shadow	Ombra
+Outline	Contorno
+Banner	Fascia
+Arch	Arco
+Wave	Onda
+Blow	Gonfio
+Explode	Scoppio
+Text size	Dimensione testo
+Text position	Posizione testo
+Remove text	Rimuovi testo
+Apply to selection	Applica alla selezione

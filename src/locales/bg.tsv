@@ -417,8 +417,10 @@ No supported images in this archive.	В архива няма поддържан
 Password-protected ZIP files are not supported.	Защитените с парола ZIP файлове не се поддържат.
 Create Collage…	Създаване на колаж…
 Collage	Колаж
-Choose 2–9 photos	Изберете от 2 до 9 снимки
-Only the first 9 photos were added.	Добавени са само първите 9 снимки.
+Choose 2–64 photos	Изберете от 2 до 64 снимки
+Choose 2–400 photos	Изберете от 2 до 400 снимки
+Only the first 64 photos were added.	Добавени са само първите 64 снимки.
+Only the first 400 photos were added.	Добавени са само първите 400 снимки.
 Add photos…	Добавяне на снимки…
 Remove from collage	Премахване от колажа
 Theme	Тема
@@ -468,8 +470,8 @@ Next templates	Следващи шаблони
 Choose a template	Изберете шаблон
 Output size	Изходен размер
 Back to collage	Към колажа
-Create collages with 2–9 photos	Създайте колаж от 2 до 9 снимки
-12 layouts and 8 themes	12 оформления и 8 теми
+Create collages with 2–64 photos	Създайте колаж от 2 до 64 снимки
+21 layouts and 9 themes	21 оформления и 9 теми
 7 new photo filters	7 нови фотофилтъра
 Crop to 4:5 or 9:16	Изрязване във формат 4:5 или 9:16
 Open Picks	Отвори избраните
@@ -506,3 +508,47 @@ Open folder	Отвори папката
 Removed from Favourites	Премахнато от любими
 Folder unavailable	Папката не е достъпна
 See all	Виж всички
+Previous photos	Предишни снимки
+Next photos	Следващи снимки
+Photo Wall	Фотостена
+Heart	Сърце
+Circle	Кръг
+Diamond	Ромб
+Hexagon	Шестоъгълник
+Scattered Prints	Разпръснати
+Photo Strips	Фотоленти
+Daisy	Маргаритка
+Milky Way	Млечен път
+Space theme	Космос
+Design your own	Създайте свой шаблон
+Edit layout	Промяна на изгледа
+Frames	Рамки
+Rows	Редове
+Merge	Обедини
+Split	Раздели
+Drag across cells to merge. Select a frame to split.	Плъзнете през клетките за обединяване. Изберете рамка за разделяне.
+Save template	Запази шаблона
+My templates	Моите шаблони
+Match frames to photos before export.	Броят на рамките и снимките трябва да съвпада преди експортиране.
+Puzzle	Пъзел
+Clothesline	Простор
+Frame text	Текст в рамката
+Caption or slogan	Надпис или слоган
+Font	Шрифт
+Bold	Получер
+Italic	Курсив
+Underline	Подчертан
+Text color	Цвят на текста
+Effect color	Цвят на ефекта
+Plain	Обикновен
+Shadow	Сянка
+Outline	Контур
+Banner	Лента
+Arch	Арка
+Wave	Вълна
+Blow	Издуване
+Explode	Взрив
+Text size	Размер на текста
+Text position	Позиция на текста
+Remove text	Премахни текста
+Apply to selection	Приложи към избраните

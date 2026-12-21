@@ -417,8 +417,10 @@ No supported images in this archive.	No hay imágenes compatibles en este archiv
 Password-protected ZIP files are not supported.	No se admiten archivos ZIP con contraseña.
 Create Collage…	Crear collage…
 Collage	Collage
-Choose 2–9 photos	Elige entre 2 y 9 fotos
-Only the first 9 photos were added.	Solo se añadieron las primeras 9 fotos.
+Choose 2–64 photos	Elige entre 2 y 64 fotos
+Choose 2–400 photos	Elige entre 2 y 400 fotos
+Only the first 64 photos were added.	Solo se añadieron las primeras 64 fotos.
+Only the first 400 photos were added.	Solo se añadieron las primeras 400 fotos.
 Add photos…	Añadir fotos…
 Remove from collage	Quitar del collage
 Theme	Tema
@@ -468,8 +470,8 @@ Next templates	Plantillas siguientes
 Choose a template	Elige una plantilla
 Output size	Tamaño de salida
 Back to collage	Volver al collage
-Create collages with 2–9 photos	Crea collages con 2 a 9 fotos
-12 layouts and 8 themes	12 diseños y 8 temas
+Create collages with 2–64 photos	Crea collages con 2 a 64 fotos
+21 layouts and 9 themes	21 diseños y 9 temas
 7 new photo filters	7 filtros de fotos nuevos
 Crop to 4:5 or 9:16	Recorta a 4:5 o 9:16
 Open Picks	Abrir selección
@@ -506,3 +508,47 @@ Open folder	Abrir carpeta
 Removed from Favourites	Se ha quitado de Favoritos
 Folder unavailable	Carpeta no disponible
 See all	Ver todo
+Previous photos	Fotos anteriores
+Next photos	Fotos siguientes
+Photo Wall	Mural de fotos
+Heart	Corazón
+Circle	Círculo
+Diamond	Rombo
+Hexagon	Hexágono
+Scattered Prints	Dispersas
+Photo Strips	Tiras de fotos
+Daisy	Margarita
+Milky Way	Vía Láctea
+Space theme	Espacio
+Design your own	Diseña tu plantilla
+Edit layout	Editar diseño
+Frames	Marcos
+Rows	Filas
+Merge	Unir
+Split	Dividir
+Drag across cells to merge. Select a frame to split.	Arrastra sobre las celdas para unirlas. Selecciona un marco para dividirlo.
+Save template	Guardar plantilla
+My templates	Mis plantillas
+Match frames to photos before export.	Iguala el número de marcos y fotos antes de exportar.
+Puzzle	Puzle
+Clothesline	Tendedero
+Frame text	Texto del marco
+Caption or slogan	Leyenda o lema
+Font	Fuente
+Bold	Negrita
+Italic	Cursiva
+Underline	Subrayado
+Text color	Color del texto
+Effect color	Color del efecto
+Plain	Simple
+Shadow	Sombra
+Outline	Contorno
+Banner	Banda
+Arch	Arco
+Wave	Onda
+Blow	Inflar
+Explode	Estallido
+Text size	Tamaño del texto
+Text position	Posición del texto
+Remove text	Quitar texto
+Apply to selection	Aplicar a la selección

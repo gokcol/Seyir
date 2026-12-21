@@ -127,7 +127,14 @@ impl Viewer {
             })
             .map(|(_, e)| e.path.clone())
             .collect();
-        if matches!(action, Action::Collage) && !(2..=collage::LIMIT).contains(&paths.len()) {
+        if matches!(action, Action::Collage)
+            && selection.is_empty()
+            && paths.len() > collage::DEFAULT_COUNT
+        {
+            self.choose_collage_picks();
+        } else if matches!(action, Action::Collage)
+            && !(2..=collage::WALL_LIMIT).contains(&paths.len())
+        {
             self.picks_grid(true);
         } else {
             self.selection_action(ctx, action, paths);
@@ -142,6 +149,7 @@ pub(super) struct Controls {
     compare: bool,
     grid: bool,
     caption: bool,
+    wall: bool,
 }
 
 impl Controls {
@@ -166,10 +174,11 @@ impl Controls {
         let collage = reserve(viewer.entries.len() >= 2);
         let compare = reserve(count == 2);
         let grid = reserve(true);
+        let wall = (collage::LIMIT + 1..=collage::WALL_LIMIT).contains(&marked);
         let extra = ui
             .painter()
             .layout_no_wrap(
-                tr("Collage").into(),
+                tr(if wall { collage::WALL } else { "Collage" }).into(),
                 egui::FontId::proportional(11.5),
                 ui.visuals().text_color(),
             )
@@ -187,6 +196,7 @@ impl Controls {
             compare,
             grid,
             caption,
+            wall,
         }
     }
 
@@ -198,8 +208,13 @@ impl Controls {
             && panel_ui::action(
                 ui,
                 Glyph::Collage,
-                collage::CREATE,
-                self.caption.then_some("Collage"),
+                if self.wall {
+                    collage::WALL
+                } else {
+                    collage::CREATE
+                },
+                self.caption
+                    .then_some(if self.wall { collage::WALL } else { "Collage" }),
                 true,
             )
             .clicked()
@@ -227,7 +242,14 @@ impl Controls {
                 if !self.collage
                     && v.entries.len() >= 2
                     && ui
-                        .add(ActionButton::new(Glyph::Collage, collage::CREATE))
+                        .add(ActionButton::new(
+                            Glyph::Collage,
+                            if self.wall {
+                                collage::WALL
+                            } else {
+                                collage::CREATE
+                            },
+                        ))
                         .clicked()
                 {
                     action = Some(Action::Collage);
@@ -345,6 +367,10 @@ mod tests {
         v.picks_action(&ctx, Action::Collage);
         let grid = v.tools.grid.take().unwrap();
         assert!(grid.choosing_collage && grid.selection.mode);
+        assert_eq!(
+            grid.selection.indices,
+            (0..collage::DEFAULT_COUNT).collect()
+        );
         assert!(v.collage.is_none());
         v.pick_row(8, true, egui::Modifiers::NONE);
         v.pick_row(2, false, egui::Modifiers::COMMAND);

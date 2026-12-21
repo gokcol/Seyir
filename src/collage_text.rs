@@ -1,0 +1,527 @@
+//! One editable text block per photo. The preview and exporter use the
+//! same transparent lettering and the same placement inside the cut line.
+use super::*;
+use egui::{emath::Rot2, pos2};
+use image::{GenericImageView, Rgba, RgbaImage, imageops};
+use serde::{Deserialize, Serialize};
+use std::sync::OnceLock;
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub(super) enum Style {
+    Plain,
+    #[default]
+    Shadow,
+    Outline,
+    Banner,
+    Arch,
+    Wave,
+    Blow,
+    Explode,
+}
+
+impl Style {
+    const CHOICES: [(Self, &'static str); 8] = [
+        (Self::Plain, "Plain"),
+        (Self::Shadow, "Shadow"),
+        (Self::Outline, "Outline"),
+        (Self::Banner, "Banner"),
+        (Self::Arch, "Arch"),
+        (Self::Wave, "Wave"),
+        (Self::Blow, "Blow"),
+        (Self::Explode, "Explode"),
+    ];
+}
+
+#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub(super) struct Lettering {
+    pub words: String,
+    font: String,
+    color: [u8; 3],
+    accent: [u8; 3],
+    style: Style,
+    bold: bool,
+    italic: bool,
+    underline: bool,
+    angle: i16,
+    size: u8,
+    anchor: u8,
+}
+
+impl Default for Lettering {
+    fn default() -> Self {
+        Self {
+            words: String::new(),
+            font: "Arial".into(),
+            color: [255, 255, 255],
+            accent: [25, 31, 52],
+            style: Style::Shadow,
+            bold: true,
+            italic: false,
+            underline: false,
+            angle: 0,
+            size: 72,
+            anchor: 7,
+        }
+    }
+}
+
+fn families() -> &'static [String] {
+    static NAMES: OnceLock<Vec<String>> = OnceLock::new();
+    NAMES.get_or_init(|| {
+        let mut list: Vec<_> = decode::svg_fonts()
+            .faces()
+            .filter_map(|face| face.families.first())
+            .map(|(name, _)| name.clone())
+            .filter(|name| {
+                !name.starts_with('.') && name.len() <= 160 && !name.chars().any(char::is_control)
+            })
+            .collect();
+        list.sort_unstable_by_key(|s| s.to_lowercase());
+        list.dedup();
+        list
+    })
+}
+
+fn escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+impl Lettering {
+    pub(super) fn valid(&self) -> bool {
+        self.words.chars().count() <= 96
+            && self.words.split('\n').count() <= 3
+            && !self.words.chars().any(|c| c.is_control() && c != '\n')
+            && self.font.len() <= 160
+            && !self.font.chars().any(char::is_control)
+            && self.anchor < 9
+            && (-180..=180).contains(&self.angle)
+            && (10..=100).contains(&self.size)
+    }
+
+    pub(super) fn raster_key(&self) -> Self {
+        Self {
+            anchor: 0,
+            size: 100,
+            ..self.clone()
+        }
+    }
+    pub(super) fn visible(&self) -> bool {
+        !self.words.trim().is_empty()
+    }
+
+    pub(super) fn image(&self) -> Result<RgbaImage, String> {
+        if !self.valid() || !self.visible() {
+            return Err("Choose a different title.".into());
+        }
+        let family = escape(&self.font);
+        let lines = self.words.trim().split('\n').collect::<Vec<_>>();
+        let width = 320 + lines.iter().map(|s| s.chars().count()).max().unwrap_or(1) * 128;
+        let height = lines.len() * 160 + 64;
+        let weight = if self.bold { "bold" } else { "normal" };
+        let italic = if self.italic { "italic" } else { "normal" };
+        let underline = if self.underline { "underline" } else { "none" };
+        let [r, g, b] = self.color;
+        let [ar, ag, ab] = self.accent;
+        let mut svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}"><g font-family="{family}, sans-serif" text-anchor="middle" font-size="112" font-weight="{weight}" font-style="{italic}" text-decoration="{underline}" fill="rgb({r},{g},{b})">"#
+        );
+        for (i, line) in lines.iter().enumerate() {
+            let x = width / 2;
+            let y = 145 + i * 160;
+            let s = escape(line);
+            let accent = format!("rgb({ar},{ag},{ab})");
+            if self.style == Style::Shadow {
+                svg.push_str(&format!(
+                    r#"<text x="{}" y="{}" fill="{accent}" opacity=".8">{s}</text>"#,
+                    x + 6,
+                    y + 8
+                ));
+            }
+            let stroke = if matches!(
+                self.style,
+                Style::Outline | Style::Blow | Style::Arch | Style::Wave
+            ) {
+                format!(
+                    r#" stroke="{accent}" stroke-width="8" stroke-linejoin="round" paint-order="stroke fill""#
+                )
+            } else {
+                String::new()
+            };
+            svg.push_str(&format!(r#"<text x="{x}" y="{y}"{stroke}>{s}</text>"#));
+        }
+        svg.push_str("</g></svg>");
+        let raw = decode::decode_svg(svg.as_bytes())?;
+        let (mut l, mut t, mut r, mut b) = (raw.width(), raw.height(), 0, 0);
+        for (x, y, _) in raw.enumerate_pixels().filter(|(_, _, p)| p[3] != 0) {
+            l = l.min(x);
+            t = t.min(y);
+            r = r.max(x + 1);
+            b = b.max(y + 1);
+        }
+        if l >= r {
+            return Err("Choose a different title.".into());
+        }
+        let ink = raw.view(l, t, r - l, b - t).to_image();
+        let mut image = match self.style {
+            Style::Banner | Style::Explode => {
+                let burst = self.style == Style::Explode;
+                let (w, h) = ink.dimensions();
+                let (dx, dy) = if burst {
+                    (w / 3 + 14, h / 2 + 10)
+                } else {
+                    (24, 16)
+                };
+                let mut plate = RgbaImage::new(w + 2 * dx, h + 2 * dy);
+                let half = vec2(plate.width() as f32, plate.height() as f32) * 0.5;
+                for (x, y, p) in plate.enumerate_pixels_mut() {
+                    let v = vec2(x as f32 + 0.5, y as f32 + 0.5) - half;
+                    let inside = if burst {
+                        let q = v / half;
+                        let phase = (q.angle() * 9. / std::f32::consts::PI).rem_euclid(1.);
+                        let radius = 0.80 + 0.4 * (phase - 0.5).abs();
+                        q.x.powi(4) + q.y.powi(4) < radius.powi(4)
+                    } else {
+                        (v.abs() - half + Vec2::splat(20.))
+                            .max(Vec2::ZERO)
+                            .length_sq()
+                            <= 400.
+                    };
+                    if inside {
+                        *p = Rgba([ar, ag, ab, if burst { 255 } else { 205 }]);
+                    }
+                }
+                imageops::overlay(&mut plate, &ink, dx.into(), dy.into());
+                plate
+            }
+            _ => ink,
+        };
+        if matches!(self.style, Style::Blow | Style::Arch | Style::Wave) || self.angle != 0 {
+            if image.width().max(image.height()) > 1600 {
+                image = super::super::scaled(&image, 1600)
+            }
+            image = self.transform(&image);
+        }
+        Ok(image)
+    }
+
+    fn transform(&self, image: &RgbaImage) -> RgbaImage {
+        let angle = (self.angle as f32).to_radians();
+        let inverse = Rot2::from_angle(-angle);
+        let source = vec2(image.width() as f32, image.height() as f32);
+        let mut size = source;
+        size.y *= match self.style {
+            Style::Blow => 1.65,
+            Style::Arch | Style::Wave => 1.6,
+            _ => 1.,
+        };
+        let rotated = angle.cos().abs() * size + angle.sin().abs() * vec2(size.y, size.x);
+        let mut out = RgbaImage::new(rotated.x.ceil() as u32 + 2, rotated.y.ceil() as u32 + 2);
+        let center = vec2(out.width() as f32, out.height() as f32) * 0.5;
+        for (x, y, p) in out.enumerate_pixels_mut() {
+            let mut v = inverse * (vec2(x as f32 + 0.5, y as f32 + 0.5) - center);
+            let f = 2. * v.x / source.x;
+            if f.abs() > 1. {
+                continue;
+            }
+            match self.style {
+                Style::Blow => v.y /= 0.78 + 0.87 * (1. - f * f),
+                Style::Arch => v.y -= (f * f - 0.5) * 0.58 * source.y,
+                Style::Wave => v.y -= (f * std::f32::consts::PI).sin() * source.y * 0.28,
+                _ => {}
+            }
+            let q = v + (source - Vec2::splat(1.)) * 0.5;
+            if let Some(sample) = imageops::interpolate_bilinear(image, q.x, q.y) {
+                *p = sample
+            }
+        }
+        out
+    }
+
+    pub(super) fn placement(&self, area: Rect, texture: Vec2) -> Rect {
+        let scale = (area.size() / texture).min_elem() * self.size as f32 * 0.01;
+        let size = texture * scale;
+        let anchor = vec2((self.anchor % 3) as f32, (self.anchor / 3) as f32) * 0.5;
+        Rect::from_min_size(area.min + (area.size() - size) * anchor, size)
+    }
+}
+
+// Find a safe inset inside the silhouette, even on the outer lobes of a heart.
+pub(super) fn area(
+    slot: Rect,
+    template: Template,
+    corners: u32,
+    mask: Option<shapes::Cutout>,
+) -> Rect {
+    let short = slot.size().min_elem();
+    let inset = if template == Template::Puzzle {
+        0.22 * short
+    } else {
+        template.radii(slot, corners)[0] * 0.30 + short * 0.04
+    };
+    let frame = slot.shrink(inset);
+    let Some(mask) = mask else { return frame };
+    let mut best = Rect::NOTHING;
+    for y in 1..=7 {
+        for x in 1..=7 {
+            let center = frame.min + frame.size() * vec2(x as f32, y as f32) / 8.;
+            for step in (1..=8).rev() {
+                let r = Rect::from_center_size(center, frame.size() * (step as f32 / 8.));
+                if best.is_positive() && best.area() >= r.area() {
+                    break;
+                }
+                if frame.expand(0.001).contains_rect(r)
+                    && [
+                        r.left_top(),
+                        r.center_top(),
+                        r.right_top(),
+                        r.left_bottom(),
+                        r.right_bottom(),
+                        pos2(mask.area.center().x.clamp(r.left(), r.right()), r.top()),
+                    ]
+                    .into_iter()
+                    .all(|p| mask.contains(p))
+                {
+                    best = r;
+                    break;
+                }
+            }
+        }
+    }
+    if best.is_positive() { best } else { frame }
+}
+
+impl Editor {
+    pub(super) fn text_controls(&mut self, ui: &mut Ui) {
+        let Some(photo) = self.plan.photos.get(self.selected) else {
+            return;
+        };
+        let mut label = photo.text.clone();
+        let count = (0..self.plan.photos.len())
+            .filter(|&i| self.marked(i))
+            .count();
+        let button = ActionButton::row(Glyph::Text, tr("Frame text")).toggle(self.text_open);
+        if ui.add(button).clicked() {
+            self.text_open ^= true;
+            self.gallery = false;
+            self.reframing = false;
+        }
+        if !self.text_open {
+            return;
+        }
+        let before = label.clone();
+        let mut apply = false;
+        let mut clear = false;
+        egui::Frame::group(ui.style())
+            .corner_radius(8)
+            .inner_margin(7)
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing = vec2(4., 5.);
+                ui.add(
+                    egui::TextEdit::multiline(&mut label.words)
+                        .id_salt(("photo-caption", self.selected))
+                        .desired_width(ui.available_width())
+                        .desired_rows(2)
+                        .char_limit(96)
+                        .hint_text(tr("Caption or slogan")),
+                );
+                let mut lines = 1;
+                label.words.retain(|c| {
+                    if c == '\n' {
+                        lines += 1;
+                        lines <= 3
+                    } else {
+                        !c.is_control()
+                    }
+                });
+                egui::ComboBox::from_id_salt("collage-font")
+                    .width(ui.available_width())
+                    .truncate()
+                    .selected_text(&label.font)
+                    .show_ui(ui, |ui| {
+                        for name in families() {
+                            if ui.selectable_label(label.font == *name, name).clicked() {
+                                label.font = name.clone();
+                            }
+                        }
+                    })
+                    .response
+                    .on_hover_text(tr("Font"));
+                ui.horizontal(|ui| {
+                    for (active, key, text) in [
+                        (&mut label.bold, "Bold", egui::RichText::new("B").strong()),
+                        (
+                            &mut label.italic,
+                            "Italic",
+                            egui::RichText::new("I").italics(),
+                        ),
+                        (
+                            &mut label.underline,
+                            "Underline",
+                            egui::RichText::new("U").underline(),
+                        ),
+                    ] {
+                        if ui
+                            .add_sized([25., 24.], egui::Button::selectable(*active, text))
+                            .on_hover_text(tr(key))
+                            .clicked()
+                        {
+                            *active = !*active;
+                        }
+                    }
+                    ui.color_edit_button_srgb(&mut label.color)
+                        .on_hover_text(tr("Text color"));
+                    ui.color_edit_button_srgb(&mut label.accent)
+                        .on_hover_text(tr("Effect color"));
+                });
+                let width = (ui.available_width() - 4.) * 0.5;
+                for pair in Style::CHOICES.chunks(2) {
+                    ui.horizontal(|ui| {
+                        for &(style, key) in pair {
+                            let text = tr(key);
+                            let font = theme::caption_size(ui, text, 12., width - 10.);
+                            if ui
+                                .add_sized(
+                                    [width, 24.],
+                                    egui::Button::selectable(
+                                        label.style == style,
+                                        egui::RichText::new(text).size(font),
+                                    )
+                                    .truncate(),
+                                )
+                                .on_hover_text(text)
+                                .clicked()
+                            {
+                                label.style = style;
+                            }
+                        }
+                    });
+                }
+                ui.horizontal(|ui| {
+                    ui.label(tr("Text size"));
+                    ui.add(
+                        egui::DragValue::new(&mut label.size)
+                            .range(10..=100)
+                            .suffix("%"),
+                    );
+                });
+                ui.horizontal(|ui| {
+                    ui.label(tr("Rotation"));
+                    ui.add(
+                        egui::DragValue::new(&mut label.angle)
+                            .range(-180..=180)
+                            .suffix("°"),
+                    );
+                });
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(88.);
+                        for row in 0..3 {
+                            ui.horizontal(|ui| {
+                                for col in 0..3 {
+                                    let index = row * 3 + col;
+                                    let active = label.anchor == index;
+                                    let r = ui.add_sized(
+                                        [25., 20.],
+                                        egui::Button::selectable(
+                                            active,
+                                            if active { "●" } else { "·" },
+                                        ),
+                                    );
+                                    if r.on_hover_text(tr("Text position")).clicked() {
+                                        label.anchor = index
+                                    }
+                                }
+                            });
+                        }
+                    });
+                    ui.vertical_centered(|ui| {
+                        if ui
+                            .add(ActionButton::new(Glyph::Refresh, "Reset").compact(true))
+                            .on_hover_text(tr("Reset"))
+                            .clicked()
+                        {
+                            label = Lettering {
+                                words: label.words.clone(),
+                                ..Default::default()
+                            };
+                        }
+                        if ui
+                            .add(ActionButton::new(Glyph::Trash, "Remove text").compact(true))
+                            .on_hover_text(tr("Remove text"))
+                            .clicked()
+                        {
+                            label = Lettering::default();
+                            clear = true;
+                        }
+                    });
+                });
+                if count > 1 {
+                    ui.label(format!("{} · {count}", tr("Frame text")));
+                    apply = ui
+                        .add_enabled(
+                            label.visible(),
+                            ActionButton::row(Glyph::Copy, tr("Apply to selection")),
+                        )
+                        .clicked();
+                }
+                if ui
+                    .add(ActionButton::row(Glyph::Check, tr("Done")))
+                    .clicked()
+                {
+                    self.text_open = false;
+                }
+            });
+        if before != label || apply || clear {
+            for i in 0..self.plan.photos.len() {
+                if self.marked(i) {
+                    let current = &mut self.plan.photos[i].text;
+                    // Style-only changes preserve each photo's own wording.
+                    let keep = !apply && !clear && before.words == label.words;
+                    let mut next = label.clone();
+                    if keep {
+                        next.words.clone_from(&current.words)
+                    }
+                    *current = next;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn styled_labels_are_distinct_and_stay_inside_the_frame() {
+        let mut images = std::collections::HashSet::new();
+        for (style, name) in Style::CHOICES {
+            let sample = Lettering {
+                words: "Go & <fly>!".into(),
+                style,
+                angle: -17,
+                italic: true,
+                underline: true,
+                ..Default::default()
+            };
+            let pixels = sample.image().unwrap();
+            assert!(pixels.pixels().any(|p| p[3] > 128), "{name}");
+            assert!(images.insert(crc32fast::hash(pixels.as_raw())), "{name}");
+            let area = Rect::from_min_size(pos2(7., 13.), vec2(132., 220.));
+            assert!(area.contains_rect(
+                sample.placement(area, vec2(pixels.width() as f32, pixels.height() as f32))
+            ));
+        }
+        let mut invalid = Lettering {
+            anchor: 9,
+            ..Default::default()
+        };
+        assert!(!invalid.valid());
+        invalid.anchor = 4;
+        invalid.words = "x".repeat(97);
+        assert!(!invalid.valid());
+    }
+}

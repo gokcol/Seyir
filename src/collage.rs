@@ -11,17 +11,30 @@ use eframe::egui::{
 };
 use std::{collections::HashMap, path::PathBuf, sync::mpsc};
 
+#[path = "collage_art.rs"]
+mod art;
+#[path = "collage_design.rs"]
+mod design;
 #[path = "collage_gallery.rs"]
 mod gallery;
 #[path = "collage_photos.rs"]
 mod photos;
 #[path = "collage_project.rs"]
 mod project;
+#[path = "collage_puzzle.rs"]
+mod puzzle;
 #[path = "collage_render.rs"]
 mod render;
+#[path = "collage_shapes.rs"]
+mod shapes;
+#[path = "collage_text.rs"]
+mod text;
 use render::{Template, Theme};
 
-pub(super) const LIMIT: usize = 9;
+pub(super) const DEFAULT_COUNT: usize = 9;
+pub(super) const LIMIT: usize = 64;
+pub(super) const WALL_LIMIT: usize = 400;
+pub(super) const WALL: &str = "Photo Wall";
 const RATIOS: [(u32, u32); 8] = [
     (1, 1),
     (4, 5),
@@ -32,11 +45,12 @@ const RATIOS: [(u32, u32); 8] = [
     (4, 3),
     (3, 4),
 ];
-const OUTPUT_EDGES: [u32; 3] = [1200, 2400, 3600];
+const OUTPUT_EDGES: [u32; 4] = [1200, 2400, 3600, 6000];
 pub(super) const OPEN_PROJECT: &str = "Open Collage Project…";
 pub(super) const SAVE_PROJECT: &str = "Save Collage Project…";
 pub(super) const CREATE: &str = "Create Collage…";
-pub(super) const CHOOSE: &str = "Choose 2–9 photos";
+pub(super) const CHOOSE: &str = "Choose 2–64 photos";
+pub(super) const CHOOSE_WALL: &str = "Choose 2–400 photos";
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Photo {
@@ -44,6 +58,8 @@ struct Photo {
     path: PathBuf,
     focus: Vec2,
     zoom: f32,
+    #[serde(default)]
+    text: text::Lettering,
 }
 impl Photo {
     fn new(path: PathBuf) -> Self {
@@ -51,6 +67,7 @@ impl Photo {
             path,
             focus: Vec2::splat(0.5),
             zoom: 1.,
+            text: Default::default(),
         }
     }
 }
@@ -60,6 +77,10 @@ type FilterName = &'static str;
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Plan {
+    #[serde(default)]
+    wall: bool,
+    #[serde(default)]
+    design: Option<design::Design>,
     photos: Vec<Photo>,
     template: Template,
     theme: Theme,
@@ -78,6 +99,8 @@ impl Default for Plan {
     fn default() -> Self {
         let theme = Theme::White;
         Self {
+            wall: false,
+            design: None,
             photos: vec![],
             template: Template::Grid,
             theme,
@@ -94,6 +117,51 @@ impl Default for Plan {
     }
 }
 impl Plan {
+    fn limit(&self) -> usize {
+        if self.wall { WALL_LIMIT } else { LIMIT }
+    }
+
+    fn edges(&self) -> &'static [u32] {
+        if self.wall {
+            &OUTPUT_EDGES
+        } else {
+            &OUTPUT_EDGES[..3]
+        }
+    }
+
+    fn mode_name(&self) -> &'static str {
+        if self.wall { WALL } else { "Collage" }
+    }
+
+    fn choose_hint(&self) -> &'static str {
+        if self.wall { CHOOSE_WALL } else { CHOOSE }
+    }
+
+    fn overflow(&self) -> String {
+        tr(if self.wall {
+            "Only the first 400 photos were added."
+        } else {
+            "Only the first 64 photos were added."
+        })
+        .into()
+    }
+
+    fn set_wall(&mut self, wall: bool) {
+        if self.wall == wall || (!wall && self.photos.len() > LIMIT) {
+            return;
+        }
+        self.wall = wall;
+        if wall {
+            self.template = Template::Grid;
+            self.long_edge = 6000;
+        } else {
+            self.long_edge = self.long_edge.min(3600);
+            if self.design.as_ref().is_some_and(|d| !d.fits_collage()) {
+                self.design = None;
+            }
+        }
+    }
+
     fn look(&self) -> Adjustments {
         Adjustments::filters()
             .into_iter()
@@ -113,7 +181,7 @@ impl Plan {
             if self.photos.iter().any(|p| p.path == path) {
                 continue;
             }
-            if self.photos.len() == LIMIT {
+            if self.photos.len() == self.limit() {
                 return false;
             }
             self.photos.push(Photo::new(path));
@@ -127,13 +195,23 @@ struct Request {
     paths: Vec<PathBuf>,
     look: Adjustments,
     caption: Option<(String, Theme, [u8; 3])>,
+    lettering: Vec<text::Lettering>,
 }
 impl From<&Plan> for Request {
     fn from(plan: &Plan) -> Self {
         let mut paths: Vec<_> = plan.photos.iter().map(|p| p.path.clone()).collect();
         // Reordering and reframing are texture-only operations.
         paths.sort();
+        let mut lettering = plan
+            .photos
+            .iter()
+            .filter(|p| p.text.visible())
+            .map(|p| p.text.raster_key())
+            .collect::<Vec<_>>();
+        lettering.sort_unstable();
+        lettering.dedup();
         Self {
+            lettering,
             paths,
             look: plan.look(),
             caption: (!plan.title.trim().is_empty())
@@ -146,8 +224,22 @@ struct Preview {
     request: Request,
     photos: HashMap<PathBuf, TextureHandle>,
     caption: Option<TextureHandle>,
+    lettering: HashMap<text::Lettering, TextureHandle>,
     error: Option<String>,
     complete: bool,
+}
+
+// Keep each set of decoded thumbnails under roughly eight megapixels, even
+// for 400 photos. Buckets avoid decoding everything on each addition.
+fn preview_edge(count: usize) -> u32 {
+    match count {
+        0..=DEFAULT_COUNT => 896,
+        10..=25 => 560,
+        26..=49 => 400,
+        50..=100 => 280,
+        101..=196 => 200,
+        _ => 140,
+    }
 }
 
 // The worker retains only reduced originals and one active set of textures.
@@ -158,9 +250,20 @@ fn previews(ctx: &egui::Context) -> (Latest<Request>, mpsc::Receiver<Preview>) {
     let mut photos = HashMap::new();
     let mut last = None::<Request>;
     let mut caption = None;
+    let mut lettering = HashMap::new();
     let worker = Latest::start(move |request: Request| {
-        originals.retain(|path, _| request.paths.contains(path));
-        photos.retain(|path, _| request.paths.contains(path));
+        let count = request.paths.len();
+        let edge = preview_edge(count);
+        if last
+            .as_ref()
+            .is_some_and(|old| preview_edge(old.paths.len()) != edge)
+        {
+            originals.clear();
+            photos.clear();
+        } else {
+            originals.retain(|path, _| request.paths.binary_search(path).is_ok());
+            photos.retain(|path, _| request.paths.binary_search(path).is_ok());
+        }
         let changing_filter = last.as_ref().is_some_and(|old| old.look != request.look);
         if changing_filter {
             photos.clear();
@@ -172,7 +275,7 @@ fn previews(ctx: &egui::Context) -> (Latest<Request>, mpsc::Receiver<Preview>) {
             }
             let result = originals
                 .entry(path.clone())
-                .or_insert_with(|| decode::thumbnail(path, 896));
+                .or_insert_with(|| decode::thumbnail(path, edge));
             match result {
                 Ok(source) => {
                     let filtered;
@@ -185,12 +288,16 @@ fn previews(ctx: &egui::Context) -> (Latest<Request>, mpsc::Receiver<Preview>) {
                     photos.insert(path.clone(), load_texture(&ctx, "Collage photo", pixels));
                     // Fill the grid as files arrive, but switch filters on all
                     // photos together. Partial results never enable Save As.
-                    if !changing_filter && photos.len() < request.paths.len() {
+                    if !changing_filter
+                        && photos.len() < count
+                        && (photos.len() == 1 || photos.len().is_multiple_of(count.div_ceil(12)))
+                    {
                         if tx
                             .send(Preview {
                                 request: request.clone(),
                                 photos: photos.clone(),
                                 caption: caption.clone(),
+                                lettering: lettering.clone(),
                                 error: None,
                                 complete: false,
                             })
@@ -224,12 +331,31 @@ fn previews(ctx: &egui::Context) -> (Latest<Request>, mpsc::Receiver<Preview>) {
                 }
             }
         }
+        lettering.retain(|key, _| request.lettering.binary_search(key).is_ok());
+        for key in &request.lettering {
+            if lettering.contains_key(key) {
+                continue;
+            }
+            match key.image() {
+                Ok(image) => {
+                    let edge = preview_edge(request.lettering.len());
+                    let reduced = if image.width().max(image.height()) > edge {
+                        super::scaled(&image, edge)
+                    } else {
+                        image
+                    };
+                    lettering.insert(key.clone(), load_texture(&ctx, "Frame text", &reduced));
+                }
+                Err(e) => error = Some(tr(&e).to_owned()),
+            }
+        }
         last = Some(request.clone());
         if tx
             .send(Preview {
                 request,
                 photos: photos.clone(),
                 caption: caption.clone(),
+                lettering: lettering.clone(),
                 error,
                 complete: true,
             })
@@ -251,6 +377,8 @@ pub(super) struct Editor {
     plan: Plan,
     baseline: Plan,
     history: gallery::History,
+    designer: design::Designer,
+    text_open: bool,
     gallery: bool,
     strip_view: Option<(Template, f32)>,
     worker: Latest<Request>,
@@ -288,11 +416,15 @@ impl Editor {
     fn new(ctx: &egui::Context, paths: Vec<PathBuf>) -> Self {
         let (worker, replies) = previews(ctx);
         let mut plan = Plan::default();
+        plan.set_wall(paths.len() > LIMIT);
         let all = plan.add(paths);
+        let message = (!all).then(|| Err(plan.overflow()));
         Self {
             baseline: plan.clone(),
             plan,
             history: Default::default(),
+            designer: Default::default(),
+            text_open: false,
             gallery: false,
             strip_view: None,
             worker,
@@ -309,7 +441,7 @@ impl Editor {
             sources: None,
             open_after_close: None,
             task: None,
-            message: (!all).then(|| Err(tr("Only the first 9 photos were added.").into())),
+            message,
         }
     }
 
@@ -338,6 +470,8 @@ impl Editor {
                     self.jpeg = opened.document.jpeg;
                     self.document = Some(opened.document);
                     self.history = Default::default();
+                    self.designer = Default::default();
+                    self.text_open = false;
                     self.sources = Some(opened.sources);
                     self.select_one(0);
                     self.strip_view = None;
@@ -388,7 +522,7 @@ impl Editor {
     }
 
     fn ready(&self) -> bool {
-        self.plan.photos.len() >= 2 && self.project_ready()
+        self.plan.photos.len() >= 2 && self.plan.frames_match() && self.project_ready()
     }
 
     fn project_ready(&self) -> bool {
@@ -399,8 +533,7 @@ impl Editor {
 
     pub(super) fn add(&mut self, paths: Vec<PathBuf>) {
         let previous = self.plan.clone();
-        self.message =
-            (!self.plan.add(paths)).then(|| Err(tr("Only the first 9 photos were added.").into()));
+        self.message = (!self.plan.add(paths)).then(|| Err(self.plan.overflow()));
         if self.plan != previous {
             self.history.push(previous);
         }
@@ -465,8 +598,13 @@ impl Editor {
             .get(&self.plan.photos.get(i)?.path)
     }
 
-    fn paint(&self, ui: &Ui, template: Template, bounds: Rect) -> Vec<Rect> {
-        let scene = self.plan.scene(template);
+    fn paint(
+        &self,
+        ui: &Ui,
+        template: Template,
+        bounds: Rect,
+    ) -> (Vec<Rect>, Option<shapes::Cutout>, Vec<puzzle::Piece>) {
+        let mut scene = self.plan.scene(template);
         let size = self.plan.size();
         let scale = (bounds.size() / size).min_elem();
         let paper = Rect::from_center_size(bounds.center(), size * scale);
@@ -477,12 +615,49 @@ impl Editor {
                 .rect_filled(rect, 0, Color32::from_rgb(color[0], color[1], color[2]));
         };
         fill(paper, self.plan.background);
+        for oval in &scene.art {
+            oval.paint(ui.painter(), paper.min, scale);
+        }
         for (r, color) in scene.mats {
             fill(map(r), color);
         }
         let slots: Vec<_> = scene.slots.into_iter().map(map).collect();
         for (i, &rect) in slots.iter().enumerate() {
             let corners = self.rounding(template, rect);
+            if let Some(piece) = scene.puzzle.get_mut(i) {
+                piece.project(paper.min, scale);
+                let texture = self.texture(i).map(|t| {
+                    (
+                        t.id(),
+                        self.plan.photos[i].uv(t.size_vec2(), piece.bounds.size()),
+                    )
+                });
+                let shade = if texture.is_some() {
+                    Color32::WHITE
+                } else {
+                    ui.visuals().selection.bg_fill
+                };
+                let [r, g, b] = self.plan.background;
+                piece.paint(ui.painter(), texture, shade, Color32::from_rgb(r, g, b));
+                continue;
+            }
+            if template.tilted() {
+                shapes::paint_print(ui.painter(), rect, i);
+                let angle = shapes::tilt(i);
+                if let Some(texture) = self.texture(i) {
+                    egui::Image::new(texture)
+                        .uv(self.plan.photos[i].uv(texture.size_vec2(), rect.size()))
+                        .rotate(angle, Vec2::splat(0.5))
+                        .paint_at(ui, rect);
+                } else {
+                    ui.painter().add(egui::Shape::convex_polygon(
+                        shapes::outline(rect, i, false),
+                        ui.visuals().selection.bg_fill,
+                        egui::Stroke::NONE,
+                    ));
+                }
+                continue;
+            }
             if let Some(texture) = self.texture(i) {
                 let uv = self.plan.photos[i].uv(texture.size_vec2(), rect.size());
                 if corners == egui::CornerRadius::ZERO {
@@ -512,6 +687,34 @@ impl Editor {
                 }
             }
         }
+        let cutout = scene.cutout.map(|c| shapes::Cutout {
+            area: map(c.area),
+            ..c
+        });
+        if let Some(preview) = self.preview.as_ref().filter(|p| !p.lettering.is_empty()) {
+            for (i, (slot, photo)) in slots.iter().zip(&self.plan.photos).enumerate() {
+                if !photo.text.visible() {
+                    continue;
+                }
+                let Some(texture) = preview.lettering.get(&photo.text.raster_key()) else {
+                    continue;
+                };
+                let area = text::area(*slot, template, self.plan.corners, cutout);
+                let mut rect = photo.text.placement(area, texture.size_vec2());
+                let mut image = egui::Image::new(texture);
+                if template.tilted() {
+                    let rotation = shapes::tilt(i);
+                    let offset = rect.center() - slot.center();
+                    rect =
+                        rect.translate(egui::emath::Rot2::from_angle(rotation) * offset - offset);
+                    image = image.rotate(rotation, Vec2::splat(0.5));
+                }
+                image.paint_at(ui, rect);
+            }
+        }
+        for item in &scene.foreground {
+            item.paint(ui.painter(), paper.min, scale);
+        }
         if let (Some(area), Some(texture)) = (
             scene.footer,
             self.preview.as_ref().and_then(|p| p.caption.as_ref()),
@@ -521,20 +724,62 @@ impl Editor {
             let r = Rect::from_center_size(area.center(), size * (area.size() / size).min_elem());
             egui::Image::new(texture).paint_at(ui, r);
         }
-        slots
+        (slots, cutout, scene.puzzle)
+    }
+
+    fn paint_mask(&self, ui: &Ui, cutout: Option<shapes::Cutout>) {
+        if let Some(mask) = cutout {
+            let [r, g, b] = self.plan.background;
+            mask.paint(ui.painter(), Color32::from_rgb(r, g, b));
+        }
     }
 
     fn canvas(&mut self, ui: &mut Ui, bounds: Rect, action: &mut Action) {
         let accent = ui.visuals().selection.stroke.color;
-        let slots = self.paint(ui, self.plan.template, bounds.shrink(8.));
+        let (slots, cutout, pieces) = self.paint(ui, self.plan.template, bounds.shrink(8.));
+        if self.plan.template == Template::Custom && self.designer.editing {
+            self.design_canvas(ui, &slots);
+            return;
+        }
         let pos = ui.input(|i| i.pointer.interact_pos());
-        let target = pos.and_then(|p| slots.iter().position(|r| r.contains(p)));
-        for (i, rect) in slots.iter().copied().enumerate() {
-            let response = ui.interact(
-                rect,
-                ui.id().with(("collage-photo", i)),
+        let visible = pos.is_none_or(|p| cutout.is_none_or(|m| m.contains(p)));
+        let hit = |p| {
+            if pieces.is_empty() {
+                slots.iter().position(|r| r.contains(p))
+            } else {
+                pieces.iter().position(|piece| piece.contains(p))
+            }
+        };
+        let target = pos.filter(|_| visible).and_then(hit);
+        // Use one interaction for the entire puzzle so tabs belong to the
+        // piece under the pointer, even when they cross the grid boundary.
+        let puzzle = (!pieces.is_empty()).then(|| {
+            ui.interact(
+                slots.iter().copied().reduce(Rect::union).unwrap(),
+                ui.id().with("puzzle"),
                 Sense::click_and_drag(),
-            );
+            )
+        });
+        let origin = self
+            .dragged
+            .or_else(|| ui.input(|i| i.pointer.press_origin()).and_then(hit))
+            .or(target);
+        for (i, rect) in slots.iter().copied().enumerate() {
+            let response = if let Some(response) = &puzzle {
+                if Some(i) != origin {
+                    continue;
+                }
+                response.clone()
+            } else {
+                ui.interact(
+                    rect,
+                    ui.id().with(("collage-photo", i)),
+                    Sense::click_and_drag(),
+                )
+            };
+            if !visible && !response.dragged() && !response.drag_stopped() {
+                continue;
+            }
             if i >= self.plan.photos.len() {
                 if response
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -558,7 +803,8 @@ impl Editor {
                 && let Some(tex) = self.texture(i)
             {
                 let size = tex.size_vec2();
-                self.plan.photos[i].pan(size, rect.size(), response.drag_delta());
+                let frame = pieces.get(i).map_or(rect, |p| p.bounds);
+                self.plan.photos[i].pan(size, frame.size(), response.drag_delta());
             }
             if response.drag_stopped() {
                 if !self.reframing
@@ -571,16 +817,27 @@ impl Editor {
                 self.dragged = None;
             }
             let over = target == Some(i) && self.dragged.is_some();
-            if over || response.hovered() || self.marked(i) {
-                let corners = self.rounding(self.plan.template, rect);
-                ui.painter()
-                    .rect_stroke(rect, corners, (3., Color32::WHITE), StrokeKind::Inside);
-                ui.painter().rect_stroke(
-                    rect.shrink(1.),
-                    corners,
-                    (2., accent),
-                    StrokeKind::Inside,
-                );
+            if pieces.is_empty() && (over || response.hovered() || self.marked(i)) {
+                if self.plan.template.tilted() {
+                    ui.painter().add(egui::Shape::closed_line(
+                        shapes::outline(rect, i, false),
+                        egui::Stroke::new(2_f32, accent),
+                    ));
+                } else {
+                    let corners = self.rounding(self.plan.template, rect);
+                    ui.painter().rect_stroke(
+                        rect,
+                        corners,
+                        (3., Color32::WHITE),
+                        StrokeKind::Inside,
+                    );
+                    ui.painter().rect_stroke(
+                        rect.shrink(1.),
+                        corners,
+                        (2., accent),
+                        StrokeKind::Inside,
+                    );
+                }
             }
             response
                 .on_hover_cursor(if self.reframing && self.selected == i {
@@ -590,6 +847,15 @@ impl Editor {
                 })
                 .on_hover_text(super::path_name(&self.plan.photos[i].path));
         }
+        for (i, piece) in pieces.iter().enumerate() {
+            if target == Some(i) || self.marked(i) {
+                ui.painter().add(egui::Shape::closed_line(
+                    piece.points.clone(),
+                    egui::Stroke::new(2_f32, accent),
+                ));
+            }
+        }
+        self.paint_mask(ui, cutout);
         if !self.reframing
             && let (Some(i), Some(pos)) = (self.dragged, pos)
             && let Some(tex) = self.texture(i)
@@ -603,6 +869,12 @@ impl Editor {
     fn settings(&mut self, ui: &mut Ui, was_reframing: bool, action: &mut Action) {
         ui.spacing_mut().item_spacing = vec2(6., 6.);
         self.focused_slider = None;
+        if self.plan.template == Template::Custom {
+            self.design_controls(ui);
+            if self.designer.editing {
+                return;
+            }
+        }
         self.photo_controls(ui, action);
         if self.reframing {
             let photo = &mut self.plan.photos[self.selected];
@@ -631,6 +903,7 @@ impl Editor {
             }
         }
         if !self.plan.photos.is_empty() {
+            self.text_controls(ui);
             ui.separator();
         }
         ui.horizontal(|ui| {
@@ -652,9 +925,9 @@ impl Editor {
             ui.strong(tr("Theme"));
             ui.weak(tr(self.plan.theme.label()));
         });
-        for row in Theme::ALL.as_chunks::<4>().0 {
+        for row in Theme::ALL.chunks(3) {
             ui.horizontal(|ui| {
-                let width = (ui.available_width() - 3. * ui.spacing().item_spacing.x) / 4.;
+                let width = (ui.available_width() - 2. * ui.spacing().item_spacing.x) / 3.;
                 for &t in row {
                     let (rect, r) = ui.allocate_exact_size(vec2(width, 26.), Sense::click());
                     let (base, accent, _) = t.palette();
@@ -669,6 +942,22 @@ impl Editor {
                         5.,
                         Color32::from_rgb(accent[0], accent[1], accent[2]),
                     );
+                    if t == Theme::Space {
+                        ui.painter().line_segment(
+                            [
+                                swatch.center() + vec2(-2., 3.),
+                                swatch.center() + vec2(16., -3.),
+                            ],
+                            (1.4, Color32::LIGHT_YELLOW),
+                        );
+                        for offset in [vec2(-14., -3.), vec2(-9., 4.)] {
+                            ui.painter().circle_filled(
+                                swatch.center() + offset,
+                                1.2,
+                                Color32::WHITE,
+                            );
+                        }
+                    }
                     let selected = t == self.plan.theme;
                     if selected || r.hovered() || r.has_focus() {
                         ui.painter().rect_stroke(
@@ -715,7 +1004,17 @@ impl Editor {
             ("Margin", &mut self.plan.margin, 80),
             ("Corners", &mut self.plan.corners, 50),
         ] {
-            if label == "Corners" && self.plan.template == Template::Circles {
+            if label == "Corners"
+                && matches!(
+                    self.plan.template,
+                    Template::Circles
+                        | Template::Scattered
+                        | Template::Daisy
+                        | Template::Galaxy
+                        | Template::Clothesline
+                        | Template::Puzzle
+                )
+            {
                 continue;
             }
             ui.horizontal(|ui| {
@@ -801,6 +1100,10 @@ impl Editor {
         if escape {
             if self.gallery {
                 self.gallery = false;
+            } else if self.plan.template == Template::Custom && self.designer.editing {
+                self.designer.editing = false;
+            } else if self.text_open {
+                self.text_open = false;
             } else if self.reframing {
                 self.reframing = false;
             } else if self.multiple() {
@@ -825,7 +1128,28 @@ impl Editor {
                         Glyph::Collage,
                         ui.visuals().selection.stroke.color,
                     );
-                    let heading = ui.heading(tr("Collage"));
+                    let heading = egui::ComboBox::from_id_salt("collage-mode")
+                        .selected_text(egui::RichText::new(tr(self.plan.mode_name())).strong())
+                        .width(112.)
+                        .show_ui(ui, |ui| {
+                            for (wall, label, limit) in
+                                [(false, "Collage", LIMIT), (true, WALL, WALL_LIMIT)]
+                            {
+                                let option = egui::Button::selectable(
+                                    self.plan.wall == wall,
+                                    format!("{} · {limit}", tr(label)),
+                                );
+                                if ui
+                                    .add_enabled(self.plan.photos.len() <= limit, option)
+                                    .clicked()
+                                {
+                                    self.plan.set_wall(wall);
+                                    self.message = None;
+                                    ui.close();
+                                }
+                            }
+                        })
+                        .response;
                     if let Some(doc) = &self.document {
                         heading.on_hover_text(doc.path.display().to_string());
                         if self.changed() {
@@ -833,7 +1157,11 @@ impl Editor {
                                 .on_hover_text(tr("Unsaved changes"));
                         }
                     }
-                    ui.weak(format!("{} / {LIMIT}", self.plan.photos.len()));
+                    ui.weak(format!(
+                        "{} / {}",
+                        self.plan.photos.len(),
+                        self.plan.limit()
+                    ));
                     ui.separator();
                     replay = self.history_controls(ui, locked);
                     if self.busy() {
@@ -868,7 +1196,7 @@ impl Editor {
                             action = Action::Open;
                         }
                         if ui
-                            .add_enabled(self.plan.photos.len() < LIMIT, add)
+                            .add_enabled(self.plan.photos.len() < self.plan.limit(), add)
                             .clicked()
                         {
                             action = Action::Add;
@@ -918,7 +1246,9 @@ impl Editor {
                         .and_then(|p| p.error.as_deref())
                         .or_else(|| self.message.as_ref()?.as_ref().err().map(String::as_str));
                     let hint = if self.plan.photos.len() < 2 {
-                        CHOOSE
+                        self.plan.choose_hint()
+                    } else if !self.plan.frames_match() {
+                        "Match frames to photos before export."
                     } else if self.gallery {
                         "Choose a template"
                     } else if self.reframing {
@@ -964,7 +1294,7 @@ impl Editor {
                             .width(120.)
                             .selected_text(dimensions(self.plan.long_edge))
                             .show_ui(ui, |ui| {
-                                for edge in OUTPUT_EDGES {
+                                for &edge in self.plan.edges() {
                                     ui.selectable_value(
                                         &mut self.plan.long_edge,
                                         edge,
@@ -994,6 +1324,10 @@ impl Viewer {
             return;
         }
         let mut paths = self.picked_files();
+        if paths.len() > DEFAULT_COUNT {
+            self.choose_collage_picks();
+            return;
+        }
         if paths.is_empty()
             && let Some(selected) = self.browse.scope.selection.as_ref()
         {
@@ -1063,7 +1397,8 @@ impl Viewer {
         if confirming || matches!(action, Action::Close) {
             let changed = editor.changed();
             let can_save = editor.project_ready();
-            if !self.confirm_preview_exit(ctx, "Collage", changed, can_save) {
+            let name = editor.plan.mode_name();
+            if !self.confirm_preview_exit(ctx, name, changed, can_save) {
                 return;
             }
             action = Action::Project;

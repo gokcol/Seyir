@@ -48,12 +48,18 @@ fn button(pos: Pos2, pressed: bool) -> Event {
 #[test]
 fn layouts_keep_every_photo_inside_the_paper_and_clear_of_the_title() {
     let mut p = Plan::default();
+    // Check all sizes on the extreme aspect ratios, plus the full settings
+    // matrix for classic sizes, transitions, uneven counts and the cap.
     for n in 2..=LIMIT {
         assert!(p.add((0..n).map(|i| PathBuf::from(i.to_string())).collect()));
         assert_eq!(p.photos.len(), n);
-        for edge in OUTPUT_EDGES {
+        let exhaustive = n <= 10 || matches!(n, 16 | 25 | 49 | 50 | LIMIT);
+        for &edge in p.edges() {
             p.long_edge = edge;
             for ratio in RATIOS {
+                if !exhaustive && (edge != 1200 || !matches!(ratio, (9, 16) | (16, 9))) {
+                    continue;
+                }
                 p.ratio = ratio;
                 let bounds = Rect::from_min_size(Pos2::ZERO, p.size());
                 assert_eq!(bounds.size().max_elem(), edge as f32);
@@ -83,7 +89,10 @@ fn layouts_keep_every_photo_inside_the_paper_and_clear_of_the_title() {
                                 }
                             }
                             for (rect, _) in s.mats {
-                                assert!(rect.is_positive() && bounds.contains_rect(rect));
+                                assert!(
+                                    rect.is_positive() && bounds.contains_rect(rect),
+                                    "{n} {t:?} {rect:?} {bounds:?}"
+                                );
                             }
                         }
                     }
@@ -247,7 +256,7 @@ fn quick_grid_opens_picks_swaps_and_reframes_without_disturbing_viewer() {
     assert!(!v.collage.as_ref().unwrap().reframing);
     let before = v.collage.as_ref().unwrap().plan.clone();
     let out = frame(&mut v, vec![]);
-    let all = label(&out, "All 12");
+    let all = label(&out, "All 23");
     let gallery = gesture(&mut v, all, all);
     for t in Template::ALL {
         assert!(ctx.content_rect().contains(label(&gallery, t.label())));
@@ -479,7 +488,7 @@ fn strip_pages_through_every_template_without_changing_the_collage() {
             let next = egui::pos2(overview.x - 55., strip.center().y);
             let previous = strip.left_center() + vec2(14., 0.);
             let mut seen = std::collections::HashSet::new();
-            for _ in 0..4 {
+            for _ in 0..Template::ALL.len().div_ceil(3) {
                 for t in Template::ALL {
                     if let Some((bounds, clip)) = label_bounds(&out, tr(t.label())) {
                         assert!(
@@ -497,7 +506,7 @@ fn strip_pages_through_every_template_without_changing_the_collage() {
             let last = label(&out, tr("Arches"));
             click(&mut editor, last);
             assert_eq!(editor.plan.template, Template::Arches);
-            for _ in 0..4 {
+            for _ in 0..Template::ALL.len().div_ceil(3) {
                 out = click(&mut editor, previous);
             }
             assert_eq!(editor.plan.template, Template::Arches);
@@ -527,7 +536,7 @@ fn strip_accepts_horizontal_and_vertical_scrolling_and_dragging_over_cards() {
     frame(vec![]);
     frame(vec![]);
     let mut out = frame(vec![]);
-    let all = label(&out, "All 12");
+    let all = label(&out, "All 23");
     let mut card = label(&out, "Spotlight");
     for delta in [vec2(-6., 0.), vec2(0., -6.)] {
         frame(vec![
@@ -539,7 +548,7 @@ fn strip_accepts_horizontal_and_vertical_scrolling_and_dragging_over_cards() {
             },
         ]);
         out = frame(vec![]);
-        assert_eq!(label(&out, "All 12"), all);
+        assert_eq!(label(&out, "All 23"), all);
         let moved = label(&out, "Spotlight");
         assert!(moved.x < card.x, "{delta:?}");
         card = moved;
@@ -801,11 +810,188 @@ fn replacing_or_removing_to_empty_never_loses_the_originals() {
 }
 
 #[test]
+fn new_templates_keep_all_nine_photos_and_the_heart_notch_in_export() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut plan = Plan {
+        long_edge: 1200,
+        spacing: 8,
+        margin: 24,
+        background: [28, 36, 55],
+        ..Default::default()
+    };
+    for i in 0..DEFAULT_COUNT {
+        let path = dir.path().join(format!("tile-{i}.png"));
+        RgbaImage::from_pixel(32, 24, Rgba([i as u8 + 100, 90, 150, 255]))
+            .save(&path)
+            .unwrap();
+        plan.add(vec![path]);
+    }
+    for template in [
+        Template::Heart,
+        Template::Circle,
+        Template::Hexagon,
+        Template::Diamond,
+        Template::Scattered,
+        Template::Clothesline,
+        Template::Puzzle,
+        Template::PhotoStrips,
+    ] {
+        plan.template = template;
+        let pixels = plan.render().unwrap();
+        let mut counts = [0u32; DEFAULT_COUNT];
+        for p in pixels.pixels() {
+            if (100..109).contains(&p[0]) && p[1] == 90 {
+                counts[(p[0] - 100) as usize] += 1;
+            }
+        }
+        assert!(counts.iter().all(|&n| n > 10000), "{template:?} {counts:?}");
+        if template == Template::Heart {
+            assert_eq!(pixels[(600, 100)].0[..3], plan.background);
+            assert_ne!(pixels[(320, 100)].0[..3], plan.background);
+            assert_ne!(pixels[(880, 100)].0[..3], plan.background);
+            assert_eq!(pixels[(120, 1040)].0[..3], plan.background);
+        }
+    }
+}
+
+#[test]
+fn wall_templates_keep_every_slot_visible_and_enforce_separate_limits() {
+    let mut plan = Plan::default();
+    assert_eq!(plan.limit(), 64);
+    assert_eq!(plan.scene(Template::Grid).slots.len(), 9);
+    assert!(!plan.add((0..65).map(|i| PathBuf::from(i.to_string())).collect()));
+    assert_eq!(plan.photos.len(), 64);
+    plan.set_wall(true);
+    assert_eq!(plan.limit(), 400);
+    assert_eq!(plan.long_edge, 6000);
+    assert_eq!(plan.template, Template::Grid);
+    plan.set_wall(false);
+    assert_eq!(plan.long_edge, 3600);
+    plan.set_wall(true);
+    plan.margin = 80;
+    plan.spacing = 42;
+    plan.title = "Autumn".into();
+    for n in [65, 97, 100, 196, 201, 300, 399, 400] {
+        let start = plan.photos.len();
+        assert!(plan.add((start..n).map(|i| PathBuf::from(i.to_string())).collect()));
+        plan.set_wall(false);
+        assert!(plan.wall, "never drop photos when returning to Collage");
+        for (edge, ratio) in [(1200, (9, 16)), (1200, (16, 9)), (6000, (1, 1))] {
+            plan.long_edge = edge;
+            plan.ratio = ratio;
+            let bounds = Rect::from_min_size(Pos2::ZERO, plan.size());
+            for t in Template::ALL {
+                let s = plan.scene(t);
+                assert_eq!(s.slots.len(), n);
+                for (i, slot) in s.slots.iter().enumerate() {
+                    assert!(
+                        bounds.contains_rect(*slot) && slot.size().min_elem() >= 4.,
+                        "{t:?} {n} {slot:?}"
+                    );
+                    for other in s.slots[..i].iter().chain(&s.footer) {
+                        assert!(
+                            !other.intersect(*slot).is_positive(),
+                            "{t:?} {n} {other:?} {slot:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert!(!plan.add(vec!["extra.png".into()]));
+    assert_eq!(plan.photos.len(), 400);
+}
+
+#[test]
+fn wall_photos_survive_project_reopen_and_render_in_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut plan = Plan {
+        long_edge: 1200,
+        ..Plan::default()
+    };
+    assert_eq!(plan.scene(Template::Grid).slots.len(), 9);
+    plan.wall = true;
+    let paths = (0..400usize)
+        .map(|i| {
+            let path = dir.path().join(format!("photo-{i}.png"));
+            RgbaImage::from_pixel(12, 9, Rgba([i as u8, (i >> 8) as u8, 120, 255]))
+                .save(&path)
+                .unwrap();
+            path
+        })
+        .collect();
+    assert!(plan.add(paths));
+    assert!(!plan.add(vec!["extra.png".into()]));
+    plan.photos[399].zoom = 2.5;
+    plan.photos[399].focus = vec2(0.25, 0.75);
+    let path = dir.path().join("hundred.seyir");
+    project::save(path.clone(), plan, false, None).unwrap();
+    let loaded = project::open(path).unwrap();
+    let plan = loaded.plan;
+    assert!(plan.wall);
+    assert_eq!(plan.photos.len(), 400);
+    assert_eq!(plan.photos[399].zoom, 2.5);
+    assert_eq!(plan.photos[399].focus, vec2(0.25, 0.75));
+    let pixels = plan.render().unwrap();
+    let slots = plan.scene(plan.template).slots;
+    assert_eq!(
+        slots.iter().filter(|s| s.top() == slots[0].top()).count(),
+        20
+    );
+    for (i, slot) in slots.iter().enumerate() {
+        let at = slot.center();
+        assert_eq!(
+            pixels.get_pixel(at.x as u32, at.y as u32).0[..2],
+            [i as u8, (i >> 8) as u8]
+        );
+    }
+}
+
+#[test]
+fn large_collage_pages_follow_the_selection_across_moves_removal_and_undo() {
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    let paths = (1..=100)
+        .map(|i| {
+            let path = dir.path().join(format!("{i}.png"));
+            RgbaImage::new(8, 8).save(&path).unwrap();
+            path
+        })
+        .collect();
+    let mut editor = Editor::new(&ctx, paths);
+    wait_editor(&mut editor);
+    assert!(editor.ready());
+    assert_eq!(editor.preview.as_ref().unwrap().photos.len(), 100);
+    for n in 1..=WALL_LIMIT {
+        assert!(n * (preview_edge(n) as usize).pow(2) <= 8_000_000);
+    }
+    editor_frame(&mut editor, &ctx, vec![]);
+    let output = editor_frame(&mut editor, &ctx, vec![]);
+    assert!(label_bounds(&output, "1–10 / 100").is_some());
+    assert!(label_bounds(&output, "91").is_none());
+    editor.select_one(99);
+    let output = editor_frame(&mut editor, &ctx, vec![]);
+    let (badge, clip) = label_bounds(&output, "100").unwrap();
+    assert!(clip.contains_rect(badge));
+    assert!(label_bounds(&output, "91–100 / 100").is_some());
+    press(&mut editor, &ctx, egui::Key::Delete, Modifiers::NONE);
+    assert_eq!(editor.plan.photos.len(), 99);
+    assert_eq!(editor.plan.scene(Template::Pinwheel).slots.len(), 99);
+    press(&mut editor, &ctx, egui::Key::Z, Modifiers::COMMAND);
+    assert_eq!(editor.plan.photos.len(), 100);
+    editor.select_one(90);
+    press(&mut editor, &ctx, egui::Key::ArrowLeft, Modifiers::ALT);
+    let output = editor_frame(&mut editor, &ctx, vec![]);
+    assert_eq!(editor.selected, 89);
+    assert!(label_bounds(&output, "81–90 / 100").is_some());
+}
+
+#[test]
 fn nine_photo_controls_fit_the_smallest_window_and_respect_dialog_locks() {
     use crate::i18n::Language;
     let ctx = egui::Context::default();
     let dir = tempfile::tempdir().unwrap();
-    let paths = (1..=LIMIT)
+    let paths = (1..=DEFAULT_COUNT)
         .map(|i| {
             let path = dir.path().join(format!("photo{i}.png"));
             RgbaImage::new(16, 12).save(&path).unwrap();
@@ -836,7 +1022,7 @@ fn nine_photo_controls_fit_the_smallest_window_and_respect_dialog_locks() {
             });
             frame(false, false, vec![]);
             let out = frame(false, false, vec![]);
-            for i in 1..=LIMIT {
+            for i in 1..=DEFAULT_COUNT {
                 let (bounds, clip) = label_bounds(&out, &i.to_string())
                     .unwrap_or_else(|| panic!("{lang:?}: missing photo {i}"));
                 assert!(
@@ -1060,4 +1246,83 @@ fn project_picker_and_drop_keep_editable_state_separate_from_export() {
     wait_editor(editor);
     assert!(!editor.changed());
     assert_eq!(project::open(path).unwrap().plan.template, Template::Mosaic);
+}
+
+#[test]
+fn drag_to_merge_then_split_and_undo_the_custom_layout() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let paths = (0..9)
+        .map(|i| {
+            let path = dir.path().join(format!("grid-{i}.png"));
+            RgbaImage::new(16, 16).save(&path).unwrap();
+            path
+        })
+        .collect();
+    let mut editor = Editor::new(&ctx, paths);
+    wait_editor(&mut editor);
+    editor.plan.template = Template::Custom;
+    editor.designer.editing = true;
+    for _ in 0..3 {
+        editor_frame(&mut editor, &ctx, vec![]);
+    }
+    let out = editor_frame(&mut editor, &ctx, vec![]);
+    edit_gesture(
+        &mut editor,
+        &ctx,
+        label(&out, "1"),
+        label(&out, "5"),
+        Modifiers::NONE,
+    );
+    let merge = label(&out, "Merge");
+    edit_gesture(&mut editor, &ctx, merge, merge, Modifiers::NONE);
+    assert_eq!(editor.plan.scene(Template::Custom).slots.len(), 6);
+    assert!(!editor.ready());
+    assert_eq!(editor.plan.photos.len(), 9);
+    let out = editor_frame(&mut editor, &ctx, vec![]);
+    let group = label(&out, "1");
+    edit_gesture(&mut editor, &ctx, group, group, Modifiers::NONE);
+    let split = label(&out, "Split");
+    edit_gesture(&mut editor, &ctx, split, split, Modifiers::NONE);
+    assert!(editor.ready());
+    press(&mut editor, &ctx, egui::Key::Z, Modifiers::COMMAND);
+    assert!(!editor.ready());
+    press(&mut editor, &ctx, egui::Key::Z, Modifiers::COMMAND);
+    assert!(editor.ready());
+}
+
+#[test]
+fn captions_follow_photos_and_reopen_with_identical_pixels() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let mut editor = Editor::new(&ctx, samples(dir.path()));
+    editor.plan.template = Template::Clothesline;
+    editor.plan.long_edge = 1200;
+    wait_editor(&mut editor);
+    for _ in 0..3 {
+        editor_frame(&mut editor, &ctx, vec![]);
+    }
+    let out = press(&mut editor, &ctx, egui::Key::A, Modifiers::COMMAND);
+    let button = label(&out, "Frame text");
+    edit_gesture(&mut editor, &ctx, button, button, Modifiers::NONE);
+    let out = editor_frame(&mut editor, &ctx, vec![]);
+    let field = label(&out, "Caption or slogan");
+    edit_gesture(&mut editor, &ctx, field, field, Modifiers::NONE);
+    editor_frame(&mut editor, &ctx, vec![Event::Text("A & B".into())]);
+    assert!(editor.plan.photos.iter().all(|p| p.text.words == "A & B"));
+    assert!(editor.step_history(false));
+    assert!(editor.plan.photos.iter().all(|p| !p.text.visible()));
+    assert!(editor.step_history(true));
+    editor.plan.photos[1].text.words = "Second".into();
+    editor.plan.photos.swap(0, 1);
+    assert_eq!(editor.plan.photos[0].text.words, "Second");
+    editor.sync();
+    wait_editor(&mut editor);
+    assert_eq!(editor.preview.as_ref().unwrap().lettering.len(), 2);
+    let saved = dir.path().join("Captions.seyir");
+    let before = editor.plan.render().unwrap();
+    project::save(saved.clone(), editor.plan.clone(), false, None).unwrap();
+    let reopened = project::open(saved).unwrap();
+    assert_eq!(reopened.plan.photos[0].text.words, "Second");
+    assert_eq!(reopened.plan.render().unwrap().as_raw(), before.as_raw());
 }

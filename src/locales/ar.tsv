@@ -417,8 +417,10 @@ No supported images in this archive.	لا توجد صور مدعومة في هذ
 Password-protected ZIP files are not supported.	ملفات ZIP المحمية بكلمة مرور غير مدعومة.
 Create Collage…	إنشاء صورة مجمّعة…
 Collage	صورة مجمّعة
-Choose 2–9 photos	اختر من صورتين إلى 9 صور
-Only the first 9 photos were added.	تمت إضافة أول 9 صور فقط.
+Choose 2–64 photos	اختر من صورتين إلى 64 صورة
+Choose 2–400 photos	اختر من صورتين إلى 400 صورة
+Only the first 64 photos were added.	تمت إضافة أول 64 صورة فقط.
+Only the first 400 photos were added.	تمت إضافة أول 400 صورة فقط.
 Add photos…	إضافة صور…
 Remove from collage	إزالة من الصورة المجمّعة
 Theme	السمة
@@ -468,8 +470,8 @@ Next templates	القوالب التالية
 Choose a template	اختر قالبًا
 Output size	حجم الإخراج
 Back to collage	العودة إلى الصورة المجمّعة
-Create collages with 2–9 photos	أنشئ كولاجًا من صورتين إلى 9 صور
-12 layouts and 8 themes	12 تخطيطًا و8 سمات
+Create collages with 2–64 photos	أنشئ كولاجًا من صورتين إلى 64 صورة
+21 layouts and 9 themes	21 تخطيطًا و9 سمات
 7 new photo filters	7 فلاتر صور جديدة
 Crop to 4:5 or 9:16	اقتصاص بنسبة 4:5 أو 9:16
 Open Picks	فتح المختارات
@@ -506,3 +508,47 @@ Open folder	فتح المجلد
 Removed from Favourites	أُزيل من المفضلة
 Folder unavailable	المجلد غير متاح
 See all	عرض الكل
+Previous photos	الصور السابقة
+Next photos	الصور التالية
+Photo Wall	جدار الصور
+Heart	قلب
+Circle	دائرة
+Diamond	مُعيّن
+Hexagon	سداسي
+Scattered Prints	مبعثرة
+Photo Strips	شرائط صور
+Daisy	أقحوان
+Milky Way	درب التبانة
+Space theme	الفضاء
+Design your own	صمّم قالبك
+Edit layout	تعديل التخطيط
+Frames	الإطارات
+Rows	الصفوف
+Merge	دمج
+Split	تقسيم
+Drag across cells to merge. Select a frame to split.	اسحب عبر الخلايا لدمجها. اختر إطارًا لتقسيمه.
+Save template	حفظ القالب
+My templates	قوالبي
+Match frames to photos before export.	طابق عدد الإطارات مع عدد الصور قبل التصدير.
+Puzzle	أحجية
+Clothesline	حبل الغسيل
+Frame text	نص الإطار
+Caption or slogan	تعليق أو شعار
+Font	الخط
+Bold	عريض
+Italic	مائل
+Underline	تسطير
+Text color	لون النص
+Effect color	لون التأثير
+Plain	بسيط
+Shadow	ظل
+Outline	حدود
+Banner	شريط
+Arch	قوس
+Wave	موجة
+Blow	انتفاخ
+Explode	انفجار
+Text size	حجم النص
+Text position	موضع النص
+Remove text	إزالة النص
+Apply to selection	تطبيق على المحدد

@@ -1,6 +1,9 @@
 //! Commands always take a snapshot in visible grid order, independent of saved Picks.
 use super::{ActionButton, Destination, Entry, Glyph, Grid, TransitionStyle, Viewer, egui, tr};
-use crate::{file_ops::Transfer, viewer::files::FileAction};
+use crate::{
+    file_ops::Transfer,
+    viewer::{collage, files::FileAction},
+};
 use std::path::PathBuf;
 
 #[derive(Clone, Copy)]
@@ -58,8 +61,10 @@ impl Grid {
                             if count == 2 {
                                 add(Glyph::Swap, "Compare", Action::Compare, true, true);
                             }
-                            if (2..=9).contains(&count) {
+                            if (2..=collage::LIMIT).contains(&count) {
                                 add(Glyph::Collage, "Collage", Action::Collage, true, true);
+                            } else if (collage::LIMIT + 1..=collage::WALL_LIMIT).contains(&count) {
+                                add(Glyph::Grid, collage::WALL, Action::Collage, true, true);
                             }
                             add(Glyph::Export, "Batch export…", Action::Export, true, true);
                             add(

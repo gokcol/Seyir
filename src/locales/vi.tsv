@@ -417,8 +417,10 @@ No supported images in this archive.	Không có ảnh được hỗ trợ trong 
 Password-protected ZIP files are not supported.	Không hỗ trợ tệp ZIP có mật khẩu.
 Create Collage…	Tạo ảnh ghép…
 Collage	Ảnh ghép
-Choose 2–9 photos	Chọn từ 2 đến 9 ảnh
-Only the first 9 photos were added.	Chỉ 9 ảnh đầu tiên được thêm.
+Choose 2–64 photos	Chọn từ 2 đến 64 ảnh
+Choose 2–400 photos	Chọn từ 2 đến 400 ảnh
+Only the first 64 photos were added.	Chỉ 64 ảnh đầu tiên được thêm.
+Only the first 400 photos were added.	Chỉ 400 ảnh đầu tiên được thêm.
 Add photos…	Thêm ảnh…
 Remove from collage	Bỏ khỏi ảnh ghép
 Theme	Chủ đề
@@ -468,8 +470,8 @@ Next templates	Các mẫu tiếp theo
 Choose a template	Chọn mẫu
 Output size	Kích thước đầu ra
 Back to collage	Quay lại ảnh ghép
-Create collages with 2–9 photos	Ghép từ 2 đến 9 ảnh
-12 layouts and 8 themes	12 bố cục và 8 chủ đề
+Create collages with 2–64 photos	Ghép từ 2 đến 64 ảnh
+21 layouts and 9 themes	21 bố cục và 9 chủ đề
 7 new photo filters	7 bộ lọc ảnh mới
 Crop to 4:5 or 9:16	Cắt theo tỷ lệ 4:5 hoặc 9:16
 Open Picks	Mở ảnh đã chọn
@@ -506,3 +508,47 @@ Open folder	Mở thư mục
 Removed from Favourites	Đã xóa khỏi mục yêu thích
 Folder unavailable	Thư mục không khả dụng
 See all	Xem tất cả
+Previous photos	Ảnh trước
+Next photos	Ảnh tiếp theo
+Photo Wall	Tường ảnh
+Heart	Trái tim
+Circle	Hình tròn
+Diamond	Hình thoi
+Hexagon	Lục giác
+Scattered Prints	Rải rác
+Photo Strips	Dải ảnh
+Daisy	Hoa cúc
+Milky Way	Dải Ngân Hà
+Space theme	Vũ trụ
+Design your own	Tự thiết kế
+Edit layout	Sửa bố cục
+Frames	Khung
+Rows	Hàng
+Merge	Gộp
+Split	Tách
+Drag across cells to merge. Select a frame to split.	Kéo qua các ô để gộp. Chọn một khung để tách.
+Save template	Lưu mẫu
+My templates	Mẫu của tôi
+Match frames to photos before export.	Chỉnh số khung cho khớp với số ảnh trước khi xuất.
+Puzzle	Ghép hình
+Clothesline	Dây phơi
+Frame text	Chữ trong khung
+Caption or slogan	Chú thích hoặc khẩu hiệu
+Font	Phông chữ
+Bold	Đậm
+Italic	Nghiêng
+Underline	Gạch chân
+Text color	Màu chữ
+Effect color	Màu hiệu ứng
+Plain	Thường
+Shadow	Bóng
+Outline	Viền
+Banner	Dải màu
+Arch	Vòm
+Wave	Sóng
+Blow	Phồng
+Explode	Bùng nổ
+Text size	Cỡ chữ
+Text position	Vị trí chữ
+Remove text	Xóa chữ
+Apply to selection	Áp dụng cho ảnh đã chọn

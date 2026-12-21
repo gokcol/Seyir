@@ -417,8 +417,10 @@ No supported images in this archive.	Keine unterstützten Bilder in diesem Archi
 Password-protected ZIP files are not supported.	Passwortgeschützte ZIP-Dateien werden nicht unterstützt.
 Create Collage…	Collage erstellen…
 Collage	Collage
-Choose 2–9 photos	2–9 Fotos auswählen
-Only the first 9 photos were added.	Nur die ersten 9 Fotos wurden hinzugefügt.
+Choose 2–64 photos	2–64 Fotos auswählen
+Choose 2–400 photos	2–400 Fotos auswählen
+Only the first 64 photos were added.	Nur die ersten 64 Fotos wurden hinzugefügt.
+Only the first 400 photos were added.	Nur die ersten 400 Fotos wurden hinzugefügt.
 Add photos…	Fotos hinzufügen…
 Remove from collage	Aus Collage entfernen
 Theme	Design
@@ -468,8 +470,8 @@ Next templates	Nächste Vorlagen
 Choose a template	Vorlage wählen
 Output size	Ausgabegröße
 Back to collage	Zurück zur Collage
-Create collages with 2–9 photos	Collagen aus 2–9 Fotos erstellen
-12 layouts and 8 themes	12 Layouts und 8 Designs
+Create collages with 2–64 photos	Collagen aus 2–64 Fotos erstellen
+21 layouts and 9 themes	21 Layouts und 9 Designs
 7 new photo filters	7 neue Fotofilter
 Crop to 4:5 or 9:16	Auf 4:5 oder 9:16 zuschneiden
 Open Picks	Auswahl öffnen
@@ -506,3 +508,47 @@ Open folder	Ordner öffnen
 Removed from Favourites	Aus Favoriten entfernt
 Folder unavailable	Ordner nicht verfügbar
 See all	Alle anzeigen
+Previous photos	Vorherige Fotos
+Next photos	Nächste Fotos
+Photo Wall	Fotowand
+Heart	Herz
+Circle	Kreis
+Diamond	Raute
+Hexagon	Sechseck
+Scattered Prints	Verstreut
+Photo Strips	Fotostreifen
+Daisy	Margerite
+Milky Way	Milchstraße
+Space theme	Weltraum
+Design your own	Eigene Vorlage erstellen
+Edit layout	Layout ändern
+Frames	Rahmen
+Rows	Zeilen
+Merge	Verbinden
+Split	Teilen
+Drag across cells to merge. Select a frame to split.	Zum Verbinden über die Zellen ziehen. Zum Teilen einen Rahmen wählen.
+Save template	Vorlage speichern
+My templates	Meine Vorlagen
+Match frames to photos before export.	Vor dem Export die Anzahl der Rahmen an die Fotos anpassen.
+Puzzle	Puzzle
+Clothesline	Wäscheleine
+Frame text	Rahmentext
+Caption or slogan	Bildtext oder Motto
+Font	Schriftart
+Bold	Fett
+Italic	Kursiv
+Underline	Unterstrichen
+Text color	Textfarbe
+Effect color	Effektfarbe
+Plain	Schlicht
+Shadow	Schatten
+Outline	Kontur
+Banner	Banner
+Arch	Bogen
+Wave	Welle
+Blow	Wölbung
+Explode	Explosion
+Text size	Textgröße
+Text position	Textposition
+Remove text	Text entfernen
+Apply to selection	Auf Auswahl anwenden

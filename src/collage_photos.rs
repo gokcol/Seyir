@@ -9,6 +9,8 @@ pub(super) struct Selection {
     others: Vec<PathBuf>,
     multiple: bool,
     dragging: Option<usize>,
+    page: usize,
+    last_active: usize,
 }
 
 impl Editor {
@@ -120,7 +122,11 @@ impl Editor {
         if let Some(other) = self.plan.photos.iter().position(|p| p.path == path) {
             self.plan.photos.swap(self.selected, other);
         } else {
-            self.plan.photos[self.selected] = Photo::new(path);
+            let text = std::mem::take(&mut self.plan.photos[self.selected].text);
+            self.plan.photos[self.selected] = Photo {
+                text,
+                ..Photo::new(path)
+            };
         }
         self.select_one(self.selected);
         self.message = None;
@@ -173,6 +179,8 @@ impl Editor {
         let Some((key, mods)) = key else { return };
         ctx.input_mut(|i| i.consume_key(mods, key));
         match key {
+            Key::Delete | Key::Backspace
+                if self.plan.template == Template::Custom && self.designer.editing => {}
             Key::Delete | Key::Backspace => self.remove_selected(),
             Key::A => {
                 self.selection.others = self
@@ -201,7 +209,51 @@ impl Editor {
     }
 
     fn thumbnails(&mut self, ui: &mut Ui) {
-        let count = self.plan.photos.len();
+        const PAGE: usize = 10;
+        let total = self.plan.photos.len();
+        if self.selected != self.selection.last_active {
+            self.selection.page = self.selected / PAGE;
+            self.selection.last_active = self.selected;
+        }
+        let last = (total - 1) / PAGE;
+        self.selection.page = self.selection.page.min(last);
+        if last > 0 {
+            ui.horizontal(|ui| {
+                let page = &mut self.selection.page;
+                if ui
+                    .add_enabled(
+                        *page > 0,
+                        ActionButton::new(Glyph::Previous, "Previous photos").compact(true),
+                    )
+                    .clicked()
+                {
+                    *page -= 1;
+                }
+                let range = |i: usize| {
+                    let start = i * PAGE;
+                    format!("{}–{} / {total}", start + 1, (start + PAGE).min(total))
+                };
+                egui::ComboBox::from_id_salt("photo-order-page")
+                    .width(ui.available_width() - 36.)
+                    .selected_text(range(*page))
+                    .show_ui(ui, |ui| {
+                        for i in 0..=last {
+                            ui.selectable_value(page, i, range(i));
+                        }
+                    });
+                if ui
+                    .add_enabled(
+                        *page < last,
+                        ActionButton::new(Glyph::Next, "Next photos").compact(true),
+                    )
+                    .clicked()
+                {
+                    *page += 1;
+                }
+            });
+        }
+        let first = self.selection.page * PAGE;
+        let count = PAGE.min(total - first);
         let gap = 4.;
         let side = ((ui.available_width() - 4. * gap) / 5.).floor();
         let (area, _) = ui.allocate_exact_size(
@@ -212,15 +264,16 @@ impl Editor {
             Sense::hover(),
         );
         let rect = |i: usize| {
+            let i = i - first;
             Rect::from_min_size(
                 area.min + vec2((i % 5) as f32, (i / 5) as f32) * (side + gap),
                 Vec2::splat(side),
             )
         };
         let pointer = ui.input(|i| i.pointer.interact_pos());
-        let over = pointer.and_then(|p| (0..count).find(|&i| rect(i).contains(p)));
+        let over = pointer.and_then(|p| (first..first + count).find(|&i| rect(i).contains(p)));
         let mut drop = None;
-        for i in 0..count {
+        for i in first..first + count {
             let cell = rect(i);
             let response = ui.interact(
                 cell,
@@ -269,8 +322,14 @@ impl Editor {
                     StrokeKind::Inside,
                 );
             }
-            let badge =
-                Rect::from_center_size(cell.left_bottom() + vec2(10., -10.), Vec2::splat(15.));
+            let width = if i >= 99 {
+                25.
+            } else if i >= 9 {
+                19.
+            } else {
+                15.
+            };
+            let badge = Rect::from_min_size(cell.left_bottom() + vec2(2., -17.), vec2(width, 15.));
             ui.painter().rect_filled(
                 badge,
                 5,
