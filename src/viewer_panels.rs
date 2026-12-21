@@ -8,6 +8,7 @@ pub(crate) use action_button::ActionButton;
 #[derive(Clone, Copy)]
 pub(crate) enum Glyph {
     Folder,
+    Picks,
     Star(bool),
     Image,
     Info,
@@ -17,6 +18,7 @@ pub(crate) enum Glyph {
     Reveal,
     Check,
     Chevron,
+    Down,
     Settings,
     Save,
     Export,
@@ -43,6 +45,11 @@ pub(crate) enum Glyph {
     Reject,
     Filter,
     Grid,
+    Collage,
+    More,
+    List,
+    Covers,
+    SortName,
     Rename,
     Paste,
     Mail,
@@ -150,6 +157,50 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
                 line(&[(x + 2., y), (8., y)]);
             }
         }
+        Glyph::List => {
+            for y in [-6., 0., 6.] {
+                painter.circle_filled(pos(-7., y), 1.2 * scale, ink);
+                line(&[(-3., y), (8., y)]);
+            }
+        }
+        Glyph::Covers => {
+            painter.rect_stroke(
+                Rect::from_min_max(pos(-8., -7.), pos(8., 7.)),
+                2,
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+            line(&[(2., -7.), (2., 7.)]);
+            line(&[(2., 0.), (8., 0.)]);
+            line(&[(-8., 4.), (-4., 0.), (2., 5.)]);
+            painter.circle_filled(pos(-2., -3.), 1.2 * scale, ink);
+        }
+        Glyph::SortName => {
+            line(&[(-8., -1.), (-5., -8.), (-2., -1.)]);
+            line(&[(-7., -3.), (-3., -3.)]);
+            line(&[(-8., 2.), (-2., 2.), (-8., 8.), (-2., 8.)]);
+            line(&[(5., -7.), (5., 7.)]);
+            line(&[(2., 4.), (5., 7.), (8., 4.)]);
+        }
+        Glyph::More => {
+            for x in [-6., 0., 6.] {
+                painter.circle_filled(pos(x, 0.), 1.65 * scale, ink);
+            }
+        }
+        Glyph::Collage => {
+            for (min, max) in [
+                ((-8., -8.), (-1.5, 8.)),
+                ((1.5, -8.), (8., -1.5)),
+                ((1.5, 1.5), (8., 8.)),
+            ] {
+                painter.rect_stroke(
+                    Rect::from_min_max(pos(min.0, min.1), pos(max.0, max.1)),
+                    1,
+                    stroke,
+                    egui::StrokeKind::Middle,
+                );
+            }
+        }
         Glyph::Grid => {
             for x in [-4.5, 4.5] {
                 for y in [-4.5, 4.5] {
@@ -250,6 +301,7 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
                 .collect();
             painter.add(egui::Shape::convex_polygon(half, ink, Stroke::NONE));
         }
+        Glyph::Picks => crate::chrome::paint_picks(painter, rect, ink),
         Glyph::Folder => {
             line(&[
                 (-8., 6.),
@@ -335,6 +387,7 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
         }
         Glyph::Check => line(&[(-6., 0.), (-1.7, 4.3), (6., -4.)]),
         Glyph::Chevron => line(&[(-2.5, -4.5), (2., 0.), (-2.5, 4.5)]),
+        Glyph::Down => line(&[(-4.5, -2.), (0., 2.5), (4.5, -2.)]),
         Glyph::Settings => {
             let mut outline = Vec::with_capacity(25);
             for tooth in 0..6 {

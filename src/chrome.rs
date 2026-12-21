@@ -15,6 +15,7 @@ pub(crate) enum Icon {
     File,
     OpenImage,
     OpenFolder,
+    Picks,
     Archive,
     Save,
     SaveAs,
@@ -42,7 +43,7 @@ pub(crate) enum Icon {
     Fullscreen,
     Play,
     Stop,
-    More,
+    Menu,
     Settings,
 }
 
@@ -340,47 +341,58 @@ pub(crate) fn brand(ui: &mut Ui, texture: &egui::TextureHandle) -> Response {
     ui.add(egui::Image::new((texture.id(), Vec2::splat(31.))).alt_text("Seyir"))
 }
 
-pub(crate) fn more_menu(ui: &mut Ui, add: impl FnMut(&mut Ui)) -> Response {
-    let more = Tile::new(Icon::More, "More Tools").button(ui);
-    let open = more.clicked().then_some(egui::SetOpenCommand::Toggle);
-    tool_menu(ui, &more, open, add);
-    more
-}
-
-fn tool_menu(
+/// The dock and rail hug their contents. Only the full-width toolbar needs a spacer.
+pub(crate) fn more_menu(
     ui: &mut Ui,
-    button: &Response,
-    open: Option<egui::SetOpenCommand>,
-    mut add: impl FnMut(&mut Ui),
-) {
-    let frame = theme::floating(ui.ctx());
-    let align = if ui.layout().is_vertical() {
-        egui::RectAlign::RIGHT_START
-    } else {
-        egui::RectAlign::BOTTOM_START
-    };
-    let mut contents = |ui: &mut Ui| {
-        ui.set_width(COMPACT_MENU_WIDTH);
-        add(ui);
-    };
-    let popup = egui::Popup::menu(button)
-        .open_memory(open)
+    align: egui::RectAlign,
+    add: impl FnOnce(&mut Ui),
+) -> Response {
+    if align == egui::RectAlign::BOTTOM_END {
+        ui.add_space((ui.available_size_before_wrap().x - TILE_SIZE).max(0.));
+    }
+    let popup_id = egui::Id::new("seyir-options");
+    let (rect, button) = ui.allocate_exact_size(Vec2::splat(TILE_SIZE), Sense::click());
+    let button = button.on_hover_cursor(egui::CursorIcon::PointingHand);
+    button.widget_info(|| {
+        WidgetInfo::labeled(WidgetType::Button, button.enabled(), tr("More Tools"))
+    });
+    let opened = egui::Popup::is_id_open(ui.ctx(), popup_id);
+    if opened || button.hovered() || button.has_focus() {
+        let accent = ui.visuals().selection.stroke.color;
+        ui.painter().rect(
+            rect,
+            8,
+            ui.visuals().selection.bg_fill,
+            if button.has_focus() || opened {
+                Stroke::new(1_f32, accent)
+            } else {
+                Stroke::NONE
+            },
+            StrokeKind::Inside,
+        );
+    }
+    Icon::Menu.paint(ui.painter(), rect.center(), Icon::Menu.ink(ui));
+    let result = egui::Popup::menu(&button)
+        .id(popup_id)
         .align(align)
-        .gap(2.)
-        .frame(frame);
-    if popup.show(&mut contents).is_none() {
-        let mut tooltip = egui::Tooltip::for_enabled(button).width(COMPACT_MENU_WIDTH);
-        let id = egui::Tooltip::next_tooltip_id(ui.ctx(), button.id);
-        if pointer_at_submenu(ui.ctx(), id) {
-            tooltip.popup = tooltip.popup.open(true);
-        }
-        tooltip.popup = tooltip
-            .popup
-            .layout(egui::Layout::top_down_justified(egui::Align::Min))
-            .frame(frame)
-            .align(align)
-            .gap(2.);
-        tooltip.show(contents);
+        .gap(if align == egui::RectAlign::TOP_END {
+            9.
+        } else {
+            3.
+        })
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .frame(theme::menu_frame(ui.style()))
+        .style(theme::menu_style)
+        .show(|ui| {
+            if button.clicked() && !button.clicked_by(egui::PointerButton::Primary) {
+                focus_first_menu_item(ui);
+            }
+            add(ui);
+        });
+    if result.is_none() {
+        button.on_hover_text(tr("More Tools"))
+    } else {
+        button
     }
 }
 
@@ -438,8 +450,10 @@ fn menu_button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool, shortcut: &s
         .max(LABEL_LEFT + text.size().x + trailing);
     let (rect, response) = ui
         .add_enabled_ui(enabled, |ui| {
-            // Leave room for the final shortcuts in File on a 420 pt window.
-            let height = ((ui.ctx().content_rect().height() - 40.) / 17.).clamp(22., 27.);
+            // File has 18 rows, two separators and a frame even at minimum window height.
+            let height = ((ui.ctx().content_rect().height() - 40.) / 18.)
+                .floor()
+                .clamp(21., 27.);
             ui.allocate_exact_size(vec2(width, height), Sense::click())
         })
         .inner;
@@ -499,11 +513,16 @@ fn menu_button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool, shortcut: &s
             );
         } else if shortcut == "›" {
             let at = rect.right_center() - vec2(11., 0.);
+            let direction = if ui.ctx().content_rect().right() - rect.right() < COMPACT_MENU_WIDTH {
+                -1.
+            } else {
+                1.
+            };
             painter.line(
                 vec![
-                    at + vec2(-1.5, -3.5),
-                    at + vec2(2., 0.),
-                    at + vec2(-1.5, 3.5),
+                    at + vec2(-1.5 * direction, -3.5),
+                    at + vec2(2. * direction, 0.),
+                    at + vec2(-1.5 * direction, 3.5),
                 ],
                 Stroke::new(1.35_f32, muted_ink),
             );
@@ -514,29 +533,27 @@ fn menu_button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool, shortcut: &s
 
 const COMPACT_MENU_WIDTH: f32 = 152.;
 
-fn pointer_at_submenu(ctx: &egui::Context, menu_id: egui::Id) -> bool {
-    use egui::containers::menu::MenuState;
-
-    let submenu = MenuState::from_id(ctx, menu_id, |state| state.open_item);
-    submenu
-        .and_then(|id| ctx.read_response(id))
-        .zip(ctx.read_response(menu_id))
-        .is_some_and(|(submenu, menu)| {
-            let area = menu.rect.union(submenu.rect);
-            ctx.pointer_hover_pos()
-                .is_some_and(|pos| area.contains(pos))
-        })
-}
-
 pub(crate) fn submenu<R>(
     ui: &mut Ui,
     icon: Icon,
     label: &str,
     content: impl FnOnce(&mut Ui) -> R,
 ) -> Option<R> {
-    let row = menu_button(ui, icon, label, true, "›");
+    use egui::containers::menu::SubMenu;
+    let mut row = menu_button(ui, icon, label, true, "›");
+    // Give tall submenus space to open on the left. Otherwise egui falls back to
+    // the right and clamps them over the parent menu on short windows.
+    let screen = ui.ctx().content_rect();
+    let id = SubMenu::id_from_widget_id(row.id);
+    if let Some(size) = egui::Popup::from_response(&row).id(id).get_expected_size()
+        && row.rect.right() + size.x > screen.right()
+    {
+        let margin = egui::Frame::menu(ui.style()).total_margin().sum().y * 0.5;
+        let top = (screen.bottom() - size.y - 1.).max(screen.top());
+        row.interact_rect.min.y = row.interact_rect.top().min(top + margin);
+    }
     let config = egui::containers::menu::MenuConfig::new().style(theme::menu_style);
-    egui::containers::menu::SubMenu::new()
+    SubMenu::new()
         .config(config)
         .show(ui, &row, |ui| {
             ui.set_width(COMPACT_MENU_WIDTH);
@@ -696,6 +713,31 @@ fn edit_panel(
     action.or_else(|| tools.bediz.show(ui, canvas.angle))
 }
 
+/// A stack of photographs with a check badge, shared by the library and menus.
+pub(crate) fn paint_picks(painter: &Painter, rect: Rect, ink: Color32) {
+    let scale = rect.size().min_elem() / 20.;
+    let at = |x, y| rect.center() + vec2(x, y) * scale;
+    let stroke = Stroke::new(1.5 * scale, ink);
+    painter.line(
+        vec![at(-9., 3.), at(-9., -6.5), at(-7.5, -8.), at(4., -8.)],
+        stroke,
+    );
+    painter.rect_stroke(
+        Rect::from_min_max(at(-6., -5.), at(7.5, 6.)),
+        2,
+        stroke,
+        StrokeKind::Middle,
+    );
+    painter.circle_filled(at(3.5, -1.8), 1.25 * scale, ink);
+    painter.line(vec![at(-5.7, 4.), at(-1.8, 0.), at(2.5, 4.3)], stroke);
+    let surface = painter.ctx().style().visuals.window_fill;
+    painter.circle_filled(at(5.2, 5.), 4.8 * scale, ink);
+    painter.line(
+        vec![at(2.9, 5.), at(4.6, 6.7), at(7.6, 3.3)],
+        Stroke::new(1.55 * scale, surface),
+    );
+}
+
 impl Icon {
     fn ink(self, ui: &Ui) -> Color32 {
         let (light, dark) = match self {
@@ -706,7 +748,8 @@ impl Icon {
             | Self::Save
             | Self::SaveAs => ([130, 77, 14], [255, 193, 106]),
             Self::Trash => ([155, 55, 55], [247, 158, 158]),
-            Self::ZoomOut
+            Self::Picks
+            | Self::ZoomOut
             | Self::ZoomIn
             | Self::Fit
             | Self::Actual
@@ -714,7 +757,7 @@ impl Icon {
             | Self::Print
             | Self::Play
             | Self::Stop => ([10, 108, 106], [116, 229, 215]),
-            Self::Previous | Self::Next | Self::More | Self::Settings => {
+            Self::Previous | Self::Next | Self::Settings | Self::Menu => {
                 ([58, 78, 123], [170, 190, 235])
             }
             Self::Rotate
@@ -784,6 +827,11 @@ impl Icon {
                 line(&[(9.2, 12.5), (15.5, 12.5)]);
                 line(&[(9.2, 16.5), (15.5, 16.5)]);
             }
+            Self::Picks => paint_picks(
+                painter,
+                Rect::from_center_size(center, Vec2::splat(20.)),
+                ink,
+            ),
             Self::OpenImage => {
                 outline(3.5, 4.5, 20.5, 19.5);
                 dot(8.5, 9., 1.5);
@@ -858,10 +906,11 @@ impl Icon {
                     ink,
                 );
             }
-            Self::More => {
-                dot(5., 12., 1.45);
-                dot(12., 12., 1.45);
-                dot(19., 12., 1.45);
+            Self::Menu => {
+                for offset in [-5.5, 0., 5.5] {
+                    let start = center + vec2(-9., offset);
+                    painter.line_segment([start, start + vec2(18., 0.)], Stroke::new(1.9_f32, ink));
+                }
             }
             Self::Previous => line(&[(14.3, 5.8), (8.1, 12.), (14.3, 18.2)]),
             Self::Next => line(&[(9.7, 5.8), (15.9, 12.), (9.7, 18.2)]),
@@ -1051,7 +1100,7 @@ mod tests {
             egui::TextureOptions::LINEAR,
         );
         let groups: [&[Icon]; 4] = [
-            &[Icon::More, Icon::FolderPane],
+            &[Icon::FolderPane],
             &[Icon::Previous, Icon::Next],
             &[
                 Icon::ZoomOut,
@@ -1070,7 +1119,9 @@ mod tests {
             egui::CentralPanel::default().show(ctx, |ui| {
                 row(ui, |ui| {
                     let edge = ui.max_rect().right();
-                    let logo = brand(ui, &texture).rect.center().y;
+                    let logo = brand(ui, &texture);
+                    assert!(!logo.sense.senses_click() && !logo.sense.is_focusable());
+                    let logo = logo.rect.center().y;
                     for tools in groups {
                         group(ui, |ui| {
                             for icon in tools.iter().copied() {
@@ -1084,13 +1135,16 @@ mod tests {
                             }
                         });
                     }
+                    let menu = more_menu(ui, egui::RectAlign::BOTTOM_END, |_| {}).rect;
+                    assert!((menu.center().y - logo).abs() <= 0.5);
+                    assert!((menu.right() - edge).abs() <= 0.5);
                 });
             });
         });
     }
 
     #[test]
-    fn more_tools_actions_are_clickable_after_opening_on_hover_or_keyboard() {
+    fn hamburger_shows_a_short_tip_and_opens_more_tools_by_click_or_keyboard() {
         let ctx = egui::Context::default();
         let mut opened = 0;
         let mut frame = |time, events, focus| {
@@ -1104,15 +1158,17 @@ mod tests {
                 },
                 |ctx| {
                     egui::TopBottomPanel::top("more-test").show(ctx, |ui| {
-                        let more = more_menu(ui, |ui| {
-                            if menu_item(ui, Icon::OpenImage, "Open Image…", true, "") {
-                                opened += 1;
+                        row(ui, |ui| {
+                            let more = more_menu(ui, egui::RectAlign::BOTTOM_END, |ui| {
+                                if menu_item(ui, Icon::OpenImage, "Open Image…", true, "") {
+                                    opened += 1;
+                                }
+                            });
+                            anchor = more.rect;
+                            if focus {
+                                more.request_focus();
                             }
-                        });
-                        anchor = more.rect;
-                        if focus {
-                            more.request_focus();
-                        }
+                        })
                     });
                 },
             );
@@ -1122,7 +1178,11 @@ mod tests {
                 }
                 _ => None,
             });
-            (anchor.center(), item)
+            let tip = output
+                .shapes
+                .iter()
+                .any(|s| matches!(&s.shape, Shape::Text(t) if t.galley.job.text=="More Tools"));
+            (anchor.center(), item, tip)
         };
         let click = |pos, pressed| egui::Event::PointerButton {
             pos,
@@ -1131,13 +1191,17 @@ mod tests {
             modifiers: egui::Modifiers::NONE,
         };
 
-        let (more, item) = frame(0., vec![], false);
+        let (more, item, _) = frame(0., vec![], false);
         assert!(item.is_none());
         frame(0.2, vec![egui::Event::PointerMoved(more)], false);
         frame(0.9, vec![], false);
-        let item = frame(1., vec![], false)
+        let (_, item, tip) = frame(1., vec![], false);
+        assert!(tip && item.is_none());
+        frame(1.01, vec![click(more, true)], false);
+        frame(1.02, vec![click(more, false)], false);
+        let item = frame(1.05, vec![], false)
             .1
-            .expect("More Tools menu on hover");
+            .expect("hamburger opens More Tools");
         frame(1.1, vec![egui::Event::PointerMoved(item)], false);
         frame(1.2, vec![click(item, true)], false);
         frame(1.25, vec![click(item, false)], true);

@@ -472,7 +472,7 @@ Create collages with 2–9 photos	用 2 至 9 张照片制作拼图
 12 layouts and 8 themes	12 种布局和 8 种主题
 7 new photo filters	7 款新照片滤镜
 Crop to 4:5 or 9:16	裁剪为 4:5 或 9:16
-All Picks	全部精选
+Open Picks	打开精选
 No Picks yet	暂无精选照片
 Paste image	粘贴图像
 Clipboard image	剪贴板图像
@@ -482,3 +482,27 @@ Select all	全选
 Clear selection	取消选择
 Select multiple photos	选择多张照片
 Batch filters	批量滤镜
+Photo order	照片顺序
+Move earlier	前移
+Move later	后移
+Replace photo…	替换照片…
+Drag thumbnails to reorder. Use ← and → to change templates.	拖动缩略图调整顺序。用 ← 和 → 切换模板。
+Save Collage Project…	保存拼贴项目…
+Open Collage Project…	打开拼贴项目…
+Includes full-resolution photos and their metadata.	包含原始分辨率的照片及其元数据。
+This collage project is damaged or unsupported.	此拼贴项目已损坏或不受支持。
+The project changed on disk. Save a copy with a new name.	磁盘上的项目已更改。请使用新名称保存副本。
+Choose a .seyir filename.	请选择扩展名为 .seyir 的文件名。
+Show in Grid	在网格中显示
+Remove from Picks	从精选中移除
+Press P while viewing a photo to add it here.	查看照片时按 P 即可将其添加到这里。
+Folder Library	文件夹库
+Folder Covers	文件夹封面
+Split View	分栏视图
+Sort by name	按名称排序
+Pin to top	置顶
+Unpin	取消置顶
+Open folder	打开文件夹
+Removed from Favourites	已从收藏夹移除
+Folder unavailable	文件夹不可用
+See all	查看全部

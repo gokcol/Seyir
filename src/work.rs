@@ -214,6 +214,15 @@ pub fn scan_folder(
         return Ok(entries);
     }
     crate::archive::leave();
+    scan_directory(path, order, cancelled)
+}
+
+// An independent preview of a favourite must not evict the open archive.
+pub(crate) fn scan_directory(
+    path: &Path,
+    order: Sort,
+    cancelled: impl Fn() -> bool,
+) -> Result<Vec<Entry>, String> {
     let folders = fs::read_dir(path).map_err(|error| format!("Cannot open folder: {error}"))?;
     let mut entries = Vec::new();
     for entry in folders.flatten() {

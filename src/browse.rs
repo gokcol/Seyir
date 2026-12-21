@@ -122,9 +122,7 @@ impl Scope {
         self.all_picks || self.selection.is_some() || self.filter != Filter::default()
     }
     pub(super) fn label(&self) -> &'static str {
-        if self.all_picks {
-            "All Picks"
-        } else if self.filter.picks {
+        if self.all_picks || self.filter.picks {
             "Picks"
         } else if self.filter != Filter::default() {
             "Filter"
@@ -214,6 +212,7 @@ pub(super) type Scan = (u64, PathBuf, work::Sort, Scope, Arc<HashSet<PathBuf>>);
 pub(super) struct Browse {
     pub(super) scope: Scope,
     pub(super) picks: Arc<HashSet<PathBuf>>,
+    pub(super) panel_selection: crate::gallery::Selection,
     pub(super) draft: Option<Filter>,
     store: Option<PathBuf>,
     pub(super) checked: Option<Instant>,
@@ -401,13 +400,14 @@ impl Viewer {
         self.end_review();
         self.tools.grid = None;
         if self.browse.scope.all_picks != scope.all_picks {
+            self.browse.panel_selection.clear();
             self.entries.clear();
             self.browse.has_picks = false;
         }
         self.browse.scope = scope;
         self.reference = None;
         if self.browse.scope.all_picks {
-            self.favourites.showing_saved = false;
+            self.favourites.return_to_browse();
             #[cfg(mac_app_store)]
             for pick in self.browse.picks.iter() {
                 self.store.access.restore(pick);
@@ -666,7 +666,7 @@ impl Viewer {
     }
     pub(super) fn picks_menu(&mut self, ui: &mut egui::Ui) {
         use crate::chrome::{Icon, menu_item, submenu};
-        submenu(ui, Icon::OpenFolder, "Picks", |ui| {
+        submenu(ui, Icon::Picks, "Picks", |ui| {
             ui.set_min_width(192.);
             if menu_item(
                 ui,
@@ -679,7 +679,7 @@ impl Viewer {
             }
             if menu_item(
                 ui,
-                Icon::OpenFolder,
+                Icon::Picks,
                 if self.browse.scope.filter.picks || self.browse.scope.all_picks {
                     "Show All"
                 } else {
@@ -692,8 +692,8 @@ impl Viewer {
             }
             if menu_item(
                 ui,
-                Icon::OpenFolder,
-                "All Picks",
+                Icon::Picks,
+                "Open Picks",
                 !self.browse.picks.is_empty(),
                 "",
             ) {
@@ -814,9 +814,9 @@ mod tests {
         v.browser = false;
         press(&ctx, &mut v, Key::ArrowUp, Modifiers::NONE);
         v.browser = true;
-        v.favourites.showing_saved = true;
+        v.favourites.all_open = true;
         press(&ctx, &mut v, Key::ArrowUp, Modifiers::NONE);
-        v.favourites.showing_saved = false;
+        v.favourites.return_to_browse();
         v.start_folder_find();
         press(&ctx, &mut v, Key::ArrowUp, Modifiers::NONE);
         assert_eq!(v.image_request, request);

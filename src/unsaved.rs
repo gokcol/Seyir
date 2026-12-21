@@ -108,6 +108,9 @@ impl Viewer {
 
     pub(super) fn finish_preview_exit(&mut self, ctx: &egui::Context, quit: bool) {
         self.preview_exit = None;
+        if !quit && self.continue_project_open(ctx) {
+            return;
+        }
         self.light_color = None;
         self.crop = None;
         self.export = None;
@@ -169,7 +172,7 @@ impl Viewer {
                 ui.add_space(12.);
                 ui.horizontal_wrapped(|ui| {
                     let (icon, label) = if collage {
-                        (Glyph::Export, "Save As…")
+                        (Glyph::Save, super::collage::SAVE_PROJECT)
                     } else {
                         (Glyph::Check, "Apply")
                     };

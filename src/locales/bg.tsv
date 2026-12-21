@@ -472,7 +472,7 @@ Create collages with 2–9 photos	Създайте колаж от 2 до 9 сн
 12 layouts and 8 themes	12 оформления и 8 теми
 7 new photo filters	7 нови фотофилтъра
 Crop to 4:5 or 9:16	Изрязване във формат 4:5 или 9:16
-All Picks	Всички избрани
+Open Picks	Отвори избраните
 No Picks yet	Още няма избрани снимки
 Paste image	Поставяне на изображение
 Clipboard image	Изображение от клипборда
@@ -482,3 +482,27 @@ Select all	Избери всички
 Clear selection	Изчисти избора
 Select multiple photos	Избор на няколко снимки
 Batch filters	Филтри за група снимки
+Photo order	Ред на снимките
+Move earlier	Премести напред
+Move later	Премести назад
+Replace photo…	Замени снимката…
+Drag thumbnails to reorder. Use ← and → to change templates.	Плъзнете миниатюрите за пренареждане. С ← и → сменяте шаблона.
+Save Collage Project…	Запазване на проект за колаж…
+Open Collage Project…	Отваряне на проект за колаж…
+Includes full-resolution photos and their metadata.	Включва снимките в пълна резолюция и метаданните им.
+This collage project is damaged or unsupported.	Проектът за колаж е повреден или не се поддържа.
+The project changed on disk. Save a copy with a new name.	Проектът е променен на диска. Запазете копие с ново име.
+Choose a .seyir filename.	Изберете име на файл с разширение .seyir.
+Show in Grid	Покажи в мрежа
+Remove from Picks	Премахни от избраните
+Press P while viewing a photo to add it here.	Натиснете P, докато разглеждате снимка, за да я добавите тук.
+Folder Library	Библиотека с папки
+Folder Covers	Корици на папките
+Split View	Разделен изглед
+Sort by name	Сортиране по име
+Pin to top	Закачи най-отгоре
+Unpin	Откачи
+Open folder	Отвори папката
+Removed from Favourites	Премахнато от любими
+Folder unavailable	Папката не е достъпна
+See all	Виж всички

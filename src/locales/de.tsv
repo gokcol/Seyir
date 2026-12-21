@@ -472,7 +472,7 @@ Create collages with 2–9 photos	Collagen aus 2–9 Fotos erstellen
 12 layouts and 8 themes	12 Layouts und 8 Designs
 7 new photo filters	7 neue Fotofilter
 Crop to 4:5 or 9:16	Auf 4:5 oder 9:16 zuschneiden
-All Picks	Alle Markierten
+Open Picks	Auswahl öffnen
 No Picks yet	Noch keine Fotos markiert
 Paste image	Bild einfügen
 Clipboard image	Bild aus der Zwischenablage
@@ -482,3 +482,27 @@ Select all	Alle auswählen
 Clear selection	Auswahl aufheben
 Select multiple photos	Mehrere Fotos auswählen
 Batch filters	Filter für mehrere Fotos
+Photo order	Fotoreihenfolge
+Move earlier	Nach vorne
+Move later	Nach hinten
+Replace photo…	Foto ersetzen…
+Drag thumbnails to reorder. Use ← and → to change templates.	Vorschaubilder zum Sortieren ziehen. Mit ← und → die Vorlage wechseln.
+Save Collage Project…	Collage-Projekt sichern…
+Open Collage Project…	Collage-Projekt öffnen…
+Includes full-resolution photos and their metadata.	Enthält Fotos in voller Auflösung und ihre Metadaten.
+This collage project is damaged or unsupported.	Dieses Collage-Projekt ist beschädigt oder wird nicht unterstützt.
+The project changed on disk. Save a copy with a new name.	Das Projekt wurde auf dem Datenträger geändert. Sichere eine Kopie unter einem neuen Namen.
+Choose a .seyir filename.	Wähle einen Dateinamen mit der Endung .seyir.
+Show in Grid	Im Raster anzeigen
+Remove from Picks	Aus der Auswahl entfernen
+Press P while viewing a photo to add it here.	Drücke beim Betrachten eines Fotos P, um es hier hinzuzufügen.
+Folder Library	Ordnerbibliothek
+Folder Covers	Ordnervorschau
+Split View	Geteilte Ansicht
+Sort by name	Nach Namen sortieren
+Pin to top	Oben anheften
+Unpin	Loslösen
+Open folder	Ordner öffnen
+Removed from Favourites	Aus Favoriten entfernt
+Folder unavailable	Ordner nicht verfügbar
+See all	Alle anzeigen

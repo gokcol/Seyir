@@ -9,10 +9,11 @@ use unicode_normalization::UnicodeNormalization;
 
 #[path = "selection_actions.rs"]
 mod actions;
-use actions::Action;
+pub(super) use actions::Action;
 
 pub(super) struct Grid {
     pub(super) selection: gallery::Selection,
+    pub(super) choosing_collage: bool,
     pub(super) scope: Scope,
     selection_state: Option<(bool, bool)>,
     sort: Sort,
@@ -110,6 +111,7 @@ impl Viewer {
         self.end_review();
         self.tools.grid = Some(Grid {
             selection: Default::default(),
+            choosing_collage: false,
             selection_state: None,
             scope: self.browse.scope.clone(),
             sort: self.sort,
@@ -192,7 +194,7 @@ impl Viewer {
                     if !self.browse.scope.all_picks
                         && ui
                             .add(
-                                ActionButton::new(Glyph::Check, "Picks")
+                                ActionButton::new(Glyph::Picks, "Picks")
                                     .toggle(self.browse.scope.filter.picks),
                             )
                             .clicked()
@@ -281,13 +283,17 @@ impl Viewer {
                         collage = ui
                             .add_enabled(
                                 enabled,
-                                ActionButton::new(Glyph::Grid, super::collage::CREATE),
+                                ActionButton::new(Glyph::Collage, super::collage::CREATE),
                             )
                             .clicked();
                     } else {
                         ui.strong(format!(
                             "{} · {}",
-                            tr("Selection"),
+                            tr(if grid.choosing_collage {
+                                super::collage::CHOOSE
+                            } else {
+                                "Selection"
+                            }),
                             grid.selection.indices.len()
                         ));
                         if ui

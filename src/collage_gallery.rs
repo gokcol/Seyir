@@ -62,6 +62,7 @@ impl Editor {
             photos.rotate_left(1);
         }
         self.selected = photos.iter().position(|p| p.path == selected).unwrap();
+        self.selection = Default::default();
         self.reframing = false;
         self.dragged = None;
     }
@@ -86,6 +87,7 @@ impl Editor {
             })
             .unwrap_or(0);
         to.push(previous);
+        self.selection = Default::default();
         self.dragged = None;
         self.reframing = false;
         self.message = None;

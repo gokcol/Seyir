@@ -472,7 +472,7 @@ Create collages with 2–9 photos	사진 2~9장으로 콜라주 만들기
 12 layouts and 8 themes	레이아웃 12개와 테마 8개
 7 new photo filters	새 사진 필터 7개
 Crop to 4:5 or 9:16	4:5 또는 9:16 비율로 자르기
-All Picks	선택한 사진 전체
+Open Picks	선택한 사진 열기
 No Picks yet	아직 선택한 사진이 없습니다
 Paste image	이미지 붙여넣기
 Clipboard image	클립보드 이미지
@@ -482,3 +482,27 @@ Select all	모두 선택
 Clear selection	선택 해제
 Select multiple photos	사진 여러 장 선택
 Batch filters	필터 일괄 적용
+Photo order	사진 순서
+Move earlier	앞으로 이동
+Move later	뒤로 이동
+Replace photo…	사진 교체…
+Drag thumbnails to reorder. Use ← and → to change templates.	썸네일을 드래그하여 순서를 변경하세요. ← 및 → 키로 템플릿을 변경하세요.
+Save Collage Project…	콜라주 프로젝트 저장…
+Open Collage Project…	콜라주 프로젝트 열기…
+Includes full-resolution photos and their metadata.	원본 해상도 사진과 메타데이터가 포함됩니다.
+This collage project is damaged or unsupported.	손상되었거나 지원하지 않는 콜라주 프로젝트입니다.
+The project changed on disk. Save a copy with a new name.	디스크의 프로젝트가 변경되었습니다. 새 이름으로 사본을 저장하세요.
+Choose a .seyir filename.	확장자가 .seyir인 파일 이름을 선택하세요.
+Show in Grid	그리드로 보기
+Remove from Picks	선택 목록에서 제거
+Press P while viewing a photo to add it here.	사진을 보는 중에 P를 누르면 여기에 추가됩니다.
+Folder Library	폴더 라이브러리
+Folder Covers	폴더 표지
+Split View	분할 보기
+Sort by name	이름순 정렬
+Pin to top	맨 위에 고정
+Unpin	고정 해제
+Open folder	폴더 열기
+Removed from Favourites	즐겨찾기에서 제거됨
+Folder unavailable	폴더를 사용할 수 없습니다
+See all	모두 보기

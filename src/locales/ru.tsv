@@ -472,7 +472,7 @@ Create collages with 2–9 photos	Создавайте коллажи из 2–9
 12 layouts and 8 themes	12 макетов и 8 тем
 7 new photo filters	7 новых фотофильтров
 Crop to 4:5 or 9:16	Кадрирование в формате 4:5 или 9:16
-All Picks	Все отобранные
+Open Picks	Открыть отобранные
 No Picks yet	Пока нет отобранных фото
 Paste image	Вставить изображение
 Clipboard image	Изображение из буфера обмена
@@ -482,3 +482,27 @@ Select all	Выбрать всё
 Clear selection	Снять выделение
 Select multiple photos	Выбор нескольких фотографий
 Batch filters	Пакетные фильтры
+Photo order	Порядок фото
+Move earlier	Переместить ближе к началу
+Move later	Переместить ближе к концу
+Replace photo…	Заменить фото…
+Drag thumbnails to reorder. Use ← and → to change templates.	Перетащите миниатюры для изменения порядка. Клавиши ← и → меняют шаблон.
+Save Collage Project…	Сохранить проект коллажа…
+Open Collage Project…	Открыть проект коллажа…
+Includes full-resolution photos and their metadata.	Включает фотографии в полном разрешении и их метаданные.
+This collage project is damaged or unsupported.	Проект коллажа повреждён или не поддерживается.
+The project changed on disk. Save a copy with a new name.	Проект на диске изменился. Сохраните копию под новым именем.
+Choose a .seyir filename.	Выберите имя файла с расширением .seyir.
+Show in Grid	Показать сеткой
+Remove from Picks	Убрать из отобранных
+Press P while viewing a photo to add it here.	Нажмите P при просмотре фотографии, чтобы добавить её сюда.
+Folder Library	Библиотека папок
+Folder Covers	Обложки папок
+Split View	Разделённый вид
+Sort by name	По имени
+Pin to top	Закрепить вверху
+Unpin	Открепить
+Open folder	Открыть папку
+Removed from Favourites	Удалено из избранного
+Folder unavailable	Папка недоступна
+See all	Показать все

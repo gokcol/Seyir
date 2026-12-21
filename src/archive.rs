@@ -30,7 +30,7 @@ pub(crate) fn source(path: &Path) -> &Path {
 
 // Limit work even before the ZIP library can report the number of entries.
 // Once indexing finishes, the separate per-image limit applies to each read.
-struct Source {
+pub(crate) struct Source {
     file: BufReader<File>,
     indexing: Arc<AtomicBool>,
     remaining: usize,
@@ -55,6 +55,17 @@ impl Seek for Source {
     fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
         self.file.seek(pos)
     }
+}
+
+pub(crate) fn open_zip(file: File) -> zip::result::ZipResult<ZipArchive<Source>> {
+    let indexing = Arc::new(AtomicBool::new(true));
+    let zip = ZipArchive::new(Source {
+        file: BufReader::new(file),
+        indexing: indexing.clone(),
+        remaining: 32 * 1024 * 1024,
+    })?;
+    indexing.store(false, Ordering::Relaxed);
+    Ok(zip)
 }
 
 fn modified(date: zip::DateTime) -> Option<SystemTime> {
@@ -93,14 +104,7 @@ impl Catalog {
         if !meta.is_file() || meta.len() > 4 * 1024 * 1024 * 1024 {
             return Err("Choose a ZIP or CBZ up to 4 GiB.".into());
         }
-        let indexing = Arc::new(AtomicBool::new(true));
-        let zip = ZipArchive::new(Source {
-            file: BufReader::new(file),
-            indexing: indexing.clone(),
-            remaining: 32 * 1024 * 1024,
-        })
-        .map_err(|e| format!("Cannot open ZIP: {e}"))?;
-        indexing.store(false, Ordering::Relaxed);
+        let zip = open_zip(file).map_err(|e| format!("Cannot open ZIP: {e}"))?;
         if zip.len() > MAX_ENTRIES {
             return Err("Too many files in this ZIP.".into());
         }

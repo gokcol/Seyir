@@ -1,4 +1,4 @@
-//! A temporary composition. The viewer keeps its current file, picks and edit history.
+//! An editable composition. The viewer keeps its current file, picks and edit history.
 use super::{
     Latest, PickKind, Picker, PreviewExit, Viewer,
     light_color::{Adjustments, preset_label},
@@ -13,11 +13,15 @@ use std::{collections::HashMap, path::PathBuf, sync::mpsc};
 
 #[path = "collage_gallery.rs"]
 mod gallery;
+#[path = "collage_photos.rs"]
+mod photos;
+#[path = "collage_project.rs"]
+mod project;
 #[path = "collage_render.rs"]
 mod render;
 use render::{Template, Theme};
 
-const LIMIT: usize = 9;
+pub(super) const LIMIT: usize = 9;
 const RATIOS: [(u32, u32); 8] = [
     (1, 1),
     (4, 5),
@@ -29,11 +33,14 @@ const RATIOS: [(u32, u32); 8] = [
     (3, 4),
 ];
 const OUTPUT_EDGES: [u32; 3] = [1200, 2400, 3600];
+pub(super) const OPEN_PROJECT: &str = "Open Collage Project…";
+pub(super) const SAVE_PROJECT: &str = "Save Collage Project…";
 pub(super) const CREATE: &str = "Create Collage…";
-const CHOOSE: &str = "Choose 2–9 photos";
+pub(super) const CHOOSE: &str = "Choose 2–9 photos";
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Photo {
+    #[serde(serialize_with = "project::photo_name")]
     path: PathBuf,
     focus: Vec2,
     zoom: f32,
@@ -48,7 +55,10 @@ impl Photo {
     }
 }
 
-#[derive(Clone, PartialEq)]
+// Names refer to the built-in palette, never borrowed project data.
+type FilterName = &'static str;
+
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Plan {
     photos: Vec<Photo>,
     template: Template,
@@ -59,7 +69,8 @@ struct Plan {
     corners: u32,
     ratio: (u32, u32),
     long_edge: u32,
-    filter: Option<&'static str>,
+    #[serde(deserialize_with = "project::read_filter")]
+    filter: Option<FilterName>,
     strength: i32,
     title: String,
 }
@@ -230,6 +241,12 @@ fn previews(ctx: &egui::Context) -> (Latest<Request>, mpsc::Receiver<Preview>) {
     (worker, rx)
 }
 
+enum Completed {
+    Image(PathBuf),
+    Saved(project::Document),
+    Opened(project::Opened),
+}
+
 pub(super) struct Editor {
     plan: Plan,
     baseline: Plan,
@@ -241,10 +258,16 @@ pub(super) struct Editor {
     replies: mpsc::Receiver<Preview>,
     preview: Option<Preview>,
     selected: usize,
+    selection: photos::Selection,
+    focused_slider: Option<egui::Id>,
     reframing: bool,
     dragged: Option<usize>,
     jpeg: bool,
-    saving: Option<mpsc::Receiver<Result<PathBuf, String>>>,
+    document: Option<project::Document>,
+    // Kept for the lifetime of the undo stack, even after removing photos.
+    sources: Option<tempfile::TempDir>,
+    open_after_close: Option<PathBuf>,
+    task: Option<mpsc::Receiver<Result<Completed, String>>>,
     message: Option<Result<String, String>>,
 }
 
@@ -253,7 +276,11 @@ enum Action {
     #[default]
     None,
     Add,
+    Replace,
     Save,
+    Project,
+    Update,
+    Open,
     Close,
 }
 
@@ -273,10 +300,15 @@ impl Editor {
             replies,
             preview: None,
             selected: 0,
+            selection: Default::default(),
+            focused_slider: None,
             reframing: false,
             dragged: None,
             jpeg: false,
-            saving: None,
+            document: None,
+            sources: None,
+            open_after_close: None,
+            task: None,
             message: (!all).then(|| Err(tr("Only the first 9 photos were added.").into())),
         }
     }
@@ -292,36 +324,75 @@ impl Editor {
                 self.preview = Some(ready);
             }
         }
-        if let Some(rx) = &self.saving {
+        if let Some(rx) = &self.task {
             let result = match rx.try_recv() {
                 Ok(r) => r,
                 Err(mpsc::TryRecvError::Empty) => return,
                 Err(mpsc::TryRecvError::Disconnected) => Err("Could not save image".into()),
             };
-            self.saving = None;
-            if result.is_ok() {
-                self.baseline = self.plan.clone();
-            }
-            self.message = Some(
-                result
-                    .map(|p| format!("{} · {}", tr("Saved"), super::path_name(&p)))
-                    .map_err(|e| tr(&e).to_owned()),
-            );
+            self.task = None;
+            let saved = match result {
+                Ok(Completed::Opened(opened)) => {
+                    self.plan = opened.plan;
+                    self.baseline = self.plan.clone();
+                    self.jpeg = opened.document.jpeg;
+                    self.document = Some(opened.document);
+                    self.history = Default::default();
+                    self.sources = Some(opened.sources);
+                    self.select_one(0);
+                    self.strip_view = None;
+                    self.gallery = false;
+                    self.preview = None;
+                    self.message = None;
+                    self.sync();
+                    return;
+                }
+                Ok(Completed::Image(path)) => {
+                    // A flat export cannot stand in for an updated project.
+                    if self.document.is_none() {
+                        self.baseline = self.plan.clone();
+                    }
+                    path
+                }
+                Ok(Completed::Saved(document)) => {
+                    self.baseline = self.plan.clone();
+                    let path = document.path.clone();
+                    self.document = Some(document);
+                    path
+                }
+                Err(e) => {
+                    self.message = Some(Err(tr(&e).to_owned()));
+                    return;
+                }
+            };
+            self.message = Some(Ok(format!(
+                "{} · {}",
+                tr("Saved"),
+                super::path_name(&saved)
+            )));
         }
     }
     pub(super) fn saving(&self) -> bool {
-        self.saving.is_some()
+        self.task.is_some()
     }
 
     fn busy(&self) -> bool {
-        self.saving.is_some()
+        self.task.is_some()
             || self
                 .preview
                 .as_ref()
                 .is_none_or(|p| !p.complete || Some(&p.request) != self.pending.as_ref())
     }
+    fn changed(&self) -> bool {
+        self.plan != self.baseline || self.document.as_ref().is_some_and(|d| self.jpeg != d.jpeg)
+    }
+
     fn ready(&self) -> bool {
-        self.plan.photos.len() >= 2
+        self.plan.photos.len() >= 2 && self.project_ready()
+    }
+
+    fn project_ready(&self) -> bool {
+        !self.plan.photos.is_empty()
             && !self.busy()
             && self.preview.as_ref().is_some_and(|p| p.error.is_none())
     }
@@ -343,13 +414,46 @@ impl Editor {
         if path.extension().is_none() {
             path.set_extension(if self.jpeg { "jpg" } else { "png" });
         }
-        let (tx, rx) = mpsc::channel();
-        self.saving = Some(rx);
-        self.message = None;
         let plan = self.plan.clone();
+        self.start(ctx, move || {
+            plan.save(&path).map(|()| Completed::Image(path))
+        });
+    }
+
+    pub(super) fn save_project(&mut self, ctx: &egui::Context, mut path: PathBuf) {
+        if !self.project_ready() {
+            return;
+        }
+        if path.extension().is_none() {
+            path.set_extension("seyir");
+        }
+        let expected = self
+            .document
+            .as_ref()
+            .filter(|d| d.path == path)
+            .map(|d| d.revision.clone());
+        let plan = self.plan.clone();
+        let jpeg = self.jpeg;
+        self.start(ctx, move || {
+            project::save(path, plan, jpeg, expected).map(Completed::Saved)
+        });
+    }
+
+    fn load_project(&mut self, ctx: &egui::Context, path: PathBuf) {
+        self.start(ctx, move || project::open(path).map(Completed::Opened));
+    }
+
+    fn start(
+        &mut self,
+        ctx: &egui::Context,
+        job: impl FnOnce() -> Result<Completed, String> + Send + 'static,
+    ) {
+        let (tx, rx) = mpsc::channel();
+        self.task = Some(rx);
+        self.message = None;
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(plan.save(&path).map(|()| path));
+            let _ = tx.send(job());
             ctx.request_repaint();
         });
     }
@@ -440,20 +544,13 @@ impl Editor {
                 }
                 continue;
             }
-            if response.double_clicked() {
-                self.reframing = !(self.selected == i && self.reframing);
-                self.selected = i;
-            } else if response.clicked() {
-                if self.selected != i {
-                    self.reframing = false;
-                }
-                self.selected = i;
+            if response.clicked() {
+                self.photo_click(i, &response);
             }
             if response.drag_started() {
-                if self.selected != i {
-                    self.reframing = false;
-                }
-                self.selected = i;
+                let pan = self.selected == i && self.reframing;
+                self.select_one(i);
+                self.reframing = pan;
                 self.dragged = Some(i);
             }
             if response.dragged()
@@ -474,7 +571,7 @@ impl Editor {
                 self.dragged = None;
             }
             let over = target == Some(i) && self.dragged.is_some();
-            if over || response.hovered() || self.selected == i && self.reframing {
+            if over || response.hovered() || self.marked(i) {
                 let corners = self.rounding(self.plan.template, rect);
                 ui.painter()
                     .rect_stroke(rect, corners, (3., Color32::WHITE), StrokeKind::Inside);
@@ -503,8 +600,39 @@ impl Editor {
             egui::Image::new(tex).corner_radius(4).paint_at(ui, rect);
         }
     }
-    fn settings(&mut self, ui: &mut Ui, was_reframing: bool) {
+    fn settings(&mut self, ui: &mut Ui, was_reframing: bool, action: &mut Action) {
         ui.spacing_mut().item_spacing = vec2(6., 6.);
+        self.focused_slider = None;
+        self.photo_controls(ui, action);
+        if self.reframing {
+            let photo = &mut self.plan.photos[self.selected];
+            let zoom = ui.horizontal(|ui| {
+                ui.label(tr("Zoom"));
+                let width = (ui.available_width() - 44.).max(40.);
+                let slider = theme::adjustment_slider(
+                    ui,
+                    egui::Slider::new(&mut photo.zoom, 1.0..=4.0).show_value(false),
+                    width,
+                );
+                if slider.has_focus() {
+                    self.focused_slider = Some(slider.id);
+                }
+                if ui
+                    .add(ActionButton::new(Glyph::Refresh, "Reset").compact(true))
+                    .on_hover_text(tr("Reset"))
+                    .clicked()
+                {
+                    photo.zoom = 1.;
+                    photo.focus = Vec2::splat(0.5);
+                }
+            });
+            if !was_reframing {
+                zoom.response.scroll_to_me(Some(egui::Align::BOTTOM));
+            }
+        }
+        if !self.plan.photos.is_empty() {
+            ui.separator();
+        }
         ui.horizontal(|ui| {
             ui.strong(tr("Aspect ratio"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -596,12 +724,15 @@ impl Editor {
                     .add_sized(vec2(68., 18.), egui::Label::new(text).truncate())
                     .on_hover_text(text);
                 let width = (ui.available_width() - 6.).max(45.);
-                theme::adjustment_slider(
+                let slider = theme::adjustment_slider(
                     ui,
                     egui::Slider::new(value, 0..=max).show_value(false),
                     width,
                 )
                 .labelled_by(label.id);
+                if slider.has_focus() {
+                    self.focused_slider = Some(slider.id);
+                }
             });
         }
         ui.add(
@@ -628,71 +759,13 @@ impl Editor {
         });
         if self.plan.filter.is_some() {
             ui.label(tr("Strength"));
-            theme::adjustment_slider(
+            let slider = theme::adjustment_slider(
                 ui,
                 egui::Slider::new(&mut self.plan.strength, 0..=100).suffix("%"),
                 ui.available_width() - 62.,
             );
-        }
-        ui.separator();
-        if self.selected < self.plan.photos.len() {
-            let photo = &self.plan.photos[self.selected];
-            ui.horizontal(|ui| {
-                if let Some(texture) = self.texture(self.selected) {
-                    let side = Vec2::splat(28.);
-                    let (rect, _) = ui.allocate_exact_size(side, Sense::hover());
-                    let uv = photo.uv(texture.size_vec2(), side);
-                    egui::Image::new(texture)
-                        .uv(uv)
-                        .corner_radius(5)
-                        .paint_at(ui, rect);
-                }
-                let name = super::path_name(&photo.path);
-                ui.add(egui::Label::new(&name).truncate())
-                    .on_hover_text(name);
-            });
-            ui.horizontal(|ui| {
-                if ui
-                    .add(ActionButton::new(Glyph::Crop, "Reframe").toggle(self.reframing))
-                    .clicked()
-                {
-                    self.gallery = false;
-                    self.reframing ^= true;
-                }
-                if ui
-                    .add(ActionButton::new(Glyph::Close, "Remove from collage").compact(true))
-                    .on_hover_text(tr("Remove from collage"))
-                    .clicked()
-                {
-                    self.plan.photos.remove(self.selected);
-                    self.selected = self.selected.min(self.plan.photos.len().saturating_sub(1));
-                    self.reframing = false;
-                    self.dragged = None;
-                    self.message = None;
-                }
-            });
-            if self.reframing {
-                let photo = &mut self.plan.photos[self.selected];
-                let zoom = ui.horizontal(|ui| {
-                    ui.label(tr("Zoom"));
-                    let width = (ui.available_width() - 44.).max(40.);
-                    theme::adjustment_slider(
-                        ui,
-                        egui::Slider::new(&mut photo.zoom, 1.0..=4.0).show_value(false),
-                        width,
-                    );
-                    if ui
-                        .add(ActionButton::new(Glyph::Refresh, "Reset").compact(true))
-                        .on_hover_text(tr("Reset"))
-                        .clicked()
-                    {
-                        photo.zoom = 1.;
-                        photo.focus = Vec2::splat(0.5);
-                    }
-                });
-                if !was_reframing {
-                    zoom.response.scroll_to_me(Some(egui::Align::BOTTOM));
-                }
+            if slider.has_focus() {
+                self.focused_slider = Some(slider.id);
             }
         }
     }
@@ -703,19 +776,35 @@ impl Editor {
         let controls = if size.x < 735. { 208. } else { 235. };
         let height = size.y - 98.;
         let mut action = Action::None;
-        let locked = picker || self.saving.is_some();
+        let locked = picker || self.task.is_some() || confirming;
         let before = self.plan.clone();
         let mut replay = false;
-        let escape = !locked
-            && !confirming
-            && !egui::Popup::is_any_open(ctx)
-            && !super::native_menu::text_focused(ctx)
-            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        let keyboard =
+            !locked && !egui::Popup::is_any_open(ctx) && !super::native_menu::text_focused(ctx);
+        if keyboard {
+            self.photo_keys(ctx);
+            ctx.input_mut(|i| {
+                let cmd = egui::Modifiers::COMMAND;
+                if i.consume_key(cmd, egui::Key::O) {
+                    action = Action::Open;
+                } else if self.project_ready() {
+                    if i.consume_key(cmd | egui::Modifiers::SHIFT, egui::Key::S) {
+                        action = Action::Project;
+                    } else if i.consume_key(cmd, egui::Key::S) {
+                        action = Action::Update;
+                    }
+                }
+            });
+        }
+        let escape =
+            keyboard && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         if escape {
             if self.gallery {
                 self.gallery = false;
             } else if self.reframing {
                 self.reframing = false;
+            } else if self.multiple() {
+                self.select_one(self.selected);
             } else {
                 action = Action::Close;
             }
@@ -730,11 +819,23 @@ impl Editor {
                 }
                 ui.horizontal(|ui| {
                     let (icon, _) = ui.allocate_exact_size(Vec2::splat(24.), Sense::hover());
-                    panel_ui::glyph(ui, icon, Glyph::Grid, ui.visuals().selection.stroke.color);
-                    ui.heading(tr("Collage"));
+                    panel_ui::glyph(
+                        ui,
+                        icon,
+                        Glyph::Collage,
+                        ui.visuals().selection.stroke.color,
+                    );
+                    let heading = ui.heading(tr("Collage"));
+                    if let Some(doc) = &self.document {
+                        heading.on_hover_text(doc.path.display().to_string());
+                        if self.changed() {
+                            ui.colored_label(ui.visuals().selection.stroke.color, "●")
+                                .on_hover_text(tr("Unsaved changes"));
+                        }
+                    }
                     ui.weak(format!("{} / {LIMIT}", self.plan.photos.len()));
                     ui.separator();
-                    replay = self.history_controls(ui, locked || confirming);
+                    replay = self.history_controls(ui, locked);
                     if self.busy() {
                         ui.spinner();
                     }
@@ -746,11 +847,28 @@ impl Editor {
                         {
                             action = Action::Close;
                         }
+                        let save = ActionButton::new(Glyph::Save, SAVE_PROJECT);
+                        let open = ActionButton::new(Glyph::Folder, OPEN_PROJECT);
+                        let add = ActionButton::new(Glyph::Image, "Add photos…");
+                        let width = ui.available_width() - 16.;
+                        let save = save.compact(width < save.width(ui) + 64.);
+                        let add = add.compact(width < save.width(ui) + add.width(ui) + 32.);
+                        let open =
+                            open.compact(width < save.width(ui) + add.width(ui) + open.width(ui));
                         if ui
-                            .add_enabled(
-                                self.plan.photos.len() < LIMIT,
-                                ActionButton::new(Glyph::Image, "Add photos…"),
-                            )
+                            .add_enabled(self.project_ready(), save)
+                            .on_hover_text(tr(
+                                "Includes full-resolution photos and their metadata.",
+                            ))
+                            .clicked()
+                        {
+                            action = Action::Project;
+                        }
+                        if ui.add(open).clicked() {
+                            action = Action::Open;
+                        }
+                        if ui
+                            .add_enabled(self.plan.photos.len() < LIMIT, add)
                             .clicked()
                         {
                             action = Action::Add;
@@ -789,7 +907,7 @@ impl Editor {
                     .auto_shrink([false, false])
                     .show(&mut sidebar, |ui| {
                         ui.set_width(controls - 12.);
-                        self.settings(ui, was_reframing);
+                        self.settings(ui, was_reframing, &mut action);
                     });
                 ui.separator();
                 ui.horizontal(|ui| {
@@ -824,7 +942,7 @@ impl Editor {
                         if ui
                             .add_enabled(
                                 self.ready(),
-                                ActionButton::new(Glyph::Save, "Save As…").active(true),
+                                ActionButton::new(Glyph::Export, "Save As…").active(true),
                             )
                             .clicked()
                         {
@@ -892,43 +1010,119 @@ impl Viewer {
         }
     }
 
+    pub(super) fn open_input(&mut self, ctx: &egui::Context, paths: Vec<PathBuf>) {
+        self.stop_slideshow(ctx);
+        if let [path] = paths.as_slice()
+            && project::is_project(path)
+            && !path.is_dir()
+        {
+            self.open_project(ctx, path.clone());
+        } else {
+            self.open_paths(paths);
+        }
+    }
+
+    pub(super) fn open_project(&mut self, ctx: &egui::Context, path: PathBuf) {
+        let editor = self.collage.get_or_insert_with(|| Editor::new(ctx, vec![]));
+        if editor.changed() {
+            editor.open_after_close = Some(path);
+            self.preview_exit = Some(PreviewExit::Confirm { quit: false });
+        } else {
+            editor.load_project(ctx, path);
+        }
+    }
+
+    pub(super) fn continue_project_open(&mut self, ctx: &egui::Context) -> bool {
+        if let Some(editor) = &mut self.collage
+            && let Some(path) = editor.open_after_close.take()
+        {
+            editor.load_project(ctx, path);
+            return true;
+        }
+        false
+    }
+
     pub(super) fn show_collage(&mut self, ctx: &egui::Context) {
         let confirming = self.confirming_preview();
         let Some(editor) = self.collage.as_mut() else {
             return;
         };
+        if self.preview_exit.is_none() {
+            editor.open_after_close = None;
+        }
         let mut action = editor.show(ctx, self.picker.is_some(), confirming);
         if let Some(PreviewExit::Exporting { quit }) = self.preview_exit {
             if self.picker.is_none() && !editor.saving() {
                 self.preview_exit = None;
-                if editor.plan == editor.baseline && matches!(editor.message, Some(Ok(_))) {
+                if !editor.changed() && matches!(editor.message, Some(Ok(_))) {
                     self.finish_preview_exit(ctx, quit);
                 }
             }
             return;
         }
         if confirming || matches!(action, Action::Close) {
-            let changed = editor.plan != editor.baseline;
-            let can_save = editor.ready();
+            let changed = editor.changed();
+            let can_save = editor.project_ready();
             if !self.confirm_preview_exit(ctx, "Collage", changed, can_save) {
                 return;
             }
-            action = Action::Save;
+            action = Action::Project;
         }
         match action {
             Action::Add => self.pick(PickKind::CollagePhotos),
-            Action::Save => {
-                let Some(editor) = &self.collage else { return };
-                let (format, extensions, name) = if editor.jpeg {
-                    ("JPEG", &["jpg", "jpeg"][..], "Collage.jpg")
+            Action::Replace => self.pick(PickKind::CollageReplace),
+            Action::Open => self.pick(PickKind::CollageOpen),
+            Action::Save | Action::Project | Action::Update => {
+                let Some(editor) = &mut self.collage else {
+                    return;
+                };
+                let doc = editor.document.as_ref();
+                if matches!(action, Action::Update)
+                    && let Some(d) = doc
+                {
+                    editor.save_project(ctx, d.path.clone());
+                    return;
+                }
+                let (kind, title, format, extensions, name) = if !matches!(action, Action::Save) {
+                    let name = doc
+                        .and_then(|d| d.path.file_name()?.to_str())
+                        .unwrap_or("Collage.seyir");
+                    (
+                        PickKind::CollageProject,
+                        SAVE_PROJECT,
+                        "Seyir",
+                        &["seyir"][..],
+                        name,
+                    )
+                } else if editor.jpeg {
+                    (
+                        PickKind::CollageSave,
+                        "Save image as",
+                        "JPEG",
+                        &["jpg", "jpeg"][..],
+                        "Collage.jpg",
+                    )
                 } else {
-                    ("PNG", &["png"][..], "Collage.png")
+                    (
+                        PickKind::CollageSave,
+                        "Save image as",
+                        "PNG",
+                        &["png"][..],
+                        "Collage.png",
+                    )
                 };
                 let mut dialog = rfd::AsyncFileDialog::new()
-                    .set_title(crate::i18n::native("Save image as"))
+                    .set_title(crate::i18n::native(title))
                     .set_file_name(name)
                     .add_filter(format, extensions);
-                if let Some(parent) = crate::archive::source(&editor.plan.photos[0].path).parent() {
+                let source = doc.map(|d| d.path.as_path()).or_else(|| {
+                    editor
+                        .plan
+                        .photos
+                        .first()
+                        .map(|p| crate::archive::source(&p.path))
+                });
+                if let Some(parent) = source.and_then(|p| p.parent()) {
                     dialog = dialog.set_directory(parent);
                 }
                 let file = Box::pin(async move {
@@ -937,10 +1131,7 @@ impl Viewer {
                         .await
                         .map(|file| vec![file.path().to_owned()])
                 });
-                self.picker = Some(Picker {
-                    kind: PickKind::CollageSave,
-                    file,
-                });
+                self.picker = Some(Picker { kind, file });
             }
             Action::None | Action::Close => {}
         }

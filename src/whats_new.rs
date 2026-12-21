@@ -16,7 +16,7 @@ const TITLE: &str = "What’s new";
 const LANGUAGES: &str = "Choose from 17 languages";
 const HIGHLIGHTS: [(Glyph, &str); 4] = [
     (Glyph::Grid, "Select multiple photos"),
-    (Glyph::Check, "All Picks"),
+    (Glyph::Picks, "Picks"),
     (Glyph::Paste, "Paste image"),
     (Glyph::Color, "Batch filters"),
 ];

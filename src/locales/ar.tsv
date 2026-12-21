@@ -472,7 +472,7 @@ Create collages with 2–9 photos	أنشئ كولاجًا من صورتين إل
 12 layouts and 8 themes	12 تخطيطًا و8 سمات
 7 new photo filters	7 فلاتر صور جديدة
 Crop to 4:5 or 9:16	اقتصاص بنسبة 4:5 أو 9:16
-All Picks	كل المختارات
+Open Picks	فتح المختارات
 No Picks yet	لا توجد مختارات بعد
 Paste image	لصق صورة
 Clipboard image	صورة الحافظة
@@ -482,3 +482,27 @@ Select all	تحديد الكل
 Clear selection	إلغاء التحديد
 Select multiple photos	تحديد عدة صور
 Batch filters	فلاتر لمجموعة صور
+Photo order	ترتيب الصور
+Move earlier	نقل إلى موضع سابق
+Move later	نقل إلى موضع لاحق
+Replace photo…	استبدال الصورة…
+Drag thumbnails to reorder. Use ← and → to change templates.	اسحب الصور المصغرة لتغيير ترتيبها. استخدم السهمين ← و → لتغيير القالب.
+Save Collage Project…	حفظ مشروع الكولاج…
+Open Collage Project…	فتح مشروع كولاج…
+Includes full-resolution photos and their metadata.	يتضمن الصور بدقتها الكاملة وبياناتها الوصفية.
+This collage project is damaged or unsupported.	مشروع الكولاج هذا تالف أو غير مدعوم.
+The project changed on disk. Save a copy with a new name.	تغيّر المشروع على القرص. احفظ نسخة باسم جديد.
+Choose a .seyir filename.	اختر اسم ملف بامتداد .seyir
+Show in Grid	عرض في شبكة
+Remove from Picks	إزالة من المختارات
+Press P while viewing a photo to add it here.	اضغط على P أثناء عرض صورة لإضافتها هنا.
+Folder Library	مكتبة المجلدات
+Folder Covers	أغلفة المجلدات
+Split View	عرض منقسم
+Sort by name	ترتيب حسب الاسم
+Pin to top	تثبيت في الأعلى
+Unpin	إلغاء التثبيت
+Open folder	فتح المجلد
+Removed from Favourites	أُزيل من المفضلة
+Folder unavailable	المجلد غير متاح
+See all	عرض الكل

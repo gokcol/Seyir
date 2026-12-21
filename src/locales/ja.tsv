@@ -472,7 +472,7 @@ Create collages with 2–9 photos	2～9枚の写真でコラージュを作成
 12 layouts and 8 themes	12種類のレイアウトと8種類のテーマ
 7 new photo filters	7種類の新しい写真フィルター
 Crop to 4:5 or 9:16	4:5 または 9:16 に切り抜き
-All Picks	すべての選別写真
+Open Picks	選別した写真を開く
 No Picks yet	選別した写真はまだありません
 Paste image	画像を貼り付け
 Clipboard image	クリップボードの画像
@@ -482,3 +482,27 @@ Select all	すべて選択
 Clear selection	選択を解除
 Select multiple photos	複数の写真を選択
 Batch filters	フィルターを一括適用
+Photo order	写真の順序
+Move earlier	前に移動
+Move later	後ろに移動
+Replace photo…	写真を差し替え…
+Drag thumbnails to reorder. Use ← and → to change templates.	サムネイルをドラッグして並べ替えます。← と → でテンプレートを変更します。
+Save Collage Project…	コラージュプロジェクトを保存…
+Open Collage Project…	コラージュプロジェクトを開く…
+Includes full-resolution photos and their metadata.	元の解像度の写真とメタデータが含まれます。
+This collage project is damaged or unsupported.	このコラージュプロジェクトは破損しているか、対応していません。
+The project changed on disk. Save a copy with a new name.	ディスク上のプロジェクトが変更されました。別の名前でコピーを保存してください。
+Choose a .seyir filename.	拡張子が .seyir のファイル名を指定してください。
+Show in Grid	グリッドで表示
+Remove from Picks	ピックから削除
+Press P while viewing a photo to add it here.	写真の表示中に P を押すとここに追加できます。
+Folder Library	フォルダライブラリ
+Folder Covers	フォルダカバー
+Split View	分割表示
+Sort by name	名前順に並べ替え
+Pin to top	先頭に固定
+Unpin	固定を解除
+Open folder	フォルダを開く
+Removed from Favourites	お気に入りから削除しました
+Folder unavailable	フォルダを利用できません
+See all	すべて表示

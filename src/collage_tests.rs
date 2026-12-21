@@ -593,3 +593,471 @@ fn the_full_gallery_fits_the_minimum_window_in_every_language() {
     }
     Language::English.activate();
 }
+
+fn editor_frame(editor: &mut Editor, ctx: &egui::Context, events: Vec<Event>) -> FullOutput {
+    let modifiers = events
+        .iter()
+        .find_map(|e| match e {
+            Event::Key { modifiers, .. } | Event::PointerButton { modifiers, .. } => {
+                Some(*modifiers)
+            }
+            _ => None,
+        })
+        .unwrap_or_default();
+    ctx.run(
+        egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1060., 790.))),
+            events,
+            modifiers,
+            ..Default::default()
+        },
+        |ctx| {
+            editor.show(ctx, false, false);
+        },
+    )
+}
+
+fn press(
+    editor: &mut Editor,
+    ctx: &egui::Context,
+    key: egui::Key,
+    modifiers: Modifiers,
+) -> FullOutput {
+    editor_frame(
+        editor,
+        ctx,
+        [true, false]
+            .map(|pressed| Event::Key {
+                key,
+                pressed,
+                repeat: false,
+                physical_key: None,
+                modifiers,
+            })
+            .to_vec(),
+    )
+}
+
+fn edit_gesture(
+    editor: &mut Editor,
+    ctx: &egui::Context,
+    from: Pos2,
+    to: Pos2,
+    modifiers: Modifiers,
+) {
+    let pointer = |pos, pressed| Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers,
+    };
+    editor_frame(
+        editor,
+        ctx,
+        vec![Event::PointerMoved(from), pointer(from, true)],
+    );
+    editor_frame(editor, ctx, vec![Event::PointerMoved(to)]);
+    editor_frame(editor, ctx, vec![pointer(to, false)]);
+    editor_frame(editor, ctx, vec![]);
+}
+
+#[test]
+fn template_keys_follow_the_strip_wrap_and_leave_title_editing_alone() {
+    use egui::Key;
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let mut editor = Editor::new(&ctx, samples(dir.path()));
+    for _ in 0..3 {
+        editor_frame(&mut editor, &ctx, vec![]);
+    }
+    let last = press(&mut editor, &ctx, Key::ArrowLeft, Modifiers::NONE);
+    assert_eq!(editor.plan.template, Template::Arches);
+    assert!(ctx.content_rect().contains(label(&last, "Arches")));
+    for expected in Template::ALL {
+        let out = press(&mut editor, &ctx, Key::ArrowRight, Modifiers::NONE);
+        assert_eq!(editor.plan.template, expected);
+        let (rect, clip) = label_bounds(&out, expected.label()).unwrap();
+        assert!(clip.expand(1.).contains_rect(rect), "{expected:?}");
+    }
+    press(&mut editor, &ctx, Key::Z, Modifiers::COMMAND);
+    assert_eq!(editor.plan.template, Template::Circles);
+    let out = editor_frame(&mut editor, &ctx, vec![]);
+    let title = label(&out, "Title");
+    edit_gesture(&mut editor, &ctx, title, title, Modifiers::NONE);
+    editor_frame(&mut editor, &ctx, vec![Event::Text("ABC".into())]);
+    assert_eq!(editor.plan.title, "ABC");
+    press(&mut editor, &ctx, Key::ArrowLeft, Modifiers::NONE);
+    press(&mut editor, &ctx, Key::Backspace, Modifiers::NONE);
+    assert_eq!(editor.plan.title, "AC");
+    assert_eq!(editor.plan.template, Template::Circles);
+    assert_eq!(editor.plan.photos.len(), 2);
+}
+
+#[test]
+fn photo_order_supports_insertion_group_moves_and_undoable_removal() {
+    use egui::Key;
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let paths: Vec<_> = (0..6)
+        .map(|i| {
+            let path = dir.path().join(format!("item {i}.png"));
+            RgbaImage::from_pixel(12, 20, Rgba([i * 10, 50, 80, 255]))
+                .save(&path)
+                .unwrap();
+            path
+        })
+        .collect();
+    let mut editor = Editor::new(&ctx, paths.clone());
+    editor.plan.photos[0].zoom = 2.2;
+    editor.plan.photos[4].focus = vec2(0.2, 0.7);
+    editor.plan.template = Template::Spotlight;
+    let original = editor.plan.clone();
+    let order = |e: &Editor| {
+        e.plan
+            .photos
+            .iter()
+            .map(|p| paths.iter().position(|path| path == &p.path).unwrap())
+            .collect::<Vec<_>>()
+    };
+    for _ in 0..3 {
+        editor_frame(&mut editor, &ctx, vec![]);
+    }
+    let out = editor_frame(&mut editor, &ctx, vec![]);
+    let pos = |i: usize| label(&out, &i.to_string()) + vec2(8., -8.);
+    edit_gesture(&mut editor, &ctx, pos(1), pos(6), Modifiers::NONE);
+    assert_eq!(order(&editor), [1, 2, 3, 4, 5, 0]);
+    assert_eq!(editor.selected, 5);
+    assert_eq!(editor.plan.photos[5].zoom, 2.2);
+    edit_gesture(&mut editor, &ctx, pos(2), pos(2), Modifiers::NONE);
+    edit_gesture(&mut editor, &ctx, pos(3), pos(3), Modifiers::SHIFT);
+    assert!(editor.marked(1) && editor.marked(2));
+    press(&mut editor, &ctx, Key::ArrowRight, Modifiers::ALT);
+    assert_eq!(order(&editor), [1, 4, 2, 3, 5, 0]);
+    assert_eq!(editor.plan.template, Template::Spotlight);
+    assert!(editor.marked(2) && editor.marked(3));
+    let before = editor.plan.clone();
+    press(&mut editor, &ctx, Key::Delete, Modifiers::NONE);
+    assert_eq!(order(&editor), [1, 4, 5, 0]);
+    assert_eq!(editor.plan.photos[1].focus, vec2(0.2, 0.7));
+    for template in Template::ALL {
+        assert_eq!(editor.plan.scene(template).slots.len(), 4);
+    }
+    press(&mut editor, &ctx, Key::Z, Modifiers::COMMAND);
+    assert!(editor.plan == before);
+    press(&mut editor, &ctx, Key::Y, Modifiers::CTRL);
+    assert_eq!(order(&editor), [1, 4, 5, 0]);
+    for _ in 0..3 {
+        press(&mut editor, &ctx, Key::Z, Modifiers::COMMAND);
+    }
+    assert!(editor.plan == original);
+    edit_gesture(&mut editor, &ctx, pos(1), pos(1), Modifiers::NONE);
+    edit_gesture(&mut editor, &ctx, pos(3), pos(3), Modifiers::COMMAND);
+    let out = editor_frame(&mut editor, &ctx, vec![]);
+    let remove = label(&out, "Remove");
+    edit_gesture(&mut editor, &ctx, remove, remove, Modifiers::NONE);
+    assert_eq!(order(&editor), [1, 3, 4, 5]);
+    assert!(paths.iter().all(|p| p.exists()));
+}
+
+#[test]
+fn replacing_or_removing_to_empty_never_loses_the_originals() {
+    use egui::Key;
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let paths = samples(dir.path());
+    let mut editor = Editor::new(&ctx, paths.clone());
+    editor.plan.photos[1].zoom = 2.;
+    let previous = editor.plan.clone();
+    let path = dir.path().join("new.png");
+    std::fs::copy(&paths[0], &path).unwrap();
+    editor.replace_photo(path.clone());
+    assert_eq!(editor.plan.photos[0].path, path);
+    assert_eq!(editor.plan.photos[1].zoom, 2.);
+    assert!(editor.step_history(false));
+    assert!(editor.plan == previous);
+    editor.replace_photo(paths[1].clone());
+    assert_eq!(editor.plan.photos[1].path, paths[0]);
+    assert!(editor.step_history(false));
+    for _ in 0..2 {
+        editor_frame(&mut editor, &ctx, vec![]);
+    }
+    press(&mut editor, &ctx, Key::Backspace, Modifiers::NONE);
+    assert!(!editor.ready());
+    assert_eq!(editor.plan.photos.len(), 1);
+    for t in Template::ALL {
+        assert_eq!(editor.plan.scene(t).slots.len(), 1);
+    }
+    press(&mut editor, &ctx, Key::Backspace, Modifiers::NONE);
+    assert!(editor.plan.photos.is_empty());
+    assert!(!editor.ready());
+    editor.add(paths.clone());
+    assert_eq!(editor.plan.photos.len(), 2);
+    press(&mut editor, &ctx, Key::A, Modifiers::COMMAND);
+    press(&mut editor, &ctx, Key::Delete, Modifiers::NONE);
+    assert!(editor.plan.photos.is_empty());
+    press(&mut editor, &ctx, Key::Z, Modifiers::COMMAND);
+    assert_eq!(editor.plan.photos.len(), 2);
+    assert!(paths.iter().all(|p| p.exists()));
+}
+
+#[test]
+fn nine_photo_controls_fit_the_smallest_window_and_respect_dialog_locks() {
+    use crate::i18n::Language;
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    let paths = (1..=LIMIT)
+        .map(|i| {
+            let path = dir.path().join(format!("photo{i}.png"));
+            RgbaImage::new(16, 12).save(&path).unwrap();
+            path
+        })
+        .collect();
+    let mut editor = Editor::new(&ctx, paths);
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(680., 420.));
+    let mut frame = |picker, confirming, events| {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                editor.show(ctx, picker, confirming);
+            },
+        )
+    };
+    for &lang in Language::ALL {
+        lang.activate();
+        for dark in [true, false] {
+            ctx.set_visuals(if dark {
+                egui::Visuals::dark()
+            } else {
+                egui::Visuals::light()
+            });
+            frame(false, false, vec![]);
+            let out = frame(false, false, vec![]);
+            for i in 1..=LIMIT {
+                let (bounds, clip) = label_bounds(&out, &i.to_string())
+                    .unwrap_or_else(|| panic!("{lang:?}: missing photo {i}"));
+                assert!(
+                    screen.contains_rect(bounds) && clip.expand(1.).contains_rect(bounds),
+                    "{lang:?} {i} {bounds:?} {clip:?}"
+                );
+            }
+        }
+    }
+    Language::English.activate();
+    for (picker, confirming) in [(true, false), (false, true)] {
+        for key in [egui::Key::Delete, egui::Key::ArrowLeft] {
+            frame(
+                picker,
+                confirming,
+                vec![Event::Key {
+                    key,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::NONE,
+                    physical_key: None,
+                }],
+            );
+        }
+    }
+    assert!(editor.plan == editor.baseline);
+}
+
+#[test]
+fn project_carries_the_originals_and_recreates_the_same_pixels_after_moving() {
+    use std::{fs, io::Write};
+    let root = tempfile::tempdir().unwrap();
+    let photos = tempfile::tempdir().unwrap();
+    let paths = samples(photos.path());
+    let bytes = paths
+        .iter()
+        .map(|p| fs::read(p).unwrap())
+        .collect::<Vec<_>>();
+    let album = photos.path().join("album.zip");
+    let mut zip = zip::ZipWriter::new(fs::File::create(&album).unwrap());
+    zip.start_file("test-0.png", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(&bytes[1]).unwrap();
+    drop(zip.finish().unwrap());
+    let mut plan = Plan {
+        title: "İstanbul · 朝".into(),
+        ratio: (4, 5),
+        long_edge: 1200,
+        filter: Some("Bold B&W"),
+        strength: 62,
+        template: Template::Postcard,
+        theme: Theme::Ocean,
+        background: [85, 42, 12],
+        corners: 16,
+        margin: 9,
+        spacing: 7,
+        ..Default::default()
+    };
+    plan.add(vec![album.join("test-0.png"), paths[0].clone()]);
+    plan.photos[1].zoom = 2.72;
+    plan.photos[1].focus = vec2(0.8, 0.125);
+    let pixels = plan.render().unwrap();
+    let path = root.path().join("initial.seyir");
+    project::save(path.clone(), plan.clone(), true, None).unwrap();
+    assert!(
+        !String::from_utf8_lossy(&fs::read(&path).unwrap())
+            .contains(&*photos.path().to_string_lossy())
+    );
+    let moved = root.path().join("moved.seyir");
+    fs::rename(&path, &moved).unwrap();
+    crate::archive::leave();
+    drop(photos);
+    let loaded = project::open(moved.clone()).unwrap();
+    assert!(loaded.document.jpeg);
+    assert_ne!(loaded.plan.photos[0].path, loaded.plan.photos[1].path);
+    for (i, p) in loaded.plan.photos.iter().enumerate() {
+        assert_eq!(fs::read(&p.path).unwrap(), bytes[1 - i]);
+        plan.photos[i].path = p.path.clone();
+    }
+    assert!(loaded.plan == plan);
+    assert!(pixels == loaded.plan.render().unwrap());
+    plan.photos.swap(0, 1);
+    plan.template = Template::Arches;
+    let updated = project::save(
+        moved.clone(),
+        plan,
+        false,
+        Some(loaded.document.revision.clone()),
+    )
+    .unwrap();
+    let temp = loaded.sources.path().to_owned();
+    drop(loaded);
+    assert!(!temp.exists());
+    let reopened = project::open(updated.path).unwrap();
+    assert!(!reopened.document.jpeg);
+    assert_eq!(reopened.plan.template, Template::Arches);
+    assert_eq!(reopened.plan.photos[0].focus, vec2(0.8, 0.125));
+    assert_eq!(fs::read(&reopened.plan.photos[0].path).unwrap(), bytes[0]);
+}
+
+#[test]
+fn project_guards_existing_files_and_recovers_from_interrupted_writes() {
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("work.seyir");
+    let mut plan = Plan::default();
+    let paths = samples(root.path());
+    plan.add(paths.clone());
+    assert!(project::save(paths[0].clone(), plan.clone(), false, None).is_err());
+    let doc = project::save(path.clone(), plan.clone(), false, None).unwrap();
+    let before = fs::read(&path).unwrap();
+    assert!(project::save(path.clone(), plan.clone(), true, None).is_err());
+    fs::rename(&paths[1], root.path().join("away.png")).unwrap();
+    assert!(project::save(path.clone(), plan.clone(), true, Some(doc.revision.clone())).is_err());
+    assert_eq!(before, fs::read(&path).unwrap());
+    plan.photos.pop();
+    fs::write(&path, b"other edit").unwrap();
+    assert!(project::save(path.clone(), plan, true, Some(doc.revision)).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"other edit");
+    assert!(project::open(path).is_err());
+}
+
+#[test]
+fn project_rejects_paths_invalid_framing_and_unknown_settings() {
+    use std::{fs, io::Write};
+    let root = tempfile::tempdir().unwrap();
+    let mut plan = Plan::default();
+    plan.add(samples(root.path()));
+    let base = serde_json::json!({"version":1, "plan":plan, "jpeg":false});
+    let path = root.path().join("invalid.seyir");
+    for (key, value) in [
+        ("/version", serde_json::json!(2)),
+        ("/plan/photos/0/path", serde_json::json!("../outside.png")),
+        ("/plan/photos/1/path", serde_json::json!("C:\\photo.png")),
+        ("/plan/photos/0/zoom", serde_json::json!(0)),
+        ("/plan/filter", serde_json::json!("missing filter")),
+        ("/plan/ratio", serde_json::json!([0, 0])),
+        ("/plan/long_edge", serde_json::json!(9999999)),
+        ("/plan/strength", serde_json::json!(101)),
+    ] {
+        let mut changed = base.clone();
+        *changed.pointer_mut(key).unwrap() = value;
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        zip.start_file("collage.json", options).unwrap();
+        zip.write_all(&serde_json::to_vec(&changed).unwrap())
+            .unwrap();
+        for (i, photo) in plan.photos.iter().enumerate() {
+            zip.start_file(format!("photos/{i}"), options).unwrap();
+            zip.write_all(&fs::read(&photo.path).unwrap()).unwrap();
+        }
+        drop(zip.finish().unwrap());
+        assert!(project::open(path.clone()).is_err(), "{key}");
+    }
+}
+
+fn wait_editor(editor: &mut Editor) {
+    let start = Instant::now();
+    loop {
+        editor.sync();
+        if !editor.busy() {
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(15));
+        std::thread::sleep(Duration::from_millis(3));
+    }
+}
+
+#[test]
+fn project_picker_and_drop_keep_editable_state_separate_from_export() {
+    let root = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let mut v = Viewer::new(
+        &eframe::CreationContext::_new_kittest(ctx.clone()),
+        Default::default(),
+    );
+    let paths = samples(root.path());
+    v.collage_from(&ctx, paths);
+    let editor = v.collage.as_mut().unwrap();
+    editor.plan.template = Template::Filmstrip;
+    editor.plan.long_edge = 1200;
+    wait_editor(editor);
+    editor_frame(editor, &ctx, vec![]);
+    let out = editor_frame(editor, &ctx, vec![]);
+    assert!(label_bounds(&out, SAVE_PROJECT).is_some());
+    let path = root.path().join("draft");
+    v.picker = Some(Picker {
+        kind: PickKind::CollageProject,
+        file: Box::pin(std::future::ready(Some(vec![path.clone()]))),
+    });
+    v.poll_picker(&ctx);
+    let editor = v.collage.as_mut().unwrap();
+    wait_editor(editor);
+    let path = path.with_extension("seyir");
+    assert!(path.is_file() && !editor.changed());
+    v.finish_preview_exit(&ctx, false);
+    v.open_input(&ctx, vec![path.clone()]);
+    let editor = v.collage.as_mut().unwrap();
+    wait_editor(editor);
+    assert!(editor.ready() && !editor.changed());
+    assert_eq!(editor.plan.template, Template::Filmstrip);
+    editor.plan.template = Template::Mosaic;
+    editor.save(&ctx, root.path().join("export.png"));
+    wait_editor(editor);
+    assert!(editor.changed());
+    assert!(root.path().join("export.png").exists());
+    v.open_project(&ctx, path.clone());
+    assert!(v.confirming_preview());
+    v.preview_exit = Some(PreviewExit::Exporting { quit: false });
+    v.picker = Some(Picker {
+        kind: PickKind::CollageProject,
+        file: Box::pin(std::future::ready(None)),
+    });
+    v.poll_picker(&ctx);
+    assert!(v.preview_exit.is_none());
+    let editor = v.collage.as_mut().unwrap();
+    assert!(editor.changed());
+    assert_eq!(editor.plan.template, Template::Mosaic);
+    editor.save_project(&ctx, path.clone());
+    wait_editor(editor);
+    assert!(!editor.changed());
+    assert_eq!(project::open(path).unwrap().plan.template, Template::Mosaic);
+}

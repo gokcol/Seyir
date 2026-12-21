@@ -5,7 +5,7 @@ use eframe::egui::{Pos2, Rect, Vec2, pos2, vec2};
 use image::{GenericImageView, Rgba, RgbaImage, imageops};
 use std::path::Path;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub(super) enum Template {
     Grid,
     Spotlight,
@@ -64,7 +64,7 @@ impl Template {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum Theme {
     White,
     Midnight,
@@ -308,6 +308,11 @@ impl Plan {
                     .shrink(h * 0.2),
             );
             area.max.y -= h;
+        }
+        // A single remaining photo fills the preview while the user adds more.
+        if self.photos.len() == 1 {
+            scene.slots.push(rounded(area));
+            return scene;
         }
         scene.slots = match template {
             Template::Grid => balanced(area, n, gap),

@@ -472,7 +472,7 @@ Create collages with 2–9 photos	สร้างภาพตัดปะจา�
 12 layouts and 8 themes	12 เค้าโครงและ 8 ธีม
 7 new photo filters	ฟิลเตอร์ภาพใหม่ 7 แบบ
 Crop to 4:5 or 9:16	ครอบตัดเป็น 4:5 หรือ 9:16
-All Picks	รูปที่เลือกทั้งหมด
+Open Picks	เปิดรูปที่เลือก
 No Picks yet	ยังไม่มีรูปที่เลือก
 Paste image	วางรูปภาพ
 Clipboard image	รูปภาพจากคลิปบอร์ด
@@ -482,3 +482,27 @@ Select all	เลือกทั้งหมด
 Clear selection	ยกเลิกการเลือก
 Select multiple photos	เลือกหลายรูป
 Batch filters	ใช้ฟิลเตอร์กับหลายรูป
+Photo order	ลำดับรูปภาพ
+Move earlier	เลื่อนไปก่อนหน้า
+Move later	เลื่อนไปถัดไป
+Replace photo…	เปลี่ยนรูปภาพ…
+Drag thumbnails to reorder. Use ← and → to change templates.	ลากภาพขนาดย่อเพื่อจัดลำดับใหม่ ใช้ ← และ → เพื่อเปลี่ยนเทมเพลต
+Save Collage Project…	บันทึกโปรเจกต์ภาพปะติด…
+Open Collage Project…	เปิดโปรเจกต์ภาพปะติด…
+Includes full-resolution photos and their metadata.	รวมรูปภาพความละเอียดเต็มและข้อมูลเมตา
+This collage project is damaged or unsupported.	โปรเจกต์ภาพปะติดนี้เสียหายหรือไม่รองรับ
+The project changed on disk. Save a copy with a new name.	โปรเจกต์บนดิสก์มีการเปลี่ยนแปลง โปรดบันทึกสำเนาด้วยชื่อใหม่
+Choose a .seyir filename.	เลือกชื่อไฟล์ที่ลงท้ายด้วย .seyir
+Show in Grid	แสดงแบบตาราง
+Remove from Picks	นำออกจากรูปที่เลือก
+Press P while viewing a photo to add it here.	กด P ขณะดูรูปภาพเพื่อเพิ่มรูปที่นี่
+Folder Library	คลังโฟลเดอร์
+Folder Covers	ภาพปกโฟลเดอร์
+Split View	มุมมองแบบแบ่ง
+Sort by name	เรียงตามชื่อ
+Pin to top	ปักหมุดไว้ด้านบน
+Unpin	เลิกปักหมุด
+Open folder	เปิดโฟลเดอร์
+Removed from Favourites	นำออกจากรายการโปรดแล้ว
+Folder unavailable	โฟลเดอร์ไม่พร้อมใช้งาน
+See all	ดูทั้งหมด

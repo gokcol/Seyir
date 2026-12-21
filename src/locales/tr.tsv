@@ -472,7 +472,7 @@ Create collages with 2–9 photos	2–9 fotoğrafla kolaj oluşturun
 12 layouts and 8 themes	12 düzen ve 8 tema
 7 new photo filters	7 yeni fotoğraf filtresi
 Crop to 4:5 or 9:16	4:5 veya 9:16 oranında kırpın
-All Picks	Tüm Seçilenler
+Open Picks	Seçilenleri aç
 No Picks yet	Henüz fotoğraf seçilmedi
 Paste image	Görüntü yapıştır
 Clipboard image	Panodaki görüntü
@@ -482,3 +482,27 @@ Select all	Tümünü seç
 Clear selection	Seçimi temizle
 Select multiple photos	Birden çok fotoğraf seçin
 Batch filters	Toplu filtreler
+Photo order	Fotoğraf sırası
+Move earlier	Öne taşı
+Move later	Arkaya taşı
+Replace photo…	Fotoğrafı değiştir…
+Drag thumbnails to reorder. Use ← and → to change templates.	Sıralamak için küçük resimleri sürükleyin. Şablonu değiştirmek için ← ve → tuşlarını kullanın.
+Save Collage Project…	Kolaj Projesini Kaydet…
+Open Collage Project…	Kolaj Projesi Aç…
+Includes full-resolution photos and their metadata.	Fotoğrafları tam çözünürlükte, üst verileriyle birlikte içerir.
+This collage project is damaged or unsupported.	Bu kolaj projesi hasarlı veya desteklenmiyor.
+The project changed on disk. Save a copy with a new name.	Diskteki proje değişti. Yeni bir adla kopyasını kaydedin.
+Choose a .seyir filename.	.seyir uzantılı bir dosya adı seçin.
+Show in Grid	Izgarada göster
+Remove from Picks	Seçilenlerden kaldır
+Press P while viewing a photo to add it here.	Bir fotoğrafı buraya eklemek için görüntülerken P tuşuna basın.
+Folder Library	Klasör Kitaplığı
+Folder Covers	Klasör Kapakları
+Split View	Bölünmüş Görünüm
+Sort by name	Ada göre sırala
+Pin to top	En üste sabitle
+Unpin	Sabitlemeyi kaldır
+Open folder	Klasörü aç
+Removed from Favourites	Favorilerden kaldırıldı
+Folder unavailable	Klasöre ulaşılamıyor
+See all	Tümünü gör

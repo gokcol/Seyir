@@ -472,7 +472,7 @@ Create collages with 2–9 photos	יצירת קולאז׳ מ־2 עד 9 תמונ�
 12 layouts and 8 themes	12 פריסות ו־8 ערכות נושא
 7 new photo filters	7 מסנני תמונה חדשים
 Crop to 4:5 or 9:16	חיתוך ליחס 4:5 או 9:16
-All Picks	כל הנבחרות
+Open Picks	פתיחת הנבחרות
 No Picks yet	עדיין אין תמונות נבחרות
 Paste image	הדבקת תמונה
 Clipboard image	תמונה מהלוח
@@ -482,3 +482,27 @@ Select all	בחירת הכול
 Clear selection	ניקוי הבחירה
 Select multiple photos	בחירת כמה תמונות
 Batch filters	מסננים לקבוצת תמונות
+Photo order	סדר התמונות
+Move earlier	העברה למיקום מוקדם יותר
+Move later	העברה למיקום מאוחר יותר
+Replace photo…	החלפת תמונה…
+Drag thumbnails to reorder. Use ← and → to change templates.	גררו תמונות ממוזערות לשינוי הסדר. השתמשו בחצים ← ו־→ להחלפת תבנית.
+Save Collage Project…	שמירת פרויקט קולאז׳…
+Open Collage Project…	פתיחת פרויקט קולאז׳…
+Includes full-resolution photos and their metadata.	כולל את התמונות ברזולוציה מלאה ואת המטא־נתונים שלהן.
+This collage project is damaged or unsupported.	פרויקט הקולאז׳ פגום או אינו נתמך.
+The project changed on disk. Save a copy with a new name.	הפרויקט השתנה בכונן. יש לשמור עותק בשם חדש.
+Choose a .seyir filename.	יש לבחור שם קובץ עם הסיומת .seyir
+Show in Grid	הצגה ברשת
+Remove from Picks	הסרה מהבחירות
+Press P while viewing a photo to add it here.	כדי להוסיף תמונה לכאן, יש ללחוץ על P בזמן הצפייה בה.
+Folder Library	ספריית תיקיות
+Folder Covers	תמונות שער לתיקיות
+Split View	תצוגה מפוצלת
+Sort by name	מיון לפי שם
+Pin to top	הצמדה לראש הרשימה
+Unpin	ביטול הצמדה
+Open folder	פתיחת תיקייה
+Removed from Favourites	הוסר מהמועדפים
+Folder unavailable	התיקייה אינה זמינה
+See all	הצג הכול

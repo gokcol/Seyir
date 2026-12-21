@@ -314,7 +314,7 @@ fn output_format(path: &Path) -> Result<Format, String> {
     Format::from_path(path).ok_or_else(|| "Choose a PNG, JPEG, or WebP filename in Save As.".into())
 }
 
-fn target_metadata(path: &Path) -> Result<Option<Metadata>, String> {
+pub(crate) fn target_metadata(path: &Path) -> Result<Option<Metadata>, String> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if !metadata.is_file() => {
             Err("Choose a regular image file. Linked files cannot be replaced.".into())
@@ -326,7 +326,7 @@ fn target_metadata(path: &Path) -> Result<Option<Metadata>, String> {
     }
 }
 
-fn write_file(
+pub(crate) fn write_file(
     target: &Path,
     original: Option<Metadata>,
     write: impl FnOnce(&mut File) -> Result<(), String>,

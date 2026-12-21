@@ -4,7 +4,7 @@ use crate::{file_ops::Transfer, viewer::files::FileAction};
 use std::path::PathBuf;
 
 #[derive(Clone, Copy)]
-pub(super) enum Action {
+pub(in crate::viewer) enum Action {
     Compare,
     Collage,
     Export,
@@ -59,7 +59,7 @@ impl Grid {
                                 add(Glyph::Swap, "Compare", Action::Compare, true, true);
                             }
                             if (2..=9).contains(&count) {
-                                add(Glyph::Grid, "Collage", Action::Collage, true, true);
+                                add(Glyph::Collage, "Collage", Action::Collage, true, true);
                             }
                             add(Glyph::Export, "Batch export…", Action::Export, true, true);
                             add(
@@ -114,7 +114,7 @@ impl Grid {
     }
 }
 impl Viewer {
-    pub(super) fn selection_action(
+    pub(in crate::viewer) fn selection_action(
         &mut self,
         ctx: &egui::Context,
         action: Action,
@@ -132,6 +132,8 @@ impl Viewer {
                 if let Err(e) = self.browse.set_picks(&paths, pick) {
                     if let Some(grid) = &mut self.tools.grid {
                         grid.error = Some(e.to_string());
+                    } else {
+                        self.report(Err(e.to_string()));
                     }
                     return;
                 }

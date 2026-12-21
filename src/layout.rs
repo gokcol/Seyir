@@ -71,6 +71,8 @@ pub(crate) struct Preferences {
     pub layout: Layout,
     pub appearance: egui::ThemePreference,
     pub folder: Option<bool>,
+    pub folder_covers: bool,
+    pub favourites_collapsed: bool,
     pub image_info: bool,
     pub strip: bool,
     pub language: crate::i18n::Language,
@@ -106,6 +108,8 @@ impl Default for Preferences {
             layout: Layout::default(),
             appearance: egui::ThemePreference::System,
             folder: None,
+            folder_covers: false,
+            favourites_collapsed: false,
             image_info: false,
             strip: false,
             language: Default::default(),
@@ -206,6 +210,8 @@ impl Preferences {
                 }
                 "strip" => preferences.strip = value == "true",
                 "folder" => preferences.folder = show_or_hide(value),
+                "folder-covers" => preferences.folder_covers = value == "true",
+                "favourites-collapsed" => preferences.favourites_collapsed = value == "true",
                 "image-info" => preferences.image_info = show_or_hide(value).unwrap_or(false),
                 "lock-zoom" => preferences.lock_zoom = value == "true",
                 "thumbnail-size" => {
@@ -262,6 +268,12 @@ impl Preferences {
         writeln!(replacement, "loop-browsing={}", self.loop_browsing)?;
         writeln!(replacement, "language={}", self.language.id())?;
         writeln!(replacement, "strip={}", self.strip)?;
+        writeln!(replacement, "folder-covers={}", self.folder_covers)?;
+        writeln!(
+            replacement,
+            "favourites-collapsed={}",
+            self.favourites_collapsed
+        )?;
         if let Some(visible) = self.folder {
             writeln!(
                 replacement,
@@ -475,6 +487,8 @@ mod tests {
                 layout,
                 appearance: eframe::egui::ThemePreference::Dark,
                 folder: Some(false),
+                folder_covers: true,
+                favourites_collapsed: true,
                 image_info: true,
                 strip: true,
                 language: crate::i18n::Language::Portuguese,

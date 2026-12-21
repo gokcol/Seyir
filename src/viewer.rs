@@ -63,6 +63,8 @@ mod culling;
 mod local_edits;
 #[path = "organize.rs"]
 mod organize;
+#[path = "picks_panel.rs"]
+mod picks_panel;
 #[path = "grid_preview.rs"]
 mod preview;
 #[path = "quick_grid.rs"]
@@ -135,7 +137,10 @@ enum PickKind {
     Destination,
     SaveAs(ExportImage, Size, output::Sharing),
     Batch,
+    CollageOpen,
+    CollageProject,
     CollagePhotos,
+    CollageReplace,
     CollageSave,
 }
 
@@ -546,7 +551,10 @@ impl Viewer {
             folder_request: 0,
             file: None,
             recents: recents::Recents::load(),
-            favourites: favourites::Favourites::load(),
+            favourites: favourites::Favourites::load(
+                preferences.folder_covers,
+                preferences.favourites_collapsed,
+            ),
             folder: None,
             entries: Vec::new(),
             index_hint: Default::default(),
@@ -684,6 +692,9 @@ impl Viewer {
                             });
                         if images_changed && let Some(grid) = &mut self.tools.grid {
                             grid.update_entries(old, new);
+                        }
+                        if images_changed && self.browse.scope.all_picks {
+                            picks_panel::remap(&mut self.browse.panel_selection, old, new);
                         }
                         self.entries = items;
                         #[cfg(mac_app_store)]
@@ -945,7 +956,7 @@ impl Viewer {
             && self.file.is_some()
             && !self.browse.scope.all_picks
         {
-            self.favourites.showing_saved = false;
+            self.favourites.return_to_browse();
             self.set_browser_visible(true);
             if self.browse.scope.active() {
                 self.clear_scope();
@@ -961,7 +972,6 @@ impl Viewer {
     }
 
     fn load_folder(&mut self, path: PathBuf) {
-        self.favourites.showing_saved = false;
         self.set_browser_visible(true);
         self.file = None;
         self.picture = None;
@@ -975,9 +985,11 @@ impl Viewer {
     }
 
     fn index_folder(&mut self, path: PathBuf) {
+        self.favourites.return_to_browse();
         self.end_review();
         self.tools.grid = None;
         self.browse.scope = Default::default();
+        self.browse.panel_selection.clear();
         self.folder_find = None;
         self.folder = Some(path);
         self.entries.clear();
@@ -1201,6 +1213,8 @@ impl Viewer {
             layout: self.layout,
             appearance: self.appearance,
             folder: self.folder_preference,
+            folder_covers: self.favourites.covers,
+            favourites_collapsed: self.favourites.collapsed,
             image_info: self.info.visible,
             strip: self.strip,
             language: crate::i18n::current(),
@@ -1227,7 +1241,9 @@ impl Viewer {
                 folder
             });
         }
+        let project = matches!(kind, PickKind::CollageOpen);
         let archive = matches!(kind, PickKind::Archive);
+        let replace = matches!(kind, PickKind::CollageReplace);
         let image = matches!(kind, PickKind::Image | PickKind::CollagePhotos);
         let folder_title = if matches!(kind, PickKind::Destination | PickKind::Batch) {
             "Choose destination folder"
@@ -1242,10 +1258,23 @@ impl Viewer {
             folder_title
         };
         let file = Box::pin(async move {
-            let handle = if archive {
+            let handle = if project {
+                dialog
+                    .set_title(crate::i18n::native(collage::OPEN_PROJECT))
+                    .add_filter("Seyir", &["seyir"])
+                    .pick_file()
+                    .await
+                    .map(|f| vec![f])
+            } else if archive {
                 dialog
                     .set_title(crate::i18n::native("Open ZIP…"))
                     .add_filter("ZIP / CBZ", &["zip", "cbz"])
+                    .pick_file()
+                    .await
+                    .map(|f| vec![f])
+            } else if replace {
+                dialog
+                    .set_title(crate::i18n::native("Replace photo…"))
                     .pick_file()
                     .await
                     .map(|f| vec![f])
@@ -1286,8 +1315,7 @@ impl Viewer {
                         self.resume_access(ctx, folder, image, action, path);
                     }
                     PickKind::Image | PickKind::Archive => {
-                        self.stop_slideshow(ctx);
-                        self.open_paths(paths);
+                        self.open_input(ctx, paths);
                     }
                     PickKind::Folder => {
                         self.stop_slideshow(ctx);
@@ -1297,9 +1325,20 @@ impl Viewer {
                     PickKind::SaveAs(image, size, sharing) => {
                         self.save_as(ctx, image, size, sharing, path)
                     }
+                    PickKind::CollageOpen => self.open_project(ctx, path),
+                    PickKind::CollageProject => {
+                        if let Some(editor) = &mut self.collage {
+                            editor.save_project(ctx, path);
+                        }
+                    }
                     PickKind::CollagePhotos => {
                         if let Some(editor) = &mut self.collage {
                             editor.add(paths);
+                        }
+                    }
+                    PickKind::CollageReplace => {
+                        if let Some(editor) = &mut self.collage {
+                            editor.replace_photo(path);
                         }
                     }
                     PickKind::CollageSave => {
@@ -1315,7 +1354,7 @@ impl Viewer {
                 }
             } else if matches!(kind, PickKind::SaveAs(..)) {
                 self.cancel_leaving();
-            } else if matches!(kind, PickKind::CollageSave) {
+            } else if matches!(kind, PickKind::CollageSave | PickKind::CollageProject) {
                 self.preview_exit = None;
             }
         }
@@ -2170,7 +2209,7 @@ impl Viewer {
     fn folder_list_visible(&self, ctx: &egui::Context) -> bool {
         self.browser
             && self.folder.is_some()
-            && (self.layout == Layout::Filmstrip || !self.favourites.showing_saved)
+            && (self.layout == Layout::Filmstrip || self.favourites.folder_list_visible())
             && self.tools.grid.is_none()
             && !self.tools.review.active
             && self.slideshow.is_none()
@@ -2564,18 +2603,26 @@ impl Viewer {
         crate::theme::install_ui_font(ctx, picking_language && self.settings_open);
     }
 
+    fn app_menu(&mut self, ui: &mut egui::Ui, align: egui::RectAlign) {
+        crate::chrome::more_menu(ui, align, |ui| self.more_tools_menu(ui));
+    }
+
     fn toolbar(&mut self, ui: &mut egui::Ui, floating: bool) {
         use crate::chrome;
 
         if floating {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 5.;
+                chrome::brand(ui, &self.app_icon);
                 self.toolbar_tools(ui);
+                ui.separator();
+                self.app_menu(ui, egui::RectAlign::TOP_END);
             });
         } else {
             chrome::row(ui, |ui| {
                 chrome::brand(ui, &self.app_icon);
                 self.toolbar_tools(ui);
+                self.app_menu(ui, egui::RectAlign::BOTTOM_END);
             });
         }
     }
@@ -2583,6 +2630,7 @@ impl Viewer {
     fn tool_rail(&mut self, ui: &mut egui::Ui) {
         ui.vertical_centered(|ui| {
             crate::chrome::brand(ui, &self.app_icon);
+            self.app_menu(ui, egui::RectAlign::RIGHT_START);
         });
         ui.separator();
         egui::ScrollArea::vertical()
@@ -2606,10 +2654,7 @@ impl Viewer {
 
         let has_picture = self.picture.is_some();
         let switching = self.switching_images();
-        chrome::group(ui, |ui| {
-            chrome::more_menu(ui, |ui| self.more_tools_menu(ui));
-            self.folder_toggle(ui);
-        });
+        self.folder_toggle(ui);
         ui.separator();
         chrome::group(ui, |ui| {
             if Tile::new(Icon::Previous, "Previous image")
@@ -2729,6 +2774,10 @@ impl Viewer {
         ui.scope(|ui| {
             ui.spacing_mut().interact_size.y = 28.;
             ui.visuals_mut().widgets.inactive.corner_radius = egui::CornerRadius::same(8);
+            let picks = !inline && self.browse.scope.all_picks && !self.entries.is_empty();
+            if picks {
+                ui.spacing_mut().item_spacing.x = 3.;
+            }
             ui.horizontal(|ui| {
                 if ui
                     .add_enabled_ui(parent.is_some(), |ui| {
@@ -2739,53 +2788,69 @@ impl Viewer {
                 {
                     open_folder = parent;
                 }
-                let refresh_slot = 28. + ui.spacing().item_spacing.x;
-                let width = (ui.available_width() - refresh_slot).max(61.);
-                egui::ComboBox::from_id_salt("folder-order")
-                    .width(if inline { width.min(116.) } else { width })
-                    .truncate()
-                    .selected_text(match before {
-                        work::Sort::Name => tr("Name"),
-                        work::Sort::Modified => tr("Newest"),
-                        work::Sort::Taken => tr("Date taken"),
-                    })
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.sort, work::Sort::Name, tr("Name"));
-                        ui.selectable_value(
-                            &mut self.sort,
-                            work::Sort::Modified,
-                            tr("Newest first"),
-                        );
-                        ui.selectable_value(&mut self.sort, work::Sort::Taken, tr("Date taken"))
+                let controls = picks.then(|| picks_panel::Controls::new(ui, self));
+                let buttons = controls
+                    .as_ref()
+                    .map_or(28. + ui.spacing().item_spacing.x, |c| c.width);
+                let width = (ui.available_width() - buttons).max(61.);
+                // ComboBox width is a minimum. Bound its layout too so translated
+                // sort labels always leave room for the controls on the right.
+                let width = if inline { width.min(116.) } else { width };
+                ui.allocate_ui(egui::vec2(width, 28.), |ui| {
+                    egui::ComboBox::from_id_salt("folder-order")
+                        .width(width)
+                        .truncate()
+                        .selected_text(match before {
+                            work::Sort::Name => tr("Name"),
+                            work::Sort::Modified => tr("Newest"),
+                            work::Sort::Taken => tr("Date taken"),
+                        })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.sort, work::Sort::Name, tr("Name"));
+                            ui.selectable_value(
+                                &mut self.sort,
+                                work::Sort::Modified,
+                                tr("Newest first"),
+                            );
+                            ui.selectable_value(
+                                &mut self.sort,
+                                work::Sort::Taken,
+                                tr("Date taken"),
+                            )
                             .on_hover_text(tr(
                                 "Newest capture first. Photos without an EXIF date appear last.",
                             ));
-                        ui.separator();
-                        if ui
-                            .add(
-                                ActionButton::new(Glyph::Filter, "Filter")
-                                    .active(self.browse.scope.filter != Default::default()),
-                            )
-                            .clicked()
-                        {
-                            self.start_filter();
-                            ui.close();
-                        }
-                        if !self.browse.scope.all_picks
-                            && ui
+                            ui.separator();
+                            if ui
                                 .add(
-                                    ActionButton::new(Glyph::Check, "Show Picks Only")
-                                        .toggle(self.browse.scope.filter.picks),
+                                    ActionButton::new(Glyph::Filter, "Filter")
+                                        .active(self.browse.scope.filter != Default::default()),
                                 )
                                 .clicked()
-                        {
-                            self.toggle_picks_only();
-                            ui.close();
-                        }
-                    })
-                    .response
-                    .on_hover_text(tr("Folder sort order"));
-                refresh = panel_ui::browser_action(ui, Glyph::Refresh, "Refresh folder").clicked();
+                            {
+                                self.start_filter();
+                                ui.close();
+                            }
+                            if !self.browse.scope.all_picks
+                                && ui
+                                    .add(
+                                        ActionButton::new(Glyph::Picks, "Show Picks Only")
+                                            .toggle(self.browse.scope.filter.picks),
+                                    )
+                                    .clicked()
+                            {
+                                self.toggle_picks_only();
+                                ui.close();
+                            }
+                        })
+                        .response
+                        .on_hover_text(tr("Folder sort order"));
+                });
+                refresh = if let Some(controls) = controls {
+                    controls.show(ui, self)
+                } else {
+                    panel_ui::browser_action(ui, Glyph::Refresh, "Refresh folder").clicked()
+                };
             });
         });
         if refresh || before != self.sort {
@@ -2805,7 +2870,7 @@ impl Viewer {
             self.set_browser_visible(false);
             return;
         }
-        if self.favourites_tabs(ui) {
+        if self.folder_navigation(ui) {
             return;
         }
         ui.add_space(if compact { 4. } else { 9. });
@@ -2827,11 +2892,7 @@ impl Viewer {
         ui.add_space(if compact { 1. } else { 3. });
 
         if self.browse.scope.all_picks && self.entries.is_empty() {
-            ui.weak(tr(if self.browse.picks.is_empty() {
-                "No Picks yet"
-            } else {
-                "No matching images"
-            }));
+            self.picks_empty(ui);
             return;
         }
         let mut missing = Vec::new();
@@ -2852,8 +2913,15 @@ impl Viewer {
         let peek = self.can_peek(ui.ctx());
         let clicked = scroll.show_rows(ui, row_height, self.entries.len(), |ui, rows| {
             let mut chosen = None;
-            for entry in &self.entries[rows] {
-                let selected = self.file.as_ref() == Some(&entry.path);
+            for index in rows {
+                let entry = &self.entries[index];
+                let picks = self.browse.scope.all_picks;
+                let marked = picks && self.browse.panel_selection.indices.contains(&index);
+                let selected = if picks && !self.browse.panel_selection.indices.is_empty() {
+                    marked
+                } else {
+                    self.file.as_ref() == Some(&entry.path)
+                };
                 let response = ui
                     .push_id(&entry.path, |ui| {
                         let (rect, response) = ui.allocate_exact_size(
@@ -2904,10 +2972,20 @@ impl Viewer {
                         }
 
                         let rejected = self.tools.review.rejects.contains(&entry.path);
-                        if self.browse.picks.contains(&entry.path) || rejected {
+                        if !picks && (self.browse.picks.contains(&entry.path) || rejected) {
                             gallery::badge(ui, preview, rejected, 1.);
                         }
-                        let trailing = if entry.directory { 22. } else { 8. };
+                        let trailing = if picks {
+                            if picks_panel::check(ui, rect, marked, &entry.name).clicked() && !peek
+                            {
+                                chosen = Some((index, true));
+                            }
+                            32.
+                        } else if entry.directory {
+                            22.
+                        } else {
+                            8.
+                        };
                         let mut name_rect = egui::Rect::from_min_max(
                             rect.left_top() + egui::vec2(19. + thumb_side, 0.),
                             rect.right_bottom() - egui::vec2(trailing, 0.),
@@ -2961,18 +3039,23 @@ impl Viewer {
                         }
                     })
                     .inner;
-                if response.clicked() && !peek {
-                    chosen = Some((entry.path.clone(), entry.directory));
+                if response.clicked() && !peek && chosen.is_none() {
+                    chosen = Some((index, false));
                 }
             }
             chosen
         });
         self.request_thumbnails(missing);
-        if let Some((path, directory)) = clicked.inner {
-            if directory {
-                self.open_folder(path);
+        if let Some((i, checkbox)) = clicked.inner {
+            if self.browse.scope.all_picks && self.pick_row(i, checkbox, ui.input(|i| i.modifiers))
+            {
+                return;
+            }
+            let entry = &self.entries[i];
+            if entry.directory {
+                self.open_folder(entry.path.clone());
             } else {
-                self.browse_image(path);
+                self.browse_image(entry.path.clone());
             }
         }
     }
@@ -2993,17 +3076,22 @@ impl Viewer {
         }
     }
 
+    fn folder_grid(&mut self, ui: &mut egui::Ui) {
+        if let Some(parent) = self.folder_actions(ui) {
+            self.open_folder(parent);
+        } else {
+            self.thumbnail_contents(ui, true);
+        }
+    }
+
     fn thumbnail_browser(&mut self, ui: &mut egui::Ui, grid: bool) {
         if grid {
             self.folder_header(ui, false);
-            if self.favourites_tabs(ui) {
+            if self.folder_navigation(ui) {
                 return;
             }
             ui.add_space(9.);
-            if let Some(parent) = self.folder_actions(ui) {
-                self.open_folder(parent);
-                return;
-            }
+            self.folder_grid(ui);
         } else {
             let name = self.folder.as_deref().map(path_name).unwrap_or_default();
             let actions = ui.horizontal(|ui| {
@@ -3013,46 +3101,87 @@ impl Viewer {
                     egui::Label::new(RichText::new(&name).strong()).truncate(),
                 )
                 .on_hover_text(&name);
-                self.favourite_star(ui);
-                self.favourites_menu(ui);
+                if !self.browse.scope.all_picks {
+                    self.favourite_star(ui);
+                    self.favourites_menu(ui);
+                }
                 self.folder_actions(ui)
             });
             if let Some(parent) = actions.inner {
                 self.open_folder(parent);
                 return;
             }
+            self.thumbnail_contents(ui, false);
         }
+    }
+
+    fn thumbnail_contents(&mut self, ui: &mut egui::Ui, grid: bool) {
         ui.add_space(5.);
         #[cfg(mac_app_store)]
         if self.access_panel(ui) {
             return;
         }
         if self.entries.is_empty() {
-            crate::i18n::paragraph(ui, "There are no images or folders to show.", true);
+            if self.browse.scope.all_picks {
+                self.picks_empty(ui);
+            } else {
+                crate::i18n::paragraph(ui, "There are no images or folders to show.", true);
+            }
             return;
         }
         let focus =
             std::mem::take(&mut self.focus_folder_file).then(|| self.current_index().unwrap_or(0));
-        let show = if grid {
-            gallery::contact_sheet
-        } else {
-            gallery::filmstrip
+        let marks = gallery::Marks {
+            picks: &self.browse.picks,
+            rejected: &self.tools.review.rejects,
         };
-        let outcome = show(
-            ui,
-            &self.entries,
-            self.file.as_deref(),
-            &self.thumbnails,
-            gallery::Marks {
-                picks: &self.browse.picks,
-                rejected: &self.tools.review.rejects,
-            },
-            focus,
-            self.thumbnail_size.scale(),
-        );
+        let picks = grid && self.browse.scope.all_picks;
+        let outcome = if picks {
+            gallery::sheet(
+                ui,
+                gallery::Sheet {
+                    entries: &self.entries,
+                    indices: None,
+                    quick: Some(&mut self.browse.panel_selection),
+                },
+                self.file.as_deref(),
+                &self.thumbnails,
+                marks,
+                focus,
+                self.thumbnail_size.scale(),
+            )
+        } else {
+            let show = if grid {
+                gallery::contact_sheet
+            } else {
+                gallery::filmstrip
+            };
+            show(
+                ui,
+                &self.entries,
+                self.file.as_deref(),
+                &self.thumbnails,
+                marks,
+                focus,
+                self.thumbnail_size.scale(),
+            )
+        };
         self.request_thumbnails(outcome.missing);
         if let Some(hover) = outcome.hovered_image {
             self.tools.hover_photo = Some(hover);
+        }
+        if picks && !self.can_peek(ui.ctx()) {
+            if let Some((path, _)) = outcome.toggle_pick {
+                if self.browse.picks.contains(&path) {
+                    self.selection_action(ui.ctx(), quick_grid::Action::Mark, vec![path]);
+                }
+                return;
+            }
+            if let Some(index) = outcome.clicked_index
+                && self.pick_row(index, false, ui.input(|i| i.modifiers))
+            {
+                return;
+            }
         }
         if let Some((path, directory)) = outcome.selected
             && !self.can_peek(ui.ctx())
@@ -3297,8 +3426,7 @@ impl eframe::App for Viewer {
             }
         }
         if !next.is_empty() {
-            self.stop_slideshow(ctx);
-            self.open_paths(next);
+            self.open_input(ctx, next);
         }
         self.check_close(ctx);
         #[cfg(windows)]
@@ -3451,7 +3579,7 @@ impl Viewer {
                 Layout::StudioDesk => {
                     egui::SidePanel::left("studio-folder")
                         .default_width(216.)
-                        .width_range(166. ..=(window_width * 0.29).clamp(166., 360.))
+                        .width_range(166. ..=(window_width * 0.60).clamp(166., 760.))
                         .frame(theme::bar(ctx, 12))
                         .show(ctx, |ui| self.browser(ui));
                 }
@@ -3464,14 +3592,14 @@ impl Viewer {
                 Layout::ContactSheet => {
                     egui::SidePanel::left("contact-sheet")
                         .default_width((window_width * 0.36).clamp(230., 470.))
-                        .width_range(230. ..=(window_width * 0.58).clamp(230., 520.))
+                        .width_range(230. ..=(window_width * 0.60).clamp(230., 760.))
                         .frame(theme::bar(ctx, 12))
                         .show(ctx, |ui| self.thumbnail_browser(ui, true));
                 }
                 Layout::ToolRail => {
                     egui::SidePanel::right("rail-folder")
                         .default_width(234.)
-                        .width_range(170. ..=390.)
+                        .width_range(170. ..=(window_width * 0.60).clamp(170., 760.))
                         .frame(theme::bar(ctx, 12))
                         .show(ctx, |ui| self.browser(ui));
                 }
@@ -3599,7 +3727,7 @@ impl Viewer {
             "floating-folder.json",
             bounds,
             bounds.left_top(),
-            egui::vec2(310., stage.height() * 0.72) + padding,
+            egui::vec2(286., stage.height() * 0.72) + padding,
         );
         let panel = egui::Window::new(tr("Folder browser"))
             .id(egui::Id::new("focus-folder"))
@@ -3608,7 +3736,17 @@ impl Viewer {
             .constrain_to(bounds)
             .title_bar(false)
             .resizable(true)
-            .min_size(egui::vec2(218., 160.).min(max_size))
+            .min_size(
+                egui::vec2(
+                    218.,
+                    if !self.favourites.folders().is_empty() {
+                        252.
+                    } else {
+                        160.
+                    },
+                )
+                .min(max_size),
+            )
             .max_size(max_size)
             .default_size(
                 (placement.rect.size() - padding)
@@ -3623,8 +3761,9 @@ impl Viewer {
     }
 
     fn folder_header(&mut self, ui: &mut egui::Ui, floating: bool) -> bool {
+        self.favourites.resize(ui.available_width());
         let name = if self.browse.scope.all_picks {
-            tr("All Picks").to_owned()
+            tr("Picks").to_owned()
         } else {
             self.folder
                 .as_deref()
@@ -3633,8 +3772,18 @@ impl Viewer {
         ui.horizontal(|ui| {
             let grip = floating.then(|| panel_ui::drag_grip(ui));
             let (icon, _) = ui.allocate_exact_size(egui::vec2(32., 36.), egui::Sense::hover());
-            panel_ui::folder_art(ui, icon);
-            let buttons = f32::from(u8::from(floating) + u8::from(!self.browse.scope.all_picks));
+            if self.browse.scope.all_picks {
+                panel_ui::glyph(
+                    ui,
+                    icon.shrink(3.),
+                    Glyph::Picks,
+                    ui.visuals().selection.stroke.color,
+                );
+            } else {
+                panel_ui::folder_art(ui, icon);
+            }
+            let can_star = !self.browse.scope.all_picks && self.folder.is_some();
+            let buttons = f32::from(u8::from(floating) + u8::from(can_star));
             let name_width =
                 (ui.available_width() - buttons * (28. + ui.spacing().item_spacing.x)).max(1.);
             let (mut label, title) =
@@ -3651,10 +3800,19 @@ impl Viewer {
                 // All sort modes group folders before files.
                 let folders = self.entries.partition_point(|entry| entry.directory);
                 let images = self.entries.len() - folders;
-                let mut summary = crate::i18n::count_label(images, false);
+                let marked = self.browse.panel_selection.indices.len();
+                let mut summary = if self.browse.scope.all_picks && marked > 0 {
+                    format!("{} · {marked} / {images}", tr("Selection"))
+                } else {
+                    crate::i18n::count_label(images, false)
+                };
                 if folders > 0 && name_width >= 125. {
                     summary.push_str("  ·  ");
                     summary.push_str(&crate::i18n::count_label(folders, true));
+                }
+                if self.favourites.split_active() && !self.browse.scope.all_picks {
+                    summary.push_str("  ·  ");
+                    summary.push_str(tr("Split View"));
                 }
                 let mut detail = label;
                 label.max.y = label.top() + 20.;
@@ -3662,7 +3820,7 @@ impl Viewer {
                 panel_ui::clipped_text(ui, detail, &summary, 11., ui.visuals().weak_text_color());
             }
             panel_ui::clipped_text(ui, label, &name, 14., ui.visuals().text_color());
-            if !self.browse.scope.all_picks {
+            if can_star {
                 self.favourite_star(ui);
             }
             floating && panel_ui::browser_action(ui, Glyph::Close, "Hide folder browser").clicked()
@@ -3704,14 +3862,11 @@ impl Viewer {
     }
 
     fn floating_controls(&mut self, ctx: &egui::Context, stage: egui::Rect) {
-        use crate::chrome::{self, Icon, Tile};
+        use crate::chrome::{Icon, Tile};
         use crate::theme;
-
-        let popup_id = egui::Id::new("floating-options");
-        let options_open = egui::Popup::is_id_open(ctx, popup_id);
         let has_picture = self.picture.is_some();
         let switching = self.switching_images();
-        let dock = egui::Area::new(egui::Id::new("floating-controls"))
+        egui::Area::new(egui::Id::new("floating-controls"))
             .order(egui::Order::Foreground)
             .pivot(egui::Align2::CENTER_BOTTOM)
             .fixed_pos(stage.center_bottom() - egui::vec2(0., 16.))
@@ -3761,9 +3916,6 @@ impl Viewer {
                             }
                             ui.separator();
                             self.folder_toggle(ui);
-                            let more = Tile::new(Icon::More, "More Tools")
-                                .selected(options_open)
-                                .show(ui);
                             if Tile::new(Icon::Play, "Start Slideshow")
                                 .image_enabled(self.has_slideshow_images(), switching)
                                 .show(ui)
@@ -3785,25 +3937,10 @@ impl Viewer {
                             {
                                 self.toggle_fullscreen(ctx);
                             }
-                            more
-                        })
-                        .inner
-                    })
-                    .inner
-            });
-        let more = &dock.inner;
-        egui::Popup::menu(more)
-            .id(popup_id)
-            .align(egui::RectAlign::TOP)
-            .gap(9.)
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .frame(theme::menu_frame(&ctx.style()))
-            .style(theme::menu_style)
-            .show(|ui| {
-                if more.clicked() && !more.clicked_by(egui::PointerButton::Primary) {
-                    chrome::focus_first_menu_item(ui);
-                }
-                self.more_tools_menu(ui);
+                            ui.separator();
+                            self.app_menu(ui, egui::RectAlign::TOP_END);
+                        });
+                    });
             });
 
         let stage_shows_error = self.error && self.picture.is_none() && self.file.is_some();
@@ -3845,7 +3982,7 @@ impl Viewer {
             };
             if menu_item(
                 ui,
-                Icon::More,
+                Icon::Menu,
                 label,
                 true,
                 if menu.visible() { "" } else { "Alt" },
@@ -4445,6 +4582,15 @@ impl Viewer {
         }
         if menu_item(ui, Icon::Archive, "Open ZIP…", true, "") {
             self.pick(PickKind::Archive);
+        }
+        if menu_item(
+            ui,
+            Icon::File,
+            collage::OPEN_PROJECT,
+            self.slideshow.is_none(),
+            "",
+        ) {
+            self.pick(PickKind::CollageOpen);
         }
         let recent = submenu(ui, Icon::OpenImage, "Recent Images", |ui| {
             ui.set_width(228.);
@@ -5252,7 +5398,7 @@ mod tests {
                         .show(ctx, |ui| {
                             let limit = width;
                             viewer.folder_header(ui, false);
-                            viewer.favourites_tabs(ui);
+                            viewer.folder_navigation(ui);
                             viewer.folder_actions(ui);
                             assert!(
                                 ui.min_rect().right() <= limit + 1.,
@@ -5482,6 +5628,96 @@ mod tests {
         assert!(!viewer.browser);
     }
 
+    // Locate the three equal strokes in the rendered toolbar, including floating areas.
+    fn hamburger(output: &egui::FullOutput) -> egui::Pos2 {
+        let bars: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::LineSegment { points: [a, b], .. }
+                    if a.y == b.y && (b.x - a.x - 18.).abs() < 0.1 =>
+                {
+                    Some(a.lerp(*b, 0.5))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(bars.len(), 3, "expected one More Tools button");
+        assert!(bars[0].x == bars[1].x && bars[1].x == bars[2].x);
+        assert!(bars[0].y < bars[1].y && bars[1].y < bars[2].y);
+        bars[1]
+    }
+
+    #[test]
+    fn logo_is_passive_and_more_tools_opens_inward_at_the_right_edge() {
+        let ctx = egui::Context::default();
+        let creation = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut viewer = Viewer::new(&creation, OpenQueue::default());
+        viewer.layout = Layout::StudioDesk;
+        viewer.browser = false;
+        let texture = viewer.app_icon.id();
+        let popup_id = egui::Id::new("seyir-options");
+        for (width, height) in [(680., 420.), (800., 540.), (1366., 768.)] {
+            let stage = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height));
+            let mut frame = |events| {
+                ctx.run(
+                    egui::RawInput {
+                        screen_rect: Some(stage),
+                        events,
+                        ..Default::default()
+                    },
+                    |ctx| viewer.workspace(ctx),
+                )
+            };
+            let click = |pos, pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            frame(vec![]);
+            let output = frame(vec![]);
+            let logo = output
+                .shapes
+                .iter()
+                .find(|s| {
+                    s.shape.texture_id() == texture && s.shape.visual_bounding_rect().width() < 34.
+                })
+                .expect("Seyir logo")
+                .shape
+                .visual_bounding_rect()
+                .center();
+            let menu = hamburger(&output);
+            assert!(logo.x < 34. && menu.x > width - 34. && (logo.y - menu.y).abs() <= 1.);
+            for point in [logo, menu] {
+                frame(vec![egui::Event::PointerMoved(point), click(point, true)]);
+                frame(vec![click(point, false)]);
+                assert_eq!(egui::Popup::is_id_open(&ctx, popup_id), point == menu);
+            }
+            frame(vec![]);
+            let output = frame(vec![]);
+            let popup = ctx.read_response(popup_id).unwrap().rect;
+            assert!(stage.contains_rect(popup) && popup.top() > menu.y + 16.);
+            assert!((popup.right() - menu.x - 16.5).abs() < 1.);
+            let file = output
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.job.text == "File" => {
+                        Some(t.pos + t.galley.size() * 0.5)
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            frame(vec![egui::Event::PointerMoved(file)]);
+            frame(vec![]);
+            let output = frame(vec![]);
+            assert!(output.shapes.iter().any(|s| matches!(&s.shape,
+                egui::Shape::Text(t) if t.galley.job.text == "Open Image…" && t.pos.x < popup.left() && stage.contains(t.pos))));
+            egui::Popup::close_all(&ctx);
+        }
+    }
+
     #[test]
     fn floating_more_opens_settings_on_an_empty_canvas_at_minimum_size() {
         let ctx = egui::Context::default();
@@ -5525,24 +5761,20 @@ mod tests {
             label(&output, "More").is_none(),
             "the dock uses icons alone"
         );
-        let more_dots: Vec<_> = output
-            .shapes
-            .iter()
-            .filter_map(|shape| match &shape.shape {
-                egui::Shape::Circle(dot) if dot.radius == 1.45 => Some(dot.center),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(more_dots.len(), 3);
-        let more = more_dots[1];
+        let more = hamburger(&output);
+        let dock = ctx
+            .read_response(egui::Id::new("floating-controls"))
+            .unwrap();
+        assert!(dock.rect.right() - more.x < 27.);
         frame(vec![egui::Event::PointerMoved(more), click(more, true)]);
         frame(vec![click(more, false)]);
         frame(vec![]);
         let output = frame(vec![]);
-        let parent_id = egui::Id::new("floating-options");
+        let parent_id = egui::Id::new("seyir-options");
         let popup = ctx.read_response(parent_id).expect("More Tools is open");
         assert!(stage.contains_rect(popup.rect));
-        assert!(popup.rect.bottom() < more.y && (popup.rect.center().x - more.x).abs() <= 1.);
+        assert!(popup.rect.bottom() < more.y - 16.);
+        assert!((popup.rect.right() - more.x - 16.5).abs() <= 1.);
         assert!(popup.rect.width() < 220. && popup.rect.height() > popup.rect.width());
         for command in [
             "File",
@@ -5593,6 +5825,9 @@ mod tests {
             assert!(hint.x > name.x && (hint.y - name.y).abs() <= 1.);
         }
         assert!(stage.contains(label(&output, "Open ZIP…").expect("File opens ZIP archives")));
+        assert!(
+            stage.contains(label(&output, collage::OPEN_PROJECT).expect("File opens projects"))
+        );
         let open_image = label(&output, "Open Image…").expect("File opens a submenu");
         assert!(stage.contains(open_image));
         let recent_images = label(&output, "Recent Images").expect("File shows Recent Images");
@@ -5605,6 +5840,9 @@ mod tests {
         frame(vec![click(recent_image, true)]);
         frame(vec![click(recent_image, false)]);
 
+        // Loading the first photo removes the Open Image tile and recenters the dock.
+        frame(vec![]);
+        let more = hamburger(&frame(vec![]));
         frame(vec![egui::Event::PointerMoved(more), click(more, true)]);
         frame(vec![click(more, false)]);
         frame(vec![]);
@@ -5725,15 +5963,13 @@ mod tests {
             assert_eq!(viewer.canvas.angle, 90., "Rotate in {layout:?}");
             viewer.step_edit_history(false);
             assert_eq!(viewer.canvas.angle, 0.);
-            let more = output
-                .shapes
-                .iter()
-                .filter_map(|s| match &s.shape {
-                    egui::Shape::Circle(dot) if dot.radius == 1.45 => Some(dot.center),
-                    _ => None,
-                })
-                .nth(1)
-                .expect("More Tools button");
+            let more = hamburger(&output);
+            if matches!(
+                layout,
+                Layout::StudioDesk | Layout::Filmstrip | Layout::ContactSheet
+            ) {
+                assert!(stage.right() - more.x < 32. && (more.y - rotate.y).abs() <= 1.);
+            }
             frame(
                 &mut viewer,
                 vec![
@@ -5949,19 +6185,10 @@ mod tests {
                 _ => None,
             })
         };
-        let popup_id = egui::Id::new("floating-options");
+        let popup_id = egui::Id::new("seyir-options");
 
         frame(vec![]);
-        let output = frame(vec![]);
-        let more = output
-            .shapes
-            .iter()
-            .filter_map(|shape| match &shape.shape {
-                egui::Shape::Circle(dot) if dot.radius == 1.45 => Some(dot.center),
-                _ => None,
-            })
-            .nth(1)
-            .unwrap();
+        let more = hamburger(&frame(vec![]));
         let origin = stage.center() - egui::vec2(120., 60.);
         frame(vec![egui::Event::PointerMoved(origin)]);
         for pressed in [true, false] {
