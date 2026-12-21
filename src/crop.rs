@@ -104,6 +104,7 @@ pub(crate) struct CropSelection {
     drawing: Option<PolygonDraft>,
     ink: Option<area_draw::Ink>,
     vertex: Option<usize>,
+    touch_guides_until: f64,
     reveal: Option<usize>,
     trim_editor: Option<Trim>,
     photo_crop: Option<Rect>,
@@ -172,6 +173,7 @@ impl CropSelection {
             drawing: None,
             ink: None,
             vertex: None,
+            touch_guides_until: 0.,
             reveal: None,
             trim_editor: None,
             photo_crop: None,
@@ -1207,13 +1209,6 @@ impl CropSelection {
                 continue;
             }
             area.effect.paint(painter, image, rect);
-            if index != self.active && self.ink.is_none() && !area.effect.healing() {
-                area.draw_outline(
-                    painter,
-                    rect,
-                    Stroke::new(1_f32, Color32::from_white_alpha(140)),
-                );
-            }
         }
         if let Some(ink) = &self.ink {
             ink.paint(ui, image);
@@ -1257,25 +1252,44 @@ impl CropSelection {
                     return;
                 }
                 let active = &self.areas[self.active];
+                let now = ui.input(|i| i.time);
+                let over = interaction.hover_pos().is_some_and(|p| {
+                    let local =
+                        rotate_point(p, rect.center(), Vec2::splat(1.), -active.effect.rotation);
+                    rect.expand(10.).contains(local)
+                        || p.distance(active.knob(image, frame.size).1) <= 17.
+                });
+                if (over || interaction.clicked() || interaction.dragged())
+                    && ui.input(|i| {
+                        i.events
+                            .iter()
+                            .any(|e| matches!(e, egui::Event::Touch { .. }))
+                    })
+                {
+                    self.touch_guides_until = now + 1.8;
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_millis(1810));
+                }
+                if !over
+                    && self.drag.is_none()
+                    && self.vertex.is_none()
+                    && now >= self.touch_guides_until
+                {
+                    return;
+                }
                 active.draw_outline(
                     painter,
                     rect,
                     Stroke::new(3_f32, Color32::from_black_alpha(155)),
                 );
                 active.draw_outline(painter, rect, Stroke::new(1.25_f32, Color32::WHITE));
-                if active.effect.shape != crate::viewer::region_effect::Shape::Rectangle {
-                    painter.add(egui::Shape::closed_line(
-                        turned(rect, active.effect.rotation).into(),
-                        Stroke::new(1_f32, Color32::from_white_alpha(90)),
-                    ));
-                    for p in active.vertices(frame.size) {
-                        painter.circle(
-                            image.min + p.to_vec2() * image.size(),
-                            4.,
-                            Color32::WHITE,
-                            (1., Color32::BLACK),
-                        );
-                    }
+                for p in active.vertices(frame.size) {
+                    painter.circle(
+                        image.min + p.to_vec2() * image.size(),
+                        4.,
+                        Color32::WHITE,
+                        (1., Color32::BLACK),
+                    );
                 }
                 self.draw_knob(ui, image, frame.size);
                 for c in turned(rect, active.effect.rotation) {

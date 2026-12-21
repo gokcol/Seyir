@@ -2,13 +2,13 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
-## What’s new in Seyir 3.3.2 (build 49)
+## What’s new in Seyir 3.3.2 (build 50)
 
 - Choose **Edit → Edit Area…** or right-click an image and choose **Edit image → Edit Area…**. Under **Adjust**, blur, pixelate, adjust shadows and highlights, replace a sampled color, convert to black and white, sharpen, fill, or use the Healing Brush for small spots.
 - Open **Select Area** and choose **Rectangle**, **Ellipse** or **Polygon** to limit an effect or trim an insert. Click to add polygon points. Double-click, press Enter or click the first point to close the shape. Drag individual points to refine it. The strip above **Apply** shows a live thumbnail for each area. Select a thumbnail to return to that edit.
-- Drag the round rotation handle to turn the selection and its contents together. **Item only** keeps the frame fixed while turning the insert. For adjustments, rotation moves the mask and leaves the photo upright. Hold Shift to snap to 15° increments or double-click the handle to reset the angle.
+- Hover over an area or tap it to see its outline and handles. Move away to hide the guides. Drag the round rotation handle to turn the selection and its contents together. **Item only** keeps the frame fixed while turning the insert. For adjustments, rotation moves the mask and leaves the photo upright. Hold Shift to snap to 15° increments or double-click the handle to reset the angle.
 - On a touchscreen, choose **Select Area → Draw** to trace a selection and lift your finger to close it. Choose **Insert → Draw** for a pen with color, brush size and stroke undo. Tap **Done** to turn the strokes into one movable, resizable insert.
-- Under **Insert**, paste an image, add styled text, search 3,944 emoji, paste SVG code, or place a text or logo watermark. Adjust rotation and opacity. Crop a pasted picture independently or choose **Crop Image** to trim the final composition.
+- Under **Insert**, paste an image, add styled text, search 3,944 emoji, paste SVG code, or place a text or logo watermark. Use the **Category** and **Skin tone** icons in the emoji picker to narrow the results without leaving the picker. Adjust opacity or crop a pasted picture independently. Choose **Crop Image** to trim the final composition.
 - Choose **Add Area** for each new effect. Use **Areas** to select, reorder, hide, duplicate, or remove entries. Drag corners to resize. Hold Alt or Option while moving to bypass snapping. Hold **Compare** to see the original. **Apply** combines all visible areas in one undo step. Individual areas remain editable until Apply.
 - While **Edit Area** is open, **⌘V / Ctrl+V** fits a clipboard image into the selected area, preserving proportions and transparency. In text and SVG fields the same shortcut pastes text.
 - **File → Saved Edit** shows the commands that apply to the current photo. Save an edited copy, restore it later or delete the saved version without changing the original file.

@@ -861,22 +861,6 @@ impl RegionEffect {
                     action = Some(crate::crop::CropAction::Trace);
                     ui.close();
                 }
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.label(tr("Rotation"));
-                    ui.add(
-                        egui::DragValue::new(&mut self.rotation)
-                            .range(-180.0..=180.0)
-                            .speed(0.2)
-                            .suffix("°"),
-                    );
-                    if ui
-                        .add(ActionButton::new(Glyph::Refresh, "Reset rotation").compact(true))
-                        .clicked()
-                    {
-                        self.rotation = 0.;
-                    }
-                });
             });
         action
     }
@@ -1148,32 +1132,8 @@ impl RegionEffect {
                     {
                         action = Some(CropAction::CropPaste);
                     }
-                    ui.checkbox(&mut self.item_only, tr("Item only"));
-                    let angle = if self.item_only {
-                        &mut pasted.angle
-                    } else {
-                        &mut self.rotation
-                    };
-                    for (glyph, label, step) in [
-                        (Glyph::TurnLeft, "Rotate Left 90°", -90.),
-                        (Glyph::TurnRight, "Rotate Right 90°", 90.),
-                    ] {
-                        if ui
-                            .add(ActionButton::new(glyph, label).compact(true))
-                            .clicked()
-                        {
-                            *angle = (*angle + step + 180.).rem_euclid(360.) - 180.;
-                        }
-                    }
-                    let label = ui.label(tr("Rotation"));
-                    theme::adjustment_slider(
-                        ui,
-                        egui::Slider::new(angle, -180.0..=180.0)
-                            .step_by(0.1)
-                            .suffix("°"),
-                        145.,
-                    )
-                    .labelled_by(label.id);
+                    ui.checkbox(&mut self.item_only, tr("Item only"))
+                        .on_hover_text(format!("{} · {}", tr("Rotation"), tr("Item only")));
                     slider(ui, "Opacity", &mut pasted.opacity, 0);
                 });
             }

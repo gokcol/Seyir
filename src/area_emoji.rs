@@ -117,6 +117,7 @@ struct Search {
     query: String,
     group: usize,
     tone: usize,
+    credits: bool,
 }
 impl Search {
     fn matches(&self, lang: &str) -> Vec<usize> {
@@ -148,16 +149,74 @@ fn thumb(ui: &Ui, idx: usize) -> Option<egui::TextureHandle> {
         })
 }
 
-fn filter(ui: &mut Ui, id: &str, value: &mut usize, options: &[&str]) {
-    egui::ComboBox::from_id_salt(id)
-        .width(164.)
-        .truncate()
-        .selected_text(tr(options[*value]))
-        .show_ui(ui, |ui| {
-            for (idx, label) in options.iter().enumerate() {
-                ui.selectable_value(value, idx, tr(label));
+const PEOPLE: usize = 2;
+
+fn examples(symbols: &[&str]) -> Vec<usize> {
+    symbols
+        .iter()
+        .map(|symbol| {
+            catalog()
+                .iter()
+                .position(|item| item.symbol == *symbol)
+                .unwrap_or(0)
+        })
+        .collect()
+}
+
+// Keep filters inline. A ComboBox opens a second popup, dismissing the
+// library on the same click before the user can choose an option.
+fn filter_row(ui: &mut Ui, heading: &str, value: &mut usize, labels: &[&str], icons: &[usize]) {
+    ui.push_id(heading, |ui| {
+        ui.horizontal(|ui| {
+            ui.strong(tr(heading));
+            if *value != 0 {
+                ui.weak(tr(labels[*value]));
             }
         });
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 3.;
+            for (index, &title) in labels.iter().enumerate() {
+                let label = tr(title);
+                let button = if index == 0 {
+                    egui::Button::new(egui::RichText::new(label).size(11.))
+                } else if let Some(texture) = thumb(ui, icons[index - 1]) {
+                    egui::Button::image(
+                        egui::Image::new((texture.id(), egui::Vec2::splat(21.))).alt_text(label),
+                    )
+                } else {
+                    continue;
+                };
+                let width = if index == 0 { 46. } else { 31. };
+                let response =
+                    ui.add_sized([width, 30.], button.selected(index == *value).truncate());
+                response.widget_info(|| {
+                    egui::WidgetInfo::selected(
+                        egui::WidgetType::SelectableLabel,
+                        true,
+                        *value == index,
+                        format!("{} · {label}", tr(heading)),
+                    )
+                });
+                if response.on_hover_text(label).clicked() {
+                    *value = index;
+                }
+            }
+        });
+    });
+}
+
+fn filters(ui: &mut Ui, search: &mut Search) {
+    static CATEGORY: OnceLock<Vec<usize>> = OnceLock::new();
+    static SKIN: OnceLock<Vec<usize>> = OnceLock::new();
+    let category =
+        CATEGORY.get_or_init(|| examples(&["😀", "👋", "🐱", "🍎", "🚗", "⚽", "💡", "⚠️", "🏁"]));
+    let tone = SKIN.get_or_init(|| examples(&["👋", "👋🏻", "👋🏼", "👋🏽", "👋🏾", "👋🏿", "🫱🏻‍🫲🏿"]));
+    filter_row(ui, "Category", &mut search.group, &GROUPS, category);
+    if search.group == 0 || search.group == PEOPLE {
+        filter_row(ui, "Skin tone", &mut search.tone, &TONES, tone);
+    } else {
+        search.tone = 0;
+    }
 }
 
 pub(super) fn description(idx: usize) -> &'static str {
@@ -198,14 +257,13 @@ pub(super) fn picker(ui: &mut Ui, current: Option<usize>, open: bool) -> usize {
             if open || response.clicked() {
                 field.request_focus();
             }
-            ui.horizontal(|ui| {
-                filter(ui, "group", &mut search.group, &GROUPS);
-                filter(ui, "tone", &mut search.tone, &TONES);
-            });
+            filters(ui, &mut search);
+            ui.separator();
             let results = search.matches(lang);
+            let reserved = if search.credits { 485. } else { 355. };
             let scroll = egui::ScrollArea::vertical()
                 .id_salt((&search.query, search.group, search.tone))
-                .max_height((ui.ctx().content_rect().height() - 280.).clamp(92., 226.));
+                .max_height((ui.ctx().content_rect().height() - reserved).clamp(68., 226.));
             if results.is_empty() {
                 ui.label(tr("No matches"));
             }
@@ -240,20 +298,23 @@ pub(super) fn picker(ui: &mut Ui, current: Option<usize>, open: bool) -> usize {
                 if ui.small_button(tr("Reset")).clicked() {
                     search = Search::default();
                 }
-                ui.menu_button("Twemoji · CC BY 4.0", |ui| {
-                    ui.set_width(315.);
+                ui.toggle_value(&mut search.credits, "Twemoji · CC BY 4.0");
+            });
+            if search.credits {
+                ui.horizontal_wrapped(|ui| {
                     ui.hyperlink_to(
                         "Twemoji © Twitter and contributors",
                         "https://github.com/jdecked/twemoji",
                     );
                     ui.hyperlink_to("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/");
-                    egui::ScrollArea::vertical()
-                        .max_height(160.)
-                        .show(ui, |ui| {
-                            ui.label(include_str!("../assets/emoji/Unicode-LICENSE.txt"));
-                        });
                 });
-            });
+                egui::ScrollArea::vertical()
+                    .id_salt("unicode-license")
+                    .max_height(90.)
+                    .show(ui, |ui| {
+                        ui.label(include_str!("../assets/emoji/Unicode-LICENSE.txt"));
+                    });
+            }
             ui.data_mut(|data| data.insert_temp(id, search));
         });
     selected
@@ -262,6 +323,86 @@ pub(super) fn picker(ui: &mut Ui, current: Option<usize>, open: bool) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn edit_area_emoji_inline_filters_keep_the_picker_open_and_choose_a_result() {
+        use egui::{Event, PointerButton, Pos2, Rect, vec2};
+        let ctx = egui::Context::default();
+        let current = std::cell::Cell::new(None);
+        let run = |events, open| {
+            ctx.run(
+                egui::RawInput {
+                    events,
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(680., 420.))),
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        ui.add_space(95.);
+                        current.set(Some(picker(ui, current.get(), open)));
+                    });
+                },
+            )
+        };
+        let visible = |text: &str| {
+            let out = run(vec![], false);
+            out.shapes
+                .iter()
+                .any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.job.text==text))
+        };
+        let click = |symbol: &str, last: bool| {
+            let idx = catalog().iter().position(|e| e.symbol == symbol).unwrap();
+            let out = run(vec![], false);
+            let id = ctx
+                .data_mut(|data| {
+                    data.get_temp::<egui::TextureHandle>(egui::Id::new(("area-emoji", idx)))
+                })
+                .unwrap()
+                .id();
+            let mut matches = out
+                .shapes
+                .iter()
+                .filter(|s| s.shape.texture_id() == id)
+                .map(|s| s.shape.visual_bounding_rect().center());
+            let pos = if last {
+                matches.next_back()
+            } else {
+                matches.next()
+            }
+            .unwrap_or_else(|| panic!("no visible icon {symbol}"));
+            assert!(pos.x < 680. && pos.y < 420.);
+            run(vec![Event::PointerMoved(pos)], false);
+            for pressed in [true, false] {
+                run(
+                    vec![Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                    false,
+                );
+            }
+            run(vec![], false);
+            idx
+        };
+        run(vec![], true);
+        run(vec![], false);
+        assert!(visible("Category") && visible("Skin tone"));
+        click("👋", false);
+        assert!(visible("People & Body"));
+        click("👋🏽", false);
+        assert!(egui::Popup::is_any_open(&ctx));
+        assert!(visible("330 / 3944"));
+        click("🐱", false);
+        assert!(visible("160 / 3944"));
+        assert!(!visible("Skin tone"));
+        click("👋", false);
+        click("👋🏽", false);
+        let idx = click("👋🏽", true);
+        assert!(!egui::Popup::is_any_open(&ctx));
+        assert_eq!(current.get(), Some(idx));
+    }
+
     #[test]
     fn edit_area_emoji_all_languages_and_filters() {
         assert_eq!(catalog().len(), 3944);

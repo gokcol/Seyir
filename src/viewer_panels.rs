@@ -31,7 +31,6 @@ pub(crate) enum Glyph {
     Pause,
     Light,
     Blur,
-    TurnLeft,
     TurnRight,
     Plus,
     Smile,
@@ -261,7 +260,6 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
                 line(&[(x, -2.), (x, 5.)]);
             }
         }
-        Glyph::TurnLeft => crate::chrome::Icon::RotateLeft.paint(painter, rect.center(), ink),
         Glyph::TurnRight => crate::chrome::Icon::Rotate.paint(painter, rect.center(), ink),
         Glyph::Rectangle => {
             painter.rect_stroke(

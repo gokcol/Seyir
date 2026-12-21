@@ -334,6 +334,54 @@ mod tests {
     }
 
     #[test]
+    fn edit_area_guides_are_only_for_the_interacting_shape() {
+        let mut ed = Editor::new();
+        ed.crop.add_area(true);
+        for (idx, area) in ed.crop.areas.iter_mut().enumerate() {
+            area.rect = Rect::from_center_size(pos2(0.25 + idx as f32 * 0.5, 0.5), vec2(0.3, 0.25));
+            area.effect.shape = Shape::Ellipse;
+        }
+        ed.frame(vec![]);
+        let first = ed.frame(vec![]);
+        let image = first
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Mesh(m) if m.texture_id == egui::TextureId::Managed(12345) => {
+                    Some(m.calc_bounds())
+                }
+                _ => None,
+            })
+            .unwrap();
+        let counts = |out: &egui::FullOutput| {
+            let mut ellipses = 0;
+            for s in &out.shapes {
+                match &s.shape {
+                    egui::Shape::Ellipse(e) if image.contains(e.center) => ellipses += 1,
+                    egui::Shape::Path(path)
+                        if path.closed
+                            && path.points.len() == 4
+                            && image.contains(path.points[0]) =>
+                    {
+                        panic!("extra selection rectangle")
+                    }
+                    _ => {}
+                }
+            }
+            ellipses
+        };
+        assert_eq!(counts(&first), 0);
+        let over = ed.frame(vec![Event::PointerMoved(
+            image.center() + vec2(0.25 * image.width(), 0.),
+        )]);
+        assert_eq!(counts(&over), 2);
+        let away = ed.frame(vec![Event::PointerMoved(
+            image.center() - vec2(0.25 * image.width(), 0.),
+        )]);
+        assert_eq!(counts(&away), 0);
+    }
+
+    #[test]
     fn edit_area_handle_turns_ellipse_and_keeps_photo_coordinates() {
         let mut ed = Editor::new();
         ed.crop.areas[0].rect = Rect::from_center_size(pos2(0.5, 0.5), vec2(0.5, 0.2));
