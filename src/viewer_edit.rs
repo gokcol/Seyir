@@ -105,6 +105,7 @@ impl EditHistory {
 
 impl Viewer {
     pub(super) fn clear_image_edits(&mut self) {
+        self.preview_exit = None;
         self.tools.original = None;
         self.tools.split = None;
         self.local.reset();
@@ -185,24 +186,29 @@ impl Viewer {
     }
 
     pub(super) fn show_crop(&mut self, ctx: &egui::Context) {
+        let confirming = self.confirming_preview();
         let Some(crop) = &mut self.crop else {
             return;
         };
         let size = [crop.preview.pixels.width(), crop.preview.pixels.height()];
-        let Some(action) = crop.selection.show(ctx, crop.texture.id(), size) else {
-            return;
-        };
-        let crop = self.crop.take().expect("active crop");
-        let CropAction::Apply {
+        let mut action = crop.selection.show(ctx, crop.texture.id(), size);
+        if confirming || matches!(action, Some(CropAction::Cancel)) {
+            let (changed, bounds) = crop.selection.pending_crop(size);
+            if !self.confirm_preview_exit(ctx, "Crop Image", changed, bounds.is_some()) {
+                return;
+            }
+            action = bounds;
+        }
+        let Some(CropAction::Apply {
             x,
             y,
             width,
             height,
-        } = action
+        }) = action
         else {
-            self.editing_image = false;
             return;
         };
+        let crop = self.crop.take().expect("active crop");
         let max_side = self.max_texture_side;
         let token = self.image_request;
         let post = post(self.sender.clone(), ctx.clone());
@@ -300,6 +306,10 @@ impl Viewer {
     ) {
         self.editing_image = false;
         self.light_color = None;
+        let quit = matches!(self.preview_exit, Some(super::PreviewExit::Applying));
+        if quit {
+            self.preview_exit = None;
+        }
         match result {
             Ok(loaded) => {
                 if let Some(player) = &mut self.animation {
@@ -321,6 +331,9 @@ impl Viewer {
                 }
                 self.transition = None;
                 self.report(Ok("Image edit applied.".into()));
+                if quit {
+                    self.finish_preview_exit(ctx, true);
+                }
             }
             Err(error) => self.report(Err(error)),
         }
@@ -854,9 +867,74 @@ mod tests {
                     "The output is too large. Choose a smaller size."
                 ));
                 click_dialog(&mut viewer, &ctx, Viewer::export_options, "Cancel");
+                if matches!(kind, ExportKind::Resize) {
+                    assert!(viewer.confirming_preview());
+                    click_dialog(&mut viewer, &ctx, Viewer::export_options, "Apply");
+                    assert!(viewer.confirming_preview() && !viewer.editing_image);
+                    click_dialog(&mut viewer, &ctx, Viewer::export_options, "Discard");
+                }
                 assert!(viewer.export.is_none());
             }
         }
+    }
+
+    #[test]
+    fn quit_during_resize_waits_for_preview_and_preserves_prior_edits() {
+        use super::super::Destination;
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("quit.png");
+        image::RgbaImage::new(60, 40).save(&path).unwrap();
+        v.open_file(path.clone());
+        settle(&mut v, &ctx);
+        v.canvas.angle = 90.;
+        let quit = |v: &mut Viewer| {
+            let mut input = egui::RawInput::default();
+            input
+                .viewports
+                .get_mut(&egui::ViewportId::ROOT)
+                .unwrap()
+                .events
+                .push(egui::ViewportEvent::Close);
+            let out = ctx.run(input, |ctx| {
+                v.check_close(ctx);
+                v.export_options(ctx);
+            });
+            assert!(
+                out.viewport_output[&egui::ViewportId::ROOT]
+                    .commands
+                    .contains(&egui::ViewportCommand::CancelClose)
+            );
+            assert!(v.confirming_preview() && !v.closing && v.pending_leave.is_none());
+        };
+        v.open_export(ExportKind::Resize);
+        click_dialog(&mut v, &ctx, Viewer::export_options, "50%");
+        quit(&mut v);
+        click_dialog(&mut v, &ctx, Viewer::export_options, "Keep editing");
+        assert!(v.preview_exit.is_none());
+        assert_eq!(v.export.as_ref().unwrap().size, Size::Percent(50));
+        quit(&mut v);
+        click_dialog(&mut v, &ctx, Viewer::export_options, "Discard");
+        assert!(matches!(v.pending_leave, Some(Destination::Close)));
+        assert_eq!(v.canvas.angle, 90.);
+        assert!(!v.has_pixel_edits() && !v.closing);
+        v.cancel_leaving();
+
+        v.open_export(ExportKind::Resize);
+        click_dialog(&mut v, &ctx, Viewer::export_options, "50%");
+        quit(&mut v);
+        click_dialog(&mut v, &ctx, Viewer::export_options, "Apply");
+        assert!(v.export.is_none() && v.editing_image);
+        assert!(v.pending_leave.is_none());
+        settle(&mut v, &ctx);
+        assert!(matches!(v.pending_leave, Some(Destination::Close)));
+        assert!(v.has_pixel_edits() && !v.closing);
+        assert_eq!(v.picture.as_ref().unwrap().0.pixels.dimensions(), (20, 30));
+        assert_eq!(image::image_dimensions(path).unwrap(), (60, 40));
     }
 
     #[test]
@@ -888,6 +966,14 @@ mod tests {
                 Viewer::export_options,
                 if apply { "Apply Resize" } else { "Cancel" },
             );
+            if !apply {
+                assert!(viewer.confirming_preview());
+                click_dialog(&mut viewer, &ctx, Viewer::export_options, "Keep editing");
+                assert!(!viewer.confirming_preview());
+                assert_eq!(viewer.export.as_ref().unwrap().size, Size::Percent(50));
+                click_dialog(&mut viewer, &ctx, Viewer::export_options, "Cancel");
+                click_dialog(&mut viewer, &ctx, Viewer::export_options, "Discard");
+            }
             assert!(viewer.export.is_none());
             settle(&mut viewer, &ctx);
             if !apply {
@@ -933,6 +1019,10 @@ mod tests {
                 Viewer::show_crop,
                 if apply { "Apply Crop" } else { "Cancel" },
             );
+            if !apply {
+                assert!(viewer.confirming_preview());
+                click_dialog(&mut viewer, &ctx, Viewer::show_crop, "Discard");
+            }
             assert!(viewer.crop.is_none());
             settle(&mut viewer, &ctx);
             if !apply {

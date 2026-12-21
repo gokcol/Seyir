@@ -128,6 +128,7 @@ impl Viewer {
         let entries = &self.entries[start..];
         let mut pick = None;
         let mut filter = false;
+        let mut collage = false;
         let mut missing = Vec::new();
         let enabled =
             !self.image_dialog_open() && !self.settings_open && !egui::Popup::is_any_open(ctx);
@@ -247,6 +248,12 @@ impl Viewer {
                             ActionButton::new(Glyph::Eye, "Hold to preview").key(tr("Space")),
                         )
                         .is_pointer_button_down_on();
+                    collage = ui
+                        .add_enabled(
+                            enabled,
+                            ActionButton::new(Glyph::Grid, super::collage::CREATE),
+                        )
+                        .clicked();
                     if let Some(error) = &grid.error {
                         ui.colored_label(ui.visuals().error_fg_color, error);
                     }
@@ -347,7 +354,9 @@ impl Viewer {
             }
         }
         self.tools.grid = Some(grid);
-        if close {
+        if collage {
+            self.open_collage(ctx);
+        } else if close {
             self.toggle_grid();
         } else if refresh {
             self.refresh_folder();

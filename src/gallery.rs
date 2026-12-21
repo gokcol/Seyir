@@ -51,22 +51,9 @@ pub(crate) fn filmstrip(
     let extra_width = 60. * (scale - 1.);
     let width = FILMSTRIP_CARD_WIDTH + extra_width;
     let stride = width + GAP;
-    let salt = "filmstrip-thumbnails";
-    let strip = egui::ScrollArea::horizontal()
-        .id_salt(salt)
+    let strip = horizontal_list(ui, "filmstrip-thumbnails", focus, width, GAP)
         .max_height(FILMSTRIP_HEIGHT * scale)
         .auto_shrink([false, true]);
-    let strip = if let Some(index) = focus {
-        let offset = reveal_offset(
-            scroll_offset(ui, salt).x,
-            ui.available_width(),
-            index as f32 * stride,
-            width,
-        );
-        strip.horizontal_scroll_offset(offset)
-    } else {
-        strip
-    };
     let mut outcome = Outcome::default();
     strip.show_viewport(ui, |ui, viewport| {
         let content_width = ((entries.len() as f32 * stride) - GAP).max(0.0);
@@ -216,6 +203,23 @@ fn scroll_offset(ui: &egui::Ui, salt: impl std::hash::Hash) -> Vec2 {
 fn reveal_offset(current: f32, view: f32, start: f32, size: f32) -> f32 {
     let room = (view - size).max(0.);
     current.clamp((start - room).max(0.), start)
+}
+
+pub(crate) fn horizontal_list(
+    ui: &egui::Ui,
+    salt: impl std::hash::Hash + Copy,
+    focus: Option<usize>,
+    width: f32,
+    gap: f32,
+) -> egui::ScrollArea {
+    let area = egui::ScrollArea::horizontal().id_salt(salt);
+    let Some(column) = focus else { return area };
+    area.horizontal_scroll_offset(reveal_offset(
+        scroll_offset(ui, salt).x,
+        ui.available_width(),
+        column as f32 * (width + gap),
+        width,
+    ))
 }
 
 pub(crate) fn vertical_list(

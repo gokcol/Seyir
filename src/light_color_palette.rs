@@ -99,6 +99,7 @@ impl Session {
         &mut self,
         ctx: &egui::Context,
         clipboard: &mut Option<Adjustments>,
+        confirming: bool,
     ) -> Option<DialogAction> {
         self.receive_preview(ctx);
         let before = self.values;
@@ -117,12 +118,17 @@ impl Session {
         // or dismissing the user's adjustments on an outside click.
         ctx.memory_mut(|m| m.set_modal_layer(area.layer()));
         let popup_open = egui::Popup::is_any_open(ctx);
-        let escape = !popup_open
+        let escape = !confirming
+            && !popup_open
             && !crate::viewer::native_menu::text_focused(ctx)
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         let mut action = None;
         let mut cancel = escape;
-        if !popup_open && !crate::viewer::native_menu::text_focused(ctx) && !self.applying {
+        if !confirming
+            && !popup_open
+            && !crate::viewer::native_menu::text_focused(ctx)
+            && !self.applying
+        {
             if escape && self.split.take().is_some() {
                 cancel = false;
                 self.dragging_split = false;
@@ -220,6 +226,83 @@ impl Session {
         if self.applying { None } else { action }
     }
 
+    fn reset_adjustments(&mut self) {
+        self.values = Adjustments::default();
+        self.recipe = None;
+        self.strength = 100;
+        self.split = None;
+        self.dragging_split = false;
+    }
+
+    fn more_filters(&mut self, ui: &mut Ui) {
+        let current = self.recipe.unwrap_or(self.values);
+        let selected = Adjustments::filters().iter().any(|(_, v)| *v == current);
+        let button = ui
+            .add(
+                ActionButton::new(Glyph::Enhance, "More filters…")
+                    .compact(true)
+                    .active(selected),
+            )
+            .on_hover_text(tr("More filters…"));
+        egui::Popup::menu(&button).show(|ui| {
+            ui.ctx().move_to_top(ui.layer_id());
+            ui.set_width(286.);
+            ui.strong(tr("More filters…"));
+            ui.separator();
+            egui::Grid::new("photo-filters")
+                .num_columns(4)
+                .spacing(vec2(6., 6.))
+                .show(ui, |ui| {
+                    for (i, (name, look)) in Adjustments::filter_choices().enumerate() {
+                        let (rect, response) =
+                            ui.allocate_exact_size(vec2(66., 70.), Sense::click());
+                        let label = tr(name);
+                        response.widget_info(|| {
+                            egui::WidgetInfo::selected(
+                                egui::WidgetType::SelectableLabel,
+                                ui.is_enabled(),
+                                current == look,
+                                label,
+                            )
+                        });
+                        let image = Rect::from_min_size(rect.min + vec2(2., 2.), vec2(62., 48.));
+                        if let Some(texture) = self.thumbnails.get(Adjustments::presets().len() + i)
+                        {
+                            egui::Image::new(texture)
+                                .corner_radius(7)
+                                .paint_at(ui, image);
+                        }
+                        if current == look || response.hovered() || response.has_focus() {
+                            ui.painter().rect_stroke(
+                                image.expand(2.),
+                                9,
+                                Stroke::new(2_f32, ui.visuals().selection.stroke.color),
+                                StrokeKind::Inside,
+                            );
+                        }
+                        ui.painter().with_clip_rect(rect).text(
+                            rect.center_bottom(),
+                            Align2::CENTER_BOTTOM,
+                            label,
+                            FontId::proportional(theme::caption_size(ui, label, 12., 65.)),
+                            ui.visuals().text_color(),
+                        );
+                        if response.on_hover_text(label).clicked() {
+                            if look == Adjustments::default() {
+                                self.reset_adjustments();
+                            } else {
+                                self.select_preset(look);
+                            }
+                            ui.close();
+                        }
+                        if i == 3 {
+                            ui.end_row();
+                        }
+                    }
+                });
+        });
+    }
+
     fn header(&mut self, ui: &mut Ui, clipboard: &mut Option<Adjustments>) -> bool {
         ui.horizontal(|ui| {
             let grip = panel_ui::drag_grip(ui);
@@ -301,6 +384,7 @@ impl Session {
                 })
                 .response
                 .on_hover_text(tr("My presets"));
+                self.more_filters(ui);
                 close
             })
             .inner
@@ -703,11 +787,7 @@ impl Session {
                     )
                     .clicked()
                 {
-                    self.values = Adjustments::default();
-                    self.recipe = None;
-                    self.strength = 100;
-                    self.split = None;
-                    self.dragging_split = false;
+                    self.reset_adjustments();
                 }
                 None
             })
@@ -717,7 +797,7 @@ impl Session {
     }
 }
 
-fn preset_label(name: &str) -> &str {
+pub(in crate::viewer) fn preset_label(name: &str) -> &str {
     // Paper orientation and photographic looks have different names in many languages.
     match name {
         "Landscape" | "Portrait" if crate::i18n::current() != crate::i18n::Language::English => {
@@ -1185,6 +1265,23 @@ mod tests {
         frame(&mut v, vec![]);
         let mut out = frame(&mut v, vec![]);
         assert!(!v.light_color.as_ref().unwrap().histogram_open);
+        let filters = label(&out, "…") - vec2(34., 0.);
+        out = click(&mut v, filters);
+        for (name, _) in Adjustments::filter_choices() {
+            assert!(ctx.content_rect().contains(label(&out, name)));
+        }
+        out = click(&mut v, label(&out, "35mm"));
+        let session = v.light_color.as_ref().unwrap();
+        assert_eq!(session.values, Adjustments::filters()[1].1);
+        assert_eq!(session.strength, 100);
+        assert!(!egui::Popup::is_any_open(&ctx));
+        out = click(&mut v, label(&out, "…") - vec2(34., 0.));
+        out = click(&mut v, label(&out, "Original"));
+        assert_eq!(
+            v.light_color.as_ref().unwrap().values,
+            Adjustments::default()
+        );
+        assert!(v.light_color.as_ref().unwrap().recipe.is_none());
         out = click(&mut v, label(&out, "Warm"));
         let y = label(&out, "Strength").y;
         let rail = out
@@ -1278,6 +1375,13 @@ mod tests {
         assert!(v.light_color.as_ref().unwrap().split.is_some());
         frame(&mut v, key(Key::Escape, Modifiers::NONE));
         frame(&mut v, key(Key::Escape, Modifiers::NONE));
+        assert!(v.confirming_preview());
+        frame(&mut v, key(Key::Escape, Modifiers::NONE));
+        assert!(!v.confirming_preview());
+        assert_eq!(v.light_color.as_ref().unwrap().values.tint, 3);
+        frame(&mut v, key(Key::Escape, Modifiers::NONE));
+        let out = frame(&mut v, vec![]);
+        click(&mut v, label(&out, "Discard"));
         assert!(v.light_color.is_none() && !v.has_pixel_edits());
         assert_eq!(v.canvas.angle, 24.);
         v.start_light_color(&ctx);

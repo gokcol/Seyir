@@ -24,6 +24,8 @@ enum Preset {
     Square,
     FourThree,
     SixteenNine,
+    FourFive,
+    NineSixteen,
 }
 
 impl Preset {
@@ -34,6 +36,8 @@ impl Preset {
             Self::Square => "Square",
             Self::FourThree => "4:3",
             Self::SixteenNine => "16:9",
+            Self::FourFive => "4:5",
+            Self::NineSixteen => "9:16",
         }
     }
 }
@@ -122,6 +126,8 @@ impl CropSelection {
             Preset::Square => Some(1.),
             Preset::FourThree => Some(4. / 3.),
             Preset::SixteenNine => Some(16. / 9.),
+            Preset::FourFive => Some(4. / 5.),
+            Preset::NineSixteen => Some(9. / 16.),
         };
         let mut limit = Rect::from_min_max(Pos2::ZERO, pos2(1., 1.));
         if self.trim && angle.rem_euclid(90.) != 0. {
@@ -161,6 +167,8 @@ impl CropSelection {
             Preset::Square => (1, 1),
             Preset::FourThree => (4, 3),
             Preset::SixteenNine => (16, 9),
+            Preset::FourFive => (4, 5),
+            Preset::NineSixteen => (9, 16),
             _ => return Some(rect),
         };
         // Snap the overlay and output to the same whole-pixel proportions.
@@ -187,6 +195,24 @@ impl CropSelection {
                 (top + units * rh) as f32 / h,
             ),
         ))
+    }
+
+    pub(crate) fn pending_crop(&self, size: [u32; 2]) -> (bool, Option<CropAction>) {
+        let frame = self.frame(size);
+        let bounds = self
+            .current_selection(&frame)
+            .and_then(|r| pixel_bounds(r, frame.size));
+        let changed = self.straighten != 0.
+            || bounds.is_some_and(|action| {
+                action
+                    != CropAction::Apply {
+                        x: 0,
+                        y: 0,
+                        width: frame.size[0],
+                        height: frame.size[1],
+                    }
+            });
+        (changed, bounds)
     }
 
     pub(crate) fn show(
@@ -227,6 +253,8 @@ impl CropSelection {
                                 Preset::Square,
                                 Preset::FourThree,
                                 Preset::SixteenNine,
+                                Preset::FourFive,
+                                Preset::NineSixteen,
                             ] {
                                 ui.selectable_value(&mut self.preset, preset, tr(preset.label()));
                             }
@@ -528,6 +556,8 @@ mod tests {
             (Preset::Square, 1, 1),
             (Preset::FourThree, 4, 3),
             (Preset::SixteenNine, 16, 9),
+            (Preset::FourFive, 4, 5),
+            (Preset::NineSixteen, 9, 16),
         ] {
             let mut crop = CropSelection::new(90.);
             crop.preset = preset;

@@ -5,8 +5,11 @@ use crate::work::Latest;
 mod palette;
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
 use image::RgbaImage;
+pub(super) use palette::preset_label;
 use std::sync::{Arc, mpsc};
 
+#[path = "photo_filters.rs"]
+mod filters;
 #[path = "light_color_histogram.rs"]
 mod histogram;
 use histogram::Histogram;
@@ -33,6 +36,9 @@ pub(super) struct Adjustments {
     vibrance: i32,
     sharpness: i32,
     denoise: i32,
+    grain: i32,
+    glow: i32,
+    split_tone: i32,
 }
 
 fn luminance([r, g, b]: [f32; 3]) -> f32 {
@@ -85,7 +91,7 @@ fn smooth(image: &RgbaImage, x: u32, y: u32, center: [u8; 3], strength: i32) -> 
 }
 
 impl Adjustments {
-    fn presets() -> [(&'static str, Self); 10] {
+    pub(super) fn presets() -> [(&'static str, Self); 10] {
         let base = Self::default();
         [
             (
@@ -232,7 +238,16 @@ impl Adjustments {
         }
     }
 
-    fn render(self, source: &RgbaImage) -> RgbaImage {
+    pub(super) fn render(self, source: &RgbaImage) -> RgbaImage {
+        self.render_region(
+            source,
+            egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
+        )
+    }
+
+    // A collage may render just one crop. Keep lens effects centred on the
+    // original photograph, as they are in the interactive template previews.
+    pub(super) fn render_region(self, source: &RgbaImage, region: egui::Rect) -> RgbaImage {
         let mut output = source.clone();
         if self == Self::default() {
             return output;
@@ -257,6 +272,7 @@ impl Adjustments {
                 value + weight * (tint - warmth),
             ]
         });
+        let glow = (self.glow > 0).then(|| filters::highlight_mask(source));
         let mut local = (self.clarity != 0).then(|| tone::LocalMean::new(source));
         let haze = (self.dehaze != 0).then(|| tone::Haze::new(source));
         for (x, y, pixel) in output.enumerate_pixels_mut() {
@@ -317,7 +333,7 @@ impl Adjustments {
                 saturation
             };
             let falloff = if self.vignette > 0 {
-                1. - self.vignette as f32 * 0.007 * tone::falloff(x, y, source.dimensions())
+                1. - self.vignette as f32 * 0.007 * tone::falloff(x, y, source.dimensions(), region)
             } else {
                 1.
             };
@@ -325,6 +341,9 @@ impl Adjustments {
                 ((luma + shift + saturation * (channel - luma)) * falloff).round() as u8
             });
             pixel.0 = [r, g, b, a];
+            if self.grain != 0 || self.split_tone != 0 || glow.is_some() {
+                self.finish_look(pixel, x, y, tone, glow.as_ref());
+            }
         }
         output
     }
@@ -376,6 +395,10 @@ pub(super) struct Session {
 }
 
 impl Session {
+    pub(super) fn applying(&self) -> bool {
+        self.applying
+    }
+
     fn new(ctx: &egui::Context, source: Arc<Decoded>, angle: f32) -> Self {
         let (send, previews) = mpsc::channel();
         let repaint = ctx.clone();
@@ -407,6 +430,7 @@ impl Session {
                     .into_rgba8();
                 let thumbnails = Adjustments::presets()
                     .into_iter()
+                    .chain(Adjustments::filter_choices())
                     .map(|(_, preset)| to_texture(&preset.render(&thumb)))
                     .collect();
                 let levels = Adjustments::auto_levels(&source.pixels);
@@ -633,35 +657,39 @@ impl Viewer {
     }
 
     pub(super) fn show_light_color(&mut self, ctx: &egui::Context) {
+        let confirming = self.confirming_preview();
+        let Some(session) = &mut self.light_color else {
+            return;
+        };
+        let action = session.show(ctx, &mut self.copied_adjustments, confirming);
+        if confirming || matches!(action, Some(DialogAction::Cancel)) {
+            let changed = session.values != Adjustments::default();
+            if !self.confirm_preview_exit(ctx, "Light & Color", changed, true) {
+                return;
+            }
+        } else if !matches!(action, Some(DialogAction::Apply)) {
+            return;
+        }
         let (Some(session), Some((source, _))) = (&mut self.light_color, &self.picture) else {
             return;
         };
-        match session.show(ctx, &mut self.copied_adjustments) {
-            Some(DialogAction::Apply) => {
-                session.applying = true;
-                let values = session.values;
-                let source = source.clone();
-                let token = self.image_request;
-                let max_side = self.max_texture_side;
-                let post = post(self.sender.clone(), ctx.clone());
-                std::thread::spawn(move || {
-                    let image = Arc::new(Decoded {
-                        pixels: values.render(&source.pixels),
-                        format: source.format.clone(),
-                    });
-                    post(Reply::ImageEdited {
-                        token,
-                        result: Ok(Loaded::new(image, max_side)),
-                        keep_view: true,
-                    });
-                });
-            }
-            Some(DialogAction::Cancel) => {
-                self.light_color = None;
-                self.editing_image = false;
-            }
-            None => {}
-        }
+        session.applying = true;
+        let values = session.values;
+        let source = source.clone();
+        let token = self.image_request;
+        let max_side = self.max_texture_side;
+        let post = post(self.sender.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let image = Arc::new(Decoded {
+                pixels: values.render(&source.pixels),
+                format: source.format.clone(),
+            });
+            post(Reply::ImageEdited {
+                token,
+                result: Ok(Loaded::new(image, max_side)),
+                keep_view: true,
+            });
+        });
     }
 }
 
@@ -981,6 +1009,8 @@ mod tests {
                     );
                 }
                 assert!(viewer.light_color.is_some());
+                // Resetting all adjustments leaves no changes to confirm.
+                viewer.light_color.as_mut().unwrap().values = Adjustments::default();
                 for pressed in [true, false] {
                     frame(
                         &mut viewer,
@@ -1244,7 +1274,10 @@ mod tests {
                 assert!(start.elapsed() < Duration::from_secs(5));
                 std::thread::yield_now();
             }
-            assert_eq!(viewer.light_color.as_ref().unwrap().thumbnails.len(), 10);
+            assert_eq!(
+                viewer.light_color.as_ref().unwrap().thumbnails.len(),
+                Adjustments::presets().len() + Adjustments::filter_choices().count()
+            );
             let levels = Adjustments::auto_levels(&source.pixels);
             let (button_name, preset) = if apply {
                 ("Auto Enhance", levels.enhance(&source.pixels))
@@ -1305,6 +1338,9 @@ mod tests {
                 );
             }
             if !apply {
+                assert!(viewer.confirming_preview());
+                let prompt = frame(&mut viewer, vec![]);
+                click(&mut viewer, label(&prompt, "Discard"));
                 assert!(viewer.light_color.is_none());
                 assert!(!viewer.edit_history.can_undo());
                 continue;

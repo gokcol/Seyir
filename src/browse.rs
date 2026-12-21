@@ -537,6 +537,15 @@ impl Viewer {
             if menu_item(ui, Icon::Copy, "Copy Picks to…", self.can_copy_picks(), "") {
                 self.start_copy_picks();
             }
+            if menu_item(
+                ui,
+                Icon::OpenImage,
+                super::collage::CREATE,
+                self.slideshow.is_none(),
+                "",
+            ) {
+                self.open_collage(ui.ctx());
+            }
             if menu_item(ui, Icon::SaveAs, "Batch export…", self.can_batch(), "") {
                 self.open_batch();
             }

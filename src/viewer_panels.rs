@@ -39,6 +39,7 @@ pub(crate) enum Glyph {
     Previous,
     Next,
     Undo,
+    Redo,
     Reject,
     Filter,
     Grid,
@@ -116,9 +117,18 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
         }
         Glyph::Previous => line(&[(3., -6.), (-3., 0.), (3., 6.)]),
         Glyph::Next => line(&[(-3., -6.), (3., 0.), (-3., 6.)]),
-        Glyph::Undo => {
-            line(&[(-3., -7.), (-7.5, -3.), (-3., 1.)]);
-            line(&[
+        Glyph::Undo | Glyph::Redo => {
+            let direction = if matches!(kind, Glyph::Undo) { 1. } else { -1. };
+            let arrow = |points: &[(f32, f32)]| {
+                line(
+                    &points
+                        .iter()
+                        .map(|&(x, y)| (x * direction, y))
+                        .collect::<Vec<_>>(),
+                )
+            };
+            arrow(&[(-3., -7.), (-7.5, -3.), (-3., 1.)]);
+            arrow(&[
                 (-7., -3.),
                 (3., -3.),
                 (6., -1.5),

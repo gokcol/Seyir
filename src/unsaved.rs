@@ -15,6 +15,15 @@ pub(super) enum Destination {
     Close,
 }
 
+// Applying a preview changes only the working image. On quit, wait until
+// that edit finishes before asking what to do with the unsaved file.
+#[derive(Clone, Copy)]
+pub(super) enum PreviewExit {
+    Confirm { quit: bool },
+    Applying,
+    Exporting { quit: bool },
+}
+
 impl Viewer {
     pub(super) fn metadata_changed(&self) -> bool {
         self.info.draft.as_ref().is_some_and(|draft| {
@@ -58,13 +67,130 @@ impl Viewer {
         true
     }
 
+    pub(super) fn has_preview_editor(&self) -> bool {
+        self.light_color.is_some()
+            || self.crop.is_some()
+            || self.collage.is_some()
+            || self
+                .export
+                .as_ref()
+                .is_some_and(|o| matches!(o.kind, super::ExportKind::Resize))
+    }
+
     pub(super) fn check_close(&mut self, ctx: &egui::Context) {
-        if !self.closing
-            && ctx.input(|i| i.viewport().close_requested())
-            && (self.image_dialog_open() || self.guard_edits(Destination::Close))
-        {
+        if self.closing || !ctx.input(|i| i.viewport().close_requested()) {
+            return;
+        }
+        if self.image_dialog_open() || self.guard_edits(Destination::Close) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
         }
+        if self.picker.is_none() && self.pending_leave.is_none() && self.has_preview_editor() {
+            egui::Popup::close_all(ctx);
+            self.preview_exit = Some(if self.collage.as_ref().is_some_and(|c| c.saving()) {
+                PreviewExit::Exporting { quit: true }
+            } else if self.light_color.as_ref().is_some_and(|s| s.applying()) {
+                PreviewExit::Applying
+            } else {
+                PreviewExit::Confirm { quit: true }
+            });
+        } else if self.editing_image && !self.image_dialog_open() {
+            self.preview_exit = Some(PreviewExit::Applying);
+        }
+    }
+
+    pub(super) fn confirming_preview(&self) -> bool {
+        matches!(self.preview_exit, Some(PreviewExit::Confirm { .. }))
+    }
+
+    pub(super) fn finish_preview_exit(&mut self, ctx: &egui::Context, quit: bool) {
+        self.preview_exit = None;
+        self.light_color = None;
+        self.crop = None;
+        self.export = None;
+        self.collage = None;
+        self.editing_image = false;
+        if quit && !self.guard_edits(Destination::Close) {
+            self.closing = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    // True asks the caller to use the editor's regular Apply or Save As path.
+    pub(super) fn confirm_preview_exit(
+        &mut self,
+        ctx: &egui::Context,
+        title: &str,
+        changed: bool,
+        can_apply: bool,
+    ) -> bool {
+        use super::panel_ui::{Glyph, dialog_button, dialog_title};
+        let quit = matches!(self.preview_exit, Some(PreviewExit::Confirm { quit: true }));
+        if !changed {
+            self.finish_preview_exit(ctx, quit);
+            return false;
+        }
+        // Escape belongs to the prompt, even while egui is still moving it
+        // above a floating palette. Never interpret it as Discard.
+        if self.confirming_preview()
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            self.preview_exit = None;
+            return false;
+        }
+        self.preview_exit = Some(PreviewExit::Confirm { quit });
+        let collage = self.collage.is_some();
+        let mut apply = false;
+        let mut discard = false;
+        let modal = egui::Modal::new("pending-preview".into())
+            .frame(crate::theme::floating(ctx).inner_margin(16))
+            .show(ctx, |ui| {
+                ui.ctx().move_to_top(ui.layer_id());
+                ui.set_width((ctx.content_rect().width() - 56.).clamp(260., 390.));
+                dialog_title(
+                    ui,
+                    if collage { Glyph::Grid } else { Glyph::Save },
+                    "Unsaved changes",
+                    Some(tr(title)),
+                );
+                ui.add_space(10.);
+                crate::i18n::paragraph(
+                    ui,
+                    if collage {
+                        "Save this collage before closing?"
+                    } else {
+                        "Apply your changes before closing?"
+                    },
+                    false,
+                );
+                ui.add_space(12.);
+                ui.horizontal_wrapped(|ui| {
+                    let (icon, label) = if collage {
+                        (Glyph::Export, "Save As…")
+                    } else {
+                        (Glyph::Check, "Apply")
+                    };
+                    apply = ui
+                        .add_enabled_ui(can_apply, |ui| dialog_button(ui, icon, label, true))
+                        .inner
+                        .clicked();
+                    discard = dialog_button(ui, Glyph::Reject, "Discard", false).clicked();
+                    if dialog_button(ui, Glyph::Undo, "Keep editing", false).clicked() {
+                        ui.close();
+                    }
+                });
+            });
+        if apply {
+            self.preview_exit = if collage {
+                Some(PreviewExit::Exporting { quit })
+            } else {
+                quit.then_some(PreviewExit::Applying)
+            };
+        } else if discard {
+            self.finish_preview_exit(ctx, quit);
+        } else if modal.should_close() {
+            self.preview_exit = None;
+        }
+        apply
     }
 
     pub(super) fn continue_leaving(&mut self, ctx: &egui::Context) {

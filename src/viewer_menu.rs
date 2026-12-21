@@ -18,6 +18,7 @@ enum Command {
     Pick,
     PicksOnly,
     CopyPicks,
+    Collage,
     Batch,
     Filter,
     ShowAll,
@@ -61,6 +62,14 @@ enum Command {
 }
 
 impl Command {
+    fn available(self, v: &Viewer) -> bool {
+        #[cfg(target_os = "macos")]
+        if matches!(self, Self::Quit) && v.has_preview_editor() && v.picker.is_none() {
+            return true;
+        }
+        v.native_commands_available()
+    }
+
     fn label(self, viewer: &Viewer, ctx: &egui::Context) -> &'static str {
         crate::i18n::native(match self {
             Self::Tool(tool) => tool.label(viewer),
@@ -79,6 +88,7 @@ impl Command {
                 }
             }
             Self::CopyPicks => "Copy Picks to…",
+            Self::Collage => super::collage::CREATE,
             Self::Batch => "Batch export…",
             Self::Filter => "Filter",
             Self::ShowAll => "Show All",
@@ -191,6 +201,7 @@ impl Command {
             Self::PicksOnly | Self::Filter => !show && v.folder.is_some(),
             Self::ShowAll => !show && v.browse.scope.active(),
             Self::Batch => !show && v.can_batch(),
+            Self::Collage => !show,
             Self::CopyPicks => !show && v.can_copy_picks(),
             Self::ClearRecent => !v.recents.paths().is_empty(),
             Self::Private => true,
@@ -232,6 +243,7 @@ impl Command {
             Self::Pick => v.toggle_pick(),
             Self::PicksOnly => v.toggle_picks_only(),
             Self::CopyPicks => v.start_copy_picks(),
+            Self::Collage => v.open_collage(ctx),
             Self::Batch => v.open_batch(),
             Self::Filter => v.start_filter(),
             Self::ShowAll => v.clear_scope(),
@@ -367,7 +379,7 @@ impl MenuBar {
         self.add(&file, &[OpenImage, OpenFolder, OpenArchive], v, ctx)?;
         file.append(&self.recent_menu)?;
         let picks = self.submenu("Picks");
-        self.add(&picks, &[Pick, PicksOnly, CopyPicks], v, ctx)?;
+        self.add(&picks, &[Pick, PicksOnly, CopyPicks, Collage], v, ctx)?;
         file.append(&picks)?;
         let history = self.submenu("History");
         self.add(&history, &[Private, ClearRecent], v, ctx)?;
@@ -567,7 +579,8 @@ impl Viewer {
                 entry.item.set_text(label);
                 entry.label = label;
             }
-            let enabled = available && entry.command.enabled(self, ctx, editing_text);
+            let enabled =
+                entry.command.available(self) && entry.command.enabled(self, ctx, editing_text);
             if enabled != entry.enabled {
                 entry.item.set_enabled(enabled);
                 entry.enabled = enabled;
@@ -592,15 +605,14 @@ impl Viewer {
 
     pub(super) fn native_menu_event(&mut self, ctx: &egui::Context, id: &MenuId) {
         let Some(menu) = &self.menu_bar else { return };
-        if !self.native_commands_available() {
-            return;
-        }
         if let Some(entry) = menu.entries.iter().find(|e| e.item.id() == id) {
             let command = entry.command;
-            if command.enabled(self, ctx, text_focused(ctx)) {
+            if command.available(self) && command.enabled(self, ctx, text_focused(ctx)) {
                 command.run(self, ctx);
             }
-        } else if let Some((_, path)) = menu.recent_items.iter().find(|(item, _)| item.id() == id) {
+        } else if self.native_commands_available()
+            && let Some((_, path)) = menu.recent_items.iter().find(|(item, _)| item.id() == id)
+        {
             let path = path.clone();
             self.stop_slideshow(ctx);
             self.open_paths(vec![path]);

@@ -438,7 +438,7 @@ fn platform_image(bytes: &[u8], format: &str) -> Result<RgbaImage, String> {
     result.map_err(|error| format!("{format} uses an installed system codec. {error}"))
 }
 
-fn decode_svg(bytes: &[u8]) -> Result<RgbaImage, String> {
+pub(crate) fn decode_svg(bytes: &[u8]) -> Result<RgbaImage, String> {
     use resvg::{tiny_skia, usvg};
     let xml = std::str::from_utf8(bytes).map_err(|_| "This SVG is not UTF-8.".to_owned())?;
     let options = roxmltree::ParsingOptions {

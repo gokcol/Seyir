@@ -3,7 +3,7 @@ use super::{Adjustments, luminance};
 use image::RgbaImage;
 
 impl Adjustments {
-    pub(super) fn at_strength(self, percent: i32) -> Self {
+    pub(in crate::viewer) fn at_strength(self, percent: i32) -> Self {
         let scale = |value: i32| (value as f32 * percent as f32 / 100.).round() as i32;
         Self {
             brightness: scale(self.brightness),
@@ -21,6 +21,9 @@ impl Adjustments {
             clarity: scale(self.clarity),
             sharpness: scale(self.sharpness),
             denoise: scale(self.denoise),
+            grain: scale(self.grain),
+            glow: scale(self.glow),
+            split_tone: scale(self.split_tone),
             vignette: scale(self.vignette),
         }
     }
@@ -99,9 +102,12 @@ pub(super) fn exposed(code: f32, stops: i32) -> f32 {
     }
 }
 
-pub(super) fn falloff(x: u32, y: u32, size: (u32, u32)) -> f32 {
-    let coord = |p: u32, len: u32| (p as f32 * 2. + 1.) / len as f32 - 1.;
-    let r2 = coord(x, size.0).powi(2) + coord(y, size.1).powi(2);
+pub(super) fn falloff(x: u32, y: u32, size: (u32, u32), region: eframe::egui::Rect) -> f32 {
+    let coord = |p: u32, len: u32, start: f32, span: f32| {
+        start * 2. + (p as f32 * 2. + 1.) / len as f32 * span - 1.
+    };
+    let r2 = coord(x, size.0, region.left(), region.width()).powi(2)
+        + coord(y, size.1, region.top(), region.height()).powi(2);
     let t = ((r2 - 0.12) / 1.88).clamp(0., 1.);
     t * t * (3. - 2. * t)
 }
@@ -235,6 +241,7 @@ mod tests {
             denoise: 34,
             vignette: 28,
             dehaze: -14,
+            ..Default::default()
         };
         for (_, preset) in Adjustments::presets().into_iter().chain([("custom", full)]) {
             assert_eq!(preset.at_strength(100), preset);

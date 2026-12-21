@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 export MACOSX_DEPLOYMENT_TARGET=14.0
-preview=3
+preview=13
 SEYIR_PREVIEW_NUMBER="$preview" cargo build --locked --release --features preview
 source_plist=packaging/macos/Info.plist
 version=$(plutil -extract CFBundleShortVersionString raw "$source_plist")

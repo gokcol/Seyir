@@ -46,9 +46,11 @@ mod recents;
 mod resize_panel;
 #[path = "unsaved.rs"]
 mod unsaved;
-use unsaved::Destination;
+use unsaved::{Destination, PreviewExit};
 #[path = "about.rs"]
 mod about;
+#[path = "collage.rs"]
+mod collage;
 #[path = "compare_bar.rs"]
 mod compare_bar;
 #[path = "culling.rs"]
@@ -128,6 +130,8 @@ enum PickKind {
     Destination,
     SaveAs(ExportImage, Size, output::Sharing),
     Batch,
+    CollagePhotos,
+    CollageSave,
 }
 
 struct Picker {
@@ -327,6 +331,7 @@ pub struct Viewer {
     local: local_edits::LocalEdits,
     organizer: Option<organize::Organizer>,
     batch: Option<sharing::Batch>,
+    collage: Option<collage::Editor>,
     folder_generation: Arc<std::sync::atomic::AtomicU64>,
     nearby: Latest<Vec<PathBuf>>,
     thumbs: [Latest<(PathBuf, u32)>; 2],
@@ -337,6 +342,7 @@ pub struct Viewer {
     file_controls: files::Controls,
     saving_image: bool,
     pending_leave: Option<Destination>,
+    preview_exit: Option<PreviewExit>,
     closing: bool,
     printing: bool,
     image_request: u64,
@@ -512,6 +518,7 @@ impl Viewer {
             local: local_edits::LocalEdits::new(post(tx.clone(), ctx.clone())),
             organizer: None,
             batch: None,
+            collage: None,
             replies: rx,
             sender: tx,
             decode,
@@ -526,6 +533,7 @@ impl Viewer {
             file_controls: files::Controls::default(),
             saving_image: false,
             pending_leave: None,
+            preview_exit: None,
             closing: false,
             printing: false,
             image_request: 0,
@@ -1184,7 +1192,7 @@ impl Viewer {
             });
         }
         let archive = matches!(kind, PickKind::Archive);
-        let image = matches!(kind, PickKind::Image);
+        let image = matches!(kind, PickKind::Image | PickKind::CollagePhotos);
         let folder_title = if matches!(kind, PickKind::Destination | PickKind::Batch) {
             "Choose destination folder"
         } else {
@@ -1253,6 +1261,16 @@ impl Viewer {
                     PickKind::SaveAs(image, size, sharing) => {
                         self.save_as(ctx, image, size, sharing, path)
                     }
+                    PickKind::CollagePhotos => {
+                        if let Some(editor) = &mut self.collage {
+                            editor.add(paths);
+                        }
+                    }
+                    PickKind::CollageSave => {
+                        if let Some(editor) = &mut self.collage {
+                            editor.save(ctx, path);
+                        }
+                    }
                     PickKind::Batch => {
                         if let Some(batch) = &mut self.batch {
                             batch.start(ctx, path);
@@ -1261,6 +1279,8 @@ impl Viewer {
                 }
             } else if matches!(kind, PickKind::SaveAs(..)) {
                 self.cancel_leaving();
+            } else if matches!(kind, PickKind::CollageSave) {
+                self.preview_exit = None;
             }
         }
     }
@@ -1744,6 +1764,7 @@ impl Viewer {
     }
 
     fn export_options(&mut self, ctx: &egui::Context) {
+        let confirming = self.confirming_preview();
         let Some(options) = &mut self.export else {
             return;
         };
@@ -1754,17 +1775,32 @@ impl Viewer {
                     .inner_margin(16),
             )
             .show(ctx, |ui| options.show(ui));
-        if response.inner {
-            let options = self.export.take().expect("open output options");
-            match options.kind {
-                ExportKind::Resize => self.resize_image(ctx, options.image, options.size),
-                ExportKind::Copy => self.copy_image(ctx, options.image, options.size, false),
-                ExportKind::SaveAs => {
-                    self.pick_export_path(options.image, options.size, options.sharing)
-                }
+        if confirming || (!response.inner && response.should_close()) {
+            if !matches!(options.kind, ExportKind::Resize) {
+                self.export = None;
+                return;
             }
-        } else if response.should_close() {
-            self.export = None;
+            let image = &options.image;
+            let current = canvas::oriented_size(image.source.pixels.dimensions(), image.angle);
+            let result =
+                output::preview_dimensions(&image.source.pixels, image.angle, options.size);
+            let changed = match &result {
+                Ok(dims) => *dims != current,
+                Err(_) => options.size != Size::Original,
+            };
+            if !self.confirm_preview_exit(ctx, "Resize Image", changed, result.is_ok()) {
+                return;
+            }
+        } else if !response.inner {
+            return;
+        }
+        let options = self.export.take().expect("open output options");
+        match options.kind {
+            ExportKind::Resize => self.resize_image(ctx, options.image, options.size),
+            ExportKind::Copy => self.copy_image(ctx, options.image, options.size, false),
+            ExportKind::SaveAs => {
+                self.pick_export_path(options.image, options.size, options.sharing)
+            }
         }
     }
 
@@ -1863,6 +1899,7 @@ impl Viewer {
             || self.folder_find.is_some()
             || self.browse.draft.is_some()
             || self.batch.is_some()
+            || self.collage.is_some()
             || self.file_controls.modal_open()
             || self.picker.is_some()
             || self.export.is_some()
@@ -3193,6 +3230,7 @@ impl eframe::App for Viewer {
         self.show_tool_dialog(ctx);
         self.show_organizer(ctx);
         self.show_batch(ctx);
+        self.show_collage(ctx);
         self.show_filter(ctx);
         self.show_folder_find(ctx);
         self.show_file_controls(ctx);
@@ -5487,7 +5525,9 @@ mod tests {
                 .shapes
                 .iter()
                 .find_map(|s| match &s.shape {
-                    egui::Shape::Circle(dot) if dot.radius == 1.6 => Some(dot.center),
+                    egui::Shape::Path(arc) if arc.points.len() == 33 && !arc.closed => {
+                        Some(arc.visual_bounding_rect().center())
+                    }
                     _ => None,
                 })
                 .expect("one-click Rotate button");

@@ -34,6 +34,9 @@ fn read(file: &Path) -> io::Result<Recipes> {
             ]
             .into_iter()
             .all(|v| (-100..=100).contains(&v))
+            || !(0..=100).contains(&a.grain)
+            || !(0..=100).contains(&a.glow)
+            || !(0..=100).contains(&a.split_tone)
             || !(0..=100).contains(&a.sharpness)
             || !(0..=100).contains(&a.denoise)
             || !(0..=100).contains(&a.vignette)

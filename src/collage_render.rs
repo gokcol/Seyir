@@ -1,0 +1,573 @@
+//! One set of output-space rectangles drives the editor, template cards and export.
+use super::{Photo, Plan};
+use crate::{decode, output};
+use eframe::egui::{Pos2, Rect, Vec2, pos2, vec2};
+use image::{GenericImageView, Rgba, RgbaImage, imageops};
+use std::path::Path;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum Template {
+    Grid,
+    Spotlight,
+    Filmstrip,
+    Postcard,
+    Scrapbook,
+    Mosaic,
+    Centerpiece,
+    Pinwheel,
+    Panorama,
+    Columns,
+    Circles,
+    Arches,
+}
+impl Template {
+    pub(super) const ALL: [Self; 12] = [
+        Self::Grid,
+        Self::Spotlight,
+        Self::Mosaic,
+        Self::Filmstrip,
+        Self::Postcard,
+        Self::Scrapbook,
+        Self::Centerpiece,
+        Self::Pinwheel,
+        Self::Panorama,
+        Self::Columns,
+        Self::Circles,
+        Self::Arches,
+    ];
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Grid => "Grid",
+            Self::Spotlight => "Spotlight",
+            Self::Filmstrip => "Filmstrip",
+            Self::Postcard => "Postcard",
+            Self::Scrapbook => "Scrapbook",
+            Self::Mosaic => "Mosaic",
+            Self::Centerpiece => "Centerpiece",
+            Self::Pinwheel => "Pinwheel",
+            Self::Panorama => "Panorama",
+            Self::Columns => "Columns",
+            Self::Circles => "Circles",
+            Self::Arches => "Arches",
+        }
+    }
+
+    // Top and bottom corner radii in the same units as the supplied rectangle.
+    pub(super) fn radii(self, rect: Rect, corners: u32) -> [f32; 2] {
+        let short = rect.size().min_elem();
+        let custom = short * corners as f32 / 100.;
+        match self {
+            Self::Circles => [short * 0.5; 2],
+            Self::Arches => [short * 0.5, custom],
+            _ => [custom; 2],
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Theme {
+    White,
+    Midnight,
+    Paper,
+    Summer,
+    Sage,
+    Rose,
+    Lavender,
+    Ocean,
+}
+impl Theme {
+    pub(super) const ALL: [Self; 8] = [
+        Self::White,
+        Self::Midnight,
+        Self::Paper,
+        Self::Summer,
+        Self::Sage,
+        Self::Rose,
+        Self::Lavender,
+        Self::Ocean,
+    ];
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::White => "Clean White",
+            Self::Midnight => "Midnight",
+            Self::Paper => "Warm Paper",
+            Self::Summer => "Summer",
+            Self::Sage => "Sage",
+            Self::Rose => "Rose",
+            Self::Lavender => "Lavender",
+            Self::Ocean => "Ocean",
+        }
+    }
+    pub(super) fn palette(self) -> ([u8; 3], [u8; 3], u32) {
+        match self {
+            Self::White => ([255, 255, 255], [178, 194, 213], 14),
+            Self::Midnight => ([21, 26, 44], [155, 145, 230], 10),
+            Self::Paper => ([244, 229, 203], [203, 145, 99], 22),
+            Self::Summer => ([193, 239, 226], [251, 128, 100], 18),
+            Self::Sage => ([220, 231, 213], [83, 128, 99], 19),
+            Self::Rose => ([253, 224, 222], [190, 80, 107], 16),
+            Self::Lavender => ([231, 223, 252], [122, 94, 185], 20),
+            Self::Ocean => ([15, 57, 80], [106, 218, 211], 12),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Scene {
+    pub mats: Vec<(Rect, [u8; 3])>,
+    pub slots: Vec<Rect>,
+    pub footer: Option<Rect>,
+}
+
+fn rows(area: Rect, n: usize, rows: usize, gap: f32) -> Vec<Rect> {
+    let mut slots = Vec::with_capacity(n);
+    for y in 0..rows {
+        let cols = n / rows + usize::from(y < n % rows);
+        let step = (area.size() + Vec2::splat(gap)) / vec2(cols as f32, rows as f32);
+        for x in 0..cols {
+            slots.push(Rect::from_min_max(
+                area.min + step * vec2(x as f32, y as f32),
+                area.min + step * vec2((x + 1) as f32, (y + 1) as f32) - Vec2::splat(gap),
+            ));
+        }
+    }
+    slots
+}
+fn balanced(area: Rect, n: usize, gap: f32) -> Vec<Rect> {
+    let lines = (n as f32 / area.aspect_ratio())
+        .sqrt()
+        .round()
+        .clamp(1., n as f32) as usize;
+    rows(area, n, lines, gap)
+}
+
+// Split along the requested axis, leaving exactly one gap between the two panels.
+fn split(area: Rect, axis: usize, fraction: f32, gap: f32) -> (Rect, Rect) {
+    let edge = area.min[axis] + (area.size()[axis] - gap) * fraction;
+    let (mut first, mut rest) = (area, area);
+    first.max[axis] = edge;
+    rest.min[axis] = edge + gap;
+    (first, rest)
+}
+
+fn bands(area: Rect, n: usize, lines: usize, gap: f32, vertical: bool) -> Vec<Rect> {
+    if !vertical {
+        return rows(area, n, lines, gap);
+    }
+    let transpose =
+        |r: Rect| Rect::from_min_max(pos2(r.top(), r.left()), pos2(r.bottom(), r.right()));
+    rows(transpose(area), n, lines, gap)
+        .into_iter()
+        .map(transpose)
+        .collect()
+}
+
+fn mosaic(area: Rect, n: usize, gap: f32) -> Vec<Rect> {
+    let lines = match n {
+        2 => 1,
+        3..=5 => 2,
+        _ => 3,
+    };
+    let mut slots = Vec::with_capacity(n);
+    for (i, row) in rows(area, lines, lines, gap).into_iter().enumerate() {
+        let count = n / lines + usize::from(i < n % lines);
+        if count == 1 {
+            slots.push(row);
+        } else {
+            let hero = if count == 2 { 0.64 } else { 0.49 };
+            if i % 2 == 0 {
+                let (large, rest) = split(row, 0, hero, gap);
+                slots.push(large);
+                slots.extend(rows(rest, count - 1, 1, gap));
+            } else {
+                let (rest, large) = split(row, 0, 1. - hero, gap);
+                slots.extend(rows(rest, count - 1, 1, gap));
+                slots.push(large);
+            }
+        }
+    }
+    slots
+}
+
+fn centerpiece(area: Rect, n: usize, gap: f32) -> Vec<Rect> {
+    let axis = usize::from(area.height() > area.width());
+    if n == 2 {
+        let (hero, mut side) = split(area, axis, 0.58, gap);
+        let inset = side.size()[1 - axis] * 0.16;
+        side.min[1 - axis] += inset;
+        side.max[1 - axis] -= inset;
+        return vec![hero, side];
+    }
+    let side = (area.size()[axis] - 2. * gap) * if n < 6 { 0.23 } else { 0.28 };
+    let mut middle = area;
+    middle.min[axis] += side + gap;
+    middle.max[axis] -= side + gap;
+    let mut slots = vec![middle];
+    for (end, count) in [(false, n / 2), (true, (n - 1) / 2)] {
+        let mut strip = area;
+        if end {
+            strip.min[axis] = middle.max[axis] + gap;
+        } else {
+            strip.max[axis] = middle.min[axis] - gap;
+        }
+        slots.extend(bands(strip, count, count, gap, axis == 1));
+    }
+    slots
+}
+
+fn pinwheel(area: Rect, n: usize, gap: f32) -> Vec<Rect> {
+    if n < 5 {
+        let (top, rest) = split(area, 1, 0.39, gap);
+        if n == 2 {
+            return vec![top, rest];
+        }
+        let (left, right) = split(rest, 0, 0.61, gap);
+        if n == 3 {
+            return vec![top, right, left];
+        }
+        let (inner, bottom) = split(left, 1, 0.45, gap);
+        return vec![top, right, bottom, inner];
+    }
+    let edge = (area.size() - Vec2::splat(2. * gap)) * 0.31;
+    let center = area.shrink2(edge + Vec2::splat(gap));
+    let arms = [
+        Rect::from_min_max(area.min, pos2(center.right(), center.top() - gap)),
+        Rect::from_min_max(
+            pos2(center.right() + gap, area.top()),
+            pos2(area.right(), center.bottom()),
+        ),
+        Rect::from_min_max(pos2(center.left(), center.bottom() + gap), area.max),
+        Rect::from_min_max(
+            pos2(area.left(), center.top()),
+            pos2(center.left() - gap, area.bottom()),
+        ),
+    ];
+    let mut slots = vec![center];
+    for (i, arm) in arms.into_iter().enumerate() {
+        let count = 1 + usize::from(i < n - 5);
+        slots.extend(bands(arm, count, 1, gap, i % 2 == 1));
+    }
+    slots
+}
+
+// Maximize the common diameter, then center incomplete rows independently.
+fn circles(area: Rect, n: usize, gap: f32) -> Vec<Rect> {
+    let diameter = |cols: usize| {
+        let grid = vec2(cols as f32, n.div_ceil(cols) as f32);
+        ((area.size() + Vec2::splat(gap)) / grid).min_elem() - gap
+    };
+    let cols = (1..=n)
+        .max_by(|&a, &b| diameter(a).total_cmp(&diameter(b)))
+        .unwrap();
+    // Use a whole-pixel diameter so adjoining circles share an exact edge.
+    let d = diameter(cols).floor();
+    let lines = n.div_ceil(cols);
+    (0..n)
+        .map(|i| {
+            let row = i / cols;
+            let count = cols.min(n - row * cols);
+            let offset = vec2(
+                (i % cols) as f32 - (count - 1) as f32 * 0.5,
+                row as f32 - (lines - 1) as f32 * 0.5,
+            );
+            let min = area.center() + offset * (d + gap) - Vec2::splat(d * 0.5);
+            Rect::from_min_size(pos2(min.x.round(), min.y.round()), Vec2::splat(d))
+        })
+        .collect()
+}
+fn rounded(r: Rect) -> Rect {
+    Rect::from_min_max(
+        pos2(r.min.x.round(), r.min.y.round()),
+        pos2(r.max.x.round(), r.max.y.round()),
+    )
+}
+
+impl Plan {
+    pub(super) fn size(&self) -> Vec2 {
+        let (w, h) = self.ratio;
+        let step = self.long_edge / w.max(h);
+        vec2((step * w) as f32, (step * h) as f32)
+    }
+
+    pub(super) fn scene(&self, template: Template) -> Scene {
+        let n = self.photos.len().max(2);
+        let size = self.size();
+        let short = size.min_elem();
+        let gap = self.spacing as f32 * short * 0.001;
+        let accent = self.theme.palette().1;
+        let mut area =
+            Rect::from_min_size(Pos2::ZERO, size).shrink(self.margin as f32 * short * 0.001);
+        let mut scene = Scene::default();
+        if template == Template::Postcard {
+            area = area.shrink(short * 0.035);
+        }
+        if !self.title.trim().is_empty() {
+            let h = short * 0.096;
+            scene.footer = Some(
+                Rect::from_min_max(area.left_bottom() - vec2(0., h), area.right_bottom())
+                    .shrink(h * 0.2),
+            );
+            area.max.y -= h;
+        }
+        scene.slots = match template {
+            Template::Grid => balanced(area, n, gap),
+            Template::Mosaic => mosaic(area, n, gap),
+            Template::Centerpiece => centerpiece(area, n, gap),
+            Template::Pinwheel => pinwheel(area, n, gap),
+            Template::Panorama | Template::Columns => {
+                bands(area, n, n.min(4), gap, template == Template::Columns)
+            }
+            Template::Circles => circles(area, n, gap),
+            Template::Arches => {
+                let lines = (n as f32 / (area.aspect_ratio() * 1.6))
+                    .sqrt()
+                    .round()
+                    .clamp(1., n as f32) as usize;
+                rows(area, n, lines, gap)
+            }
+            Template::Spotlight => {
+                let cut = area.left() + area.width() * (if n > 5 { 0.47 } else { 0.60 });
+                let mut rest = area;
+                rest.min.x = cut + gap * 0.5;
+                area.max.x = cut - gap * 0.5;
+                let mut slots = vec![area];
+                slots.extend(balanced(rest, n - 1, gap));
+                slots
+            }
+            Template::Postcard => {
+                let cut = area.top() + area.height() * (if n > 5 { 0.52 } else { 0.66 });
+                let mut rest = area;
+                rest.min.y = cut + gap * 0.5;
+                area.max.y = cut - gap * 0.5;
+                let mut slots = vec![area];
+                slots.extend(rows(rest, n - 1, (n - 1).div_ceil(4), gap));
+                slots
+            }
+            Template::Filmstrip => {
+                let rail = short * 0.045;
+                scene.mats.push((area, [32, 32, 36]));
+                let horizontal = area.aspect_ratio() > 1.;
+                let span = if horizontal {
+                    area.width()
+                } else {
+                    area.height()
+                };
+                let holes = (span / (rail * 1.25)).round() as usize;
+                for i in 0..holes {
+                    let along = (i as f32 + 0.5) * span / holes as f32;
+                    for side in [0., 1.] {
+                        let at = if horizontal {
+                            vec2(along, rail * 0.5 + side * (area.height() - rail))
+                        } else {
+                            vec2(rail * 0.5 + side * (area.width() - rail), along)
+                        };
+                        scene.mats.push((
+                            Rect::from_center_size(area.min + at, Vec2::splat(rail * 0.46)),
+                            self.background,
+                        ));
+                    }
+                }
+                let inside = area.shrink2(if horizontal {
+                    vec2(rail * 0.3, rail)
+                } else {
+                    vec2(rail, rail * 0.3)
+                });
+                rows(
+                    inside,
+                    n,
+                    if horizontal { n.div_ceil(4) } else { n.min(4) },
+                    gap.max(short * 0.008),
+                )
+            }
+            Template::Scrapbook => {
+                let mut slots = balanced(area, n, gap.max(short * 0.012));
+                for (i, slot) in slots.iter_mut().enumerate() {
+                    let pad = slot.size().min_elem() * 0.048;
+                    let card = slot
+                        .shrink2(vec2(pad * 0.4, pad * 1.4))
+                        .translate(vec2(0., if i % 2 == 0 { -pad * 0.65 } else { pad * 0.65 }));
+                    scene.mats.push((
+                        card.translate(vec2(0., pad * 0.32)),
+                        self.background.map(|v| v.saturating_sub(30)),
+                    ));
+                    scene.mats.push((card, [255, 253, 247]));
+                    scene.mats.push((
+                        Rect::from_center_size(card.center_top(), vec2(pad * 5., pad * 0.85)),
+                        accent,
+                    ));
+                    *slot = card.shrink(pad);
+                    slot.max.y -= pad * 1.4;
+                }
+                slots
+            }
+        };
+        for slot in &mut scene.slots {
+            *slot = rounded(*slot);
+        }
+        scene
+    }
+
+    pub(super) fn title_color(&self) -> [u8; 3] {
+        let [r, g, b] = self.background.map(u32::from);
+        if 3 * r + 6 * g + b > 1450 {
+            [34, 35, 45]
+        } else {
+            [255, 252, 244]
+        }
+    }
+
+    // Full-resolution sources are decoded one at a time. Never retain nine
+    // originals or write to any of the source paths.
+    pub(super) fn render(&self) -> Result<RgbaImage, String> {
+        if !(2..=9).contains(&self.photos.len()) {
+            return Err("Choose 2–9 photos".into());
+        }
+        let size = self.size();
+        let mut output =
+            RgbaImage::from_pixel(size.x as u32, size.y as u32, opaque(self.background));
+        let scene = self.scene(self.template);
+        for (rect, color) in scene.mats {
+            let r = rounded(rect);
+            for y in r.top() as u32..r.bottom() as u32 {
+                for x in r.left() as u32..r.right() as u32 {
+                    output[(x, y)] = opaque(color);
+                }
+            }
+        }
+        let look = self.look();
+        for (photo, slot) in self.photos.iter().zip(scene.slots) {
+            let source = decode::decode(&photo.path)?.pixels;
+            let extent = vec2(source.width() as f32, source.height() as f32);
+            let crop = photo.uv(extent, slot.size());
+            let from = (extent * crop.min.to_vec2())
+                .round()
+                .min(extent - Vec2::splat(1.));
+            let to = (extent * crop.max.to_vec2()).round().min(extent);
+            let span = (to - from).max(Vec2::splat(1.));
+            let view = source.view(from.x as u32, from.y as u32, span.x as u32, span.y as u32);
+            let pixels = imageops::resize(
+                &*view,
+                slot.width() as u32,
+                slot.height() as u32,
+                imageops::FilterType::Lanczos3,
+            );
+            let mut pixels = if look == Default::default() {
+                pixels
+            } else {
+                look.render_region(&pixels, crop)
+            };
+            mask_corners(&mut pixels, self.template.radii(slot, self.corners));
+            imageops::overlay(&mut output, &pixels, slot.left() as i64, slot.top() as i64);
+        }
+        if let Some(rect) = scene.footer {
+            let caption = title_image(&self.title, self.theme, self.title_color())?;
+            let text = image::DynamicImage::ImageRgba8(caption)
+                .resize(
+                    rect.width() as u32,
+                    rect.height() as u32,
+                    imageops::FilterType::Lanczos3,
+                )
+                .into_rgba8();
+            imageops::overlay(
+                &mut output,
+                &text,
+                (rect.center().x - text.width() as f32 * 0.5).round() as i64,
+                (rect.center().y - text.height() as f32 * 0.5).round() as i64,
+            );
+        }
+        Ok(output)
+    }
+    pub(super) fn save(&self, path: &Path) -> Result<(), String> {
+        if !matches!(
+            output::Format::from_path(path),
+            Some(output::Format::Jpeg | output::Format::Png)
+        ) {
+            return Err("Choose a PNG or JPEG filename.".into());
+        }
+        if path.exists() {
+            return Err("Choose a new filename.".into());
+        }
+        output::save_as(path, &self.render()?, 0., output::Size::Original, false)
+    }
+}
+
+// Only visit the four corner squares. Pixel coverage smooths the boundary and
+// multiplies, rather than replaces, the alpha of transparent source images.
+fn mask_corners(image: &mut RgbaImage, radii: [f32; 2]) {
+    let (width, height) = image.dimensions();
+    for (bottom, radius) in radii.into_iter().enumerate() {
+        for row in 0..radius.ceil() as u32 {
+            let dy = radius - (row as f32 + 0.5);
+            let y = if bottom == 0 { row } else { height - 1 - row };
+            for col in 0..radius.ceil() as u32 {
+                let dx = radius - (col as f32 + 0.5);
+                let opacity = radius + 0.5 - (dx * dx + dy * dy).sqrt();
+                if opacity >= 1. {
+                    break;
+                }
+                for x in [col, width - 1 - col] {
+                    let alpha = &mut image[(x, y)][3];
+                    *alpha = (f32::from(*alpha) * opacity.max(0.)).round() as u8;
+                }
+            }
+        }
+    }
+}
+
+fn opaque([r, g, b]: [u8; 3]) -> Rgba<u8> {
+    Rgba([r, g, b, 255])
+}
+
+impl Photo {
+    pub(super) fn uv(&self, source: Vec2, slot: Vec2) -> Rect {
+        let fit = (slot / source).max_elem() * self.zoom;
+        let visible = (slot / (source * fit)).min(Vec2::splat(1.));
+        Rect::from_min_size(
+            ((Vec2::splat(1.) - visible) * self.focus).to_pos2(),
+            visible,
+        )
+    }
+    pub(super) fn pan(&mut self, source: Vec2, slot: Vec2, delta: Vec2) {
+        let travel = source * (slot / source).max_elem() * self.zoom - slot;
+        for axis in 0..2 {
+            if travel[axis] > 0.5 {
+                self.focus[axis] = (self.focus[axis] - delta[axis] / travel[axis]).clamp(0., 1.);
+            }
+        }
+    }
+}
+
+pub(super) fn title_image(title: &str, theme: Theme, color: [u8; 3]) -> Result<RgbaImage, String> {
+    let safe = title
+        .trim()
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    let family = if theme == Theme::Paper {
+        "serif"
+    } else {
+        "sans-serif"
+    };
+    let weight = if theme == Theme::White {
+        "normal"
+    } else {
+        "bold"
+    };
+    let [r, g, b] = color;
+    let svg = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="6400" height="180"><text x="3200" y="120" text-anchor="middle" font-family="{family}" font-size="96" font-weight="{weight}" fill="rgb({r},{g},{b})">{safe}</text></svg>"#
+    );
+    let image = decode::decode_svg(svg.as_bytes())?;
+    let mut left = image.width();
+    let mut right = 0;
+    for (x, _, pixel) in image.enumerate_pixels() {
+        if pixel[3] != 0 {
+            left = left.min(x);
+            right = right.max(x + 1);
+        }
+    }
+    if left >= right {
+        return Err("Choose a different title.".into());
+    }
+    Ok(image.view(left, 0, right - left, image.height()).to_image())
+}

@@ -888,16 +888,17 @@ impl Icon {
                 );
             }
             Self::Rotate | Self::RotateLeft => {
-                let arc = (0..=16)
+                // The arrow follows the tangent of the arc. Mirror both parts
+                // together for the counterclockwise command.
+                let arc = (0..=32)
                     .map(|step| {
-                        let angle = (40. + 265. * step as f32 / 16.).to_radians();
-                        (12. + 7.2 * angle.cos(), 12. + 7.2 * angle.sin())
+                        let angle = (18. + 304. * step as f32 / 32.).to_radians();
+                        (11.5 + 8.5 * angle.cos(), 12. + 8.5 * angle.sin())
                     })
                     .collect::<Vec<_>>();
                 line(&arc);
-                let tip = arc[16];
-                line(&[(12.1, 6.2), tip, (16.7, 2.8)]);
-                dot(12., 12., 1.6);
+                let (x, y) = arc[32];
+                line(&[(x - 5.7, y + 0.8), (x, y), (x + 0.8, y - 5.7)]);
             }
             Self::LightColor => {
                 circle(12., 12., 4.);
@@ -1010,6 +1011,36 @@ impl Icon {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rotation_icons_have_mirrored_arrowheads_joined_to_the_arc() {
+        let ctx = egui::Context::default();
+        let out = ctx.run(Default::default(), |ctx| {
+            let painter = ctx.debug_painter();
+            Icon::Rotate.paint(&painter, pos2(25., 25.), Color32::WHITE);
+            Icon::RotateLeft.paint(&painter, pos2(75., 25.), Color32::WHITE);
+        });
+        let paths: Vec<_> = out
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                Shape::Path(p) => Some(&p.points),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(paths.len(), 4);
+        for [arc, arrow] in paths.as_chunks::<2>().0 {
+            let [start, tip, end] = arrow[..] else {
+                panic!("missing arrowhead")
+            };
+            assert_eq!(Some(&tip), arc.last());
+            assert!(tip.distance(start) > 4. && tip.distance(end) > 4.);
+        }
+        assert!(paths[1][1].x > 25. && paths[3][1].x < 75.);
+        for (right, left) in paths[1].iter().zip(paths[3]) {
+            assert!((right.x + left.x - 100.).abs() < 0.01 && right.y == left.y);
+        }
+    }
 
     #[test]
     fn toolbar_logo_and_buttons_share_a_centerline() {
