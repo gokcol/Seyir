@@ -78,7 +78,7 @@ struct Stamp {
 }
 
 fn stamp(path: &Path) -> Result<Stamp, String> {
-    let metadata = path
+    let metadata = crate::archive::source(path)
         .metadata()
         .map_err(|error| format!("Cannot read image: {error}"))?;
     if !metadata.is_file() {
@@ -121,7 +121,7 @@ impl ImageCache {
         let image = Arc::new(decode::decode(path).map_err(|cause| {
             let hint = if decode::online_only(path) {
                 "Download this file to your device and retry."
-            } else if !path.exists() {
+            } else if !crate::archive::source(path).exists() {
                 "Check that the folder or drive is available."
             } else {
                 "Check that the image is complete and readable."
@@ -169,7 +169,7 @@ pub struct Entry {
     pub name: String,
     pub directory: bool,
     taken: Option<chrono::NaiveDateTime>,
-    modified: Option<SystemTime>,
+    pub(crate) modified: Option<SystemTime>,
 }
 
 impl Entry {
@@ -203,6 +203,15 @@ pub fn scan_folder(
     order: Sort,
     cancelled: impl Fn() -> bool,
 ) -> Result<Vec<Entry>, String> {
+    if crate::archive::is_archive(path) {
+        let mut entries = crate::archive::scan(path)?;
+        if order == Sort::Taken {
+            read_dates(&mut entries, &cancelled);
+        }
+        sort_entries(&mut entries, order);
+        return Ok(entries);
+    }
+    crate::archive::leave();
     let folders = fs::read_dir(path).map_err(|error| format!("Cannot open folder: {error}"))?;
     let mut entries = Vec::new();
     for entry in folders.flatten() {

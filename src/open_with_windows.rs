@@ -18,7 +18,7 @@ const PROG_ID: &str = "Seyir.Image.1";
 const EXTENSIONS: &[&str] = &[
     ".jpg", ".jpeg", ".jfif", ".png", ".apng", ".webp", ".gif", ".tif", ".tiff", ".bmp", ".ico",
     ".pnm", ".pbm", ".pgm", ".ppm", ".pam", ".tga", ".dds", ".hdr", ".ff", ".qoi", ".exr", ".svg",
-    ".svgz",
+    ".svgz", ".jpe", ".jfi", ".jif", ".mpo", ".psd", ".psb", ".pfm",
 ];
 
 pub(crate) fn run_if_requested() {

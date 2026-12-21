@@ -73,7 +73,37 @@ impl Bediz {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(mac_app_store)]
+mod platform {
+    use super::*;
+    use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::{NSString, NSURL};
+
+    pub(super) fn candidates() -> Vec<Bediz> {
+        // Bediz's direct protocol requires command-line arguments. Use the
+        // existing, explicit clipboard action for the sandboxed edition.
+        NSWorkspace::sharedWorkspace()
+            .URLForApplicationWithBundleIdentifier(&NSString::from_str("com.myimage.app"))
+            .and_then(|url| url.to_file_path())
+            .map(|path| Bediz {
+                target: Target::Bundle(path),
+                file_open: false,
+            })
+            .into_iter()
+            .collect()
+    }
+
+    pub(super) fn launch(target: &Target, _path: Option<&Path>) -> Result<(), String> {
+        let Target::Bundle(bundle) = target;
+        let url = NSURL::from_file_path(bundle).ok_or("Invalid Bediz path.")?;
+        NSWorkspace::sharedWorkspace()
+            .openURL(&url)
+            .then_some(())
+            .ok_or_else(|| "Could not open Bediz.".into())
+    }
+}
+
+#[cfg(all(target_os = "macos", not(mac_app_store)))]
 mod platform {
     use super::*;
     use std::process::Command;

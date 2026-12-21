@@ -8,6 +8,8 @@ Open Image…	Resim aç…
 Open Folder…	Klasör aç…
 Open image	Resim aç
 Open image folder	Resim klasörü aç
+Allow folder access	Klasöre erişime izin ver
+Privacy & Support	Gizlilik ve Destek
 or drop it here	veya buraya bırakın
 Opening image…	Resim açılıyor…
 Recent Images	Son resimler
@@ -408,3 +410,8 @@ Vintage	Nostaljik
 Dramatic	Dramatik
 Previous presets	Önceki hazır ayarlar
 Next presets	Sonraki hazır ayarlar
+Open ZIP…	ZIP aç…
+Read-only archive · Use Save As to export a copy.	Salt okunur arşiv · Kopya oluşturmak için Farklı Kaydet’i kullanın.
+Open one archive at a time.	Her seferinde yalnızca bir arşiv açın.
+No supported images in this archive.	Arşivde desteklenen bir görüntü yok.
+Password-protected ZIP files are not supported.	Parolalı ZIP dosyaları desteklenmiyor.

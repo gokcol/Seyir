@@ -8,6 +8,8 @@ Open Image…	فتح صورة…
 Open Folder…	فتح مجلد…
 Open image	فتح صورة
 Open image folder	فتح مجلد الصور
+Allow folder access	السماح بالوصول إلى المجلد
+Privacy & Support	الخصوصية والدعم
 or drop it here	أو أسقطها هنا
 Opening image…	جار فتح الصورة…
 Recent Images	الصور الأخيرة
@@ -408,3 +410,8 @@ Vintage	كلاسيكي
 Dramatic	درامي
 Previous presets	الإعدادات المسبقة السابقة
 Next presets	الإعدادات المسبقة التالية
+Open ZIP…	فتح ZIP…
+Read-only archive · Use Save As to export a copy.	أرشيف للقراءة فقط · استخدم «حفظ باسم» لتصدير نسخة.
+Open one archive at a time.	افتح أرشيفًا واحدًا في كل مرة.
+No supported images in this archive.	لا توجد صور مدعومة في هذا الأرشيف.
+Password-protected ZIP files are not supported.	ملفات ZIP المحمية بكلمة مرور غير مدعومة.

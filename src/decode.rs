@@ -10,10 +10,12 @@ use std::{
 pub(crate) mod animation;
 #[cfg(target_os = "macos")]
 mod macos;
+mod pfm;
+mod photoshop;
 #[cfg(target_os = "windows")]
 mod windows;
 
-const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
+pub(crate) const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_DECODE_BYTES: u64 = 384 * 1024 * 1024;
 const MAX_SIDE: u32 = 32_768;
 const MAX_PIXELS: u64 = 64 * 1024 * 1024;
@@ -30,7 +32,8 @@ pub(crate) const EXTENSIONS: &[&str] = &[
     "jpg", "jpeg", "jfif", "png", "apng", "webp", "gif", "tif", "tiff", "bmp", "ico", "pnm", "pbm",
     "pgm", "ppm", "pam", "tga", "dds", "hdr", "ff", "svg", "svgz", "heic", "heif", "heics", "avif",
     "jp2", "j2k", "jpf", "jpx", "psd", "raw", "dng", "arw", "cr2", "cr3", "nef", "raf", "orf",
-    "rw2", "jxl", "exr", "qoi",
+    "rw2", "jxl", "exr", "qoi", "psb", "pfm", "mpo", "jpe", "jif", "jfi", "hif", "heifs", "avifs",
+    "nrw", "pef", "srw", "rwl", "3fr", "iiq", "mos", "x3f", "crw", "erf",
 ];
 
 /// For folder browsing only. Explicit opens also detect renamed files by signature.
@@ -45,10 +48,16 @@ pub(crate) fn recognized_path(path: &Path) -> bool {
 }
 
 pub(crate) fn decode(path: &Path) -> Result<Decoded, String> {
+    if crate::archive::parent(path).is_some() {
+        return decode_reader(path, Cursor::new(crate::archive::read(path)?));
+    }
     validate_file(fs::metadata(path).map_err(read_error)?)?;
     let input = File::open(path).map_err(read_error)?;
     validate_file(input.metadata().map_err(read_error)?)?;
-    let mut reader = BufReader::new(input);
+    decode_reader(path, BufReader::new(input))
+}
+
+fn decode_reader(path: &Path, mut reader: impl std::io::BufRead + Seek) -> Result<Decoded, String> {
     let mut probe = Vec::with_capacity(512);
     reader
         .by_ref()
@@ -57,6 +66,22 @@ pub(crate) fn decode(path: &Path) -> Result<Decoded, String> {
         .map_err(read_error)?;
     reader.seek(SeekFrom::Start(0)).map_err(read_error)?;
     let extension = path.extension().and_then(|ext| ext.to_str());
+    if probe.starts_with(b"8BPS") {
+        let bytes = read_bounded(reader, MAX_FILE_BYTES)?;
+        let pixels = photoshop::composite(&bytes)
+            .or_else(|cause| platform_image(&bytes, "Photoshop").map_err(|_| cause))?;
+        return Ok(Decoded {
+            pixels,
+            format: "Photoshop (composite)".into(),
+        });
+    }
+    if matches!(probe.get(..3), Some(b"PF\n" | b"Pf\n" | b"PF\r" | b"Pf\r")) {
+        let bytes = read_bounded(reader, MAX_FILE_BYTES)?;
+        return Ok(Decoded {
+            pixels: pfm::decode(&bytes)?,
+            format: "Portable FloatMap".into(),
+        });
+    }
     let detected = image::guess_format(&probe).ok();
     let exact_format = detected.or_else(|| extension.and_then(ImageFormat::from_extension));
     let native = native_label(&probe, None).or_else(|| match detected {
@@ -139,7 +164,9 @@ pub(crate) fn thumbnail(path: &Path, max_edge: u32) -> Result<RgbaImage, String>
     let max_edge = max_edge.clamp(1, MAX_THUMBNAIL_SIDE);
     // Use the same bounded SVG renderer for previews and full-size opens.
     #[cfg(any(target_os = "macos", windows))]
-    if !svg_extension(path.extension().and_then(|ext| ext.to_str())) {
+    if crate::archive::parent(path).is_none()
+        && !svg_extension(path.extension().and_then(|ext| ext.to_str()))
+    {
         #[cfg(windows)]
         use self::windows as native;
         #[cfg(target_os = "macos")]
@@ -177,8 +204,18 @@ pub(crate) fn display_dimensions(path: &Path) -> Option<[u32; 2]> {
     })
 }
 fn raster_dimensions(path: &Path) -> Option<[u32; 2]> {
+    if crate::archive::parent(path).is_some() {
+        let data = crate::archive::read(path).ok()?;
+        return dimensions(
+            ImageReader::new(Cursor::new(data))
+                .with_guessed_format()
+                .ok()?,
+        );
+    }
     validate_file(fs::metadata(path).ok()?).ok()?;
-    let mut reader = ImageReader::open(path).ok()?.with_guessed_format().ok()?;
+    dimensions(ImageReader::open(path).ok()?.with_guessed_format().ok()?)
+}
+fn dimensions(mut reader: ImageReader<impl std::io::BufRead + Seek>) -> Option<[u32; 2]> {
     reader.limits(decoder_limits());
     if let Ok(mut decoder) = reader.into_decoder() {
         let (w, h) = decoder.dimensions();
@@ -356,11 +393,12 @@ fn native_label(probe: &[u8], extension: Option<&str>) -> Option<&'static str> {
         }
     }
     match extension?.to_ascii_lowercase().as_str() {
-        "heic" | "heif" | "heics" => Some("HEIF"),
-        "avif" => Some("AVIF"),
+        "heic" | "heif" | "heics" | "hif" | "heifs" => Some("HEIF"),
+        "avif" | "avifs" => Some("AVIF"),
         "jp2" | "j2k" | "jpf" | "jpx" => Some("JPEG 2000"),
-        "psd" => Some("Photoshop (composite)"),
-        "raw" | "dng" | "arw" | "cr2" | "cr3" | "nef" | "raf" | "orf" | "rw2" => Some("Camera RAW"),
+        "psd" | "psb" => Some("Photoshop (composite)"),
+        "raw" | "dng" | "arw" | "cr2" | "cr3" | "nef" | "raf" | "orf" | "rw2" | "nrw" | "pef"
+        | "srw" | "rwl" | "3fr" | "iiq" | "mos" | "x3f" | "crw" | "erf" => Some("Camera RAW"),
         "jxl" => Some("JPEG XL"),
 
         _ => None,
@@ -521,6 +559,29 @@ mod tests {
             .unwrap();
         assert_eq!(decode(&exr).unwrap().pixels.dimensions(), (31, 17));
         assert!(recognized_path(&qoi) && recognized_path(&exr));
+    }
+
+    #[test]
+    fn stereo_jpeg_opens_the_first_view_and_extra_raw_types_are_indexed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut photos = Vec::new();
+        for (width, height) in [(6, 4), (4, 6)] {
+            image::codecs::jpeg::JpegEncoder::new(&mut photos)
+                .encode_image(&image::RgbImage::new(width, height))
+                .unwrap();
+        }
+        for ext in ["MPO", "jpe", "jfi", "jif"] {
+            let path = dir.path().join(format!("stereo.{ext}"));
+            std::fs::write(&path, &photos).unwrap();
+            assert!(recognized_path(&path));
+            assert_eq!(decode(&path).unwrap().pixels.dimensions(), (6, 4));
+        }
+        for extension in ["PEF", "nrw", "srw", "crw", "3fr"] {
+            assert!(recognized_path(
+                &dir.path().join(format!("photo.{extension}"))
+            ));
+            assert_eq!(native_label(&[], Some(extension)), Some("Camera RAW"));
+        }
     }
 
     #[test]

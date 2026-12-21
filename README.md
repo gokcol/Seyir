@@ -76,7 +76,19 @@ The Microsoft Store edition has a **Rate Seyir** link in **Settings → Updates*
 
 ## Formats
 
-Seyir ships decoding for JPEG, PNG, WebP, GIF, TIFF, BMP, ICO, PNM, TGA, DDS, Radiance HDR, farbfeld, OpenEXR, QOI, and SVG/SVGZ. OpenEXR displays as an 8-bit preview. Seyir plays animated GIF, PNG (APNG) and WebP files and displays the first frame or page of other animated and multi-page files. Native codecs can add HEIC/HEIF, AVIF, JPEG 2000, PSD composites, camera RAW, and other formats available on the system. Windows codec coverage can vary with installed image extensions. Unsupported files report an error in the viewer.
+Seyir includes decoders for JPEG (including JPE, JIF and JFI), PNG, WebP, GIF, TIFF, BMP, ICO, PNM, TGA, DDS, Radiance HDR, farbfeld, OpenEXR, QOI and SVG/SVGZ. It displays the first view of MPO photos and plays animated GIF, PNG (APNG) and WebP images.
+
+Seyir also opens the merged preview saved in **Photoshop PSD and PSB** files with 8-bit or 16-bit RGB or grayscale channels. It leaves the layers intact. Use **Save As…** to save a separate image. Portable FloatMap (PFM) and OpenEXR display as 8-bit previews.
+
+HEIC/HEIF (including HIF), AVIF, JPEG XL, JPEG 2000 and camera RAW support depends on system codecs. Folder browsing recognizes additional RAW extensions including NRW, PEF, SRW, RWL, 3FR, IIQ, MOS, X3F, CRW and ERF. Actual support varies with camera model and installed codecs.
+
+### Browse an image archive
+
+Choose **File → Open ZIP…** or drop a ZIP or CBZ onto Seyir. Images from nested folders appear together in a single list. Use the arrows, Quick Grid, Compare or the slideshow as you would in a normal folder. Seyir loads images on demand without extracting files to disk. The archive is read-only. Use **Save As…** to keep edits as a separate image.
+
+Open one archive at a time. Seyir reads stored and Deflate-compressed images in archives up to 4 GiB and 50,000 entries. It skips encrypted entries, links, nested archives and images larger than 256 MiB.
+
+### Viewing large images
 
 Decoding and indexing run off the UI thread. A bounded image cache and nearby-image loading keep browsing responsive. Folder thumbnails load as they scroll into view. Seyir requests scaled previews from native Windows and macOS codecs, with a fallback for unsupported formats. For large photos, Seyir loads a scaled preview onto the GPU and draws full-resolution tiles over the visible area as you zoom in. The decoded image stays available for editing and copying.
 

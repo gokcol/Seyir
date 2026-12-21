@@ -12,13 +12,13 @@ use crate::{
 };
 use eframe::egui::{self, Color32, RichText, Vec2};
 use image::RgbaImage;
+use panel_ui::{ActionButton, Glyph};
 use std::{
     borrow::Cow,
     collections::{HashMap, VecDeque},
     future::Future,
     path::{Path, PathBuf},
     pin::Pin,
-    process::Command,
     sync::{Arc, Mutex, mpsc},
     task::{Context, Poll, Wake, Waker},
     time::{Duration, Instant},
@@ -49,6 +49,8 @@ mod unsaved;
 use unsaved::Destination;
 #[path = "about.rs"]
 mod about;
+#[path = "compare_bar.rs"]
+mod compare_bar;
 #[path = "culling.rs"]
 mod culling;
 #[path = "local_edits.rs"]
@@ -63,6 +65,9 @@ mod quick_grid;
 mod split_view;
 #[path = "start_screen.rs"]
 mod start_screen;
+#[cfg(mac_app_store)]
+#[path = "store_browser.rs"]
+mod store_browser;
 #[path = "view_tools.rs"]
 mod view_tools;
 #[path = "whats_new.rs"]
@@ -78,6 +83,8 @@ enum Reply {
     LocalAvailable(u64, Option<local_edits::Version>),
     Image(u64, Result<Loaded, String>),
     Folder(u64, Result<Vec<Entry>, String>),
+    #[cfg(mac_app_store)]
+    FolderDenied(u64),
     Thumbnail(usize, PathBuf, Option<RgbaImage>),
     Info(u64, Result<ImageMetadata, String>),
     Overlay(u64, Capture),
@@ -113,7 +120,10 @@ impl Loaded {
 type FolderRequest = (u64, PathBuf);
 
 enum PickKind {
+    #[cfg(mac_app_store)]
+    Access(PathBuf, u64, store_browser::Request),
     Image,
+    Archive,
     Folder,
     Destination,
     SaveAs(ExportImage, Size, output::Sharing),
@@ -245,6 +255,8 @@ impl ThumbnailCache {
 }
 
 pub struct Viewer {
+    #[cfg(mac_app_store)]
+    store: store_browser::StoreBrowser,
     menu_bar: Option<native_menu::MenuBar>,
     incoming: OpenQueue,
     replies: mpsc::Receiver<Reply>,
@@ -379,6 +391,12 @@ impl Viewer {
                 let cancelled = || generation.load(std::sync::atomic::Ordering::Relaxed) != token;
                 let result = scope.scan(&path, sort, &picks, cancelled);
                 if !cancelled() {
+                    #[cfg(mac_app_store)]
+                    if result.is_err() && scope.selection.is_none() && store_browser::denied(&path)
+                    {
+                        post(Reply::FolderDenied(token));
+                        return;
+                    }
                     post(Reply::Folder(token, result));
                 }
             })
@@ -405,17 +423,11 @@ impl Viewer {
             Latest::start(move |(token, path, full): (u64, PathBuf, bool)| {
                 if full {
                     post(Reply::Info(token, metadata::read(&path)))
-                } else if let Ok(stat) = path.metadata() {
+                } else if let Some(byte_len) = crate::archive::byte_len(&path) {
                     // The overlay needs no editable XMP or ICC profile. Avoid
                     // loading the entire original just to show capture data.
                     let details = metadata::capture_tags(&path).unwrap_or_default();
-                    post(Reply::Overlay(
-                        token,
-                        Capture {
-                            byte_len: stat.len(),
-                            details,
-                        },
-                    ));
+                    post(Reply::Overlay(token, Capture { byte_len, details }));
                 }
             })
         };
@@ -431,6 +443,8 @@ impl Viewer {
             std::thread::spawn(move || notify(Reply::Review(crate::review::Review::detect())));
         }
         let mut viewer = Self {
+            #[cfg(mac_app_store)]
+            store: store_browser::StoreBrowser::new(),
             #[cfg(windows)]
             review: Default::default(),
             menu_bar: None,
@@ -517,7 +531,8 @@ impl Viewer {
             error: false,
             loading: false,
         };
-        if viewer.incoming.lock().is_ok_and(|queue| queue.is_empty())
+        if !cfg!(mac_app_store)
+            && viewer.incoming.lock().is_ok_and(|queue| queue.is_empty())
             && let Some(dirs) = directories::BaseDirs::new()
         {
             viewer.index_folder(dirs.home_dir().to_owned());
@@ -562,10 +577,24 @@ impl Viewer {
                         }
                     }
                 }
+                #[cfg(mac_app_store)]
+                Reply::FolderDenied(token) if token == self.folder_request => {
+                    self.store.denied = true;
+                    self.store.after_scan = None;
+                    self.entries.clear();
+                    self.update_pick_state();
+                }
                 Reply::Folder(token, result) if token == self.folder_request => match result {
                     Ok(items) => {
                         let old_index = self.current_index();
                         self.entries = items;
+                        #[cfg(mac_app_store)]
+                        if let Some((scan, image, forward)) = self.store.after_scan.take()
+                            && scan == token
+                            && image == self.image_request
+                        {
+                            self.navigate(forward);
+                        }
                         self.reset_grid_cursor();
                         self.update_pick_state();
                         if self.slideshow.as_ref().is_some_and(|s| s.current.shuffle) {
@@ -774,9 +803,16 @@ impl Viewer {
         };
     }
 
+    fn in_archive(&self) -> bool {
+        self.file
+            .as_deref()
+            .and_then(crate::archive::parent)
+            .is_some()
+    }
+
     fn open_path(&mut self, path: PathBuf) {
         let path = absolute(path);
-        if path.is_dir() {
+        if path.is_dir() || crate::archive::is_archive(&path) {
             self.open_folder(path);
         } else {
             self.open_file(path);
@@ -784,6 +820,14 @@ impl Viewer {
     }
 
     fn open_folder(&mut self, path: PathBuf) {
+        #[cfg(mac_app_store)]
+        {
+            self.store.access.restore(&path);
+            if !crate::archive::is_archive(&path) && store_browser::denied(&path) {
+                self.request_access(path, store_browser::Request::Browse);
+                return;
+            }
+        }
         if self.folder.as_ref() == Some(&path) && self.file.is_some() {
             self.favourites.showing_saved = false;
             self.set_browser_visible(true);
@@ -827,6 +871,11 @@ impl Viewer {
     }
 
     fn refresh_folder(&mut self) {
+        #[cfg(mac_app_store)]
+        {
+            self.store.denied = false;
+            self.store.after_scan = None;
+        }
         if self.folder.is_some() {
             self.folder_request = self.folder_request.wrapping_add(1);
             self.folder_generation
@@ -835,6 +884,10 @@ impl Viewer {
         }
     }
     fn check_folder(&mut self) {
+        #[cfg(mac_app_store)]
+        if self.store.denied {
+            return;
+        }
         if let Some(path) = &self.folder {
             self.browse.checked = Some(Instant::now());
             self.folders.submit((
@@ -861,6 +914,8 @@ impl Viewer {
     }
 
     fn load_file(&mut self, path: PathBuf, style: TransitionStyle, forward: bool) {
+        #[cfg(mac_app_store)]
+        self.store.access.restore(crate::archive::source(&path));
         if let Some(show) = &mut self.slideshow {
             show.advance_at = None;
         }
@@ -1048,16 +1103,35 @@ impl Viewer {
         }
         let mut dialog = rfd::AsyncFileDialog::new();
         if let Some(folder) = &self.folder {
-            dialog = dialog.set_directory(folder);
+            dialog = dialog.set_directory(if crate::archive::is_archive(folder) {
+                folder.parent().unwrap_or(folder)
+            } else {
+                folder
+            });
         }
+        let archive = matches!(kind, PickKind::Archive);
         let image = matches!(kind, PickKind::Image);
         let folder_title = if matches!(kind, PickKind::Destination | PickKind::Batch) {
             "Choose destination folder"
         } else {
             "Open image folder"
         };
+        #[cfg(mac_app_store)]
+        let folder_title = if let PickKind::Access(folder, ..) = &kind {
+            dialog = dialog.set_directory(folder);
+            "Allow folder access"
+        } else {
+            folder_title
+        };
         let file = Box::pin(async move {
-            let handle = if image {
+            let handle = if archive {
+                dialog
+                    .set_title(crate::i18n::native("Open ZIP…"))
+                    .add_filter("ZIP / CBZ", &["zip", "cbz"])
+                    .pick_file()
+                    .await
+                    .map(|f| vec![f])
+            } else if image {
                 dialog
                     .set_title(crate::i18n::native("Open image"))
                     .pick_files()
@@ -1089,7 +1163,11 @@ impl Viewer {
             if let Some(paths) = path.filter(|p| !p.is_empty()) {
                 let path = paths[0].clone();
                 match kind {
-                    PickKind::Image => {
+                    #[cfg(mac_app_store)]
+                    PickKind::Access(folder, image, action) => {
+                        self.resume_access(ctx, folder, image, action, path);
+                    }
+                    PickKind::Image | PickKind::Archive => {
                         self.stop_slideshow(ctx);
                         self.open_paths(paths);
                     }
@@ -1196,7 +1274,22 @@ impl Viewer {
         Some(self.entries[first + next].path.clone())
     }
 
+    fn can_navigate(&self, forward: bool) -> bool {
+        #[cfg(mac_app_store)]
+        if self.store.denied && self.file.is_some() {
+            return self.picker.is_none();
+        }
+        self.neighbor(forward).is_some()
+    }
+
     fn navigate(&mut self, forward: bool) {
+        #[cfg(mac_app_store)]
+        if self.store.denied
+            && let Some(folder) = &self.folder
+        {
+            self.request_access(folder.clone(), store_browser::Request::Navigate(forward));
+            return;
+        }
         if self.tools.review.active {
             self.review_move(forward);
             return;
@@ -1326,7 +1419,7 @@ impl Viewer {
     }
 
     fn slideshow_bar(&mut self, ui: &mut egui::Ui) {
-        use panel_ui::{Glyph, dialog_button};
+        use panel_ui::dialog_button;
         let (can_previous, can_next) = (
             self.neighbor(false).is_some(),
             self.neighbor(true).is_some(),
@@ -1342,8 +1435,10 @@ impl Viewer {
             ui.strong(tr("Slideshow"));
             ui.separator();
             if ui
-                .add_enabled(can_previous, egui::Button::new("‹"))
-                .on_hover_text(tr("Previous image"))
+                .add_enabled(
+                    can_previous,
+                    ActionButton::new(Glyph::Previous, "Previous image").compact(true),
+                )
                 .clicked()
             {
                 direction = Some(false);
@@ -1359,8 +1454,10 @@ impl Viewer {
                 .on_hover_text(tr("Space"))
                 .clicked();
             if ui
-                .add_enabled(can_next, egui::Button::new("›"))
-                .on_hover_text(tr("Next image"))
+                .add_enabled(
+                    can_next,
+                    ActionButton::new(Glyph::Next, "Next image").compact(true),
+                )
                 .clicked()
             {
                 direction = Some(true);
@@ -1459,6 +1556,7 @@ impl Viewer {
 
     fn can_save_image(&self) -> bool {
         self.picture.is_some()
+            && !self.in_archive()
             && self.animation.is_none()
             && (self.canvas.angle != 0. || self.has_pixel_edits())
             && !self.editing_image
@@ -1512,7 +1610,7 @@ impl Viewer {
         } else {
             dialog.add_filter("Images (PNG, JPEG, WebP)", &["png", "jpg", "jpeg", "webp"])
         };
-        if let Some(folder) = image.path.parent() {
+        if let Some(folder) = crate::archive::source(&image.path).parent() {
             dialog = dialog.set_directory(folder);
         }
         let file = Box::pin(async move {
@@ -1543,12 +1641,13 @@ impl Viewer {
                 "png"
             });
         }
-        if image.path == target
+        let original = crate::archive::source(&image.path);
+        if original == target
             || (replace
                 && target
                     .canonicalize()
                     .ok()
-                    .is_some_and(|path| image.path.canonicalize().ok() == Some(path)))
+                    .is_some_and(|path| original.canonicalize().ok() == Some(path)))
         {
             self.report(Err("Choose a new filename for the exported image.".into()));
             return;
@@ -1596,7 +1695,7 @@ impl Viewer {
     }
 
     fn save_original_prompt(&mut self, ctx: &egui::Context) {
-        use panel_ui::{Glyph, dialog_button, dialog_title};
+        use panel_ui::{dialog_button, dialog_title};
         let Some(image) = &self.save_confirmation else {
             return;
         };
@@ -2033,7 +2132,7 @@ impl Viewer {
                         );
                     });
                 ui.add_space(8.);
-                if ui.button(tr("Close")).clicked() {
+                if ui.add(ActionButton::new(Glyph::Close, "Close")).clicked() {
                     ui.close();
                 }
             });
@@ -2044,7 +2143,13 @@ impl Viewer {
 
     #[cfg(windows)]
     fn review_button(&mut self, ui: &mut egui::Ui) {
-        if ui.button(tr("Rate Seyir in Microsoft Store")).clicked() {
+        if ui
+            .add(ActionButton::new(
+                Glyph::Star(true),
+                "Rate Seyir in Microsoft Store",
+            ))
+            .clicked()
+        {
             match updates::open_review() {
                 Ok(()) => self.review.dismiss(),
                 Err(error) => self.report(Err(error)),
@@ -2053,7 +2158,7 @@ impl Viewer {
     }
 
     fn settings(&mut self, ctx: &egui::Context, app_frame: &eframe::Frame) {
-        use panel_ui::{Glyph, dialog_button, dialog_tab, dialog_title, setting_switch};
+        use panel_ui::{dialog_button, dialog_tab, dialog_title, setting_switch};
         let frame = crate::theme::floating(ctx).inner_margin(egui::Margin::same(16));
         let mut appearance = self.appearance;
         let mut browser = self.browser;
@@ -2149,7 +2254,7 @@ impl Viewer {
                         if self.review == crate::review::Review::Due {
                             ui.horizontal(|ui| {
                                 self.review_button(ui);
-                                if ui.button(tr("Dismiss")).clicked() {
+                                if ui.add(ActionButton::new(Glyph::Close, "Dismiss")).clicked() {
                                     self.review.dismiss();
                                 }
                             });
@@ -2287,7 +2392,7 @@ impl Viewer {
         chrome::group(ui, |ui| {
             if Tile::new(Icon::Previous, "Previous image")
                 .hint("Previous image · Left arrow")
-                .enabled(self.neighbor(false).is_some())
+                .enabled(self.can_navigate(false))
                 .show(ui)
                 .clicked()
             {
@@ -2295,7 +2400,7 @@ impl Viewer {
             }
             if Tile::new(Icon::Next, "Next image")
                 .hint("Next image · Right arrow")
-                .enabled(self.neighbor(true).is_some())
+                .enabled(self.can_navigate(true))
                 .show(ui)
                 .clicked()
             {
@@ -2379,7 +2484,6 @@ impl Viewer {
     }
 
     fn folder_actions(&mut self, ui: &mut egui::Ui) -> Option<PathBuf> {
-        use panel_ui::Glyph;
         let parent = self
             .folder
             .as_deref()
@@ -2425,12 +2529,21 @@ impl Viewer {
                                 "Newest capture first. Photos without an EXIF date appear last.",
                             ));
                         ui.separator();
-                        if ui.button(tr("Filter")).clicked() {
+                        if ui
+                            .add(
+                                ActionButton::new(Glyph::Filter, "Filter")
+                                    .active(self.browse.scope.filter != Default::default()),
+                            )
+                            .clicked()
+                        {
                             self.start_filter();
                             ui.close();
                         }
                         if ui
-                            .selectable_label(self.browse.scope.filter.picks, tr("Show Picks Only"))
+                            .add(
+                                ActionButton::new(Glyph::Check, "Show Picks Only")
+                                    .toggle(self.browse.scope.filter.picks),
+                            )
                             .clicked()
                         {
                             self.toggle_picks_only();
@@ -2453,7 +2566,6 @@ impl Viewer {
     }
 
     fn browser_panel(&mut self, ui: &mut egui::Ui, compact: bool) {
-        use panel_ui::Glyph;
         let thumb_side = self.thumbnail_size.scale() * if compact { 30. } else { 36. };
         let row_height = thumb_side + if compact { 8. } else { 9. };
         if self.folder_header(ui, compact) {
@@ -2464,6 +2576,11 @@ impl Viewer {
             return;
         }
         ui.add_space(if compact { 4. } else { 9. });
+        #[cfg(mac_app_store)]
+        if self.access_panel(ui) {
+            return;
+        }
+        #[cfg(not(mac_app_store))]
         if self.folder.is_none() {
             crate::i18n::paragraph(ui, "Open a folder to browse its images.", true);
             return;
@@ -2645,6 +2762,10 @@ impl Viewer {
             }
         }
         ui.add_space(5.);
+        #[cfg(mac_app_store)]
+        if self.access_panel(ui) {
+            return;
+        }
         if self.entries.is_empty() {
             crate::i18n::paragraph(ui, "There are no images or folders to show.", true);
             return;
@@ -2684,7 +2805,6 @@ impl Viewer {
     }
 
     fn inspector(&mut self, ui: &mut egui::Ui, floating: bool) {
-        use panel_ui::Glyph;
         let path = self.file.clone();
         let filename = path.as_deref().map(path_name);
         let file_hint = path.as_ref().map(|path| path.display().to_string());
@@ -2706,14 +2826,15 @@ impl Viewer {
             ui.horizontal_wrapped(|ui| {
                 if panel_ui::action(ui, Glyph::Reveal, reveal_label(), Some("Reveal"), false)
                     .clicked()
-                    && let Err(error) = reveal(path)
+                    && let Err(error) = reveal(crate::archive::source(path))
                 {
                     self.report(Err(error));
                 }
                 if panel_ui::action(ui, Glyph::Copy, "Copy path", Some("Copy path"), false)
                     .clicked()
                 {
-                    ui.ctx().copy_text(path.display().to_string());
+                    ui.ctx()
+                        .copy_text(crate::archive::source(path).display().to_string());
                 }
             });
         }
@@ -2770,7 +2891,7 @@ impl Viewer {
                 ui.add_space(5.);
                 ui.label(RichText::new(tr("Metadata")).size(14.).strong());
                 if let Some(note) = &info.edit_note {
-                    ui.small(note);
+                    ui.small(tr(note));
                 }
                 let Some(draft) = &mut self.info.draft else {
                     return;
@@ -3190,8 +3311,6 @@ impl Viewer {
     }
 
     fn folder_header(&mut self, ui: &mut egui::Ui, floating: bool) -> bool {
-        use panel_ui::Glyph;
-
         let name = self
             .folder
             .as_deref()
@@ -3303,7 +3422,7 @@ impl Viewer {
                             ui.separator();
                             if Tile::new(Icon::Previous, "Previous Image")
                                 .hint("Previous Image · Left arrow")
-                                .enabled(self.neighbor(false).is_some())
+                                .enabled(self.can_navigate(false))
                                 .show(ui)
                                 .clicked()
                             {
@@ -3311,7 +3430,7 @@ impl Viewer {
                             }
                             if Tile::new(Icon::Next, "Next Image")
                                 .hint("Next Image · Right arrow")
-                                .enabled(self.neighbor(true).is_some())
+                                .enabled(self.can_navigate(true))
                                 .show(ui)
                                 .clicked()
                             {
@@ -3597,38 +3716,30 @@ impl Viewer {
         if self.slideshow.is_none() {
             self.selection_bar(ui);
         }
-        if self.reference.is_none() {
+        let Some(reference) = &self.reference else {
             self.image_pane(ui, quiet);
             return;
-        }
+        };
         let input = !native_menu::text_focused(ui.ctx())
             && !self.image_dialog_open()
             && !self.settings_open
             && !egui::Popup::is_any_open(ui.ctx());
-        let mut overlay =
+        let held =
             input && ui.input(|i| i.focused && i.modifiers.is_none() && i.key_down(egui::Key::B));
-        let mut keep = false;
-        let mut end = false;
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 5.;
-            if ui.small_button(tr("Swap sides")).clicked() {
-                self.browse.swapped = !self.browse.swapped;
-            }
-            overlay |= ui
-                .small_button(tr("Hold to compare"))
-                .on_hover_text("B")
-                .is_pointer_button_down_on();
-            keep = ui
-                .add_enabled(
-                    self.picture.is_some() && self.image_position().is_some_and(|(_, n)| n > 1),
-                    egui::Button::new(tr("Keep winner")).small(),
-                )
-                .clicked();
-            end = ui
-                .small_button(tr("End Compare"))
-                .on_hover_text("Esc")
-                .clicked();
-        });
+        let compare_bar::Response {
+            swap,
+            overlay,
+            keep,
+            end,
+        } = compare_bar::show(
+            ui,
+            &reference.name,
+            &self.file.as_deref().map(path_name).unwrap_or_default(),
+            self.browse.swapped,
+            held,
+            self.picture.is_some() && self.image_position().is_some_and(|(_, n)| n > 1),
+        );
+        self.browse.swapped ^= swap;
         if end {
             self.reference = None;
             self.image_pane(ui, quiet);
@@ -3641,30 +3752,11 @@ impl Viewer {
             let [a, b] = columns else { return };
             let split = (a.max_rect().right() + b.max_rect().left()) * 0.5;
             let (left, right) = if self.browse.swapped { (b, a) } else { (a, b) };
-            let reference = self.reference.as_mut().unwrap();
-
             left.painter().vline(
                 split,
                 left.max_rect().y_range(),
                 left.visuals().widgets.noninteractive.bg_stroke,
             );
-            left.add(
-                egui::Label::new(
-                    RichText::new(format!("{} · {}", tr("Pinned"), reference.name)).strong(),
-                )
-                .truncate(),
-            );
-            right.add(
-                egui::Label::new(if overlay {
-                    reference.name.clone()
-                } else {
-                    self.file.as_deref().map(path_name).unwrap_or_default()
-                })
-                .truncate(),
-            );
-            let top = left.cursor().top().max(right.cursor().top());
-            left.add_space(top - left.cursor().top());
-            right.add_space(top - right.cursor().top());
             let left_active = input
                 && left.input(|i| {
                     i.pointer
@@ -3903,9 +3995,23 @@ impl Viewer {
                                     .truncate(),
                             );
                         }
+                    } else if self.error
+                        && self.file.is_none()
+                        && self
+                            .folder
+                            .as_deref()
+                            .is_some_and(crate::archive::is_archive)
+                    {
+                        ui.label(tr(&self.status));
+                        if ui
+                            .add(ActionButton::new(Glyph::Folder, "Open ZIP…"))
+                            .clicked()
+                        {
+                            self.pick(PickKind::Archive);
+                        }
                     } else if self.error && self.file.is_some() {
                         ui.label(tr(&self.status));
-                        if ui.button(tr("Retry")).clicked()
+                        if ui.add(ActionButton::new(Glyph::Refresh, "Retry")).clicked()
                             && let Some(p) = self.file.clone()
                         {
                             self.open_file(p);
@@ -3921,9 +4027,7 @@ impl Viewer {
     fn open_prompt(&mut self, ui: &mut egui::Ui) {
         ui.image((self.app_icon.id(), Vec2::splat(76.)));
         ui.add_space(8.);
-        let open = egui::Button::new(RichText::new(tr("Open an image")).strong())
-            .corner_radius(8)
-            .min_size(egui::vec2(136., 36.));
+        let open = ActionButton::new(Glyph::Image, "Open an image").active(true);
         if ui.add(open).clicked() {
             self.pick(PickKind::Image);
         }
@@ -3940,7 +4044,8 @@ impl Viewer {
                 None => crate::chrome::BedizCommand::Unavailable,
                 Some(false) => crate::chrome::BedizCommand::Clipboard { busy: self.copying },
                 Some(true) => crate::chrome::BedizCommand::File {
-                    can_open_original: self.file.as_deref().is_some_and(bediz_original_supported)
+                    can_open_original: !self.in_archive()
+                        && self.file.as_deref().is_some_and(bediz_original_supported)
                         && !self.has_pixel_edits(),
                 },
             },
@@ -3981,6 +4086,9 @@ impl Viewer {
         if menu_item(ui, Icon::OpenFolder, "Open Folder…", true, "") {
             self.pick(PickKind::Folder);
         }
+        if menu_item(ui, Icon::Archive, "Open ZIP…", true, "") {
+            self.pick(PickKind::Archive);
+        }
         let recent = submenu(ui, Icon::OpenImage, "Recent Images", |ui| {
             ui.set_width(228.);
             let mut available = self.recents.available().peekable();
@@ -3989,7 +4097,7 @@ impl Viewer {
             }
             for path in available {
                 if ui
-                    .add(egui::Button::new(path_name(path)).truncate())
+                    .add(ActionButton::row(Glyph::Image, &path_name(path)))
                     .on_hover_text(work::display_name(path.as_os_str()))
                     .clicked()
                 {
@@ -3998,7 +4106,10 @@ impl Viewer {
                 }
             }
             ui.separator();
-            if ui.button(tr("Clear Recent Images")).clicked() {
+            if ui
+                .add(ActionButton::new(Glyph::Trash, "Clear Recent Images"))
+                .clicked()
+            {
                 self.clear_recents();
                 ui.close();
             }
@@ -4015,6 +4126,9 @@ impl Viewer {
     fn file_actions(&mut self, ui: &mut egui::Ui) {
         use crate::chrome::{Icon, menu_item};
 
+        if ui.ctx().content_rect().height() < 500. {
+            ui.spacing_mut().item_spacing.y = 0.;
+        }
         self.open_actions(ui);
         view_tools::Tool::Organize.item(self, ui);
         let find_key = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
@@ -4160,7 +4274,7 @@ impl Viewer {
             ] {
                 if Tile::new(icon, label)
                     .hint(hint)
-                    .enabled(self.neighbor(forward).is_some())
+                    .enabled(self.can_navigate(forward))
                     .show(ui)
                     .clicked()
                 {
@@ -4310,9 +4424,17 @@ fn reveal_label() -> &'static str {
     "Reveal in Explorer"
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(mac_app_store)]
 fn reveal(path: &Path) -> Result<(), String> {
-    Command::new("/usr/bin/open")
+    let url = objc2_foundation::NSURL::from_file_path(path).ok_or("Invalid image path.")?;
+    objc2_app_kit::NSWorkspace::sharedWorkspace()
+        .activateFileViewerSelectingURLs(&objc2_foundation::NSArray::from_slice(&[&*url]));
+    Ok(())
+}
+
+#[cfg(all(target_os = "macos", not(mac_app_store)))]
+fn reveal(path: &Path) -> Result<(), String> {
+    std::process::Command::new("/usr/bin/open")
         .arg("-R")
         .arg(path)
         .spawn()
@@ -4321,7 +4443,7 @@ fn reveal(path: &Path) -> Result<(), String> {
 }
 #[cfg(target_os = "windows")]
 fn reveal(path: &Path) -> Result<(), String> {
-    Command::new("explorer.exe")
+    std::process::Command::new("explorer.exe")
         .arg("/select,")
         .arg(path)
         .spawn()
@@ -4998,6 +5120,7 @@ mod tests {
             let name = label(&output, command).unwrap();
             assert!(hint.x > name.x && (hint.y - name.y).abs() <= 1.);
         }
+        assert!(stage.contains(label(&output, "Open ZIP…").expect("File opens ZIP archives")));
         let open_image = label(&output, "Open Image…").expect("File opens a submenu");
         assert!(stage.contains(open_image));
         let recent_images = label(&output, "Recent Images").expect("File shows Recent Images");

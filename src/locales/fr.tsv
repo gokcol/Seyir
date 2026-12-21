@@ -8,6 +8,8 @@ Open Image…	Ouvrir une image…
 Open Folder…	Ouvrir un dossier…
 Open image	Ouvrir une image
 Open image folder	Ouvrir un dossier d’images
+Allow folder access	Autoriser l’accès au dossier
+Privacy & Support	Confidentialité et assistance
 or drop it here	ou déposez-la ici
 Opening image…	Ouverture de l’image…
 Recent Images	Images récentes
@@ -408,3 +410,8 @@ Vintage	Rétro
 Dramatic	Dramatique
 Previous presets	Préréglages précédents
 Next presets	Préréglages suivants
+Open ZIP…	Ouvrir un ZIP…
+Read-only archive · Use Save As to export a copy.	Archive en lecture seule · Utilisez Enregistrer sous pour exporter une copie.
+Open one archive at a time.	Ouvrez une seule archive à la fois.
+No supported images in this archive.	Aucune image compatible dans cette archive.
+Password-protected ZIP files are not supported.	Les fichiers ZIP protégés par mot de passe ne sont pas pris en charge.

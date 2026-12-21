@@ -8,6 +8,8 @@ Open Image…	เปิดรูปภาพ…
 Open Folder…	เปิดโฟลเดอร์…
 Open image	เปิดรูปภาพ
 Open image folder	เปิดโฟลเดอร์รูปภาพ
+Allow folder access	อนุญาตให้เข้าถึงโฟลเดอร์
+Privacy & Support	ความเป็นส่วนตัวและการสนับสนุน
 or drop it here	หรือวางรูปที่นี่
 Opening image…	กำลังเปิดรูปภาพ…
 Recent Images	รูปภาพล่าสุด
@@ -408,3 +410,8 @@ Vintage	วินเทจ
 Dramatic	ดราม่า
 Previous presets	พรีเซ็ตก่อนหน้า
 Next presets	พรีเซ็ตถัดไป
+Open ZIP…	เปิด ZIP…
+Read-only archive · Use Save As to export a copy.	ไฟล์อ่านอย่างเดียว · ใช้บันทึกเป็นเพื่อส่งออกสำเนา
+Open one archive at a time.	เปิดไฟล์บีบอัดทีละไฟล์
+No supported images in this archive.	ไม่พบรูปภาพที่รองรับในไฟล์บีบอัดนี้
+Password-protected ZIP files are not supported.	ไม่รองรับไฟล์ ZIP ที่มีรหัสผ่าน

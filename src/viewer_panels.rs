@@ -1,5 +1,9 @@
-//! Compact drawing controls shared by the two viewer sidebars.
+//! Drawing controls shared by the viewer, dialogs and sidebars.
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, Vec2};
+
+#[path = "action_button.rs"]
+mod action_button;
+pub(crate) use action_button::ActionButton;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Glyph {
@@ -28,6 +32,20 @@ pub(crate) enum Glyph {
     Detail,
     Enhance,
     Greyscale,
+    Pin,
+    Swap,
+    Eye,
+    Winner,
+    Previous,
+    Next,
+    Undo,
+    Reject,
+    Filter,
+    Grid,
+    Rename,
+    Paste,
+    Mail,
+    Trash,
 }
 
 pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
@@ -39,6 +57,148 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
         painter.line(points.iter().map(|&(x, y)| pos(x, y)).collect(), stroke);
     };
     match kind {
+        Glyph::Swap => {
+            line(&[(-8., -3.5), (7.5, -3.5), (4., -7.)]);
+            line(&[(8., 3.5), (-7.5, 3.5), (-4., 7.)]);
+        }
+        Glyph::Pin => {
+            line(&[
+                (-4.5, -8.),
+                (4.5, -8.),
+                (3.5, -2.),
+                (6.5, 1.),
+                (6.5, 2.),
+                (-6.5, 2.),
+                (-6.5, 1.),
+                (-3.5, -2.),
+                (-4.5, -8.),
+            ]);
+            line(&[(0., 2.), (0., 8.5)]);
+        }
+        Glyph::Eye => {
+            for sign in [-1., 1.] {
+                painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
+                    [
+                        pos(-9., 0.),
+                        pos(-4., sign * 8.),
+                        pos(4., sign * 8.),
+                        pos(9., 0.),
+                    ],
+                    false,
+                    Color32::TRANSPARENT,
+                    stroke,
+                ));
+            }
+            painter.circle_stroke(rect.center(), 2.6 * scale, stroke);
+        }
+        Glyph::Winner => {
+            line(&[
+                (-5., -7.5),
+                (5., -7.5),
+                (4.6, -1.),
+                (3., 1.),
+                (0., 2.5),
+                (-3., 1.),
+                (-4.6, -1.),
+                (-5., -7.5),
+            ]);
+            for s in [-1., 1.] {
+                line(&[
+                    (5. * s, -5.5),
+                    (8.5 * s, -5.5),
+                    (8. * s, -2.),
+                    (6. * s, 0.),
+                    (4. * s, 0.),
+                ]);
+            }
+            line(&[(0., 2.5), (0., 7.)]);
+            line(&[(-4., 7.5), (4., 7.5)]);
+        }
+        Glyph::Previous => line(&[(3., -6.), (-3., 0.), (3., 6.)]),
+        Glyph::Next => line(&[(-3., -6.), (3., 0.), (-3., 6.)]),
+        Glyph::Undo => {
+            line(&[(-3., -7.), (-7.5, -3.), (-3., 1.)]);
+            line(&[
+                (-7., -3.),
+                (3., -3.),
+                (6., -1.5),
+                (7., 1.5),
+                (6., 4.5),
+                (3., 6.),
+                (-1., 6.),
+            ]);
+        }
+        Glyph::Reject => {
+            painter.circle_stroke(rect.center(), 8. * scale, stroke);
+            line(&[(-3., -3.), (3., 3.)]);
+            line(&[(-3., 3.), (3., -3.)]);
+        }
+        Glyph::Filter => {
+            for (y, x) in [(-5., -3.), (0., 3.), (5., -1.)] {
+                line(&[(-8., y), (x - 2., y)]);
+                painter.circle_stroke(pos(x, y), 1.9 * scale, stroke);
+                line(&[(x + 2., y), (8., y)]);
+            }
+        }
+        Glyph::Grid => {
+            for x in [-4.5, 4.5] {
+                for y in [-4.5, 4.5] {
+                    painter.rect_stroke(
+                        Rect::from_center_size(pos(x, y), Vec2::splat(6. * scale)),
+                        1,
+                        stroke,
+                        egui::StrokeKind::Middle,
+                    );
+                }
+            }
+        }
+        Glyph::Rename => {
+            line(&[
+                (-7., 7.),
+                (-6., 2.5),
+                (4., -7.5),
+                (7.5, -4.),
+                (-2.5, 6.),
+                (-7., 7.),
+            ]);
+            line(&[(1.5, -5.), (5., -1.5)]);
+            line(&[(0., 7.), (8., 7.)]);
+        }
+        Glyph::Paste => {
+            line(&[
+                (-3., -6.),
+                (-7., -6.),
+                (-7., 8.),
+                (7., 8.),
+                (7., -6.),
+                (3., -6.),
+            ]);
+            painter.rect_stroke(
+                Rect::from_min_max(pos(-3., -8.), pos(3., -4.)),
+                1,
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+            line(&[(-3., 0.), (3., 0.)]);
+            line(&[(-3., 4.), (1., 4.)]);
+        }
+        Glyph::Mail => {
+            painter.rect_stroke(
+                Rect::from_min_max(pos(-8., -6.), pos(8., 6.)),
+                2,
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+            line(&[(-8., -5.), (0., 1.), (8., -5.)]);
+        }
+        Glyph::Trash => {
+            line(&[(-8., -5.), (8., -5.)]);
+            line(&[(-3., -5.), (-3., -8.), (3., -8.), (3., -5.)]);
+            line(&[(-6., -5.), (-5., 8.), (5., 8.), (6., -5.)]);
+            for x in [-2., 2.] {
+                line(&[(x, -2.), (x, 5.)]);
+            }
+        }
         Glyph::Light => {
             painter.circle_stroke(rect.center(), 4. * scale, stroke);
             for i in 0..8 {
@@ -271,7 +431,7 @@ pub(crate) fn dialog_button(
     label: &str,
     primary: bool,
 ) -> egui::Response {
-    dialog_control(ui, icon, label, primary, None)
+    ui.add(ActionButton::new(icon, label).active(primary))
 }
 
 pub(super) fn dialog_tab(
@@ -280,44 +440,26 @@ pub(super) fn dialog_tab(
     label: &str,
     selected: bool,
 ) -> egui::Response {
-    dialog_control(ui, icon, label, selected, Some(selected))
-}
-
-fn dialog_control(
-    ui: &mut egui::Ui,
-    icon: Glyph,
-    label: &str,
-    highlighted: bool,
-    tab: Option<bool>,
-) -> egui::Response {
     let label = crate::i18n::tr(label);
     let visual = ui.visuals();
     let text_ink = visual.text_color();
     let mut caption =
         ui.painter()
             .layout_no_wrap(label.into(), FontId::proportional(12.5), text_ink);
-    let width = if tab.is_some() {
-        ui.available_width()
-    } else {
-        (caption.size().x + 43.).max(80.)
-    };
+    let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 33.), Sense::click());
     response.widget_info(|| {
-        if let Some(selected) = tab {
-            egui::WidgetInfo::selected(
-                egui::WidgetType::SelectableLabel,
-                ui.is_enabled(),
-                selected,
-                label,
-            )
-        } else {
-            egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
-        }
+        egui::WidgetInfo::selected(
+            egui::WidgetType::SelectableLabel,
+            ui.is_enabled(),
+            selected,
+            label,
+        )
     });
     let visual = ui.visuals();
     let accent = visual.selection.stroke.color;
     let (_, icon_ink) = crate::theme::selected_tool_colors(visual.panel_fill, accent, text_ink);
-    let base = if highlighted {
+    let base = if selected {
         visual.selection.bg_fill
     } else {
         visual.window_fill()
@@ -331,7 +473,7 @@ fn dialog_control(
     };
     let edge = if response.has_focus() {
         visual.selection.stroke
-    } else if highlighted {
+    } else if selected {
         Stroke::new(1.0_f32, base.lerp_to_gamma(accent, 0.55))
     } else {
         visual.window_stroke
@@ -358,7 +500,7 @@ fn dialog_control(
             ui,
             icon_rect,
             icon,
-            if highlighted { icon_ink } else { text_ink },
+            if selected { icon_ink } else { text_ink },
         );
     }
     let label_pos = Pos2::new(start + icon_width, rect.center().y - caption.size().y * 0.5);

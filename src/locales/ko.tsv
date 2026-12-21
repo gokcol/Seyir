@@ -8,6 +8,8 @@ Open Image…	이미지 열기…
 Open Folder…	폴더 열기…
 Open image	이미지 열기
 Open image folder	이미지 폴더 열기
+Allow folder access	폴더 접근 허용
+Privacy & Support	개인정보 보호 및 지원
 or drop it here	또는 여기에 놓으세요
 Opening image…	이미지 여는 중…
 Recent Images	최근 이미지
@@ -408,3 +410,8 @@ Vintage	빈티지
 Dramatic	드라마틱
 Previous presets	이전 사전 설정
 Next presets	다음 사전 설정
+Open ZIP…	ZIP 열기…
+Read-only archive · Use Save As to export a copy.	읽기 전용 압축 파일 · 다른 이름으로 저장을 사용하여 사본을 내보내세요.
+Open one archive at a time.	압축 파일을 한 번에 하나씩 여세요.
+No supported images in this archive.	압축 파일에 지원되는 이미지가 없습니다.
+Password-protected ZIP files are not supported.	암호로 보호된 ZIP 파일은 지원되지 않습니다.

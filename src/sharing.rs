@@ -1,4 +1,5 @@
 //! Export copies from a snapshot of the selection. Process only one source at a time.
+use super::panel_ui::{ActionButton, Glyph};
 use super::{
     PickKind, Viewer, egui,
     output::{Sharing, Size},
@@ -27,7 +28,14 @@ pub(super) fn settings(ui: &mut egui::Ui, options: &mut Sharing) {
         ui.horizontal_wrapped(|ui| {
             ui.add(egui::DragValue::new(kb).range(10..=100000).suffix(" KB"));
             for (value, label) in [(500, "500 KB"), (1000, "1 MB"), (2000, "2 MB")] {
-                if ui.small_button(label).clicked() {
+                if ui
+                    .add(
+                        egui::Button::selectable(*kb == value, label)
+                            .corner_radius(6)
+                            .min_size(egui::vec2(44., 26.)),
+                    )
+                    .clicked()
+                {
                     *kb = value;
                 }
             }
@@ -238,13 +246,13 @@ impl Viewer {
                             });
                     }
                     if batch.done {
-                        if ui.button(tr("Close")).clicked() {
+                        if ui.add(ActionButton::new(Glyph::Close, "Close")).clicked() {
                             ui.close();
                         }
                     } else if ui
                         .add_enabled(
                             !batch.cancel.load(Ordering::Relaxed),
-                            egui::Button::new(tr("Cancel")),
+                            ActionButton::new(Glyph::Close, "Cancel"),
                         )
                         .clicked()
                     {
@@ -256,8 +264,13 @@ impl Viewer {
                         .show(ui, |ui| batch.options(ui));
                     ui.separator();
                     ui.horizontal_wrapped(|ui| {
-                        choose = ui.button(tr("Choose destination folder")).clicked();
-                        if ui.button(tr("Cancel")).clicked() {
+                        choose = ui
+                            .add(
+                                ActionButton::new(Glyph::Folder, "Choose destination folder")
+                                    .active(true),
+                            )
+                            .clicked();
+                        if ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked() {
                             ui.close();
                         }
                     });

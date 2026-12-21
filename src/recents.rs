@@ -82,7 +82,11 @@ impl Recents {
         self.paths
             .iter()
             .map(PathBuf::as_path)
-            .filter(|path| path.is_file())
+            .filter(|path| match path.metadata() {
+                Ok(metadata) => metadata.is_file(),
+                // A saved bookmark is resolved only when the user opens the item.
+                Err(e) => cfg!(mac_app_store) && e.kind() == io::ErrorKind::PermissionDenied,
+            })
     }
 }
 

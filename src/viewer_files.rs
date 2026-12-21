@@ -1,3 +1,4 @@
+use super::panel_ui::{ActionButton, Glyph};
 use super::{Reply, Viewer, path_name, post};
 use crate::i18n::tr;
 use crate::{
@@ -88,6 +89,7 @@ impl Viewer {
             return !self.file_controls.undo.is_empty() && !self.file_controls.busy;
         }
         self.picture.is_some()
+            && !self.in_archive()
             && self.file.is_some()
             && self.picker.is_none()
             && !self.saving_image
@@ -114,6 +116,22 @@ impl Viewer {
     }
 
     pub(super) fn manage_file(&mut self, ctx: &egui::Context, action: FileAction) {
+        if !self.can_manage_file(action) {
+            return;
+        }
+        #[cfg(mac_app_store)]
+        if !matches!(
+            action,
+            FileAction::Restore | FileAction::Transfer(Transfer::Copy)
+        ) && let Some(parent) = self.file.as_deref().and_then(Path::parent)
+            && super::store_browser::denied(parent)
+        {
+            self.request_access(
+                parent.to_owned(),
+                super::store_browser::Request::Manage(action),
+            );
+            return;
+        }
         match (action, self.file.clone()) {
             (FileAction::Restore, _) => self.undo_trash(ctx),
             (_, None) => {}
@@ -161,6 +179,14 @@ impl Viewer {
         }
     }
     pub(super) fn transfer_to_folder(&mut self, ctx: &egui::Context, folder: PathBuf) {
+        #[cfg(mac_app_store)]
+        {
+            self.store.access.restore(&folder);
+            if super::store_browser::denied(&folder) {
+                self.request_access(folder, super::store_browser::Request::Destination);
+                return;
+            }
+        }
         let Some((action, source)) = self.file_controls.destination.clone() else {
             return;
         };
@@ -223,10 +249,7 @@ impl Viewer {
                                     None => full_path.clone(),
                                 };
                                 if ui
-                                    .add_sized(
-                                        [ui.available_width(), 30.],
-                                        egui::Button::new(&label).truncate(),
-                                    )
+                                    .add(ActionButton::row(Glyph::Folder, &label))
                                     .on_hover_text(&full_path)
                                     .clicked()
                                 {
@@ -239,9 +262,11 @@ impl Viewer {
                     ui.colored_label(ui.visuals().error_fg_color, error);
                 }
                 ui.separator();
-                ui.horizontal(|ui| {
-                    browse = ui.button(tr("Browse for folder…")).clicked();
-                    if ui.button(tr("Cancel")).clicked() {
+                ui.horizontal_wrapped(|ui| {
+                    browse = ui
+                        .add(ActionButton::new(Glyph::Folder, "Browse for folder…"))
+                        .clicked();
+                    if ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked() {
                         ui.close();
                     }
                 });
@@ -404,6 +429,8 @@ impl Viewer {
         if let Err(e) = self.recents.forget(path) {
             eprintln!("Could not update recent images: {e}");
         }
+        #[cfg(mac_app_store)]
+        self.prune_access();
     }
 
     fn after_trashing(&mut self, path: &Path) {
@@ -464,11 +491,13 @@ impl Viewer {
                 if let Some(error) = &controls.error {
                     ui.colored_label(ui.visuals().error_fg_color, error);
                 }
-                ui.horizontal(|ui| {
-                    let submit = ui.button(tr("Rename")).clicked()
+                ui.horizontal_wrapped(|ui| {
+                    let submit = ui
+                        .add(ActionButton::new(Glyph::Rename, "Rename").active(true))
+                        .clicked()
                         || (field.response.lost_focus()
                             && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-                    if ui.button(tr("Cancel")).clicked() {
+                    if ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked() {
                         ui.close();
                     }
                     submit
@@ -489,7 +518,7 @@ impl Viewer {
             let response = egui::Modal::new("source-file-error".into()).show(ctx, |ui| {
                 ui.set_max_width(320.);
                 ui.label(error);
-                if ui.button(tr("Close")).clicked() {
+                if ui.add(ActionButton::new(Glyph::Close, "Close")).clicked() {
                     ui.close();
                 }
             });
@@ -519,7 +548,7 @@ impl Viewer {
                                         ))
                                         .truncate(),
                                     );
-                                    ui.button(tr("Undo")).clicked()
+                                    ui.add(ActionButton::new(Glyph::Undo, "Undo")).clicked()
                                 })
                                 .inner
                             })

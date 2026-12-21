@@ -90,7 +90,72 @@ pub(crate) fn write_reencoded_xmp(
     kind.rewrite(bytes, &kind.inspect(bytes)?, packet, out)
 }
 
+fn decoder_details(
+    reader: Option<image::ImageReader<impl std::io::BufRead + std::io::Seek>>,
+) -> (Option<[u32; 2]>, Vec<(String, String)>) {
+    let mut dimensions = None;
+    let mut details = Vec::new();
+    if let Some(mut decoder) = reader.and_then(|mut input| {
+        input.limits(crate::decode::decoder_limits());
+        input.into_decoder().ok()
+    }) {
+        let (width, height) = decoder.dimensions();
+        dimensions = Some([width, height]);
+        details.push((
+            "Pixel type".into(),
+            format!("{:?}", decoder.original_color_type()),
+        ));
+        if let Ok(Some(exif)) = decoder.exif_metadata() {
+            details.extend(exif_details(&exif));
+        }
+        if let Ok(Some(icc)) = decoder.icc_profile() {
+            details.push((
+                "ICC profile".into(),
+                format!("Embedded, {} bytes", icc.len()),
+            ));
+        }
+    }
+
+    (dimensions, details)
+}
+
 pub(crate) fn read(path: &Path) -> Result<ImageMetadata, String> {
+    if let Some(archive) = crate::archive::parent(path) {
+        let revision = Revision::from(&fs::metadata(archive).map_err(io_error)?);
+        let bytes = crate::archive::read(path)?;
+        let reader = image::ImageReader::new(std::io::Cursor::new(bytes.as_slice()))
+            .with_guessed_format()
+            .ok();
+        let format = reader
+            .as_ref()
+            .and_then(|r| r.format())
+            .map(|f| format!("{f:?}"))
+            .unwrap_or_else(|| {
+                path.extension()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_uppercase()
+            });
+        let (dimensions, mut details) = decoder_details(reader);
+        if let Some(kind) = container::Format::detect(&bytes)
+            && let Ok(layout) = kind.inspect(&bytes)
+            && let Some(packet) = layout.packet
+            && let Ok(fields) = xmp::read(&packet)
+        {
+            append_xmp_details(&mut details, &fields);
+        }
+        return Ok(ImageMetadata {
+            byte_len: bytes.len() as u64,
+            modified: None,
+            dimensions,
+            format,
+            details,
+            editable: None,
+            edit_note: Some("Read-only archive · Use Save As to export a copy.".into()),
+            path: path.to_owned(),
+            revision,
+        });
+    }
     let path = path.canonicalize().map_err(io_error)?;
     let mut file = File::open(&path).map_err(io_error)?;
     let original = file.metadata().map_err(io_error)?;
@@ -125,26 +190,7 @@ pub(crate) fn read(path: &Path) -> Result<ImageMetadata, String> {
             .with_guessed_format()
             .ok()
     });
-    let mut dimensions = None;
-    let mut details = Vec::new();
-    if let Some(mut decoder) = reader.and_then(|input| input.into_decoder().ok()) {
-        let (width, height) = decoder.dimensions();
-        dimensions = Some([width, height]);
-        details.push((
-            "Pixel type".into(),
-            format!("{:?}", decoder.original_color_type()),
-        ));
-        if let Ok(Some(exif)) = decoder.exif_metadata() {
-            details.extend(exif_details(&exif));
-        }
-        if let Ok(Some(icc)) = decoder.icc_profile() {
-            details.push((
-                "ICC profile".into(),
-                format!("Embedded, {} bytes", icc.len()),
-            ));
-        }
-    }
-
+    let (dimensions, mut details) = decoder_details(reader);
     let mut editable = None;
     let mut edit_note = None;
     if let Some(kind) = container::Format::detect(&signature[..signature_length]) {
@@ -213,6 +259,10 @@ pub(crate) fn write(
     if permissions.readonly() {
         return Err("This file is read-only.".into());
     }
+    #[cfg(mac_app_store)]
+    let (_staging, mut replacement) =
+        crate::mac_store::staging_file(&path, parent).map_err(io_error)?;
+    #[cfg(not(mac_app_store))]
     let mut replacement = tempfile::NamedTempFile::new_in(parent).map_err(io_error)?;
     kind.rewrite(
         &original,
@@ -283,7 +333,12 @@ pub(super) fn io_error(error: std::io::Error) -> String {
 
 pub(crate) fn capture_tags(path: &Path) -> Option<Vec<(String, String)>> {
     // Only inspect image headers. Loading editable XMP would read the entire file.
-    let file = File::open(path).ok()?;
+    if crate::archive::parent(path).is_some() {
+        return read_tags(std::io::Cursor::new(crate::archive::read(path).ok()?));
+    }
+    read_tags(File::open(path).ok()?)
+}
+fn read_tags(file: impl Read + std::io::Seek) -> Option<Vec<(String, String)>> {
     let mut reader = image::ImageReader::new(BufReader::new(file))
         .with_guessed_format()
         .ok()?;

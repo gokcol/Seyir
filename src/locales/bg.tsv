@@ -8,6 +8,8 @@ Open Image…	Отваряне на изображение…
 Open Folder…	Отваряне на папка…
 Open image	Отваряне на изображение
 Open image folder	Отваряне на папка със снимки
+Allow folder access	Разрешаване на достъп до папката
+Privacy & Support	Поверителност и поддръжка
 or drop it here	или го пуснете тук
 Opening image…	Отваряне на изображението…
 Recent Images	Скорошни изображения
@@ -408,3 +410,8 @@ Vintage	Ретро
 Dramatic	Драматичен
 Previous presets	Предишни настройки
 Next presets	Следващи настройки
+Open ZIP…	Отваряне на ZIP…
+Read-only archive · Use Save As to export a copy.	Архив само за четене · Използвайте „Запис като“ за експортиране на копие.
+Open one archive at a time.	Отваряйте само по един архив.
+No supported images in this archive.	В архива няма поддържани изображения.
+Password-protected ZIP files are not supported.	Защитените с парола ZIP файлове не се поддържат.

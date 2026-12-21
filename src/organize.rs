@@ -1,5 +1,6 @@
 //! User-initiated folder collections. A checksum only shortlists candidates.
 //! The final comparison reads both files and no command here writes to either.
+use super::panel_ui::{ActionButton, Glyph};
 use super::{Viewer, browse::Scope, work};
 use crate::{decode, i18n::tr};
 use eframe::egui;
@@ -222,7 +223,7 @@ impl Organizer {
                 ui.horizontal(|ui| {
                     ui.heading(tr("Folder tools"));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(tr("Close")).clicked() {
+                        if ui.add(ActionButton::new(Glyph::Close, "Close")).clicked() {
                             ui.close()
                         }
                     });
@@ -244,10 +245,13 @@ impl Organizer {
                     self.results = None
                 }
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button(tr("Browse")).clicked() {
+                    if ui.add(ActionButton::new(Glyph::Folder, "Browse")).clicked() {
                         self.start(ctx, root.to_owned(), false)
                     }
-                    if ui.button(tr("Find duplicates")).clicked() {
+                    if ui
+                        .add(ActionButton::new(Glyph::Copy, "Find duplicates"))
+                        .clicked()
+                    {
                         self.start(ctx, root.to_owned(), true)
                     }
                 });
@@ -275,7 +279,7 @@ impl Organizer {
                         ui.strong(format!("{}  ·  {}", tr("Exact duplicates"), groups.len()));
                         egui::ScrollArea::vertical()
                             .max_height((ctx.content_rect().height() - 250.).clamp(75., 320.))
-                            .show_rows(ui, 39., groups.len(), |ui, rows| {
+                            .show_rows(ui, 30., groups.len(), |ui, rows| {
                                 for group in &groups[rows] {
                                     let short = group[0].strip_prefix(root).unwrap_or(&group[0]);
                                     let label = format!(
@@ -284,10 +288,7 @@ impl Organizer {
                                         work::display_name(short.as_os_str())
                                     );
                                     let clicked = ui
-                                        .add_sized(
-                                            [ui.available_width(), 38.],
-                                            egui::Button::new(label).truncate().corner_radius(8),
-                                        )
+                                        .add(ActionButton::row(Glyph::Image, &label))
                                         .on_hover_ui(|ui| {
                                             for path in group.iter().take(6) {
                                                 ui.label(work::display_name(path.as_os_str()));

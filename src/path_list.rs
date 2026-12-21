@@ -19,6 +19,11 @@ pub(crate) fn config_path(name: &str) -> Option<PathBuf> {
     if cfg!(test) {
         return None;
     }
+    // Foundation resolves the app container even when launched by a shell
+    // with a HOME environment variable pointing at the user's home directory.
+    #[cfg(mac_app_store)]
+    return Some(crate::mac_store::support_dir().join(name));
+    #[cfg(not(mac_app_store))]
     directories::ProjectDirs::from("io.github", "gokcol", crate::APP_NAME)
         .map(|dirs| dirs.config_dir().join(name))
 }

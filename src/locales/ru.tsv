@@ -8,6 +8,8 @@ Open Image…	Открыть изображение…
 Open Folder…	Открыть папку…
 Open image	Открыть изображение
 Open image folder	Открыть папку изображений
+Allow folder access	Разрешить доступ к папке
+Privacy & Support	Конфиденциальность и поддержка
 or drop it here	или перетащите сюда
 Opening image…	Открытие изображения…
 Recent Images	Недавние изображения
@@ -408,3 +410,8 @@ Vintage	Ретро
 Dramatic	Драма
 Previous presets	Предыдущие стили
 Next presets	Следующие стили
+Open ZIP…	Открыть ZIP…
+Read-only archive · Use Save As to export a copy.	Архив доступен только для чтения · Экспортируйте копию через «Сохранить как».
+Open one archive at a time.	Открывайте по одному архиву.
+No supported images in this archive.	В архиве нет поддерживаемых изображений.
+Password-protected ZIP files are not supported.	ZIP-архивы с паролем не поддерживаются.

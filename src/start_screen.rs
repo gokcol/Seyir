@@ -1,7 +1,7 @@
 //! A quiet landing page. Folder and history names appear only when requested.
 use super::{
     PickKind, Viewer,
-    panel_ui::{self, Glyph},
+    panel_ui::{self, ActionButton, Glyph},
     path_name,
 };
 use crate::i18n::tr;
@@ -118,23 +118,35 @@ impl Viewer {
                 |ui| {
                     if !self.recents.paths().is_empty() {
                         let mut selected = None;
-                        ui.menu_button(tr("Recent Images"), |ui| {
-                            ui.set_width(245.);
-                            egui::ScrollArea::vertical()
-                                .max_height(202.)
-                                .show(ui, |ui| {
-                                    for path in self.recents.paths() {
-                                        if ui
-                                            .add(egui::Button::new(path_name(path)).truncate())
-                                            .on_hover_text(path.display().to_string())
-                                            .clicked()
-                                        {
-                                            selected = Some(path.clone());
-                                            ui.close();
+                        let recent = panel_ui::action(
+                            ui,
+                            Glyph::Image,
+                            "Recent Images",
+                            Some("Recent Images"),
+                            false,
+                        );
+                        egui::Popup::menu(&recent)
+                            .frame(crate::theme::floating(ui.ctx()))
+                            .show(|ui| {
+                                ui.set_width(245.);
+                                egui::ScrollArea::vertical()
+                                    .max_height(202.)
+                                    .show(ui, |ui| {
+                                        for path in self.recents.paths() {
+                                            if ui
+                                                .add(ActionButton::row(
+                                                    Glyph::Image,
+                                                    &path_name(path),
+                                                ))
+                                                .on_hover_text(path.display().to_string())
+                                                .clicked()
+                                            {
+                                                selected = Some(path.clone());
+                                                ui.close();
+                                            }
                                         }
-                                    }
-                                });
-                        });
+                                    });
+                            });
                         if let Some(p) = selected {
                             self.open_paths(vec![p]);
                         }

@@ -50,6 +50,13 @@
               <uap:FileType>.jpg</uap:FileType>
               <uap:FileType>.jpeg</uap:FileType>
               <uap:FileType>.jfif</uap:FileType>
+              <uap:FileType>.jpe</uap:FileType>
+              <uap:FileType>.jfi</uap:FileType>
+              <uap:FileType>.jif</uap:FileType>
+              <uap:FileType>.mpo</uap:FileType>
+              <uap:FileType>.psd</uap:FileType>
+              <uap:FileType>.psb</uap:FileType>
+              <uap:FileType>.pfm</uap:FileType>
               <uap:FileType>.png</uap:FileType>
               <uap:FileType>.apng</uap:FileType>
               <uap:FileType>.webp</uap:FileType>

@@ -8,6 +8,8 @@ Open Image…	Bild öffnen…
 Open Folder…	Ordner öffnen…
 Open image	Bild öffnen
 Open image folder	Bilderordner öffnen
+Allow folder access	Ordnerzugriff erlauben
+Privacy & Support	Datenschutz und Support
 or drop it here	oder hier ablegen
 Opening image…	Bild wird geöffnet…
 Recent Images	Zuletzt geöffnet
@@ -408,3 +410,8 @@ Vintage	Vintage
 Dramatic	Dramatisch
 Previous presets	Vorherige Vorgaben
 Next presets	Nächste Vorgaben
+Open ZIP…	ZIP öffnen…
+Read-only archive · Use Save As to export a copy.	Schreibgeschütztes Archiv · Mit „Speichern unter“ eine Kopie exportieren.
+Open one archive at a time.	Öffnen Sie jeweils nur ein Archiv.
+No supported images in this archive.	Keine unterstützten Bilder in diesem Archiv.
+Password-protected ZIP files are not supported.	Passwortgeschützte ZIP-Dateien werden nicht unterstützt.

@@ -1,4 +1,5 @@
 //! A manually saved working version. Opening the source always starts on the original.
+use super::panel_ui::{ActionButton, Glyph};
 use super::{
     Decoded, ExportImage, Loaded, Reply, Viewer, bytes_label, panel_ui, post, reveal, reveal_label,
     work::Latest,
@@ -142,7 +143,7 @@ impl Viewer {
                 } else if ui
                     .add_enabled(
                         self.can_transform_image(),
-                        egui::Button::new(tr("Restore local version")).wrap(),
+                        ActionButton::new(Glyph::Undo, "Restore local version"),
                     )
                     .clicked()
                 {

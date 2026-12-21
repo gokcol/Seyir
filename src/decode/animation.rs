@@ -17,19 +17,23 @@ pub(crate) fn stream(
     format: &str,
     mut emit: impl FnMut(RgbaImage, Duration) -> bool,
 ) -> Result<(), String> {
-    let mut file = File::open(path).map_err(super::read_error)?;
-    validate_file(file.metadata().map_err(super::read_error)?)?;
-    if format == "WebP" {
-        // Avoid buffering ordinary WebP photos a second time. Only extended
-        // WebP files with the VP8X animation flag can contain ANMF frames.
-        let mut header = [0; 21];
-        file.read_exact(&mut header).map_err(super::read_error)?;
-        if &header[12..16] != b"VP8X" || header[20] & 2 == 0 {
-            return Ok(());
+    let bytes = if crate::archive::parent(path).is_some() {
+        crate::archive::read(path)?
+    } else {
+        let mut file = File::open(path).map_err(super::read_error)?;
+        validate_file(file.metadata().map_err(super::read_error)?)?;
+        if format == "WebP" {
+            // Avoid buffering ordinary WebP photos a second time. Only extended
+            // WebP files with the VP8X animation flag can contain ANMF frames.
+            let mut header = [0; 21];
+            file.read_exact(&mut header).map_err(super::read_error)?;
+            if &header[12..16] != b"VP8X" || header[20] & 2 == 0 {
+                return Ok(());
+            }
+            file.rewind().map_err(super::read_error)?;
         }
-        file.rewind().map_err(super::read_error)?;
-    }
-    let bytes = read_bounded(file, MAX_FILE_BYTES)?;
+        read_bounded(file, MAX_FILE_BYTES)?
+    };
     let mut pass = 0;
     let mut delay = Duration::ZERO;
     // Recreate the decoder for each pass instead of retaining all decoded frames.

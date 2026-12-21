@@ -13,6 +13,7 @@ enum Command {
     Tool(super::view_tools::Tool),
     OpenImage,
     OpenFolder,
+    OpenArchive,
     FindInFolder,
     Pick,
     PicksOnly,
@@ -92,6 +93,7 @@ impl Command {
             Self::FindInFolder => super::folder_find::TITLE,
             Self::OpenImage => "Open Image…",
             Self::OpenFolder => "Open Folder…",
+            Self::OpenArchive => "Open ZIP…",
             Self::Save => "Save Image",
             Self::SaveAs => "Save As…",
             Self::Print => "Print…",
@@ -181,6 +183,7 @@ impl Command {
             | Self::About
             | Self::OpenImage
             | Self::OpenFolder
+            | Self::OpenArchive
             | Self::Settings
             | Self::Playback => true,
             Self::Tool(tool) => tool.enabled(v),
@@ -188,7 +191,7 @@ impl Command {
             Self::PicksOnly | Self::Filter => !show && v.folder.is_some(),
             Self::ShowAll => !show && v.browse.scope.active(),
             Self::Batch => !show && v.can_batch(),
-            Self::CopyPicks => !show && v.browse.has_picks,
+            Self::CopyPicks => !show && v.can_copy_picks(),
             Self::ClearRecent => !v.recents.paths().is_empty(),
             Self::Private => true,
             Self::FindInFolder => v.can_find_in_folder(),
@@ -224,6 +227,7 @@ impl Command {
         match self {
             Self::OpenImage => v.pick(PickKind::Image),
             Self::OpenFolder => v.pick(PickKind::Folder),
+            Self::OpenArchive => v.pick(PickKind::Archive),
             Self::Tool(tool) => tool.run(v, ctx),
             Self::Pick => v.toggle_pick(),
             Self::PicksOnly => v.toggle_picks_only(),
@@ -360,7 +364,7 @@ impl MenuBar {
             self.root.append(&app)?;
         }
         let file = self.submenu("&File");
-        self.add(&file, &[OpenImage, OpenFolder], v, ctx)?;
+        self.add(&file, &[OpenImage, OpenFolder, OpenArchive], v, ctx)?;
         file.append(&self.recent_menu)?;
         let picks = self.submenu("Picks");
         self.add(&picks, &[Pick, PicksOnly, CopyPicks], v, ctx)?;

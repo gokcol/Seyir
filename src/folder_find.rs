@@ -1,3 +1,4 @@
+use super::panel_ui::{ActionButton, Glyph};
 use super::{Entry, Viewer};
 use crate::i18n::tr;
 use crate::path_list;
@@ -131,7 +132,7 @@ impl Viewer {
                     if enter {
                         chosen = Some(matches[find.selected].path.clone());
                     }
-                    let height = ui.spacing().interact_size.y;
+                    let height = 30.;
                     let mut scroll = egui::ScrollArea::vertical().max_height(240.);
                     if field.changed() || up || down {
                         scroll = scroll.vertical_scroll_offset(
@@ -143,10 +144,9 @@ impl Viewer {
                         for i in rows {
                             let entry = matches[i];
                             if ui
-                                .add_sized(
-                                    [ui.available_width(), height],
-                                    egui::Button::selectable(i == find.selected, &entry.name)
-                                        .truncate(),
+                                .add(
+                                    ActionButton::row(Glyph::Image, &entry.name)
+                                        .active(i == find.selected),
                                 )
                                 .on_hover_text(&entry.name)
                                 .clicked()
@@ -156,7 +156,7 @@ impl Viewer {
                         }
                     });
                 }
-                if ui.button(tr("Cancel")).clicked() {
+                if ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked() {
                     ui.close();
                 }
             });

@@ -3,6 +3,7 @@
     windows_subsystem = "windows"
 )]
 
+mod archive;
 mod bediz;
 mod canvas;
 mod chrome;
@@ -15,13 +16,17 @@ mod i18n;
 mod layout;
 #[cfg(target_os = "macos")]
 mod mac_open;
+#[cfg(mac_app_store)]
+mod mac_store;
 mod metadata;
 #[cfg(target_os = "windows")]
 mod open_with_windows;
 mod output;
 mod path_list;
 mod printing;
-pub(crate) const APP_NAME: &str = if cfg!(feature = "preview") {
+pub(crate) const APP_NAME: &str = if cfg!(mac_app_store) {
+    "Seyir Store"
+} else if cfg!(feature = "preview") {
     "Seyir Preview"
 } else {
     "Seyir"
@@ -29,6 +34,13 @@ pub(crate) const APP_NAME: &str = if cfg!(feature = "preview") {
 #[cfg(any(windows, test))]
 mod review;
 mod theme;
+#[cfg_attr(
+    all(
+        target_os = "macos",
+        any(mac_app_store, not(feature = "github-updates"))
+    ),
+    path = "updates/offline.rs"
+)]
 mod updates;
 mod viewer;
 mod work;
@@ -69,6 +81,8 @@ fn main() -> eframe::Result {
     #[cfg(not(target_os = "macos"))]
     drop(wake);
     let options = NativeOptions {
+        #[cfg(mac_app_store)]
+        persistence_path: path_list::config_path("window.ron"),
         renderer: eframe::Renderer::Wgpu,
         viewport: egui::ViewportBuilder::default()
             .with_title(concat!("Seyir ", env!("CARGO_PKG_VERSION")))

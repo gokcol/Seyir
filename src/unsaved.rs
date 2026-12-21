@@ -103,7 +103,7 @@ impl Viewer {
     }
 
     pub(super) fn unsaved_prompt(&mut self, ctx: &egui::Context) {
-        use super::panel_ui::{Glyph, dialog_button, dialog_title};
+        use super::panel_ui::{ActionButton, Glyph, dialog_button, dialog_title};
         let Some(destination) = &self.pending_leave else {
             return;
         };
@@ -170,12 +170,14 @@ impl Viewer {
                         save = ui
                             .add_enabled(
                                 self.info.loaded.is_some(),
-                                egui::Button::new(tr("Save metadata")),
+                                ActionButton::new(Glyph::Save, "Save metadata").active(true),
                             )
                             .clicked();
                     } else {
                         if !trash {
-                            local = ui.button(tr("Save local version")).clicked();
+                            local = ui
+                                .add(ActionButton::new(Glyph::Save, "Save local version"))
+                                .clicked();
                         }
                         let replace = !trash && self.can_save_image();
                         if replace {
@@ -183,8 +185,10 @@ impl Viewer {
                         }
                         copy = dialog_button(ui, Glyph::Export, "Save As…", !replace).clicked();
                     }
-                    discard = ui.button(tr("Discard")).clicked();
-                    if ui.button(tr("Cancel")).clicked() {
+                    discard = ui
+                        .add(ActionButton::new(Glyph::Reject, "Discard"))
+                        .clicked();
+                    if ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked() {
                         ui.close();
                     }
                 });

@@ -8,6 +8,8 @@ Open Image…	Mở ảnh…
 Open Folder…	Mở thư mục…
 Open image	Mở ảnh
 Open image folder	Mở thư mục ảnh
+Allow folder access	Cho phép truy cập thư mục
+Privacy & Support	Quyền riêng tư và hỗ trợ
 or drop it here	hoặc thả ảnh vào đây
 Opening image…	Đang mở ảnh…
 Recent Images	Ảnh gần đây
@@ -408,3 +410,8 @@ Vintage	Hoài cổ
 Dramatic	Ấn tượng
 Previous presets	Nhóm cài đặt trước trước đó
 Next presets	Nhóm cài đặt trước tiếp theo
+Open ZIP…	Mở ZIP…
+Read-only archive · Use Save As to export a copy.	Tệp nén chỉ đọc · Dùng Lưu thành để xuất bản sao.
+Open one archive at a time.	Mỗi lần chỉ mở một tệp nén.
+No supported images in this archive.	Không có ảnh được hỗ trợ trong tệp nén này.
+Password-protected ZIP files are not supported.	Không hỗ trợ tệp ZIP có mật khẩu.

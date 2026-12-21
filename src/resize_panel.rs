@@ -1,7 +1,7 @@
 //! Visual sizing controls shared by Resize Image, Copy Resized and Save As.
 use super::{
     ExportImage, ExportKind, ExportOptions, Size, canvas, output,
-    panel_ui::{self, Glyph},
+    panel_ui::{self, ActionButton, Glyph},
     path_name,
 };
 use crate::i18n::tr;
@@ -44,10 +44,9 @@ impl FileSizes {
         let mut path = Some(image.path.clone());
         let worker = super::Latest::start(move |job: Option<Size>| {
             if let Some(path) = path.take() {
-                let disk = path
-                    .metadata()
-                    .map(|m| file_size(m.len()))
-                    .unwrap_or_else(|_| "Unavailable".into());
+                let disk = crate::archive::byte_len(&path)
+                    .map(file_size)
+                    .unwrap_or_else(|| "Unavailable".into());
                 if send.send(Measurement::Disk(disk)).is_err() {
                     return;
                 }
@@ -138,14 +137,23 @@ impl ExportOptions {
         let save = matches!(self.kind, ExportKind::SaveAs);
         if save {
             ui.horizontal_wrapped(|ui| {
-                for (label, edge) in [("Email", 1280), ("Social media", 2048)] {
-                    if ui.small_button(format!("{} · {edge}", tr(label))).clicked() {
+                for (label, edge, icon) in [
+                    ("Email", 1280, Glyph::Mail),
+                    ("Social media", 2048, Glyph::Export),
+                ] {
+                    if ui
+                        .add(ActionButton::new(icon, &format!("{} · {edge}", tr(label))))
+                        .clicked()
+                    {
                         self.size = output::Sharing::preset(edge, current);
                     }
                 }
-                ui.menu_button(tr("Sharing"), |ui| {
-                    super::sharing::settings(ui, &mut self.sharing);
-                });
+                let sharing = ui.add(ActionButton::new(Glyph::Settings, "Sharing"));
+                egui::Popup::menu(&sharing)
+                    .frame(theme::floating(ui.ctx()))
+                    .show(|ui| {
+                        super::sharing::settings(ui, &mut self.sharing);
+                    });
             });
             if let Some(kb) = self.sharing.target_kb {
                 ui.weak(format!("JPEG ≤ {kb} KB · {}", tr("Auto size")));

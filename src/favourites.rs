@@ -1,4 +1,5 @@
 //! Favourite folders shown by the folder browser.
+use super::panel_ui::{ActionButton, Glyph};
 use super::{Viewer, panel_ui, path_name, work};
 use crate::i18n::tr;
 use crate::path_list;
@@ -122,17 +123,46 @@ fn folder_choice(ui: &mut egui::Ui, path: &Path, selected: bool, width: f32) -> 
 impl Viewer {
     pub(super) fn favourite_star(&mut self, ui: &mut egui::Ui) {
         let Some(folder) = &self.folder else { return };
+        if crate::archive::is_archive(folder) {
+            let (rect, response) =
+                ui.allocate_exact_size(egui::Vec2::splat(28.), egui::Sense::hover());
+            panel_ui::glyph(
+                ui,
+                rect.shrink(4.),
+                Glyph::Info,
+                ui.visuals().selection.stroke.color,
+            );
+            response.on_hover_text(tr("Read-only archive · Use Save As to export a copy."));
+            return;
+        }
         let saved = self.favourites.paths.contains(folder);
         let label = if saved {
             "Remove folder from Favourites"
         } else {
             "Add folder to Favourites"
         };
-        if panel_ui::browser_action(ui, panel_ui::Glyph::Star(saved), label).clicked()
-            && let Err(error) = self.favourites.set(folder, !saved)
-        {
+        if panel_ui::browser_action(ui, panel_ui::Glyph::Star(saved), label).clicked() {
+            self.set_favourite(&folder.clone(), !saved);
+        }
+    }
+
+    pub(super) fn set_favourite(&mut self, folder: &Path, saved: bool) {
+        #[cfg(mac_app_store)]
+        if saved {
+            if super::store_browser::denied(folder) {
+                self.request_access(folder.to_owned(), super::store_browser::Request::Favourite);
+                return;
+            }
+            if let Err(e) = self.store.access.remember(folder, true) {
+                self.report(Err(e.to_string()));
+                return;
+            }
+        }
+        if let Err(error) = self.favourites.set(folder, saved) {
             self.report(Err(format!("Could not save favourite folders: {error}")));
         }
+        #[cfg(mac_app_store)]
+        self.prune_access();
     }
 
     /// Draw the shared sidebar tabs. Only the active tab takes up panel space.
@@ -162,20 +192,48 @@ impl Viewer {
                     let width = (ui.available_width() - 2.) * 0.5;
                     for (saved, title) in [(false, tr("Browse")), (true, label.as_str())] {
                         let active = self.favourites.showing_saved == saved;
-                        let text = egui::RichText::new(title).size(12.).color(if active {
-                            accent
+                        let ink = if active { accent } else { muted };
+                        let text = egui::RichText::new(title).size(12.).color(ink);
+                        let id = ui.id().with(("folder-tab", saved));
+                        let caption = ui.painter().layout_no_wrap(
+                            title.into(),
+                            egui::FontId::proportional(12.),
+                            ink,
+                        );
+                        let mut button = if caption.size().x + 30. <= width {
+                            egui::Button::selectable(
+                                active,
+                                (egui::Atom::custom(id, egui::Vec2::splat(15.)), text),
+                            )
                         } else {
-                            muted
-                        });
-                        let mut button = egui::Button::selectable(active, text)
-                            .corner_radius(8)
-                            .truncate();
+                            egui::Button::selectable(active, text)
+                        }
+                        .corner_radius(8)
+                        .truncate();
                         if active {
                             button = button.fill(surface).stroke(egui::Stroke::NONE);
                         } else {
                             button = button.frame_when_inactive(false);
                         }
-                        if ui.add_sized([width, 27.], button).clicked() {
+                        let tab = ui.add_sized([width, 27.], |ui: &mut egui::Ui| {
+                            ui.spacing_mut().item_spacing.x = 4.;
+                            ui.spacing_mut().button_padding.x = 4.;
+                            let drawn = button.atom_ui(ui);
+                            if let Some(rect) = drawn.rect(id) {
+                                panel_ui::glyph(
+                                    ui,
+                                    rect,
+                                    if saved {
+                                        Glyph::Star(active)
+                                    } else {
+                                        Glyph::Folder
+                                    },
+                                    ink,
+                                );
+                            }
+                            drawn.response
+                        });
+                        if tab.on_hover_text(title).clicked() {
                             self.favourites.showing_saved = saved;
                             self.favourites.search.clear();
                         }
@@ -269,7 +327,10 @@ impl Viewer {
                             open = Some(path.clone());
                         }
                         row.context_menu(|ui| {
-                            if ui.button(tr("Move to top")).clicked() {
+                            if ui
+                                .add(ActionButton::new(Glyph::Up, "Move to top"))
+                                .clicked()
+                            {
                                 first = Some(path.clone());
                                 ui.close();
                             }
@@ -292,13 +353,17 @@ impl Viewer {
         {
             self.report(Err(e.to_string()));
         }
-        if let Some(path) = remove
-            && let Err(error) = self.favourites.set(&path, false)
-        {
-            self.report(Err(format!("Could not save favourite folders: {error}")));
+        if let Some(path) = remove {
+            self.set_favourite(&path, false);
         }
         if let Some(path) = open {
-            if path.is_dir() {
+            #[cfg(mac_app_store)]
+            self.store.access.restore(&path);
+            let available = path.metadata().map_or_else(
+                |e| cfg!(mac_app_store) && e.kind() == io::ErrorKind::PermissionDenied,
+                |m| m.is_dir(),
+            );
+            if available {
                 self.open_folder(path);
                 if popup {
                     ui.close();

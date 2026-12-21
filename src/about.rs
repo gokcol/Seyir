@@ -268,6 +268,15 @@ impl Viewer {
                         }
                     },
                 );
+                #[cfg(mac_app_store)]
+                ui.vertical_centered(|ui| {
+                    if ui.link(tr("Privacy & Support")).clicked()
+                        && !crate::mac_store::open_support()
+                    {
+                        self.report(Err("gokcol@gmail.com".into()));
+                        ui.close();
+                    }
+                });
             });
         if response.should_close() {
             self.about_open = false;
@@ -371,6 +380,8 @@ mod tests {
                     &version(),
                     tr("What’s new"),
                     tr("Keyboard Shortcuts"),
+                    #[cfg(mac_app_store)]
+                    tr("Privacy & Support"),
                 ] {
                     let bounds = out
                         .shapes

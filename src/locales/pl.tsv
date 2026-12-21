@@ -8,6 +8,8 @@ Open Image…	Otwórz obraz…
 Open Folder…	Otwórz folder…
 Open image	Otwórz obraz
 Open image folder	Otwórz folder z obrazami
+Allow folder access	Zezwól na dostęp do folderu
+Privacy & Support	Prywatność i pomoc
 or drop it here	lub upuść go tutaj
 Opening image…	Otwieranie obrazu…
 Recent Images	Ostatnie obrazy
@@ -408,3 +410,8 @@ Vintage	Retro
 Dramatic	Dramatyczny
 Previous presets	Poprzednie ustawienia
 Next presets	Następne ustawienia
+Open ZIP…	Otwórz ZIP…
+Read-only archive · Use Save As to export a copy.	Archiwum tylko do odczytu · Użyj opcji Zapisz jako, aby wyeksportować kopię.
+Open one archive at a time.	Otwieraj po jednym archiwum.
+No supported images in this archive.	Brak obsługiwanych obrazów w tym archiwum.
+Password-protected ZIP files are not supported.	Archiwa ZIP zabezpieczone hasłem nie są obsługiwane.

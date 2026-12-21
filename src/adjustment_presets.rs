@@ -1,5 +1,6 @@
 //! Small, named recipes. Keep settings only, never thumbnail or source pixels.
 use super::Adjustments;
+use crate::viewer::panel_ui::{ActionButton, Glyph};
 use crate::{i18n::tr, path_list};
 use eframe::egui;
 use std::{collections::BTreeMap, fs, io, path::Path};
@@ -108,10 +109,8 @@ impl Presets {
                     ui.horizontal(|ui| {
                         if ui
                             .add_sized(
-                                [151., 24.],
-                                egui::Button::new(name)
-                                    .truncate()
-                                    .selected(values == *preset),
+                                [151., 30.],
+                                ActionButton::row(Glyph::Color, name).active(values == *preset),
                             )
                             .on_hover_text(name)
                             .clicked()
@@ -119,7 +118,10 @@ impl Presets {
                             selected = Some(*preset);
                             ui.close();
                         }
-                        if ui.small_button("×").on_hover_text(tr("Remove")).clicked() {
+                        if ui
+                            .add(ActionButton::new(Glyph::Trash, "Remove").compact(true))
+                            .clicked()
+                        {
                             change = Some((name.clone(), None));
                         }
                     });
@@ -137,7 +139,7 @@ impl Presets {
                 !name.is_empty()
                     && !self.entries.contains_key(name)
                     && values != Adjustments::default(),
-                egui::Button::new(tr("Save preset")),
+                ActionButton::new(Glyph::Save, "Save preset"),
             )
             .clicked()
         {

@@ -15,6 +15,7 @@ pub(crate) enum Icon {
     File,
     OpenImage,
     OpenFolder,
+    Archive,
     Save,
     SaveAs,
     Print,
@@ -428,7 +429,9 @@ fn menu_button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool, shortcut: &s
         .max(LABEL_LEFT + text.size().x + trailing);
     let (rect, response) = ui
         .add_enabled_ui(enabled, |ui| {
-            ui.allocate_exact_size(vec2(width, 27.), Sense::click())
+            // Leave room for the final shortcuts in File on a 420 pt window.
+            let height = ((ui.ctx().content_rect().height() - 40.) / 17.).clamp(22., 27.);
+            ui.allocate_exact_size(vec2(width, height), Sense::click())
         })
         .inner;
     let active = response.enabled();
@@ -615,9 +618,11 @@ fn edit_panel(
         .horizontal(|ui| {
             let label = ui.label(egui::RichText::new(tr("Rotation")).strong().size(14.));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                use crate::viewer::panel_ui::{ActionButton, Glyph};
+                let button = ActionButton::new(Glyph::Refresh, "Reset rotation");
                 let reset = ui.add_enabled(
                     tools.enabled && canvas.angle != 0.,
-                    egui::Button::new(tr("Reset rotation")).frame(false),
+                    button.compact(button.width(ui) > ui.available_width()),
                 );
                 if reset.clicked() {
                     canvas.angle = 0.;
@@ -685,9 +690,12 @@ fn edit_panel(
 impl Icon {
     fn ink(self, ui: &Ui) -> Color32 {
         let (light, dark) = match self {
-            Self::OpenFolder | Self::FolderPane | Self::Edit | Self::Save | Self::SaveAs => {
-                ([130, 77, 14], [255, 193, 106])
-            }
+            Self::OpenFolder
+            | Self::Archive
+            | Self::FolderPane
+            | Self::Edit
+            | Self::Save
+            | Self::SaveAs => ([130, 77, 14], [255, 193, 106]),
             Self::Trash => ([155, 55, 55], [247, 158, 158]),
             Self::ZoomOut
             | Self::ZoomIn
@@ -777,6 +785,11 @@ impl Icon {
                     (16.3, 11.5),
                     (20., 15.),
                 ]);
+            }
+            Self::Archive => {
+                outline(3., 3.5, 21., 8.);
+                line(&[(5., 8.), (5., 20.), (19., 20.), (19., 8.)]);
+                line(&[(9., 12.), (15., 12.)]);
             }
             Self::OpenFolder => {
                 line(&[

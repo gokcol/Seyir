@@ -8,6 +8,8 @@ Open Image…	פתיחת תמונה…
 Open Folder…	פתיחת תיקייה…
 Open image	פתיחת תמונה
 Open image folder	פתיחת תיקיית תמונות
+Allow folder access	אפשר גישה לתיקייה
+Privacy & Support	פרטיות ותמיכה
 or drop it here	או לגרור לכאן
 Opening image…	התמונה נפתחת…
 Recent Images	תמונות אחרונות
@@ -408,3 +410,8 @@ Vintage	וינטג׳
 Dramatic	דרמטי
 Previous presets	ההגדרות הקודמות
 Next presets	ההגדרות הבאות
+Open ZIP…	פתיחת ZIP…
+Read-only archive · Use Save As to export a copy.	ארכיון לקריאה בלבד · כדי לייצא עותק יש לבחור בשמירה בשם.
+Open one archive at a time.	יש לפתוח ארכיון אחד בכל פעם.
+No supported images in this archive.	אין תמונות נתמכות בארכיון זה.
+Password-protected ZIP files are not supported.	אין תמיכה בקובצי ZIP המוגנים בסיסמה.

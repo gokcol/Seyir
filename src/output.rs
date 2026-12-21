@@ -176,8 +176,12 @@ impl Sharing {
         let (embedded, packet) = if self.keep_metadata {
             let (path, pixels) = original;
             let source_format = output_format(path)?;
-            let stamp = fs::metadata(path).map_err(file_error)?;
-            let (mut data, packet) = inspect_original(path, &stamp, source_format, pixels)?;
+            let (mut data, packet) = if crate::archive::parent(path).is_some() {
+                inspect_bytes(crate::archive::read(path)?, source_format, pixels)?
+            } else {
+                let stamp = fs::metadata(path).map_err(file_error)?;
+                inspect_original(path, &stamp, source_format, pixels)?
+            };
             // Exports are RGBA. Never force edits back to the original greyscale.
             data.grayscale = false;
             if data
@@ -331,6 +335,9 @@ fn write_file(
         .parent()
         .filter(|path| !path.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
+    #[cfg(mac_app_store)]
+    let (_staging, mut tmp) = crate::mac_store::staging_file(target, parent).map_err(file_error)?;
+    #[cfg(not(mac_app_store))]
     let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(file_error)?;
     write(tmp.as_file_mut())?;
     tmp.as_file_mut().flush().map_err(file_error)?;
@@ -382,6 +389,14 @@ fn inspect_original(
     if bytes.len() as u64 > MAX_IMAGE_BYTES {
         return Err("This source is too large to replace. Use Save As.".into());
     }
+    inspect_bytes(bytes, format, source)
+}
+
+fn inspect_bytes(
+    bytes: Vec<u8>,
+    format: Format,
+    source: &RgbaImage,
+) -> Result<(Embedded, Option<Vec<u8>>), String> {
     if image::guess_format(&bytes).ok() != Some(format.image_format()) {
         return Err("The source format and extension do not match. Use Save As.".into());
     }

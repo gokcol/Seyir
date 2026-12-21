@@ -1,4 +1,5 @@
 //! Temporary gallery. Cancel restores the original folder scope, sort and view.
+use super::panel_ui::{ActionButton, Glyph};
 use super::preview;
 use super::{Destination, Entry, TransitionStyle, Viewer, browse::Scope, view_tools::tapped};
 use crate::{gallery, i18n::tr, work::Sort};
@@ -56,11 +57,16 @@ impl Grid {
                 .id(id)
                 .hint_text(tr("Search filenames…"))
                 .desired_width(184.)
+                .margin(egui::Margin::symmetric(8, 4))
+                .vertical_align(egui::Align::Center)
+                .min_size(egui::vec2(0., 30.))
                 .char_limit(256),
         );
         let clear = escape
             || (!self.query.is_empty()
-                && ui.small_button("×").on_hover_text(tr("Reset")).clicked());
+                && ui
+                    .add(ActionButton::new(Glyph::Close, "Reset").compact(true))
+                    .clicked());
         if clear {
             self.query.clear();
         }
@@ -75,6 +81,14 @@ impl Grid {
 }
 impl Viewer {
     pub(super) fn toggle_grid(&mut self) {
+        #[cfg(mac_app_store)]
+        if self.tools.grid.is_none()
+            && self.store.denied
+            && let Some(folder) = &self.folder
+        {
+            self.request_access(folder.clone(), super::store_browser::Request::Grid);
+            return;
+        }
         if let Some(grid) = self.tools.grid.take() {
             self.sort = grid.sort;
             self.browse.scope = grid.scope;
@@ -115,11 +129,13 @@ impl Viewer {
         let mut editing = false;
         let mut enter = false;
         let mut peek = false;
+        let mut pick_clicked = false;
         let current = self.current_index().and_then(|i| i.checked_sub(start));
         let mut refresh = false;
         egui::CentralPanel::default()
             .frame(crate::theme::bar(ctx, 16))
             .show(ctx, |ui| {
+                ui.spacing_mut().interact_size.y = 30.;
                 ui.horizontal_wrapped(|ui| {
                     ui.heading(tr("Quick Grid"));
                     ui.weak(
@@ -148,36 +164,83 @@ impl Viewer {
                             });
                     }
                     refresh = before != self.sort;
-                    if ui.button(tr("Filter")).clicked() {
+                    if ui
+                        .add(
+                            ActionButton::new(Glyph::Filter, "Filter")
+                                .active(self.browse.scope.filter != Default::default()),
+                        )
+                        .clicked()
+                    {
                         filter = true;
                     }
                     if ui
-                        .selectable_label(self.browse.scope.filter.picks, tr("Picks"))
+                        .add(
+                            ActionButton::new(Glyph::Check, "Picks")
+                                .toggle(self.browse.scope.filter.picks),
+                        )
                         .clicked()
                     {
                         self.browse.scope.filter.picks ^= true;
                         refresh = true;
                     }
-                    if self.browse.scope.active() && ui.small_button(tr("Show All")).clicked() {
+                    if self.browse.scope.active()
+                        && ui.add(ActionButton::new(Glyph::Grid, "Show All")).clicked()
+                    {
                         self.browse.scope = Scope::default();
                         refresh = true;
                     }
                     if ui
-                        .add(egui::Slider::new(&mut grid.scale, 0.9..=2.5).show_value(false))
+                        .scope(|ui| {
+                            ui.spacing_mut().interact_size.y = 18.;
+                            crate::theme::adjustment_slider(
+                                ui,
+                                egui::Slider::new(&mut grid.scale, 0.9..=2.5).show_value(false),
+                                100.,
+                            )
+                        })
+                        .inner
                         .on_hover_text(tr("Thumbnail size"))
                         .changed()
                     {
                         grid.focus = true;
                     }
-                    close = ui.button(format!("{}  ·  Esc", tr("Close"))).clicked();
+                    close = ui
+                        .add(ActionButton::new(Glyph::Close, "Close").key("Esc"))
+                        .clicked();
                 });
                 ui.add_space(4.);
+                let mut focused = None;
                 ui.horizontal_wrapped(|ui| {
                     (editing, enter) = grid.search(ui, entries, enabled);
                     ui.separator();
-                    ui.weak(format!("P  ·  {}", tr("Pick")));
+                    let count = grid.matches.as_ref().map_or(entries.len(), Vec::len);
+                    if count > 0 {
+                        let current = current.and_then(|i| match &grid.matches {
+                            Some(m) => m.binary_search(&i).ok(),
+                            None => Some(i),
+                        });
+                        focused = Some((
+                            grid.cursor.or(current).unwrap_or_default().min(count - 1),
+                            count,
+                        ));
+                    }
+                    let picked = focused.is_some_and(|(i, _)| {
+                        self.browse.picks.contains(&entries[grid.index(i)].path)
+                    });
+                    let available = enabled && focused.is_some();
+                    pick_clicked = ui
+                        .add_enabled(
+                            available,
+                            ActionButton::new(Glyph::Check, "Pick")
+                                .key("P")
+                                .toggle(picked),
+                        )
+                        .clicked();
                     peek = ui
-                        .button(format!("{}  ·  {}", tr("Space"), tr("Hold to preview")))
+                        .add_enabled(
+                            available,
+                            ActionButton::new(Glyph::Eye, "Hold to preview").key(tr("Space")),
+                        )
                         .is_pointer_button_down_on();
                     if let Some(error) = &grid.error {
                         ui.colored_label(ui.visuals().error_fg_color, error);
@@ -186,16 +249,10 @@ impl Viewer {
                 ui.add_space(4.);
                 ui.separator();
                 ui.add_space(6.);
-                let count = grid.matches.as_ref().map_or(entries.len(), Vec::len);
-                if count == 0 {
+                let Some((mut index, count)) = focused else {
                     ui.weak(tr("No matching images"));
                     return;
-                }
-                let current = current.and_then(|i| match &grid.matches {
-                    Some(m) => m.binary_search(&i).ok(),
-                    None => Some(i),
-                });
-                let mut index = grid.cursor.or(current).unwrap_or_default().min(count - 1);
+                };
                 let can_key = enabled && !editing && !filter && !egui::Popup::is_any_open(ctx);
                 peek = enabled
                     && (peek
@@ -244,7 +301,7 @@ impl Viewer {
                     std::mem::take(&mut grid.focus).then_some(index),
                     grid.scale,
                 );
-                if can_key && tapped(ctx, Key::P) {
+                if pick_clicked || (can_key && tapped(ctx, Key::P)) {
                     pick = Some((file.clone(), index));
                 } else if enter || (can_key && tapped(ctx, Key::Enter)) {
                     choice = Some((file.clone(), out.origin.unwrap_or(area)));
@@ -319,7 +376,7 @@ mod tests {
             })
             .to_vec()
     }
-    fn frame(ctx: &egui::Context, v: &mut Viewer, events: Vec<egui::Event>) {
+    fn frame(ctx: &egui::Context, v: &mut Viewer, events: Vec<egui::Event>) -> egui::FullOutput {
         let input = egui::RawInput {
             events,
             screen_rect: Some(Rect::from_min_size(
@@ -328,12 +385,12 @@ mod tests {
             )),
             ..Default::default()
         };
-        let _ = ctx.run(input, |ctx| {
+        ctx.run(input, |ctx| {
             if ctx.current_pass_index() == 0 {
                 v.shortcuts(ctx)
             }
             v.workspace(ctx)
-        });
+        })
     }
     #[test]
     fn search_and_peek_can_pick_another_file_without_leaving_an_edit() {
@@ -371,6 +428,33 @@ mod tests {
         assert!(v.tools.grid.as_ref().unwrap().preview.is_some());
         frame(&ctx, &mut v, key(Key::P, egui::Modifiers::NONE));
         assert!(v.browse.picks.contains(&paths[1]));
+        let view = frame(&ctx, &mut v, vec![]);
+        let pos = view
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == tr("Pick") => {
+                    Some(t.pos + t.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .expect("Quick Grid pick control");
+        for pressed in [true, false] {
+            frame(
+                &ctx,
+                &mut v,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+            );
+        }
+        assert!(!v.browse.picks.contains(&paths[1]));
         assert_eq!(v.file.as_ref(), Some(&paths[0]));
         assert_eq!(token, v.image_request);
         assert!(v.pending_leave.is_none());

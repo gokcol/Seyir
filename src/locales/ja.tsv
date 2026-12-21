@@ -8,6 +8,8 @@ Open Image…	画像を開く…
 Open Folder…	フォルダを開く…
 Open image	画像を開く
 Open image folder	画像フォルダを開く
+Allow folder access	フォルダへのアクセスを許可
+Privacy & Support	プライバシーとサポート
 or drop it here	またはここにドロップ
 Opening image…	画像を開いています…
 Recent Images	最近使った画像
@@ -408,3 +410,8 @@ Vintage	レトロ
 Dramatic	ドラマチック
 Previous presets	前のプリセット
 Next presets	次のプリセット
+Open ZIP…	ZIP を開く…
+Read-only archive · Use Save As to export a copy.	読み取り専用のアーカイブです。「名前を付けて保存」でコピーを書き出せます。
+Open one archive at a time.	アーカイブは一度に 1 つずつ開いてください。
+No supported images in this archive.	このアーカイブには対応する画像がありません。
+Password-protected ZIP files are not supported.	パスワード付きの ZIP ファイルには対応していません。

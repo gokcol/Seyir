@@ -3,7 +3,7 @@ use super::{Adjustments, DialogAction, Session};
 use crate::i18n::tr;
 use crate::{
     theme,
-    viewer::panel_ui::{self, Glyph},
+    viewer::panel_ui::{self, ActionButton, Glyph},
 };
 use eframe::egui::{
     self, Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2,
@@ -268,7 +268,7 @@ impl Session {
                     if ui
                         .add_enabled(
                             self.values != Adjustments::default(),
-                            egui::Button::new(tr("Copy adjustments")),
+                            ActionButton::new(Glyph::Copy, "Copy adjustments"),
                         )
                         .clicked()
                     {
@@ -278,7 +278,7 @@ impl Session {
                     if ui
                         .add_enabled(
                             clipboard.is_some(),
-                            egui::Button::new(tr("Paste adjustments")),
+                            ActionButton::new(Glyph::Paste, "Paste adjustments"),
                         )
                         .clicked()
                         && let Some(values) = *clipboard
@@ -589,7 +589,7 @@ impl Session {
                 if ui
                     .add_enabled(
                         self.levels.is_some(),
-                        egui::Button::new(tr("Restore faded photo")).corner_radius(8),
+                        ActionButton::new(Glyph::Enhance, "Restore faded photo"),
                     )
                     .clicked()
                     && let Some(auto) = self.levels

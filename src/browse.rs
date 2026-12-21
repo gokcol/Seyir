@@ -1,4 +1,5 @@
 //! A folder or an explicit selection is the source of a single browsing order.
+use super::panel_ui::{ActionButton, Glyph};
 use super::{Destination, Entry, TransitionStyle, Viewer, absolute, egui, work};
 use crate::{i18n::tr, path_list};
 use std::{
@@ -59,9 +60,7 @@ pub(super) struct Filter {
 impl Filter {
     fn metadata_matches(&self, path: &Path, camera: &str) -> bool {
         if self.min_kb > 0
-            && !path
-                .metadata()
-                .is_ok_and(|m| m.len() >= u64::from(self.min_kb) * 1024)
+            && crate::archive::byte_len(path).is_none_or(|n| n < u64::from(self.min_kb) * 1024)
         {
             return false;
         }
@@ -127,7 +126,7 @@ impl Scope {
             selected
                 .iter()
                 .take_while(|_| !cancelled())
-                .filter(|p| p.is_file())
+                .filter(|p| crate::archive::source(p).is_file())
                 .map(|p| Entry::selected(p.clone()))
                 .collect()
         } else {
@@ -248,9 +247,13 @@ impl Viewer {
             .map(absolute)
             .filter(|p| seen.insert(p.clone()))
             .collect();
+        #[cfg(mac_app_store)]
+        for path in &paths {
+            self.store.access.restore(path);
+        }
         if paths.len() == 1 {
             let path = paths.into_iter().next().unwrap();
-            if path.is_dir() {
+            if path.is_dir() || crate::archive::is_archive(&path) {
                 self.open_folder(path);
                 return;
             }
@@ -259,6 +262,8 @@ impl Viewer {
                 return;
             }
             self.request_scope(Scope::default(), Some(path));
+        } else if paths.iter().any(|p| crate::archive::is_archive(p)) {
+            self.report(Err(tr("Open one archive at a time.").into()));
         } else if !paths.is_empty() {
             let paths: Vec<_> = paths
                 .into_iter()
@@ -376,6 +381,13 @@ impl Viewer {
                 .iter()
                 .any(|entry| !entry.directory && self.browse.picks.contains(&entry.path));
     }
+    pub(super) fn can_copy_picks(&self) -> bool {
+        self.browse.has_picks
+            && !self
+                .folder
+                .as_deref()
+                .is_some_and(crate::archive::is_archive)
+    }
     pub(super) fn can_batch(&self) -> bool {
         self.browse.has_picks
             || (self.browse.scope.active() && self.entries.last().is_some_and(|e| !e.directory))
@@ -447,10 +459,12 @@ impl Viewer {
                 });
                 ui.separator();
                 ui.horizontal_wrapped(|ui| {
-                    apply = ui.button(tr("Apply")).clicked()
+                    apply = ui
+                        .add(ActionButton::new(Glyph::Check, "Apply").active(true))
+                        .clicked()
                         || ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    reset = ui.button(tr("Reset")).clicked();
-                    if ui.button(tr("Cancel")).clicked() {
+                    reset = ui.add(ActionButton::new(Glyph::Refresh, "Reset")).clicked();
+                    if ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked() {
                         ui.close();
                     }
                 });
@@ -476,7 +490,13 @@ impl Viewer {
             ui.horizontal_wrapped(|ui| {
                 let count = self.entries.len() - self.entries.partition_point(|e| e.directory);
                 if ui
-                    .small_button(format!("{} · {count}   ×", tr(self.browse.scope.label())))
+                    .add(
+                        ActionButton::new(
+                            Glyph::Close,
+                            &format!("{} · {count}", tr(self.browse.scope.label())),
+                        )
+                        .active(true),
+                    )
                     .on_hover_text(tr("Show All"))
                     .clicked()
                 {
@@ -514,7 +534,7 @@ impl Viewer {
             ) {
                 self.toggle_picks_only();
             }
-            if menu_item(ui, Icon::Copy, "Copy Picks to…", self.browse.has_picks, "") {
+            if menu_item(ui, Icon::Copy, "Copy Picks to…", self.can_copy_picks(), "") {
                 self.start_copy_picks();
             }
             if menu_item(ui, Icon::SaveAs, "Batch export…", self.can_batch(), "") {
@@ -529,12 +549,20 @@ impl Viewer {
         if let Err(e) = self.recents.clear() {
             self.report(Err(e.to_string()));
         }
+        #[cfg(mac_app_store)]
+        self.prune_access();
     }
     pub(super) fn record_history(&mut self, path: &Path) {
         if !self.browse.private {
             self.folder_places.record(path);
+            let path = crate::archive::source(path);
             if let Err(e) = self.recents.record(path) {
                 eprintln!("Could not update recent images: {e}");
+            }
+            #[cfg(mac_app_store)]
+            {
+                self.store.access.record_image(path);
+                self.prune_access();
             }
         }
     }
@@ -550,6 +578,88 @@ mod tests {
         let path = dir.join(name);
         RgbaImage::new(w, h).save(&path).unwrap();
         path
+    }
+    #[test]
+    fn zip_is_a_read_only_gallery_and_respects_pending_edits() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let archive = dir.path().join("Trips.zip");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
+        for name in ["B.png", "A.png"] {
+            let mut bytes = std::io::Cursor::new(Vec::new());
+            image::RgbaImage::new(26, 18)
+                .write_to(&mut bytes, image::ImageFormat::Png)
+                .unwrap();
+            zip.start_file(
+                name,
+                zip::write::SimpleFileOptions::default()
+                    .compression_method(zip::CompressionMethod::Stored),
+            )
+            .unwrap();
+            zip.write_all(bytes.get_ref()).unwrap();
+        }
+        zip.finish().unwrap();
+        let original = std::fs::read(&archive).unwrap();
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        v.browse.private = true;
+        let wait = |v: &mut Viewer| {
+            let start = Instant::now();
+            while v.picture.is_none() {
+                v.receive(&ctx);
+                assert!(
+                    !v.error && start.elapsed() < Duration::from_secs(5),
+                    "{}",
+                    v.status
+                );
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        };
+        v.open_paths(vec![archive.clone()]);
+        wait(&mut v);
+        assert_eq!(v.image_position(), Some((1, 2)));
+        assert_eq!(v.file.as_deref(), Some(archive.join("A.png").as_path()));
+        assert!(v.in_archive());
+        v.navigate(true);
+        wait(&mut v);
+        assert_eq!(v.file.as_deref(), Some(archive.join("B.png").as_path()));
+        v.toggle_grid();
+        assert!(v.tools.grid.is_some());
+        v.toggle_grid();
+        v.canvas.angle = 90.;
+        assert!(!v.can_save_image());
+        assert!(v.output_image().is_some());
+        for action in super::super::files::FileAction::ALL {
+            assert!(!v.can_manage_file(action));
+        }
+        v.navigate(false);
+        assert!(v.pending_leave.is_some());
+        v.cancel_leaving();
+        assert_eq!(std::fs::read(&archive).unwrap(), original);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        let copy = dir.path().join("rotated.png");
+        v.save_as(
+            &ctx,
+            v.output_image().unwrap(),
+            crate::output::Size::Original,
+            crate::output::Sharing {
+                target_kb: None,
+                keep_metadata: true,
+            },
+            copy.clone(),
+        );
+        let start = Instant::now();
+        while v.saving_image {
+            v.receive(&ctx);
+            assert!(start.elapsed() < Duration::from_secs(5));
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(!v.error, "{}", v.status);
+        assert_eq!(image::image_dimensions(copy).unwrap(), (18, 26));
+        assert_eq!(std::fs::read(&archive).unwrap(), original);
     }
     #[test]
     fn picks_merge_across_windows_and_survive_rename() {

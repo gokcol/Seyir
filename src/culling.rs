@@ -1,4 +1,5 @@
 //! Review decisions never modify, move or delete image files.
+use super::panel_ui::{ActionButton, Glyph};
 use super::{Destination, TransitionStyle, Viewer, view_tools::tapped};
 use crate::i18n::tr;
 use eframe::egui::{self, Key};
@@ -231,9 +232,8 @@ impl Viewer {
         let mut end = false;
         let mut show = false;
         ui.vertical_centered(|ui| {
+            ui.spacing_mut().interact_size.y = 30.;
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().interact_size.y = 29.;
-                ui.spacing_mut().button_padding = egui::vec2(9., 4.);
                 ui.strong(tr(if r.done {
                     "Review complete"
                 } else {
@@ -249,53 +249,64 @@ impl Viewer {
                     ui.allocate_exact_size(egui::Vec2::splat(19.), egui::Sense::hover());
                 ui.painter()
                     .circle_filled(badge.center(), 9., picked.gamma_multiply(0.18));
-                super::panel_ui::glyph(ui, badge.shrink(2.), super::panel_ui::Glyph::Check, picked);
+                super::panel_ui::glyph(ui, badge.shrink(2.), Glyph::Check, picked);
                 mark.on_hover_text(tr("Picks"));
                 ui.colored_label(picked, r.picked_count.to_string())
                     .on_hover_text(tr("Picks"));
-                let rejected = if ui.visuals().dark_mode {
-                    egui::Color32::from_rgb(255, 155, 152)
-                } else {
-                    egui::Color32::from_rgb(157, 51, 60)
-                };
-                let decision_button = |label: String, color: egui::Color32| {
-                    egui::Button::new(egui::RichText::new(label).color(color).strong())
-                        .fill(color.gamma_multiply(0.12))
-                        .stroke(egui::Stroke::new(1_f32, color.gamma_multiply(0.36)))
-                        .corner_radius(8)
-                };
                 show = ui
                     .add_enabled(
                         r.rejected_count > 0,
-                        egui::Button::new(format!("× {}  {}", r.rejected_count, tr("Rejected"))),
+                        ActionButton::new(
+                            Glyph::Reject,
+                            &format!("{}  {}", r.rejected_count, tr("Rejected")),
+                        ),
                     )
                     .on_hover_text(tr("Show Rejected"))
                     .clicked();
-                if ui.button("←").clicked() {
+                if ui
+                    .add(ActionButton::new(Glyph::Previous, "Previous image").compact(true))
+                    .clicked()
+                {
                     movement = Some(false);
                 }
                 if ui
-                    .add(decision_button(format!("P  {}", tr("Pick")), picked))
+                    .add(
+                        ActionButton::new(Glyph::Check, "Pick")
+                            .active(true)
+                            .key("P"),
+                    )
                     .clicked()
                 {
                     command = Some(Decision::Pick);
                 }
                 if ui
-                    .add(decision_button(format!("X  {}", tr("Reject")), rejected))
+                    .add(
+                        ActionButton::new(Glyph::Reject, "Reject")
+                            .active(true)
+                            .key("X"),
+                    )
                     .clicked()
                 {
                     command = Some(Decision::Reject);
                 }
-                if ui.button("→").clicked() {
+                if ui
+                    .add(ActionButton::new(Glyph::Next, "Next image").compact(true))
+                    .clicked()
+                {
                     movement = Some(true);
                 }
                 if ui
-                    .add_enabled(!r.history.is_empty(), egui::Button::new(tr("Undo")))
+                    .add_enabled(
+                        !r.history.is_empty(),
+                        ActionButton::new(Glyph::Undo, "Undo"),
+                    )
                     .clicked()
                 {
                     command = Some(Decision::Undo);
                 }
-                end = ui.button(format!("{}  ·  Esc", tr("End Review"))).clicked();
+                end = ui
+                    .add(ActionButton::new(Glyph::Close, "End Review").key("Esc"))
+                    .clicked();
             });
             ui.add_space(5.);
             ui.add(

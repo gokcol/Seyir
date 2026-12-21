@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Seyir for Mac · Privacy and support</title>
+<link rel="icon" href="seyir.png">
+<style>
+:root{--ink:#1a2941;--soft:#475b71;--accent:#126368;--line:#d6dfeb;--paper:#fafbfd;--note:#e6f3f2}
+@media(prefers-color-scheme:dark){:root{--ink:#eef3fa;--soft:#b4c4d7;--accent:#80e1df;--line:#34445a;--paper:#131a26;--note:#1b303b}}
+body{margin:0 auto;padding:clamp(24px,6vw,72px) 24px;max-width:700px;color:var(--ink);background:var(--paper);font:17px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header,nav{display:flex;gap:18px;align-items:center}nav{flex-wrap:wrap;gap:8px 20px;margin:24px 0}
+h1,h2,h3{line-height:1.2;letter-spacing:-.02em}h1{margin:0;font-size:clamp(24px,6vw,36px)}h2{font-size:27px;margin:0 0 16px}h3{font-size:18px;margin:26px 0 5px}
+p{margin:0 0 14px}small,footer{color:var(--soft);font-size:14px}section,footer{margin-top:28px;padding-top:26px;border-top:1px solid var(--line)}
+a{color:var(--accent);text-underline-offset:4px}nav a{font-size:15px;font-weight:600}.intro{padding:16px 20px;background:var(--note);border-radius:14px}
+</style>
+</head>
+<body>
+<header><img src="seyir.png" width="76" height="76" alt=""><div><h1>Seyir for Mac</h1><small>Mac App Store edition · Orhan Gökçöl</small></div></header>
+<nav aria-label="Contents"><a href="#privacy">Privacy policy</a><a href="#support">Support</a><a href="#files">File safety</a></nav>
+<main>
+<section id="privacy">
+<h2>Privacy policy</h2>
+<p class="intro">Seyir opens and edits photos on your Mac. The app has no sign-in, advertising, tracking or analytics. It does not upload your photos, metadata, file paths or usage history to the developer.</p>
+<h3>Files and folder access</h3>
+<p>Opening a single photo can give Seyir access to just that photo. To browse neighbouring images, choose the containing folder in the Mac folder picker. Seyir can read files in the folders you select and write changes when you request them. It remembers permissions for recent items and Favourites using local macOS bookmarks.</p>
+<h3>What stays on this Mac</h3>
+<p>Seyir saves settings, named presets, Picks, favourite folders, up to 12 recent image paths and the last photo viewed in up to 256 folders. Paths and embedded metadata can include names, locations or other personal details. Smart Review rejections last for the session.</p>
+<p><strong>Save local version</strong> keeps a full-resolution image in the app’s local storage. It can remain after you remove the original photo. Clearing history leaves these images, Picks, Favourites, folder positions and presets in place.</p>
+<h3>Your controls</h3>
+<p>Choose <strong>File → History → Clear Recent Images</strong> to remove recent entries. Remove a favourite with its star. Seyir discards saved access when neither list needs it. Quit the app to end the current session’s access. <strong>Private browsing</strong> pauses recording new history and folder positions for this window. Explicitly saved items are still kept.</p>
+<p>Local data stays in the app’s container until cleared or removed. To reset all local data, quit Seyir and back up any local versions you want to keep before removing the <strong>Seyir Store</strong> folder inside the container’s Library/Application Support directory. Contact support for help locating it.</p>
+<h3>Sharing and other services</h3>
+<p>Copying makes an image available to the system clipboard and any clipboard sync you use. <strong>Copy and Open Bediz</strong> opens Bediz for you to paste the copy. Printing sends the image to your chosen printer through macOS. A synced or shared destination can transfer files according to your settings. These actions use the services you choose.</p>
+<p>The Mac App Store handles updates. This page is also available offline in the app. When you visit the web version on GitHub Pages, GitHub logs visitor IP addresses for security. See the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement</a>.</p>
+</section>
+<section id="support">
+<h2>Support</h2>
+<p><strong>Can’t move to the next photo?</strong> Choose <strong>File → Open Folder…</strong> and select the folder containing your pictures. If it’s on an external drive, reconnect the drive first.</p>
+<p>For help or privacy requests, email <a href="mailto:gokcol@gmail.com">gokcol@gmail.com</a>. Include your Seyir version, macOS version and the steps that led to the problem. Avoid sending private photographs or file paths. Your email address and the details you send are used to respond to your request. You can request deletion of your correspondence at the same address.</p>
+</section>
+<section id="files">
+<h2>File safety</h2>
+<p>Keep a backup of important originals. Use <strong>Duplicate</strong> or <strong>Save As…</strong> to work on a copy. Saving over an original changes that file. Recovery from Trash depends on the file still being available and its original name being free.</p>
+<p>Copies can retain location and camera data. <strong>Save As…</strong> and <strong>Batch export…</strong> remove personal metadata by default. Check your export settings before sharing.</p>
+</section>
+</main>
+<footer>Seyir 3.0 · Mac App Store edition · <a href="mailto:gokcol@gmail.com">gokcol@gmail.com</a></footer>
+</body>
+</html>

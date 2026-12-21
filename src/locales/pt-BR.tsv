@@ -8,6 +8,8 @@ Open Image…	Abrir imagem…
 Open Folder…	Abrir pasta…
 Open image	Abrir imagem
 Open image folder	Abrir pasta de imagens
+Allow folder access	Permitir acesso à pasta
+Privacy & Support	Privacidade e suporte
 or drop it here	ou solte aqui
 Opening image…	Abrindo imagem…
 Recent Images	Imagens recentes
@@ -408,3 +410,8 @@ Vintage	Retrô
 Dramatic	Dramático
 Previous presets	Predefinições anteriores
 Next presets	Próximas predefinições
+Open ZIP…	Abrir ZIP…
+Read-only archive · Use Save As to export a copy.	Arquivo somente leitura · Use Salvar como para exportar uma cópia.
+Open one archive at a time.	Abra um arquivo compactado por vez.
+No supported images in this archive.	Nenhuma imagem compatível neste arquivo.
+Password-protected ZIP files are not supported.	Arquivos ZIP protegidos por senha não são compatíveis.

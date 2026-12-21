@@ -30,7 +30,7 @@
   <key>CFBundleIconFile</key><string>Seyir</string>
   <key>CFBundleExecutable</key><string>Seyir</string>
   <key>CFBundleShortVersionString</key><string>3.0.0</string>
-  <key>CFBundleVersion</key><string>32</string>
+  <key>CFBundleVersion</key><string>34</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>CFBundleDocumentTypes</key>
@@ -49,6 +49,13 @@
       <key>CFBundleTypeExtensions</key>
       <array>
         <string>jfif</string>
+        <string>jpe</string>
+        <string>jfi</string>
+        <string>jif</string>
+        <string>mpo</string>
+        <string>psd</string>
+        <string>psb</string>
+        <string>pfm</string>
         <string>apng</string>
         <string>pnm</string>
         <string>pam</string>

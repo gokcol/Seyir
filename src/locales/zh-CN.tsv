@@ -8,6 +8,8 @@ Open Image…	打开图片…
 Open Folder…	打开文件夹…
 Open image	打开图片
 Open image folder	打开图片文件夹
+Allow folder access	允许访问文件夹
+Privacy & Support	隐私与支持
 or drop it here	或将图片拖到这里
 Opening image…	正在打开图片…
 Recent Images	最近打开的图片
@@ -408,3 +410,8 @@ Vintage	复古
 Dramatic	戏剧
 Previous presets	上一组预设
 Next presets	下一组预设
+Open ZIP…	打开 ZIP…
+Read-only archive · Use Save As to export a copy.	只读压缩包 · 使用“另存为”导出副本。
+Open one archive at a time.	一次只能打开一个压缩包。
+No supported images in this archive.	压缩包中没有支持的图像。
+Password-protected ZIP files are not supported.	不支持有密码保护的 ZIP 文件。

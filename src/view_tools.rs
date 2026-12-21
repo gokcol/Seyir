@@ -1,4 +1,5 @@
 //! Secondary viewing tools are independent of the six toolbar layouts.
+use super::panel_ui::{ActionButton, Glyph};
 use super::{Viewer, bytes_label, culling::Review, path_name, quick_grid::Grid};
 use crate::{
     chrome::{self, Icon},
@@ -89,12 +90,17 @@ impl Tool {
                         && v.reference.is_none()
                         && !v.tools.review.active)
             }
+            #[cfg(mac_app_store)]
+            Self::Grid if v.store.denied => v.picture.is_some(),
             Self::Grid => v.entries.last().is_some_and(|e| !e.directory),
             Self::Review => {
                 v.tools.review.active || (v.picture.is_some() && v.current_index().is_some())
             }
             Self::Rejected => v.tools.review.rejected_count > 0,
-            Self::Organize => v.folder.is_some(),
+            Self::Organize => v
+                .folder
+                .as_deref()
+                .is_some_and(|p| !crate::archive::is_archive(p)),
             Self::OnTop => true,
             Self::CopyPath => v.file.is_some(),
             Self::Overlay => v.file.is_some() || v.tools.info,
@@ -134,7 +140,7 @@ impl Tool {
             }
             Self::CopyPath => {
                 if let Some(path) = v.file.as_ref() {
-                    ctx.copy_text(path.to_string_lossy().into_owned());
+                    ctx.copy_text(crate::archive::source(path).to_string_lossy().into_owned());
                     v.browse.note = Some(("Copy File Path", Instant::now()));
                 }
             }
@@ -249,9 +255,13 @@ impl Viewer {
                 ui.separator();
                 ui.horizontal_wrapped(|ui| {
                     accept = ui
-                        .button(tr(if reset { "Reset" } else { "Apply" }))
+                        .add(if reset {
+                            ActionButton::new(Glyph::Refresh, "Reset")
+                        } else {
+                            ActionButton::new(Glyph::Check, "Apply").active(true)
+                        })
                         .clicked();
-                    if ui.button(tr("Cancel")).clicked() {
+                    if ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked() {
                         ui.close()
                     }
                 });
