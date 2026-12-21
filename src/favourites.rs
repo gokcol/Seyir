@@ -189,12 +189,25 @@ impl Viewer {
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 2.;
                 ui.horizontal(|ui| {
-                    let width = (ui.available_width() - 2.) * 0.5;
-                    for (saved, title) in [(false, tr("Browse")), (true, label.as_str())] {
-                        let active = self.favourites.showing_saved == saved;
+                    let space = ui.available_width() - 4.;
+                    let picks = self.browse.scope.all_picks;
+                    let current = if self.favourites.showing_saved {
+                        1
+                    } else if picks {
+                        2
+                    } else {
+                        0
+                    };
+                    for (tab_index, title, factor) in [
+                        (0, tr("Browse"), 0.28),
+                        (1, label.as_str(), 0.44),
+                        (2, tr("All Picks"), 0.28),
+                    ] {
+                        let width = space * factor;
+                        let active = current == tab_index;
                         let ink = if active { accent } else { muted };
                         let text = egui::RichText::new(title).size(12.).color(ink);
-                        let id = ui.id().with(("folder-tab", saved));
+                        let id = ui.id().with(("folder-tab", tab_index));
                         let caption = ui.painter().layout_no_wrap(
                             title.into(),
                             egui::FontId::proportional(12.),
@@ -223,10 +236,10 @@ impl Viewer {
                                 panel_ui::glyph(
                                     ui,
                                     rect,
-                                    if saved {
-                                        Glyph::Star(active)
-                                    } else {
-                                        Glyph::Folder
+                                    match tab_index {
+                                        1 => Glyph::Star(active),
+                                        2 => Glyph::Check,
+                                        _ => Glyph::Folder,
                                     },
                                     ink,
                                 );
@@ -234,7 +247,13 @@ impl Viewer {
                             drawn.response
                         });
                         if tab.on_hover_text(title).clicked() {
-                            self.favourites.showing_saved = saved;
+                            self.favourites.showing_saved = tab_index == 1;
+                            if tab_index == 2 && !picks {
+                                self.open_all_picks();
+                            }
+                            if tab_index == 0 && picks {
+                                self.clear_scope();
+                            }
                             self.favourites.search.clear();
                         }
                     }

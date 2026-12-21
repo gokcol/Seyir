@@ -75,7 +75,8 @@ impl Tool {
         }
         match self {
             Self::SaveLocal => {
-                v.can_transform_image()
+                v.file.is_some()
+                    && v.can_transform_image()
                     && !v.local_is_current()
                     && (v.has_pixel_edits() || v.canvas.angle != 0.)
             }
@@ -104,7 +105,7 @@ impl Tool {
             Self::OnTop => true,
             Self::CopyPath => v.file.is_some(),
             Self::Overlay => v.file.is_some() || v.tools.info,
-            Self::Wallpaper => v.picture.is_some(),
+            Self::Wallpaper => v.file.is_some() && v.picture.is_some(),
         }
     }
     pub(super) fn run(self, v: &mut Viewer, ctx: &egui::Context) {
@@ -192,6 +193,15 @@ impl Viewer {
     }
     pub(super) fn extra_keys(&mut self, ctx: &egui::Context) -> bool {
         if self.tools.grid.is_some() {
+            if tapped(ctx, Key::Escape)
+                && self
+                    .tools
+                    .grid
+                    .as_mut()
+                    .is_some_and(|g| g.selection.clear())
+            {
+                return true;
+            }
             if tapped(ctx, Key::G) || tapped(ctx, Key::Escape) {
                 self.toggle_grid()
             }

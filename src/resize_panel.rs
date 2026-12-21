@@ -124,12 +124,12 @@ impl ExportOptions {
         ui.set_width(360.);
         ui.spacing_mut().item_spacing = vec2(6., 9.);
         let path = &self.image.path;
-        panel_ui::title(
-            ui,
-            icon,
-            title,
-            Some((&path_name(path), &path.display().to_string())),
-        );
+        let name = if path.as_os_str().is_empty() {
+            tr("Clipboard image").to_owned()
+        } else {
+            path_name(path)
+        };
+        panel_ui::title(ui, icon, title, Some((&name, &path.display().to_string())));
         let pixels = &self.image.source.pixels;
         let current = canvas::oriented_size(pixels.dimensions(), self.image.angle);
         // Reserve the preview first, then paint it with this frame's input.
@@ -152,7 +152,11 @@ impl ExportOptions {
                 egui::Popup::menu(&sharing)
                     .frame(theme::floating(ui.ctx()))
                     .show(|ui| {
-                        super::sharing::settings(ui, &mut self.sharing);
+                        super::sharing::settings(
+                            ui,
+                            &mut self.sharing,
+                            !path.as_os_str().is_empty(),
+                        );
                     });
             });
             if let Some(kb) = self.sharing.target_kb {

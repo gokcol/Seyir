@@ -14,9 +14,11 @@ enum Command {
     OpenImage,
     OpenFolder,
     OpenArchive,
+    PasteImage,
     FindInFolder,
     Pick,
     PicksOnly,
+    AllPicks,
     CopyPicks,
     Collage,
     Batch,
@@ -80,8 +82,9 @@ impl Command {
                     "Pick"
                 }
             }
+            Self::AllPicks => "All Picks",
             Self::PicksOnly => {
-                if viewer.browse.scope.filter.picks {
+                if viewer.browse.scope.filter.picks || viewer.browse.scope.all_picks {
                     "Show All"
                 } else {
                     "Show Picks Only"
@@ -104,6 +107,7 @@ impl Command {
             Self::OpenImage => "Open Image…",
             Self::OpenFolder => "Open Folder…",
             Self::OpenArchive => "Open ZIP…",
+            Self::PasteImage => "Paste image",
             Self::Save => "Save Image",
             Self::SaveAs => "Save As…",
             Self::Print => "Print…",
@@ -170,6 +174,7 @@ impl Command {
             Self::Redo if cfg!(target_os = "macos") => (CMD_OR_CTRL | Modifiers::SHIFT, Code::KeyZ),
             Self::Redo => (CMD_OR_CTRL, Code::KeyY),
             Self::Copy => (CMD_OR_CTRL, Code::KeyC),
+            Self::PasteImage => (CMD_OR_CTRL, Code::KeyV),
             Self::Settings => (CMD_OR_CTRL, Code::Comma),
             #[cfg(target_os = "macos")]
             Self::Quit => (CMD_OR_CTRL, Code::KeyQ),
@@ -186,7 +191,7 @@ impl Command {
         match self {
             #[cfg(target_os = "macos")]
             Self::Quit => true,
-            Self::Compare => !show && (picture || v.reference.is_some()),
+            Self::Compare => !show && ((picture && v.file.is_some()) || v.reference.is_some()),
             Self::Animation => !show && v.animation.is_some() && !v.has_pixel_edits(),
             Self::ZoomLock => !show,
             Self::Shortcuts
@@ -197,7 +202,8 @@ impl Command {
             | Self::Settings
             | Self::Playback => true,
             Self::Tool(tool) => tool.enabled(v),
-            Self::Pick => picture && !show,
+            Self::Pick => picture && v.file.is_some() && !show,
+            Self::AllPicks => !show && !v.browse.picks.is_empty(),
             Self::PicksOnly | Self::Filter => !show && v.folder.is_some(),
             Self::ShowAll => !show && v.browse.scope.active(),
             Self::Batch => !show && v.can_batch(),
@@ -206,7 +212,8 @@ impl Command {
             Self::ClearRecent => !v.recents.paths().is_empty(),
             Self::Private => true,
             Self::FindInFolder => v.can_find_in_folder(),
-            Self::Save => v.can_save_image(),
+            Self::Save => v.can_save_image() || v.pasted(),
+            Self::PasteImage => !editing_text && v.can_paste(),
             Self::SaveAs => picture && !v.saving_image,
             Self::Print => picture && !v.printing,
             Self::Manage(action) => v.can_manage_file(action),
@@ -239,9 +246,11 @@ impl Command {
             Self::OpenImage => v.pick(PickKind::Image),
             Self::OpenFolder => v.pick(PickKind::Folder),
             Self::OpenArchive => v.pick(PickKind::Archive),
+            Self::PasteImage => v.paste_image(ctx),
             Self::Tool(tool) => tool.run(v, ctx),
             Self::Pick => v.toggle_pick(),
             Self::PicksOnly => v.toggle_picks_only(),
+            Self::AllPicks => v.open_all_picks(),
             Self::CopyPicks => v.start_copy_picks(),
             Self::Collage => v.open_collage(ctx),
             Self::Batch => v.open_batch(),
@@ -379,7 +388,12 @@ impl MenuBar {
         self.add(&file, &[OpenImage, OpenFolder, OpenArchive], v, ctx)?;
         file.append(&self.recent_menu)?;
         let picks = self.submenu("Picks");
-        self.add(&picks, &[Pick, PicksOnly, CopyPicks, Collage], v, ctx)?;
+        self.add(
+            &picks,
+            &[Pick, PicksOnly, AllPicks, CopyPicks, Collage],
+            v,
+            ctx,
+        )?;
         file.append(&picks)?;
         let history = self.submenu("History");
         self.add(&history, &[Private, ClearRecent], v, ctx)?;
@@ -408,7 +422,7 @@ impl MenuBar {
         let edit = self.submenu("&Edit");
         self.add(&edit, &[Undo, Redo], v, ctx)?;
         edit.append(&separator())?;
-        self.add(&edit, &[Copy, CopyResized], v, ctx)?;
+        self.add(&edit, &[Copy, CopyResized, PasteImage], v, ctx)?;
         edit.append(&separator())?;
         self.add(
             &edit,
@@ -627,7 +641,13 @@ pub(super) fn text_focused(ctx: &egui::Context) -> bool {
 
 #[cfg(windows)]
 thread_local! {
+    static PASTE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static WINDOWS_MENU: std::cell::RefCell<Option<(isize, Menu)>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(windows)]
+pub(super) fn take_paste() -> bool {
+    PASTE.with(|p| p.take())
 }
 
 #[cfg(windows)]
@@ -643,6 +663,19 @@ pub(crate) fn install_alt_hook(
     builder.with_msg_hook(move |raw| {
         // winit passes a live MSG before it dispatches the message.
         let msg = unsafe { &*raw.cast::<MSG>() };
+        // egui-winit consumes Ctrl+V and emits no Paste event for an image-only
+        // clipboard. Leave the key with winit so text editors keep native paste.
+        if msg.message == WM_KEYDOWN
+            && msg.wParam.0 == usize::from(b'V')
+            && msg.lParam.0 & (1 << 30) == 0
+            && unsafe {
+                GetKeyState(VK_CONTROL.0.into()) < 0 && GetKeyState(VK_SHIFT.0.into()) >= 0
+            }
+            && WINDOWS_MENU
+                .with_borrow(|s| s.as_ref().is_some_and(|(h, _)| *h == msg.hwnd.0 as isize))
+        {
+            PASTE.with(|p| p.set(true));
+        }
         let alt = msg.wParam.0 == usize::from(VK_MENU.0);
         match msg.message {
             WM_SYSKEYDOWN if alt && msg.lParam.0 & (1 << 30) == 0 => {
@@ -680,6 +713,23 @@ impl Drop for MenuBar {
 mod tests {
     use super::*;
     use crate::{OpenQueue, decode::Decoded};
+
+    #[test]
+    fn image_paste_leaves_text_shortcuts_and_dialogs_alone() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        assert!(Command::PasteImage.enabled(&v, &ctx, false));
+        assert!(!Command::PasteImage.enabled(&v, &ctx, true));
+        v.settings_open = true;
+        assert!(!Command::PasteImage.enabled(&v, &ctx, false));
+        v.settings_open = false;
+        v.toggle_grid();
+        assert!(!Command::PasteImage.enabled(&v, &ctx, false));
+        assert!(!Command::PasteImage.available(&v));
+    }
 
     #[test]
     fn native_rotations_use_viewer_history_and_respect_text_focus() {

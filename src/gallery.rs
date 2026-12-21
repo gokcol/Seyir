@@ -6,7 +6,7 @@ use crate::{
     },
     work::Entry,
 };
-use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
+use eframe::egui::{self, Color32, Rect, Sense, Stroke, StrokeKind, Vec2};
 use std::{
     ops::Range,
     path::{Path, PathBuf},
@@ -18,12 +18,16 @@ const FILMSTRIP_CARD_HEIGHT: f32 = 62.0;
 const GRID_MIN_WIDTH: f32 = 118.0;
 const GAP: f32 = 8.0;
 const THUMBNAIL_BATCH: usize = 6;
+#[path = "grid_selection.rs"]
+mod grid_selection;
+pub(crate) use grid_selection::Selection;
 
 #[derive(Default)]
 pub(crate) struct Outcome {
     pub origin: Option<Rect>,
     pub hovered_image: Option<(PathBuf, Rect)>,
     pub selected: Option<(PathBuf, bool)>,
+    pub clicked_index: Option<usize>,
     pub toggle_pick: Option<(PathBuf, usize)>,
     pub missing: Vec<PathBuf>,
 }
@@ -79,6 +83,7 @@ pub(crate) fn filmstrip(
                 images,
                 Card {
                     quick_index: None,
+                    marked: false,
                     picked: marks.picks.contains(&entries[index].path),
                     rejected: marks.rejected.contains(&entries[index].path),
                     rect,
@@ -105,7 +110,7 @@ pub(crate) fn contact_sheet(
         Sheet {
             entries,
             indices: None,
-            quick: false,
+            quick: None,
         },
         file,
         images,
@@ -120,12 +125,12 @@ pub(crate) fn contact_sheet(
 pub(crate) struct Sheet<'a> {
     pub entries: &'a [Entry],
     pub indices: Option<&'a [usize]>,
-    pub quick: bool,
+    pub quick: Option<&'a mut Selection>,
 }
 
 pub(crate) fn sheet(
     ui: &mut egui::Ui,
-    sheet: Sheet<'_>,
+    mut sheet: Sheet<'_>,
     file: Option<&Path>,
     images: &ThumbnailCache,
     marks: Marks<'_>,
@@ -140,19 +145,40 @@ pub(crate) fn sheet(
     let card_height = preview_height + 29.0;
     let row_stride = card_height + GAP;
     let row_count = len.div_ceil(columns);
-    let scroll = vertical_list(
+    let quick = sheet.quick.is_some();
+    let mut scroll = vertical_list(
         ui,
-        ("contact-sheet-thumbnails", sheet.quick),
+        ("contact-sheet-thumbnails", quick),
         focus.map(|index| index / columns),
         card_height,
         GAP,
         ui.available_height(),
     )
     .auto_shrink([false, false]);
+    if quick && !ui.input(|i| i.any_touches()) {
+        scroll = scroll.scroll_source(egui::scroll_area::ScrollSource {
+            drag: false,
+            ..Default::default()
+        });
+    }
     let mut outcome = Outcome::default();
     scroll.show_viewport(ui, |ui, viewport| {
-        ui.set_min_height((row_count as f32 * row_stride - GAP).max(0.0));
+        let bottom = if sheet.quick.as_ref().is_some_and(|s| !s.indices.is_empty()) {
+            68.
+        } else {
+            0.
+        };
+        ui.set_min_height((row_count as f32 * row_stride - GAP).max(0.0) + bottom);
         let origin = ui.min_rect().left_top();
+        let marquee = sheet.quick.as_mut().and_then(|s| {
+            s.marquee(
+                ui,
+                origin,
+                egui::vec2(card_width + GAP, row_stride),
+                columns,
+                len,
+            )
+        });
         for row in visible(viewport.min.y, viewport.max.y, row_stride, row_count) {
             let row_start = row * columns;
             let row_end = (row_start + columns).min(len);
@@ -179,7 +205,11 @@ pub(crate) fn sheet(
                     file,
                     images,
                     Card {
-                        quick_index: sheet.quick.then_some(index),
+                        quick_index: quick.then_some(index),
+                        marked: sheet
+                            .quick
+                            .as_ref()
+                            .is_some_and(|s| s.indices.contains(&index)),
                         picked: marks.picks.contains(&entry.path),
                         rejected: marks.rejected.contains(&entry.path),
                         rect,
@@ -188,6 +218,16 @@ pub(crate) fn sheet(
                     },
                 );
             }
+        }
+        if let Some(rect) = marquee {
+            let ink = ui.visuals().selection.stroke.color;
+            ui.painter().rect(
+                rect,
+                4,
+                ink.gamma_multiply(0.12),
+                Stroke::new(1.2_f32, ink),
+                StrokeKind::Inside,
+            );
         }
     });
     outcome
@@ -253,6 +293,7 @@ fn visible(min: f32, max: f32, stride: f32, count: usize) -> Range<usize> {
 
 struct Card {
     quick_index: Option<usize>,
+    marked: bool,
     rect: Rect,
     preview: Rect,
     name: Rect,
@@ -271,6 +312,7 @@ impl Outcome {
     ) {
         let Card {
             quick_index,
+            marked,
             picked,
             rejected,
             rect,
@@ -286,12 +328,14 @@ impl Outcome {
             egui::WidgetInfo::selected(
                 egui::WidgetType::SelectableLabel,
                 ui.is_enabled(),
-                selected,
+                selected || marked,
                 &entry.name,
             )
         });
         let visuals = ui.visuals();
-        let line = if selected || response.has_focus() {
+        let line = if marked {
+            Stroke::new(2.4_f32, visuals.selection.stroke.color)
+        } else if selected || response.has_focus() {
             Stroke::new(1.7_f32, visuals.selection.stroke.color)
         } else if response.hovered() {
             Stroke::new(
@@ -304,7 +348,11 @@ impl Outcome {
         } else {
             visuals.window_stroke
         };
-        let fill = if selected {
+        let fill = if marked {
+            visuals
+                .window_fill
+                .lerp_to_gamma(visuals.selection.stroke.color, 0.18)
+        } else if selected {
             visuals.selection.bg_fill
         } else if response.hovered() {
             visuals
@@ -335,12 +383,9 @@ impl Outcome {
             let area = preview.shrink2(egui::vec2(3.0_f32.min(preview.width() * 0.25), 3.0));
             let pixels = texture.size_vec2();
             let scale = (area.size() / pixels).min_elem();
-            painter.image(
-                texture.id(),
-                Rect::from_center_size(area.center(), pixels * scale),
-                Rect::from_min_size(Pos2::ZERO, Vec2::splat(1.0)),
-                Color32::WHITE,
-            );
+            egui::Image::new(texture)
+                .corner_radius(5)
+                .paint_at(ui, Rect::from_center_size(area.center(), pixels * scale));
         } else if preview.width() >= 18.0 {
             let side = if entry.directory { 42.0_f32 } else { 25.0_f32 };
             let icon = Rect::from_center_size(
@@ -350,8 +395,39 @@ impl Outcome {
             if entry.directory {
                 panel_ui::folder_art(ui, icon);
             } else {
-                panel_ui::glyph(ui, icon, Glyph::Image, visuals.weak_text_color());
+                let ink = visuals.weak_text_color();
+                if preview.width() > 68. && preview.height() > 54. {
+                    let inset = preview.size() * 0.18;
+                    painter.rect_filled(preview.shrink2(inset), 8, ink.gamma_multiply(0.07));
+                }
+                panel_ui::glyph(ui, icon, Glyph::Image, ink.gamma_multiply(0.7));
             }
+        }
+        if marked {
+            let badge =
+                Rect::from_center_size(preview.left_top() + egui::vec2(11., 11.), Vec2::splat(19.));
+            let fill = if visuals.dark_mode {
+                Color32::from_rgb(130, 205, 255)
+            } else {
+                Color32::from_rgb(38, 93, 184)
+            };
+            painter.rect(
+                badge,
+                6,
+                fill,
+                Stroke::new(1.2_f32, visuals.window_fill),
+                StrokeKind::Inside,
+            );
+            panel_ui::glyph(
+                ui,
+                badge.shrink(2.),
+                Glyph::Check,
+                if visuals.dark_mode {
+                    Color32::from_rgb(13, 35, 55)
+                } else {
+                    Color32::WHITE
+                },
+            );
         }
         if let Some(index) = quick_index {
             let center = preview.right_top() + egui::vec2(-10., 10.);
@@ -404,6 +480,7 @@ impl Outcome {
         panel_ui::clipped_text(ui, name, &entry.name, 11.5, visuals.text_color());
         if response.clicked() && self.toggle_pick.is_none() {
             self.origin = Some(preview);
+            self.clicked_index = quick_index;
             self.selected = Some((entry.path.clone(), entry.directory));
         }
         let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -419,7 +496,7 @@ impl Outcome {
                 ));
             }
         } else {
-            response.on_hover_text(&entry.name);
+            response.on_hover_text(entry.path.display().to_string());
         }
     }
 }
@@ -473,7 +550,10 @@ mod tests {
         for render in [filmstrip, contact_sheet] {
             let context = egui::Context::default();
             let input = egui::RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(330.0, 235.0))),
+                screen_rect: Some(Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(330.0, 235.0),
+                )),
                 ..egui::RawInput::default()
             };
             let _ = context.run(input, |ctx| {

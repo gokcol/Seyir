@@ -881,6 +881,10 @@ impl Viewer {
         {
             paths = selected.as_ref().clone();
         }
+        self.collage_from(ctx, paths);
+    }
+
+    pub(super) fn collage_from(&mut self, ctx: &egui::Context, paths: Vec<PathBuf>) {
         let choose = paths.is_empty();
         self.collage = Some(Editor::new(ctx, paths));
         if choose {

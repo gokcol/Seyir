@@ -6,10 +6,11 @@ use objc2_foundation::{
     NSURLBookmarkCreationOptions as Create, NSURLBookmarkResolutionOptions as Resolve,
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs, io,
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
+    sync::{Arc, Weak},
 };
 
 pub(crate) fn support_dir() -> PathBuf {
@@ -95,6 +96,8 @@ impl Grant {
 
 #[derive(Default)]
 pub(crate) struct Access {
+    picks: Weak<HashSet<PathBuf>>,
+    picked_sources: HashSet<PathBuf>,
     store: Option<PathBuf>,
     grants: Vec<Grant>,
     active: HashMap<PathBuf, ScopedUrl>,
@@ -114,7 +117,7 @@ impl Access {
         Self {
             store,
             grants,
-            active: HashMap::new(),
+            ..Self::default()
         }
     }
 
@@ -159,7 +162,7 @@ impl Access {
     }
 
     pub(crate) fn record_image(&mut self, image: &Path) {
-        if self.store.is_none() {
+        if self.store.is_none() || self.grants.iter().any(|g| Some(g.path()) == image.parent()) {
             return;
         }
         let folder = image.parent().filter(|p| fs::read_dir(p).is_ok());
@@ -171,9 +174,35 @@ impl Access {
         }
     }
 
+    // A marked photo can outlive its Recent Images entry. Retain only grants
+    // already provided by the user, including the containing archive or folder.
+    pub(crate) fn protect_picks(&mut self, picks: &Arc<HashSet<PathBuf>>) {
+        let snapshot = Arc::downgrade(picks);
+        if self.picks.ptr_eq(&snapshot) {
+            return;
+        }
+        self.picked_sources.clear();
+        for path in picks.iter() {
+            self.picked_sources.insert(path.clone());
+            if let Some(parent) = path.parent() {
+                self.picked_sources.insert(parent.to_path_buf());
+                if parent
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("zip") || e.eq_ignore_ascii_case("cbz"))
+                    && let Some(folder) = parent.parent()
+                {
+                    self.picked_sources.insert(folder.to_path_buf());
+                }
+            }
+        }
+        self.picks = snapshot;
+    }
+
     pub(crate) fn prune(&mut self, favourites: &[PathBuf], recents: &[PathBuf]) {
         let before = self.grants.len();
-        self.grants.retain(|g| g.referenced(favourites, recents));
+        self.grants.retain(|g| {
+            self.picked_sources.contains(g.path()) || g.referenced(favourites, recents)
+        });
         // Keep the active scope for the current session. Clearing history
         // must never revoke access in the middle of a decode or export.
         if before != self.grants.len()
@@ -253,7 +282,7 @@ mod tests {
     use crate::{file_ops, output, work};
 
     #[test]
-    fn clearing_history_retains_only_explicit_favourite_grants() {
+    fn clearing_history_retains_favourites_and_explicit_picks() {
         let root = tempfile::tempdir().unwrap();
         let file = root.path().join("grants.json");
         let favourite = PathBuf::from("/Photos/Holiday");
@@ -265,7 +294,16 @@ mod tests {
                 data: vec![1],
             });
         }
-        access.prune(std::slice::from_ref(&favourite), &[recent]);
+        access.prune(
+            std::slice::from_ref(&favourite),
+            std::slice::from_ref(&recent),
+        );
+        let mut marks = Arc::new(HashSet::from([recent]));
+        access.protect_picks(&marks);
+        access.prune(std::slice::from_ref(&favourite), &[]);
+        assert_eq!(access.grants.len(), 2);
+        Arc::make_mut(&mut marks).clear();
+        access.protect_picks(&marks);
         assert_eq!(access.grants.len(), 2);
         access.prune(std::slice::from_ref(&favourite), &[]);
         let mut reopened = Access::at(Some(file.clone()));

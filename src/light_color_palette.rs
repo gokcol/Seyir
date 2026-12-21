@@ -107,11 +107,18 @@ impl Session {
         let bounds = ctx.content_rect().shrink(8.);
         let compact = bounds.height() < 650.;
         let width = 338_f32.min(bounds.width() - 26.);
+        let placement = crate::viewer::panel_memory::Panel::new(
+            ctx,
+            "floating-color.json",
+            bounds,
+            bounds.right_top() + vec2(-width - 34., ((bounds.height() - 580.) * 0.5).max(0.)),
+            vec2(width + 26., 460.),
+        );
         let area = egui::Area::new("seyir-light-color-palette".into())
             .order(egui::Order::Foreground)
             .movable(true)
             .pivot(Align2::RIGHT_TOP)
-            .default_pos(bounds.right_top() + vec2(-8., ((bounds.height() - 580.) * 0.5).max(0.)))
+            .default_pos(placement.rect.right_top())
             .default_size(vec2(width + 26., 460.))
             .constrain_to(bounds);
         // Keep unrelated file actions out of the edit, without a dimming backdrop
@@ -205,6 +212,7 @@ impl Session {
             })
             .response
             .rect;
+        placement.remember(ctx, self.panel);
         if self.values != before {
             self.fade = None;
             if !self.histogram_open {

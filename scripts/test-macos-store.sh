@@ -35,3 +35,4 @@ done
 # The existing native integration test creates a unique disposable image and
 # restores it, including a check that Undo never overwrites an occupied name.
 "$exe" --ignored --exact file_ops::tests::native_trash_and_undo_preserve_file_and_refuse_collision --nocapture
+"$exe" --ignored --exact viewer::files::group::tests::group_trash_and_undo_restore_a_selection_in_one_step --nocapture

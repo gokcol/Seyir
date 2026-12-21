@@ -38,6 +38,8 @@ mod image_edit;
 mod light_color;
 #[path = "viewer_menu.rs"]
 pub(crate) mod native_menu;
+#[path = "panel_memory.rs"]
+mod panel_memory;
 #[path = "viewer_panels.rs"]
 pub(crate) mod panel_ui;
 #[path = "recents.rs"]
@@ -49,6 +51,8 @@ mod unsaved;
 use unsaved::{Destination, PreviewExit};
 #[path = "about.rs"]
 mod about;
+#[path = "clipboard_image.rs"]
+mod clipboard_image;
 #[path = "collage.rs"]
 mod collage;
 #[path = "compare_bar.rs"]
@@ -95,6 +99,7 @@ enum Reply {
     Pixels(Result<RgbaImage, String>, bool),
     Printable(Result<RgbaImage, String>, String),
     SavedImage(Result<PathBuf, String>, bool),
+    SavedPaste(u64, Result<PathBuf, String>),
     ImageEdited {
         token: u64,
         result: Result<Loaded, String>,
@@ -224,7 +229,7 @@ fn thumbnail_budget(view: Vec2, scale: f32, dpi: f32) -> (usize, u32) {
     let capacity = ((visible * 1.5) as usize).clamp(160, 2048);
     // 128 MiB RGBA budget even if all previews are square.
     let max_edge = (32. * 1024. * 1024. / capacity as f32).sqrt() as u32;
-    let edge = ((110. * dpi * scale).clamp(110., 320.) as u32)
+    let edge = ((130. * dpi * scale).clamp(128., 512.) as u32)
         .next_multiple_of(32)
         .min(max_edge);
     (capacity, edge)
@@ -367,6 +372,7 @@ pub struct Viewer {
     thumbnails: ThumbnailCache,
     canvas: Canvas,
     reference: Option<Reference>,
+    compare_next: Option<(u64, PathBuf)>,
     animation: Option<animation::Player>,
     copied_adjustments: Option<light_color::Adjustments>,
     app_icon: egui::TextureHandle,
@@ -558,6 +564,7 @@ impl Viewer {
             thumbnails: ThumbnailCache::new(),
             canvas: Canvas::default(),
             reference: None,
+            compare_next: None,
             animation: None,
             copied_adjustments: None,
             app_icon,
@@ -640,7 +647,14 @@ impl Viewer {
                             if let Some(path) = self.file.clone() {
                                 self.record_history(&path);
                             }
-                            self.prepare_neighbors();
+                            if let Some((request, second)) = self.compare_next.take()
+                                && request == token
+                            {
+                                self.pin_for_compare();
+                                self.load_file(second, TransitionStyle::Instant, true);
+                            } else {
+                                self.prepare_neighbors();
+                            }
                         }
                         Err(error) => {
                             self.transition = None;
@@ -665,7 +679,9 @@ impl Viewer {
                         // Directory timestamps also change for unrelated files.
                         // Only rebuild image-dependent views when their order changes.
                         let images_changed = old.len() != new.len()
-                            || old.iter().zip(new).any(|(a, b)| a.path != b.path);
+                            || old.iter().zip(new).any(|(a, b)| {
+                                a.path != b.path || a.archive_member != b.archive_member
+                            });
                         if images_changed && let Some(grid) = &mut self.tools.grid {
                             grid.update_entries(old, new);
                         }
@@ -776,6 +792,22 @@ impl Viewer {
                         Ok(true) => self.report(Ok("Image sent to printer.".into())),
                         Ok(false) => {}
                         Err(error) => self.report(Err(error)),
+                    }
+                }
+                Reply::SavedPaste(token, result) => {
+                    self.saving_image = false;
+                    if self.image_request == token {
+                        match result {
+                            Ok(path) if self.pending_leave.is_some() => {
+                                self.report(Ok(format!("{} · {}", tr("Saved"), path_name(&path))));
+                                self.continue_leaving(ctx);
+                            }
+                            Ok(path) => {
+                                self.load_file(path, TransitionStyle::Instant, true);
+                                self.refresh_folder();
+                            }
+                            Err(e) => self.report(Err(e)),
+                        }
                     }
                 }
                 Reply::SavedImage(result, original) => {
@@ -909,7 +941,10 @@ impl Viewer {
                 return;
             }
         }
-        if self.folder.as_ref() == Some(&path) && self.file.is_some() {
+        if self.folder.as_ref() == Some(&path)
+            && self.file.is_some()
+            && !self.browse.scope.all_picks
+        {
             self.favourites.showing_saved = false;
             self.set_browser_visible(true);
             if self.browse.scope.active() {
@@ -1028,6 +1063,7 @@ impl Viewer {
         }
         if let Some(parent) = path.parent()
             && self.browse.scope.selection.is_none()
+            && !self.browse.scope.all_picks
             && self.folder.as_deref() != Some(parent)
         {
             self.index_folder(parent.to_owned());
@@ -1627,7 +1663,7 @@ impl Viewer {
 
     fn output_image(&self) -> Option<ExportImage> {
         Some(ExportImage {
-            path: self.file.clone()?,
+            path: self.file.clone().unwrap_or_default(),
             source: self.picture.as_ref()?.0.clone(),
             original: self.original.clone()?,
             angle: self.canvas.angle,
@@ -1664,7 +1700,9 @@ impl Viewer {
     }
 
     fn confirm_save_image(&mut self) {
-        if self.can_save_image() {
+        if self.pasted() {
+            self.open_export(ExportKind::SaveAs);
+        } else if self.can_save_image() {
             self.save_confirmation = self.output_image();
         }
     }
@@ -1688,11 +1726,14 @@ impl Viewer {
     }
 
     fn pick_export_path(&mut self, image: ExportImage, size: Size, sharing: output::Sharing) {
-        let stem = image.path.file_stem().unwrap_or_default().to_string_lossy();
+        let stem = image.path.file_stem().map_or_else(
+            || crate::i18n::native("Clipboard image").to_owned(),
+            |s| format!("{} copy", s.to_string_lossy()),
+        );
         let mut dialog = rfd::AsyncFileDialog::new()
             .set_title(crate::i18n::native("Save image as"))
             .set_file_name(format!(
-                "{stem} copy.{}",
+                "{stem}.{}",
                 if sharing.target_kb.is_some() {
                     "jpg"
                 } else {
@@ -1736,6 +1777,12 @@ impl Viewer {
             });
         }
         let original = crate::archive::source(&image.path);
+        let token = self.image_request;
+        let pasted = image.path.as_os_str().is_empty();
+        let sharing = output::Sharing {
+            keep_metadata: !pasted && sharing.keep_metadata,
+            ..sharing
+        };
         if original == target
             || (replace
                 && target
@@ -1759,7 +1806,11 @@ impl Viewer {
                     (&image.path, &image.original.pixels),
                 )
                 .map(|_| target);
-            post(Reply::SavedImage(result, false));
+            if pasted && size == Size::Original && sharing.target_kb.is_none() {
+                post(Reply::SavedPaste(token, result));
+            } else {
+                post(Reply::SavedImage(result, false));
+            }
         });
     }
 
@@ -1853,9 +1904,8 @@ impl Viewer {
     }
 
     fn edit(&mut self, ctx: &egui::Context, rendered_copy: bool) {
-        let Some(path) = self.file.clone() else {
-            return;
-        };
+        let path = self.file.clone().unwrap_or_default();
+        let rendered_copy = rendered_copy || self.pasted();
         let Some((source, _)) = &self.picture else {
             return;
         };
@@ -2071,6 +2121,13 @@ impl Viewer {
                 input.consume_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, key))
             })
         };
+        if self.can_paste()
+            && (command(egui::Key::V)
+                || ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Paste(_)))))
+        {
+            self.paste_image(ctx);
+            return;
+        }
         if command(egui::Key::O) {
             self.pick(PickKind::Image);
         }
@@ -2237,6 +2294,8 @@ impl Viewer {
                                 ("Toggle filmstrip", "T"),
                                 ("Pick", "P"),
                                 ("Quick Grid", "G"),
+                                ("Select all", "Cmd+A"),
+                                ("Clear selection", "Esc"),
                                 ("Hold to preview", "Space"),
                                 ("Smart Review", "R"),
                                 ("Reject", "X"),
@@ -2272,6 +2331,7 @@ impl Viewer {
                                 ("Undo", "Cmd+Z"),
                                 ("Redo", if mac { "⌘⇧Z" } else { "Ctrl+Y" }),
                                 ("Copy image", "Cmd+C"),
+                                ("Paste image", "Cmd+V"),
                                 ("Save image", "Cmd+S"),
                                 ("Save as", "Cmd+Shift+S"),
                                 ("Print", "Cmd+P"),
@@ -2649,11 +2709,18 @@ impl Viewer {
     }
 
     fn folder_actions(&mut self, ui: &mut egui::Ui) -> Option<PathBuf> {
-        let parent = self
-            .folder
-            .as_deref()
-            .and_then(Path::parent)
-            .map(Path::to_owned);
+        let parent = if self.browse.scope.all_picks {
+            self.file
+                .as_deref()
+                .and_then(Path::parent)
+                .map(Path::to_owned)
+                .or_else(|| self.folder.clone())
+        } else {
+            self.folder
+                .as_deref()
+                .and_then(Path::parent)
+                .map(Path::to_owned)
+        };
         let mut open_folder = None;
         let before = self.sort;
         let mut refresh = false;
@@ -2704,12 +2771,13 @@ impl Viewer {
                             self.start_filter();
                             ui.close();
                         }
-                        if ui
-                            .add(
-                                ActionButton::new(Glyph::Check, "Show Picks Only")
-                                    .toggle(self.browse.scope.filter.picks),
-                            )
-                            .clicked()
+                        if !self.browse.scope.all_picks
+                            && ui
+                                .add(
+                                    ActionButton::new(Glyph::Check, "Show Picks Only")
+                                        .toggle(self.browse.scope.filter.picks),
+                                )
+                                .clicked()
                         {
                             self.toggle_picks_only();
                             ui.close();
@@ -2758,13 +2826,21 @@ impl Viewer {
         ui.separator();
         ui.add_space(if compact { 1. } else { 3. });
 
+        if self.browse.scope.all_picks && self.entries.is_empty() {
+            ui.weak(tr(if self.browse.picks.is_empty() {
+                "No Picks yet"
+            } else {
+                "No matching images"
+            }));
+            return;
+        }
         let mut missing = Vec::new();
         let focus = std::mem::take(&mut self.focus_folder_file)
             .then(|| self.current_index())
             .flatten();
         let mut scroll = gallery::vertical_list(
             ui,
-            "folder-list",
+            ("folder-list", self.browse.scope.all_picks),
             focus,
             row_height,
             ui.spacing().item_spacing.y,
@@ -2832,10 +2908,24 @@ impl Viewer {
                             gallery::badge(ui, preview, rejected, 1.);
                         }
                         let trailing = if entry.directory { 22. } else { 8. };
-                        let name_rect = egui::Rect::from_min_max(
+                        let mut name_rect = egui::Rect::from_min_max(
                             rect.left_top() + egui::vec2(19. + thumb_side, 0.),
                             rect.right_bottom() - egui::vec2(trailing, 0.),
                         );
+                        if self.browse.scope.all_picks
+                            && let Some(parent) = entry.path.parent()
+                        {
+                            let mut detail = name_rect;
+                            detail.min.y = name_rect.center().y;
+                            name_rect.max.y = detail.min.y;
+                            panel_ui::clipped_text(
+                                ui,
+                                detail,
+                                &path_name(parent),
+                                11.,
+                                visuals.weak_text_color(),
+                            );
+                        }
                         panel_ui::clipped_text(
                             ui,
                             name_rect,
@@ -2858,7 +2948,11 @@ impl Viewer {
                             }
                             response.on_hover_text(format!(
                                 "{}\n{}  ·  {}",
-                                entry.name,
+                                if self.browse.scope.all_picks {
+                                    entry.path.display().to_string()
+                                } else {
+                                    entry.name.clone()
+                                },
                                 tr("Space"),
                                 tr("Hold to preview")
                             ))
@@ -3021,6 +3115,15 @@ impl Viewer {
                     ui.spinner();
                     ui.weak(tr("Reading image info…"));
                 });
+            } else if let Some((image, _)) = &self.picture
+                && self.pasted()
+            {
+                ui.strong(tr("Clipboard image"));
+                ui.weak(format!(
+                    "{} × {} px",
+                    image.pixels.width(),
+                    image.pixels.height()
+                ));
             } else if self.file.is_none() {
                 crate::i18n::paragraph(ui, "Open an image to see its details.", true);
             }
@@ -3198,6 +3301,18 @@ impl eframe::App for Viewer {
             self.open_paths(next);
         }
         self.check_close(ctx);
+        #[cfg(windows)]
+        if native_menu::take_paste()
+            && !native_menu::text_focused(ctx)
+            && !egui::Popup::is_any_open(ctx)
+        {
+            if self.can_paste() {
+                self.paste_image(ctx);
+            }
+        } else {
+            self.shortcuts(ctx);
+        }
+        #[cfg(not(windows))]
         self.shortcuts(ctx);
         self.tick_slideshow(ctx);
         self.tick_animation(ctx);
@@ -3237,7 +3352,13 @@ impl eframe::App for Viewer {
         self.sync_native_menu(ctx);
         if self.image_request != previous_image_request {
             let title = self.file.as_deref().map_or_else(
-                || concat!("Seyir ", env!("CARGO_PKG_VERSION")).to_owned(),
+                || {
+                    if self.pasted() {
+                        format!("{} — Seyir", tr("Clipboard image"))
+                    } else {
+                        concat!("Seyir ", env!("CARGO_PKG_VERSION")).to_owned()
+                    }
+                },
                 |path| format!("{} — Seyir", path_name(path)),
             );
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
@@ -3391,16 +3512,26 @@ impl Viewer {
         }
         if info && layout != Layout::StudioDesk {
             let mut open = true;
-            egui::Window::new(tr("Image Properties"))
+            let placement = panel_memory::Panel::new(
+                ctx,
+                "floating-info.json",
+                stage,
+                stage.right_top() + egui::vec2(-270., 10.),
+                egui::vec2(266., 320.),
+            );
+            let panel = egui::Window::new(tr("Image Properties"))
                 .id(egui::Id::new("floating-image-info"))
                 .open(&mut open)
-                .default_pos(stage.right_top() + egui::vec2(-270., 10.))
+                .default_pos(placement.rect.min)
                 .constrain_to(stage)
-                .default_width(246.)
+                .default_width((placement.rect.width() - 20.).max(204.))
                 .min_width(204.)
                 .max_height((stage.height() - 30.).max(140.))
                 .frame(theme::floating(ctx))
                 .show(ctx, |ui| self.inspector(ui, true));
+            if let Some(panel) = panel {
+                placement.remember(ctx, panel.response.rect);
+            }
             if !open {
                 self.set_info_visible(false);
             }
@@ -3462,30 +3593,48 @@ impl Viewer {
 
         let bounds = stage.shrink(10.);
         let max_size = (bounds.size() - egui::vec2(20., 80.)).max(Vec2::splat(1.));
-        egui::Window::new(tr("Folder browser"))
+        let padding = Vec2::splat(22.);
+        let placement = panel_memory::Panel::new(
+            ctx,
+            "floating-folder.json",
+            bounds,
+            bounds.left_top(),
+            egui::vec2(310., stage.height() * 0.72) + padding,
+        );
+        let panel = egui::Window::new(tr("Folder browser"))
             .id(egui::Id::new("focus-folder"))
-            .default_pos(bounds.left_top())
+            .default_pos(placement.rect.min)
             .movable(true)
             .constrain_to(bounds)
             .title_bar(false)
             .resizable(true)
             .min_size(egui::vec2(218., 160.).min(max_size))
             .max_size(max_size)
-            .default_size(egui::vec2(310., stage.height() * 0.72).min(max_size))
+            .default_size(
+                (placement.rect.size() - padding)
+                    .min(max_size)
+                    .max(Vec2::ZERO),
+            )
             .frame(theme::floating(ctx).corner_radius(14).inner_margin(10))
             .show(ctx, |ui| self.browser_panel(ui, true));
+        if let Some(panel) = panel {
+            placement.remember(ctx, panel.response.rect);
+        }
     }
 
     fn folder_header(&mut self, ui: &mut egui::Ui, floating: bool) -> bool {
-        let name = self
-            .folder
-            .as_deref()
-            .map_or_else(|| tr("Folder").into(), path_name);
+        let name = if self.browse.scope.all_picks {
+            tr("All Picks").to_owned()
+        } else {
+            self.folder
+                .as_deref()
+                .map_or_else(|| tr("Folder").into(), path_name)
+        };
         ui.horizontal(|ui| {
             let grip = floating.then(|| panel_ui::drag_grip(ui));
             let (icon, _) = ui.allocate_exact_size(egui::vec2(32., 36.), egui::Sense::hover());
             panel_ui::folder_art(ui, icon);
-            let buttons = if floating { 2. } else { 1. };
+            let buttons = f32::from(u8::from(floating) + u8::from(!self.browse.scope.all_picks));
             let name_width =
                 (ui.available_width() - buttons * (28. + ui.spacing().item_spacing.x)).max(1.);
             let (mut label, title) =
@@ -3494,7 +3643,11 @@ impl Viewer {
                 panel_ui::drag_cursor(ui, grip.union(label));
             }
             if let Some(folder) = &self.folder {
-                title.on_hover_text(work::display_name(folder.as_os_str()));
+                title.on_hover_text(if self.browse.scope.all_picks {
+                    name.clone()
+                } else {
+                    work::display_name(folder.as_os_str())
+                });
                 // All sort modes group folders before files.
                 let folders = self.entries.partition_point(|entry| entry.directory);
                 let images = self.entries.len() - folders;
@@ -3509,7 +3662,9 @@ impl Viewer {
                 panel_ui::clipped_text(ui, detail, &summary, 11., ui.visuals().weak_text_color());
             }
             panel_ui::clipped_text(ui, label, &name, 14., ui.visuals().text_color());
-            self.favourite_star(ui);
+            if !self.browse.scope.all_picks {
+                self.favourite_star(ui);
+            }
             floating && panel_ui::browser_action(ui, Glyph::Close, "Hide folder browser").clicked()
         })
         .inner
@@ -3838,6 +3993,16 @@ impl Viewer {
         if self.reference.take().is_some() || self.slideshow.is_some() {
             return;
         }
+        if self.picture.is_none() || self.file.is_none() {
+            return;
+        }
+        self.pin_for_compare();
+        if let Some(path) = self.neighbor(true).or_else(|| self.neighbor(false)) {
+            self.browse_image(path);
+        }
+    }
+
+    fn pin_for_compare(&mut self) {
         let (Some((image, texture)), Some(file)) = (&self.picture, &self.file) else {
             return;
         };
@@ -3849,9 +4014,6 @@ impl Viewer {
             size: [image.pixels.width(), image.pixels.height()],
             canvas: self.canvas.clone(),
         });
-        if let Some(path) = self.neighbor(true).or_else(|| self.neighbor(false)) {
-            self.browse_image(path);
-        }
     }
 
     fn keep_winner(&mut self) {
@@ -3982,9 +4144,11 @@ impl Viewer {
         }
         if let Some((image, texture)) = &self.picture {
             let progress = self.transition.as_ref().and_then(|transition| {
-                transition
-                    .started
-                    .map(|start| ((ui.input(|input| input.time) - start) / 0.24) as f32)
+                transition.started.map(|start| {
+                    ((ui.input(|input| input.time) - start)
+                        / if self.slideshow.is_some() { 0.24 } else { 0.16 })
+                        as f32
+                })
             });
             if progress.is_some_and(|progress| progress >= 1.) {
                 self.transition = None;
@@ -4269,6 +4433,13 @@ impl Viewer {
         if menu_item(ui, Icon::OpenImage, "Open Image…", true, &open) {
             self.pick(PickKind::Image);
         }
+        let paste = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
+            egui::Modifiers::COMMAND,
+            egui::Key::V,
+        ));
+        if menu_item(ui, Icon::Copy, "Paste image", self.can_paste(), &paste) {
+            self.paste_image(ui.ctx());
+        }
         if menu_item(ui, Icon::OpenFolder, "Open Folder…", true, "") {
             self.pick(PickKind::Folder);
         }
@@ -4349,7 +4520,13 @@ impl Viewer {
             egui::Key::S,
         );
         let print = shortcut(egui::Modifiers::COMMAND, egui::Key::P);
-        if menu_item(ui, Icon::Save, "Save Image", self.can_save_image(), &save) {
+        if menu_item(
+            ui,
+            Icon::Save,
+            "Save Image",
+            self.can_save_image() || self.pasted(),
+            &save,
+        ) {
             self.confirm_save_image();
         }
         let has_picture = self.picture.is_some();
@@ -4402,7 +4579,7 @@ impl Viewer {
             } else {
                 "Compare Side by Side"
             };
-            if menu_item(ui, Icon::Actual, compare, true, "C") {
+            if menu_item(ui, Icon::Actual, compare, !self.pasted(), "C") {
                 self.toggle_comparison();
             }
             self.picks_menu(ui);
@@ -4576,6 +4753,9 @@ fn absolute(path: PathBuf) -> PathBuf {
 }
 
 fn path_name(path: &Path) -> String {
+    if path.as_os_str().is_empty() {
+        return tr("Clipboard image").to_owned();
+    }
     work::display_name(path.file_name().unwrap_or(path.as_os_str()))
 }
 

@@ -27,8 +27,18 @@ impl Transfer {
     }
 
     pub fn to_folder(self, source: &Path, folder: &Path) -> Result<PathBuf, String> {
-        ensure_file(source)?;
         let target = folder.join(source.file_name().ok_or("Missing source file name.")?);
+        if self == Self::Copy && crate::archive::parent(source).is_some() {
+            use std::io::Write;
+            let bytes = crate::archive::read(source)?;
+            let mut staged = tempfile::NamedTempFile::new_in(folder).map_err(|e| e.to_string())?;
+            staged.write_all(&bytes).map_err(|e| e.to_string())?;
+            staged
+                .persist_noclobber(&target)
+                .map_err(|e| e.error.to_string())?;
+            return Ok(target);
+        }
+        ensure_file(source)?;
         if source == target {
             return Err("This image is already in that folder.".into());
         }

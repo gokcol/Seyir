@@ -78,7 +78,7 @@ fn edit(file: &Path, name: &str, value: Option<Adjustments>) -> io::Result<Recip
 
 #[derive(Default)]
 pub(super) struct Presets {
-    entries: Recipes,
+    pub(super) entries: Recipes,
     name: String,
     error: String,
 }

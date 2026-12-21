@@ -63,6 +63,18 @@ impl Recents {
         self.pending.clear();
         Ok(())
     }
+    pub(super) fn forget_group(
+        &mut self,
+        changes: &std::collections::HashMap<PathBuf, Option<PathBuf>>,
+    ) -> io::Result<()> {
+        let remove = |paths: &mut Vec<PathBuf>| paths.retain(|p| !changes.contains_key(p));
+        remove(&mut self.pending);
+        remove(&mut self.paths);
+        if let Some(store) = &self.store {
+            self.paths = path_list::update(store, MAX_RECENT_IMAGES, remove)?;
+        }
+        Ok(())
+    }
     pub(super) fn forget(&mut self, path: &Path) -> io::Result<()> {
         self.paths.retain(|p| p != path);
         self.pending.retain(|p| p != path);

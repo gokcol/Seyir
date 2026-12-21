@@ -168,6 +168,7 @@ pub struct Entry {
     pub path: PathBuf,
     pub name: String,
     pub directory: bool,
+    pub(crate) archive_member: bool,
     taken: Option<chrono::NaiveDateTime>,
     pub(crate) modified: Option<SystemTime>,
 }
@@ -178,6 +179,7 @@ impl Entry {
             name: display_name(path.file_name().unwrap_or_default()),
             path,
             directory: false,
+            archive_member: false,
             taken: None,
             modified: None,
         }
@@ -236,6 +238,7 @@ pub fn scan_folder(
             name: display_name(&name),
             taken: None,
             directory,
+            archive_member: false,
             modified: if order == Sort::Modified {
                 entry.metadata().ok().and_then(|info| info.modified().ok())
             } else {

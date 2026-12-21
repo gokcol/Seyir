@@ -4,14 +4,17 @@ use crate::i18n::tr;
 use std::path::PathBuf;
 
 pub(super) enum Destination {
+    Paste(std::sync::Arc<super::Decoded>),
     Image(PathBuf, TransitionStyle, bool),
     Folder(PathBuf),
     Scope(super::browse::Scope, Option<PathBuf>),
     Grid(PathBuf, egui::Rect),
+    Pair(PathBuf, PathBuf),
     Decision(super::culling::Decision, Option<PathBuf>),
     Unpick(PathBuf),
     Winner(PathBuf),
     Trash,
+    TrashGroup(Vec<PathBuf>),
     Close,
 }
 
@@ -44,9 +47,10 @@ impl Viewer {
     }
 
     fn image_changed(&self) -> bool {
-        !self.local_is_current()
-            && self.picture.is_some()
-            && (self.canvas.angle != 0. || self.has_pixel_edits())
+        self.pasted()
+            || !self.local_is_current()
+                && self.picture.is_some()
+                && (self.canvas.angle != 0. || self.has_pixel_edits())
     }
 
     pub(super) fn guard_edits(&mut self, destination: Destination) -> bool {
@@ -57,7 +61,7 @@ impl Viewer {
         {
             return true;
         }
-        if self.file.is_none() || !(self.image_changed() || self.metadata_changed()) {
+        if !(self.image_changed() || self.metadata_changed()) {
             return false;
         }
         if self.metadata_changed() && self.info.loaded.is_none() {
@@ -195,6 +199,7 @@ impl Viewer {
 
     pub(super) fn continue_leaving(&mut self, ctx: &egui::Context) {
         match self.pending_leave.take() {
+            Some(Destination::Paste(image)) => self.show_paste(ctx, image),
             Some(Destination::Image(path, style, forward)) => self.load_file(path, style, forward),
             Some(Destination::Folder(path)) => self.load_folder(path),
             Some(Destination::Scope(scope, first)) => {
@@ -205,12 +210,19 @@ impl Viewer {
                 {
                     self.load_file(path, TransitionStyle::Instant, true);
                 }
+                if self.pasted() {
+                    self.picture = None;
+                    self.clear_image_edits();
+                    self.canvas = Default::default();
+                }
                 self.apply_scope(scope, first);
             }
             Some(Destination::Decision(action, next)) => self.finish_decision(action, next),
+            Some(Destination::Pair(a, b)) => self.compare_pair(a, b),
             Some(Destination::Grid(path, rect)) => self.select_grid(path, rect),
             Some(Destination::Unpick(next)) => self.apply_pick(Some(next)),
             Some(Destination::Winner(path)) => self.pin_winner(path),
+            Some(Destination::TrashGroup(paths)) => self.trash_group(ctx, paths),
             Some(Destination::Trash) => self.trash_current(ctx),
             Some(Destination::Close) => {
                 self.closing = true;
@@ -236,7 +248,7 @@ impl Viewer {
         if self.picker.is_some() {
             return;
         }
-        let trash = matches!(destination, Destination::Trash);
+        let trash = matches!(destination, Destination::Trash | Destination::TrashGroup(_));
         let metadata = self.metadata_changed();
         let busy = self.saving_image || self.info.saving;
         let mut local = false;
@@ -300,7 +312,7 @@ impl Viewer {
                             )
                             .clicked();
                     } else {
-                        if !trash {
+                        if !trash && !self.pasted() {
                             local = ui
                                 .add(ActionButton::new(Glyph::Save, "Save local version"))
                                 .clicked();

@@ -2,6 +2,7 @@
 use super::panel_ui::{ActionButton, Glyph};
 use super::{
     PickKind, Viewer, egui,
+    light_color::Adjustments,
     output::{Sharing, Size},
     path_name,
 };
@@ -15,7 +16,7 @@ use std::{
     },
 };
 
-pub(super) fn settings(ui: &mut egui::Ui, options: &mut Sharing) {
+pub(super) fn settings(ui: &mut egui::Ui, options: &mut Sharing, metadata: bool) {
     ui.set_min_width(208.);
     let mut limited = options.target_kb.is_some();
     if ui
@@ -42,6 +43,9 @@ pub(super) fn settings(ui: &mut egui::Ui, options: &mut Sharing) {
         });
         ui.weak(tr("Auto size"));
     }
+    if !metadata {
+        return;
+    }
     let mut strip = !options.keep_metadata;
     if ui
         .checkbox(&mut strip, tr("Remove personal metadata"))
@@ -59,17 +63,29 @@ struct Plan {
     edge: u32,
     format: &'static str,
     sharing: Sharing,
+    look: Adjustments,
 }
 
 impl Plan {
-    fn single(self, path: &Path, folder: &Path) -> Result<(), String> {
+    fn single(
+        self,
+        path: &Path,
+        folder: &Path,
+        names: &mut std::collections::HashMap<std::ffi::OsString, usize>,
+    ) -> Result<(), String> {
         let suffix = if self.sharing.target_kb.is_some() {
             "jpg"
         } else {
             self.format
         };
         let mut name = path.file_stem().ok_or("Missing file name")?.to_owned();
-        name.push(format!(" copy.{suffix}"));
+        let n = names.entry(name.clone()).or_default();
+        *n += 1;
+        if *n > 1 {
+            name.push(format!(" copy {n}.{suffix}"));
+        } else {
+            name.push(format!(" copy.{suffix}"));
+        }
         let target = folder.join(name);
         let image = decode::decode(path)?;
         let size = if self.edge == 0 {
@@ -77,9 +93,11 @@ impl Plan {
         } else {
             Sharing::preset(self.edge, image.pixels.dimensions())
         };
+        let adjusted =
+            (self.look != Adjustments::default()).then(|| self.look.render(&image.pixels));
         self.sharing.export(
             &target,
-            &image.pixels,
+            adjusted.as_ref().unwrap_or(&image.pixels),
             0.,
             size,
             false,
@@ -101,6 +119,68 @@ pub(super) struct Batch {
     saved: usize,
     errors: Vec<String>,
     selection: bool,
+    choices: Vec<(String, Adjustments)>,
+    choice: usize,
+    strength: i32,
+    preview: Preview,
+}
+#[derive(Default)]
+struct Preview {
+    loading: Option<mpsc::Receiver<Result<image::RgbaImage, String>>>,
+    error: Option<String>,
+    pixels: Option<image::RgbaImage>,
+    texture: Option<(Adjustments, egui::TextureHandle)>,
+}
+impl Preview {
+    fn show(&mut self, ui: &mut egui::Ui, path: &Path, look: Adjustments) {
+        if self.loading.is_none() && self.pixels.is_none() && self.error.is_none() {
+            let (tx, rx) = mpsc::channel();
+            self.loading = Some(rx);
+            let path = path.to_owned();
+            let ctx = ui.ctx().clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(decode::thumbnail(&path, 192));
+                ctx.request_repaint();
+            });
+        }
+        if let Some(rx) = &self.loading
+            && let Ok(result) = rx.try_recv()
+        {
+            match result {
+                Ok(pixels) => self.pixels = Some(pixels),
+                Err(error) => self.error = Some(error),
+            }
+            self.loading = None;
+        }
+        let (r, response) = ui.allocate_exact_size(egui::Vec2::splat(90.), egui::Sense::hover());
+        ui.painter().rect_filled(r, 10, ui.visuals().faint_bg_color);
+        if let Some(pixels) = &self.pixels {
+            if self.texture.as_ref().is_none_or(|(prev, _)| *prev != look) {
+                self.texture = Some((
+                    look,
+                    super::load_texture(ui.ctx(), "batch-preview", &look.render(pixels)),
+                ));
+            }
+            if let Some((_, texture)) = &self.texture {
+                let dim = texture.size_vec2();
+                let rect = egui::Rect::from_center_size(r.center(), dim * (90. / dim.max_elem()));
+                egui::Image::new(texture)
+                    .corner_radius(8)
+                    .paint_at(ui, rect);
+                response.on_hover_text(path_name(path));
+            }
+        } else if let Some(error) = &self.error {
+            super::panel_ui::glyph(
+                ui,
+                r.shrink(30.),
+                Glyph::Image,
+                ui.visuals().weak_text_color(),
+            );
+            response.on_hover_text(error);
+        } else {
+            egui::Spinner::new().paint_at(ui, r.shrink(35.));
+        }
+    }
 }
 impl Batch {
     pub(super) fn start(&mut self, ctx: &egui::Context, folder: PathBuf) {
@@ -111,12 +191,13 @@ impl Batch {
         let paths = self.paths.clone();
         let cancel = self.cancel.clone();
         std::thread::spawn(move || {
+            let mut names = std::collections::HashMap::new();
             for path in paths {
                 if cancel.load(Ordering::Relaxed) {
                     break;
                 }
                 let result = plan
-                    .single(&path, &folder)
+                    .single(&path, &folder, &mut names)
                     .map_err(|e| format!("{} · {e}", path_name(&path)));
                 if tx.send(Progress::File(result)).is_err() {
                     return;
@@ -135,6 +216,37 @@ impl Batch {
             self.paths.len()
         ));
         ui.weak(tr("Uses saved originals. Existing files are skipped."));
+        ui.separator();
+        ui.horizontal(|ui| {
+            self.preview.show(ui, &self.paths[0], self.plan.look);
+            ui.vertical(|ui| {
+                ui.strong(tr("Batch filters"));
+                egui::ComboBox::from_id_salt("batch-look")
+                    .width(226.)
+                    .selected_text(&self.choices[self.choice].0)
+                    .truncate()
+                    .show_ui(ui, |ui| {
+                        for (idx, (label, _)) in self.choices.iter().enumerate() {
+                            ui.selectable_value(&mut self.choice, idx, label);
+                        }
+                    });
+                ui.add_enabled_ui(self.choice != 0, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(tr("Strength"));
+                        crate::theme::adjustment_slider(
+                            ui,
+                            egui::Slider::new(&mut self.strength, 0..=100).suffix("%"),
+                            104.,
+                        );
+                    });
+                });
+            });
+        });
+        let look = self.choices[self.choice].1.at_strength(self.strength);
+        if look != self.plan.look {
+            self.plan.look = look;
+            ui.ctx().request_repaint();
+        }
         ui.separator();
         ui.horizontal_wrapped(|ui| {
             for (edge, label) in [(0, "Original"), (1280, "Email"), (2048, "Social media")] {
@@ -165,7 +277,7 @@ impl Batch {
                 }
             }
         });
-        settings(ui, &mut self.plan.sharing);
+        settings(ui, &mut self.plan.sharing, true);
     }
 }
 
@@ -181,6 +293,9 @@ impl Viewer {
                 .map(|e| e.path.clone())
                 .collect();
         }
+        self.batch_from(paths, selection);
+    }
+    pub(super) fn batch_from(&mut self, paths: Vec<PathBuf>, selection: bool) {
         if paths.is_empty() {
             self.report(Err(tr("No matching images").to_owned()));
             return;
@@ -188,10 +303,15 @@ impl Viewer {
         self.batch = Some(Batch {
             paths,
             selection,
+            choice: 0,
+            strength: 100,
+            choices: Adjustments::export_choices(),
+            preview: Default::default(),
             plan: Plan {
                 edge: 2048,
                 format: "jpg",
                 sharing: Sharing::default(),
+                look: Default::default(),
             },
             cancel: Default::default(),
             events: None,
@@ -293,6 +413,83 @@ mod tests {
     use image::{Rgba, RgbaImage};
 
     #[test]
+    fn selection_and_batch_controls_fit_compact_windows_in_every_language() {
+        use crate::i18n::Language;
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let photos = ["a.png", "b.png"].map(|name| {
+            let path = dir.path().join(name);
+            RgbaImage::new(64, 42).save(&path).unwrap();
+            path
+        });
+        v.entries = photos
+            .iter()
+            .cloned()
+            .map(crate::work::Entry::selected)
+            .collect();
+        v.toggle_grid();
+        v.tools
+            .grid
+            .as_mut()
+            .unwrap()
+            .selection
+            .indices
+            .extend([0, 1]);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(680., 420.));
+        for &language in Language::ALL {
+            language.activate();
+            for dark in [false, true] {
+                ctx.set_visuals(if dark {
+                    egui::Visuals::dark()
+                } else {
+                    egui::Visuals::light()
+                });
+                let run = |v: &mut Viewer| {
+                    let _ = ctx.run(
+                        egui::RawInput {
+                            screen_rect: Some(screen),
+                            ..Default::default()
+                        },
+                        |ctx| {
+                            v.workspace(ctx);
+                            v.show_batch(ctx);
+                        },
+                    );
+                };
+                for _ in 0..3 {
+                    run(&mut v);
+                }
+                let bar = ctx.memory(|m| m.area_rect(egui::Id::new("grid-actions")).unwrap());
+                assert!(
+                    screen.expand(1.).contains_rect(bar),
+                    "{language:?} grid {bar:?}"
+                );
+                v.batch_from(photos.to_vec(), true);
+                let batch = v.batch.as_mut().unwrap();
+                batch.choice = 2;
+                batch.strength = 40;
+                batch.preview.pixels = Some(RgbaImage::new(86, 42));
+                for _ in 0..3 {
+                    run(&mut v);
+                }
+                let batch = v.batch.take().unwrap();
+                assert_eq!(batch.plan.look, batch.choices[2].1.at_strength(40));
+                assert_eq!(batch.preview.texture.unwrap().0, batch.plan.look);
+                let dialog = ctx.memory(|m| m.area_rect(egui::Id::new("batch")).unwrap());
+                assert!(
+                    screen.expand(1.).contains_rect(dialog),
+                    "{language:?} export {dialog:?}"
+                );
+            }
+        }
+        Language::English.activate();
+    }
+
+    #[test]
     fn target_size_is_a_real_ceiling_and_does_not_modify_input() {
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("original.png");
@@ -320,6 +517,38 @@ mod tests {
         assert_eq!(Sharing::preset(1280, (150, 440)), Size::Original);
     }
     #[test]
+    fn batch_uses_the_same_recipe_preserves_alpha_and_handles_matching_names() {
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let choices = Adjustments::export_choices();
+        assert_eq!(choices.len(), 18);
+        assert_eq!(choices[0].1, Adjustments::default());
+        let look = Adjustments::filters()[6].1.at_strength(63);
+        assert!(choices.iter().any(|(_, a)| a.at_strength(63) == look));
+        let plan = Plan {
+            edge: 0,
+            format: "png",
+            sharing: Sharing::default(),
+            look,
+        };
+        let mut names = Default::default();
+        for (i, dir) in [first, second].iter().enumerate() {
+            let source = dir.path().join("image.png");
+            let input = RgbaImage::from_pixel(32, 19, Rgba([12, 199, 120 + i as u8, 155]));
+            input.save(&source).unwrap();
+            let bytes = std::fs::read(&source).unwrap();
+            plan.single(&source, out.path(), &mut names).unwrap();
+            let target = out.path().join(["image copy.png", "image copy 2.png"][i]);
+            let result = decode::decode(&target).unwrap();
+            assert_ne!(input, result.pixels);
+            assert_eq!(look.render(&input), result.pixels);
+            assert_eq!(result.pixels.get_pixel(1, 1)[3], 155);
+            assert_eq!(std::fs::read(&source).unwrap(), bytes);
+        }
+    }
+
+    #[test]
     fn batch_downsizes_and_never_overwrites() {
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("a.png");
@@ -328,10 +557,15 @@ mod tests {
             edge: 120,
             format: "webp",
             sharing: Sharing::default(),
+            look: Default::default(),
         };
-        plan.single(&src, dir.path()).unwrap();
+        plan.single(&src, dir.path(), &mut Default::default())
+            .unwrap();
         let dst = dir.path().join("a copy.webp");
         assert_eq!(image::image_dimensions(&dst).unwrap(), (60, 120));
-        assert!(plan.single(&src, dir.path()).is_err());
+        assert!(
+            plan.single(&src, dir.path(), &mut Default::default())
+                .is_err()
+        );
     }
 }

@@ -66,7 +66,7 @@ impl Viewer {
     }
     pub(super) fn end_review(&mut self) {
         let refilter = self.tools.review.active
-            && self.browse.scope.filter.picks
+            && (self.browse.scope.filter.picks || self.browse.scope.all_picks)
             && !self.tools.review.history.is_empty();
         let r = &mut self.tools.review;
         r.active = false;

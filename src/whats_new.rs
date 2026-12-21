@@ -15,10 +15,10 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const TITLE: &str = "What’s new";
 const LANGUAGES: &str = "Choose from 17 languages";
 const HIGHLIGHTS: [(Glyph, &str); 4] = [
-    (Glyph::Grid, "Create collages with 2–9 photos"),
-    (Glyph::Color, "12 layouts and 8 themes"),
-    (Glyph::Enhance, "7 new photo filters"),
-    (Glyph::Crop, "Crop to 4:5 or 9:16"),
+    (Glyph::Grid, "Select multiple photos"),
+    (Glyph::Check, "All Picks"),
+    (Glyph::Paste, "Paste image"),
+    (Glyph::Color, "Batch filters"),
 ];
 
 #[derive(Default)]

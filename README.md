@@ -2,6 +2,15 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
+## What’s new in Seyir 3.2.0 (build 39)
+
+- In **Quick Grid** (**G**), **⌘-click** on Mac or **Ctrl-click** on Windows to toggle photos. **Shift-click** selects a range. Drag a rectangle, use **Select** on touch screens, or press **⌘A / Ctrl+A** to select all visible results. **Esc** clears the selection first.
+- The selection bar offers **Compare** for two photos, **Collage** for two to nine, and **Batch export…**, **Pick**, **Copy**, **Move**, **Rename** and **Move to Trash** for the group. Renaming previews the numbered names before you confirm. Archive members can be copied out. The archive stays read-only.
+- In the folder browser, **All Picks** brings together marked photos from different folders and archives. Browse, play a slideshow, or use Quick Grid to work on a subset. Offline photos keep their marks and reappear after reconnecting and refreshing.
+- **Edit → Paste image** (**⌘V / Ctrl+V**) opens a clipboard image for editing. It stays in memory until you save a copy. Changing images or quitting prompts you to save.
+- **Batch export…** previews filters, Light & Color presets and your saved looks on the first image. Choose the strength, output size and format. Export reads saved originals and skips existing output files.
+- Floating panels remember their placement. Gallery previews have rounded corners and use more detail on high-resolution screens within the existing memory limit.
+
 ## What’s new in Seyir 3.1.0 (build 38)
 
 - Press **G** for Quick Grid and **P** to pick 2–9 photos. Choose **Create Collage…** in the grid or **File → Picks → Create Collage…**. With no Picks in the list, Seyir uses a multi-file selection or opens a photo chooser. It reads the saved photos, including images in ZIP and CBZ archives. Save any edits you want to include first.

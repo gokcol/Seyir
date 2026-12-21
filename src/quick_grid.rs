@@ -7,8 +7,14 @@ use eframe::egui::{self, Key, Rect};
 use std::path::PathBuf;
 use unicode_normalization::UnicodeNormalization;
 
+#[path = "selection_actions.rs"]
+mod actions;
+use actions::Action;
+
 pub(super) struct Grid {
-    scope: Scope,
+    pub(super) selection: gallery::Selection,
+    pub(super) scope: Scope,
+    selection_state: Option<(bool, bool)>,
     sort: Sort,
     pub(super) scale: f32,
     focus: bool,
@@ -29,6 +35,7 @@ impl Grid {
                 .collect()
         });
         self.cursor = None;
+        self.selection.clear();
         self.focus = true;
     }
 
@@ -102,6 +109,8 @@ impl Viewer {
         }
         self.end_review();
         self.tools.grid = Some(Grid {
+            selection: Default::default(),
+            selection_state: None,
             scope: self.browse.scope.clone(),
             sort: self.sort,
             scale: (self.thumbnail_size.scale() * 1.35).clamp(1., 2.3),
@@ -129,6 +138,7 @@ impl Viewer {
         let mut pick = None;
         let mut filter = false;
         let mut collage = false;
+        let mut action = None;
         let mut missing = Vec::new();
         let enabled =
             !self.image_dialog_open() && !self.settings_open && !egui::Popup::is_any_open(ctx);
@@ -179,20 +189,26 @@ impl Viewer {
                     {
                         filter = true;
                     }
-                    if ui
-                        .add(
-                            ActionButton::new(Glyph::Check, "Picks")
-                                .toggle(self.browse.scope.filter.picks),
-                        )
-                        .clicked()
+                    if !self.browse.scope.all_picks
+                        && ui
+                            .add(
+                                ActionButton::new(Glyph::Check, "Picks")
+                                    .toggle(self.browse.scope.filter.picks),
+                            )
+                            .clicked()
                     {
                         self.browse.scope.filter.picks ^= true;
                         refresh = true;
                     }
                     if self.browse.scope.active()
+                        && (!self.browse.scope.all_picks
+                            || self.browse.scope.filter != Default::default())
                         && ui.add(ActionButton::new(Glyph::Grid, "Show All")).clicked()
                     {
-                        self.browse.scope = Scope::default();
+                        self.browse.scope = Scope {
+                            all_picks: self.browse.scope.all_picks,
+                            ..Default::default()
+                        };
                         refresh = true;
                     }
                     if ui
@@ -234,26 +250,53 @@ impl Viewer {
                         self.browse.picks.contains(&entries[grid.index(i)].path)
                     });
                     let available = enabled && focused.is_some();
-                    pick_clicked = ui
+                    if ui
                         .add_enabled(
                             available,
-                            ActionButton::new(Glyph::Check, "Pick")
-                                .key("P")
-                                .toggle(picked),
+                            ActionButton::new(Glyph::Grid, "Select").toggle(grid.selection.mode),
                         )
-                        .clicked();
-                    peek = ui
-                        .add_enabled(
-                            available,
-                            ActionButton::new(Glyph::Eye, "Hold to preview").key(tr("Space")),
-                        )
-                        .is_pointer_button_down_on();
-                    collage = ui
-                        .add_enabled(
-                            enabled,
-                            ActionButton::new(Glyph::Grid, super::collage::CREATE),
-                        )
-                        .clicked();
+                        .clicked()
+                    {
+                        if grid.selection.mode {
+                            grid.selection.clear();
+                        } else {
+                            grid.selection.mode = true;
+                        }
+                    }
+                    if grid.selection.indices.is_empty() && !grid.selection.mode {
+                        pick_clicked = ui
+                            .add_enabled(
+                                available,
+                                ActionButton::new(Glyph::Check, "Pick")
+                                    .key("P")
+                                    .toggle(picked),
+                            )
+                            .clicked();
+                        peek = ui
+                            .add_enabled(
+                                available,
+                                ActionButton::new(Glyph::Eye, "Hold to preview").key(tr("Space")),
+                            )
+                            .is_pointer_button_down_on();
+                        collage = ui
+                            .add_enabled(
+                                enabled,
+                                ActionButton::new(Glyph::Grid, super::collage::CREATE),
+                            )
+                            .clicked();
+                    } else {
+                        ui.strong(format!(
+                            "{} · {}",
+                            tr("Selection"),
+                            grid.selection.indices.len()
+                        ));
+                        if ui
+                            .add_enabled(available, ActionButton::new(Glyph::Check, "Select all"))
+                            .clicked()
+                        {
+                            grid.selection.select_all(count);
+                        }
+                    }
                     if let Some(error) = &grid.error {
                         ui.colored_label(ui.visuals().error_fg_color, error);
                     }
@@ -273,6 +316,10 @@ impl Viewer {
                                 i.focused && i.key_down(Key::Space) && i.modifiers.is_none()
                             })));
                 if can_key {
+                    if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::A)) {
+                        grid.selection.select_all(count);
+                        grid.selection.anchor = Some(index);
+                    }
                     let cols = gallery::columns(ui, grid.scale);
                     let new = if tapped(ctx, Key::ArrowRight) {
                         index + 1
@@ -302,7 +349,7 @@ impl Viewer {
                     gallery::Sheet {
                         entries,
                         indices: grid.matches.as_deref(),
-                        quick: true,
+                        quick: Some(&mut grid.selection),
                     },
                     Some(file),
                     &self.thumbnails,
@@ -313,13 +360,38 @@ impl Viewer {
                     std::mem::take(&mut grid.focus).then_some(index),
                     grid.scale,
                 );
-                if pick_clicked || (can_key && tapped(ctx, Key::P)) {
+                if enabled && !peek && !grid.selection.indices.is_empty() {
+                    // Selecting a whole album must not rescan it on every hover or scroll.
+                    if grid.selection.changed || grid.selection_state.is_none() {
+                        let selected = || {
+                            grid.selection
+                                .indices
+                                .iter()
+                                .map(|&i| &entries[grid.index(i)])
+                        };
+                        let all_picked =
+                            selected().all(|entry| self.browse.picks.contains(&entry.path));
+                        let files = selected().all(|entry| !entry.archive_member);
+                        grid.selection_state = Some((all_picked, files));
+                        grid.selection.changed = false;
+                    }
+                    if let Some((all_picked, files)) = grid.selection_state {
+                        action = grid.bar(ctx, all_picked, files);
+                    }
+                }
+                if can_key && tapped(ctx, Key::P) && !grid.selection.indices.is_empty() {
+                    action = Some(Action::Mark);
+                } else if pick_clicked || (can_key && tapped(ctx, Key::P)) {
                     pick = Some((file.clone(), index));
                 } else if enter || (can_key && tapped(ctx, Key::Enter)) {
                     choice = Some((file.clone(), out.origin.unwrap_or(area)));
-                } else if !peek {
+                } else if enabled && !peek {
                     pick = out.toggle_pick;
-                    if let Some((path, false)) = out.selected {
+                    if let Some(i) = out.clicked_index
+                        && grid.selection.click(i, index, ctx.input(|i| i.modifiers))
+                    {
+                        grid.cursor = Some(i);
+                    } else if let Some((path, false)) = out.selected {
                         choice = Some((path, out.origin.unwrap_or(area)))
                     }
                 }
@@ -331,6 +403,10 @@ impl Viewer {
                 }
                 missing = out.missing;
             });
+        let paths = action.map(|command| match command {
+            Action::Clear => Vec::new(),
+            _ => grid.paths(entries),
+        });
         if filter {
             self.start_filter();
         }
@@ -343,10 +419,13 @@ impl Viewer {
             {
                 Ok(()) => {
                     grid.error = None;
+                    grid.selection.changed = true;
+                    #[cfg(mac_app_store)]
+                    self.remember_picks(std::slice::from_ref(&path), !remove);
                     self.tools.review.rejects.remove(&path);
                     self.update_pick_state();
                     grid.cursor = Some(index);
-                    if self.browse.scope.filter.picks {
+                    if self.browse.scope.filter.picks || self.browse.scope.all_picks {
                         refresh = true;
                     }
                 }
@@ -354,7 +433,9 @@ impl Viewer {
             }
         }
         self.tools.grid = Some(grid);
-        if collage {
+        if let (Some(action), Some(paths)) = (action, paths) {
+            self.selection_action(ctx, action, paths);
+        } else if collage {
             self.open_collage(ctx);
         } else if close {
             self.toggle_grid();
@@ -373,7 +454,29 @@ impl Grid {
     pub(super) fn update_entries(&mut self, old: &[Entry], new: &[Entry]) {
         let cursor = self.cursor;
         let selected = cursor.and_then(|i| old.get(self.index(i)));
+        let marked: std::collections::HashSet<_> = self
+            .selection
+            .indices
+            .iter()
+            .filter_map(|&i| old.get(self.index(i)).map(|e| &e.path))
+            .collect();
+        let anchor = self
+            .selection
+            .anchor
+            .and_then(|i| old.get(self.index(i)).map(|e| &e.path));
+        let mode = self.selection.mode;
         self.filter(new);
+        self.selection.mode = mode;
+        let len = self.matches.as_ref().map_or(new.len(), Vec::len);
+        for i in 0..len {
+            let path = &new[self.index(i)].path;
+            if marked.contains(path) {
+                self.selection.indices.insert(i);
+            }
+            if Some(path) == anchor {
+                self.selection.anchor = Some(i);
+            }
+        }
         let count = self.matches.as_ref().map_or(new.len(), Vec::len);
         if let Some(i) = cursor
             && count > 0
@@ -403,7 +506,16 @@ mod tests {
             .to_vec()
     }
     fn frame(ctx: &egui::Context, v: &mut Viewer, events: Vec<egui::Event>) -> egui::FullOutput {
+        let modifiers = events
+            .iter()
+            .find_map(|event| match event {
+                egui::Event::PointerButton { modifiers, .. }
+                | egui::Event::Key { modifiers, .. } => Some(*modifiers),
+                _ => None,
+            })
+            .unwrap_or_default();
         let input = egui::RawInput {
+            modifiers,
             events,
             screen_rect: Some(Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -417,6 +529,141 @@ mod tests {
             }
             v.workspace(ctx)
         })
+    }
+    fn position(out: &egui::FullOutput, label: &str) -> egui::Pos2 {
+        out.shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == label => {
+                    Some(t.pos + t.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing grid label {label}"))
+    }
+    fn click(ctx: &egui::Context, v: &mut Viewer, pos: egui::Pos2, modifiers: egui::Modifiers) {
+        for pressed in [true, false] {
+            frame(
+                ctx,
+                v,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers,
+                    },
+                ],
+            );
+        }
+    }
+    #[test]
+    fn multi_select_click_range_drag_filter_and_escape() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let files = ["a.png", "b.png", "c.png", "d.png"].map(|name| {
+            let path = dir.path().join(name);
+            image::RgbaImage::new(10, 10).save(&path).unwrap();
+            path
+        });
+        v.entries = files.iter().cloned().map(Entry::selected).collect();
+        v.toggle_grid();
+        let selected = |v: &Viewer| v.tools.grid.as_ref().unwrap().paths(&v.entries);
+        frame(&ctx, &mut v, vec![]);
+        let view = frame(&ctx, &mut v, vec![]);
+        let b = position(&view, "b.png");
+        let c = position(&view, "c.png");
+        click(&ctx, &mut v, b, egui::Modifiers::COMMAND);
+        assert_eq!(selected(&v), files[1..2]);
+        click(
+            &ctx,
+            &mut v,
+            position(&view, "d.png"),
+            egui::Modifiers::SHIFT,
+        );
+        assert_eq!(selected(&v), files[1..]);
+        click(&ctx, &mut v, c, egui::Modifiers::CTRL);
+        assert_eq!(selected(&v), [files[1].clone(), files[3].clone()]);
+        frame(&ctx, &mut v, key(Key::P, egui::Modifiers::NONE));
+        assert_eq!(v.picked_files(), selected(&v));
+        frame(&ctx, &mut v, key(Key::Escape, egui::Modifiers::NONE));
+        assert!(selected(&v).is_empty());
+        let pointer = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(
+            &ctx,
+            &mut v,
+            vec![egui::Event::PointerMoved(b), pointer(b, true)],
+        );
+        frame(&ctx, &mut v, vec![egui::Event::PointerMoved(c)]);
+        frame(&ctx, &mut v, vec![pointer(c, false)]);
+        assert_eq!(selected(&v), files[1..3]);
+        let grid = v.tools.grid.as_mut().unwrap();
+        let updated: Vec<_> = files.iter().rev().cloned().map(Entry::selected).collect();
+        grid.update_entries(&v.entries, &updated);
+        assert_eq!(grid.paths(&updated), [files[2].clone(), files[1].clone()]);
+        grid.query = "b.".into();
+        grid.filter(&v.entries);
+        assert!(grid.selection.indices.is_empty());
+        frame(&ctx, &mut v, key(Key::A, egui::Modifiers::COMMAND));
+        assert_eq!(selected(&v), files[1..2]);
+        frame(&ctx, &mut v, key(Key::Escape, egui::Modifiers::NONE));
+        frame(&ctx, &mut v, key(Key::Escape, egui::Modifiers::NONE));
+        assert!(v.tools.grid.is_none());
+        assert_eq!(v.picked_files().len(), 2);
+    }
+
+    #[test]
+    fn action_bar_compares_exactly_the_two_selected_photos() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let files = ["one.png", "two.png", "three.png"].map(|name| {
+            let path = dir.path().join(name);
+            image::RgbaImage::new(10, 10).save(&path).unwrap();
+            path
+        });
+        v.folder = Some(dir.path().to_owned());
+        v.entries = files.iter().cloned().map(Entry::selected).collect();
+        v.toggle_grid();
+        v.tools
+            .grid
+            .as_mut()
+            .unwrap()
+            .selection
+            .indices
+            .extend([0, 2]);
+        for _ in 0..3 {
+            frame(&ctx, &mut v, vec![]);
+        }
+        let out = frame(&ctx, &mut v, vec![]);
+        click(
+            &ctx,
+            &mut v,
+            position(&out, tr("Compare")),
+            egui::Modifiers::NONE,
+        );
+        assert!(v.tools.grid.is_none());
+        let before = Instant::now();
+        while v.loading {
+            v.receive(&ctx);
+            assert!(before.elapsed() < Duration::from_secs(4));
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(v.reference.as_ref().unwrap().name, "one.png");
+        assert_eq!(v.file.as_ref(), Some(&files[2]));
     }
     #[test]
     fn folder_changes_preserve_grid_selection_and_cancel_only_rescans_for_a_changed_view() {
@@ -496,11 +743,7 @@ mod tests {
         let out = frame(&ctx, &mut v, vec![]);
         assert!(v.thumbnails.edge > 128);
         for id in textures {
-            assert!(
-                out.shapes
-                    .iter()
-                    .any(|s| matches!(&s.shape, egui::Shape::Mesh(m) if m.texture_id == id))
-            );
+            assert!(out.shapes.iter().any(|s| s.shape.texture_id() == id));
         }
         assert_eq!(v.thumbnails.pending, [Some(large.clone()), None]);
         // A failed upgrade should leave the working thumbnail in place.

@@ -188,6 +188,7 @@ pub(crate) fn scan(path: &Path) -> Result<Vec<Entry>, String> {
             .iter()
             .map(|(key, &index)| {
                 let mut entry = Entry::selected(path.join(key));
+                entry.archive_member = true;
                 entry.modified = c
                     .zip
                     .by_index_data(index)
@@ -285,6 +286,22 @@ mod tests {
         assert!(info.editable.is_none());
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
         assert!(!photo.exists());
+        let copies = tempfile::tempdir().unwrap();
+        let copy = crate::file_ops::Transfer::Copy
+            .to_folder(photo, copies.path())
+            .unwrap();
+        assert_eq!(fs::read(copy).unwrap(), *image.get_ref());
+        assert!(
+            crate::file_ops::Transfer::Copy
+                .to_folder(photo, copies.path())
+                .is_err()
+        );
+        assert!(
+            crate::file_ops::Transfer::Move
+                .to_folder(photo, copies.path())
+                .is_err()
+        );
+        assert_eq!(read(photo).unwrap(), *image.get_ref());
     }
 
     #[test]

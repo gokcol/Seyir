@@ -44,6 +44,13 @@ impl Places {
         });
     }
 
+    pub(super) fn forget_group(
+        &mut self,
+        changes: &std::collections::HashMap<PathBuf, Option<PathBuf>>,
+    ) {
+        self.update(|paths| paths.retain(|p| !changes.contains_key(p)));
+    }
+
     pub(super) fn forget(&mut self, path: &Path) {
         self.update(|paths| paths.retain(|p| p != path));
     }

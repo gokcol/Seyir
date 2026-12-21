@@ -98,16 +98,33 @@ impl Filter {
 }
 #[derive(Clone, Default, PartialEq, Eq)]
 pub(super) struct Scope {
+    pub(super) all_picks: bool,
     pub(super) selection: Option<Arc<Vec<PathBuf>>>,
     pub(super) filter: Filter,
 }
 
 impl Scope {
+    pub(super) fn remap_selection(
+        &mut self,
+        changes: &std::collections::HashMap<PathBuf, Option<PathBuf>>,
+    ) {
+        // Missing members of an explicit list are filtered by scan. Keep the path
+        // so a Trash undo can bring it back in its original position.
+        if let Some(selection) = &mut self.selection {
+            for path in Arc::make_mut(selection) {
+                if let Some(Some(new)) = changes.get(path) {
+                    path.clone_from(new);
+                }
+            }
+        }
+    }
     pub(super) fn active(&self) -> bool {
-        self.selection.is_some() || self.filter != Filter::default()
+        self.all_picks || self.selection.is_some() || self.filter != Filter::default()
     }
     pub(super) fn label(&self) -> &'static str {
-        if self.filter.picks {
+        if self.all_picks {
+            "All Picks"
+        } else if self.filter.picks {
             "Picks"
         } else if self.filter != Filter::default() {
             "Filter"
@@ -122,12 +139,50 @@ impl Scope {
         picks: &HashSet<PathBuf>,
         cancelled: impl Fn() -> bool,
     ) -> Result<Vec<Entry>, String> {
-        let mut entries = if let Some(selected) = &self.selection {
+        let mut entries = if self.all_picks {
+            // The saved set can span volumes. Resolve availability on the scan worker,
+            // retaining offline marks so reconnecting a drive brings them back.
+            let mut paths: Vec<_> = picks.iter().collect();
+            paths.sort_unstable();
+            let mut items = Vec::new();
+            for p in paths {
+                if cancelled() {
+                    return Ok(Vec::new());
+                }
+                let mut entry = Entry::selected(p.clone());
+                if let Some(archive) = crate::archive::parent(p) {
+                    entry.archive_member = true;
+                    if crate::archive::byte_len(p).is_none() {
+                        continue;
+                    }
+                    entry.modified = archive.metadata().and_then(|m| m.modified()).ok();
+                } else {
+                    let Ok(meta) = p.metadata() else { continue };
+                    if !meta.is_file() {
+                        continue;
+                    }
+                    entry.modified = meta.modified().ok();
+                }
+                items.push(entry);
+            }
+            if sort == work::Sort::Taken {
+                work::read_dates(&mut items, &cancelled);
+            }
+            work::sort_entries(&mut items, sort);
+            items
+        } else if let Some(selected) = &self.selection {
             selected
                 .iter()
                 .take_while(|_| !cancelled())
-                .filter(|p| crate::archive::source(p).is_file())
-                .map(|p| Entry::selected(p.clone()))
+                .filter_map(|p| {
+                    let source = crate::archive::source(p);
+                    if !source.is_file() {
+                        return None;
+                    }
+                    let mut entry = Entry::selected(p.clone());
+                    entry.archive_member = source != p;
+                    Some(entry)
+                })
                 .collect()
         } else {
             work::scan_folder(path, sort, &cancelled)?
@@ -185,6 +240,54 @@ impl Browse {
             ..Default::default()
         }
     }
+    pub(super) fn relocate_group(
+        &mut self,
+        changes: &std::collections::HashMap<PathBuf, Option<PathBuf>>,
+    ) -> std::io::Result<()> {
+        let remap = |paths: &mut Vec<PathBuf>| {
+            paths.retain_mut(|p| match changes.get(p) {
+                Some(Some(new)) => {
+                    p.clone_from(new);
+                    true
+                }
+                Some(None) => false,
+                None => true,
+            })
+        };
+        self.scope.remap_selection(changes);
+        let mut paths = self.picks.iter().cloned().collect();
+        remap(&mut paths);
+        self.picks = Arc::new(paths.into_iter().collect());
+        if let Some(store) = &self.store {
+            self.picks = Arc::new(
+                path_list::update(store, usize::MAX, remap)?
+                    .into_iter()
+                    .collect(),
+            );
+        }
+        Ok(())
+    }
+
+    pub(super) fn set_picks(&mut self, paths: &[PathBuf], pick: bool) -> std::io::Result<()> {
+        let selected: HashSet<_> = paths.iter().collect();
+        if let Some(store) = &self.store {
+            let updated = path_list::update(store, usize::MAX, |current| {
+                current.retain(|p| !selected.contains(p));
+                if pick {
+                    current.extend_from_slice(paths);
+                }
+            })?;
+            self.picks = Arc::new(updated.into_iter().collect());
+        } else {
+            let current = Arc::make_mut(&mut self.picks);
+            if pick {
+                current.extend(paths.iter().cloned());
+            } else {
+                current.retain(|p| !selected.contains(p));
+            }
+        }
+        Ok(())
+    }
     pub(super) fn update_pick(&mut self, old: &Path, new: Option<&Path>) -> std::io::Result<()> {
         if let Some(store) = &self.store {
             let paths = path_list::update(store, usize::MAX, |paths| {
@@ -220,6 +323,7 @@ impl Viewer {
     pub(super) fn watch_tick(&mut self, ctx: &egui::Context) {
         if self.folder.is_none()
             || self.browse.scope.selection.is_some()
+            || self.browse.scope.all_picks
             || (self.file.is_none() && !self.browser)
         {
             return;
@@ -287,7 +391,8 @@ impl Viewer {
             self.refresh_folder();
             return;
         }
-        if first == self.file || !self.guard_edits(Destination::Scope(scope.clone(), first.clone()))
+        if (first.is_some() && first == self.file)
+            || !self.guard_edits(Destination::Scope(scope.clone(), first.clone()))
         {
             self.apply_scope(scope, first);
         }
@@ -295,9 +400,30 @@ impl Viewer {
     pub(super) fn apply_scope(&mut self, scope: Scope, first: Option<PathBuf>) {
         self.end_review();
         self.tools.grid = None;
+        if self.browse.scope.all_picks != scope.all_picks {
+            self.entries.clear();
+            self.browse.has_picks = false;
+        }
         self.browse.scope = scope;
         self.reference = None;
-        if let Some(paths) = self.browse.scope.selection.as_ref() {
+        if self.browse.scope.all_picks {
+            self.favourites.showing_saved = false;
+            #[cfg(mac_app_store)]
+            for pick in self.browse.picks.iter() {
+                self.store.access.restore(pick);
+            }
+            if self.folder.is_none() {
+                self.folder = self
+                    .browse
+                    .picks
+                    .iter()
+                    .filter_map(|p| p.parent())
+                    .min()
+                    .map(Path::to_path_buf);
+            }
+            self.preview_folder_image = self.file.is_none();
+            self.focus_folder_file = true;
+        } else if let Some(paths) = self.browse.scope.selection.as_ref() {
             self.folder = paths.first().and_then(|p| p.parent()).map(Path::to_owned);
             if first.is_some() {
                 self.entries = paths.iter().cloned().map(Entry::selected).collect();
@@ -319,6 +445,19 @@ impl Viewer {
             self.load_file(path, TransitionStyle::Instant, true);
         }
     }
+    pub(super) fn open_all_picks(&mut self) {
+        if self.browse.picks.is_empty() && self.folder.is_none() {
+            self.report(Err(tr("No Picks yet").into()));
+            return;
+        }
+        self.request_scope(
+            Scope {
+                all_picks: true,
+                ..Default::default()
+            },
+            None,
+        );
+    }
     pub(super) fn clear_scope(&mut self) {
         self.apply_scope(Scope::default(), self.file.clone());
     }
@@ -334,11 +473,12 @@ impl Viewer {
         }
         // In Picks Only, unmarking the current photo can also navigate away.
         // Cancel must leave both the mark and the edit intact.
-        let next = if self.picked() && self.browse.scope.filter.picks {
-            self.neighbor(true).or_else(|| self.neighbor(false))
-        } else {
-            None
-        };
+        let next =
+            if self.picked() && (self.browse.scope.filter.picks || self.browse.scope.all_picks) {
+                self.neighbor(true).or_else(|| self.neighbor(false))
+            } else {
+                None
+            };
         if let Some(path) = &next
             && self.guard_edits(Destination::Unpick(path.clone()))
         {
@@ -355,10 +495,12 @@ impl Viewer {
             self.report(Err(error.to_string()));
             return;
         }
+        #[cfg(mac_app_store)]
+        self.remember_picks(std::slice::from_ref(&path), !remove);
         self.tools.review.rejects.remove(&path);
         self.update_pick_state();
         self.browse.note = Some((if remove { "Unpick" } else { "Picked" }, Instant::now()));
-        if self.browse.scope.filter.picks {
+        if self.browse.scope.filter.picks || self.browse.scope.all_picks {
             if let Some(next) = next {
                 self.load_file(next, TransitionStyle::Instant, true);
             } else if remove {
@@ -368,12 +510,28 @@ impl Viewer {
             self.refresh_folder();
         }
     }
+    #[cfg(mac_app_store)]
+    pub(super) fn remember_picks(&mut self, paths: &[PathBuf], adding: bool) {
+        if adding && !self.browse.private {
+            for path in paths {
+                self.store.access.record_image(crate::archive::source(path));
+            }
+        }
+        self.prune_access();
+    }
     pub(super) fn toggle_picks_only(&mut self) {
+        if self.browse.scope.all_picks {
+            self.clear_scope();
+            return;
+        }
         let mut scope = self.browse.scope.clone();
         scope.filter.picks = !scope.filter.picks;
         self.request_scope(scope, None);
     }
     pub(super) fn update_pick_state(&mut self) {
+        if let Some(grid) = &mut self.tools.grid {
+            grid.selection.changed = true;
+        }
         self.review_counts();
         self.browse.has_picks = !self.browse.picks.is_empty()
             && self
@@ -383,10 +541,6 @@ impl Viewer {
     }
     pub(super) fn can_copy_picks(&self) -> bool {
         self.browse.has_picks
-            && !self
-                .folder
-                .as_deref()
-                .is_some_and(crate::archive::is_archive)
     }
     pub(super) fn can_batch(&self) -> bool {
         self.browse.has_picks
@@ -428,7 +582,9 @@ impl Viewer {
                         ui.selectable_value(&mut filter.shape, shape, tr(shape.label()));
                     }
                 });
-                ui.checkbox(&mut filter.picks, tr("Show Picks Only"));
+                if !self.browse.scope.all_picks {
+                    ui.checkbox(&mut filter.picks, tr("Show Picks Only"));
+                }
                 ui.collapsing(tr("Advanced search"), |ui| {
                     ui.horizontal(|ui| {
                         ui.add(
@@ -516,7 +672,7 @@ impl Viewer {
                 ui,
                 Icon::OpenImage,
                 if self.picked() { "Unpick" } else { "Pick" },
-                self.picture.is_some(),
+                self.picture.is_some() && self.file.is_some(),
                 "P",
             ) {
                 self.toggle_pick();
@@ -524,7 +680,7 @@ impl Viewer {
             if menu_item(
                 ui,
                 Icon::OpenFolder,
-                if self.browse.scope.filter.picks {
+                if self.browse.scope.filter.picks || self.browse.scope.all_picks {
                     "Show All"
                 } else {
                     "Show Picks Only"
@@ -533,6 +689,15 @@ impl Viewer {
                 "",
             ) {
                 self.toggle_picks_only();
+            }
+            if menu_item(
+                ui,
+                Icon::OpenFolder,
+                "All Picks",
+                !self.browse.picks.is_empty(),
+                "",
+            ) {
+                self.open_all_picks();
             }
             if menu_item(ui, Icon::Copy, "Copy Picks to…", self.can_copy_picks(), "") {
                 self.start_copy_picks();
@@ -738,6 +903,56 @@ mod tests {
         assert!(!v.error, "{}", v.status);
         assert_eq!(image::image_dimensions(copy).unwrap(), (18, 26));
         assert_eq!(std::fs::read(&archive).unwrap(), original);
+    }
+    #[test]
+    fn all_picks_keeps_offline_marks_and_navigates_across_folders() {
+        let root = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let store = Some(root.path().join("picks"));
+        let a = photo(root.path(), "photo1.png", 7, 12);
+        let b = photo(other.path(), "photo2.png", 8, 13);
+        let c = other.path().join("missing.png");
+        let mut browse = Browse::from_store(store.clone());
+        browse
+            .set_picks(&[b.clone(), c.clone(), a.clone()], true)
+            .unwrap();
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        v.sort = work::Sort::Name;
+        v.browse = Browse::from_store(store.clone());
+        v.folder = Some(root.path().to_owned());
+        v.open_all_picks();
+        let wait = |v: &mut Viewer, count: usize| {
+            let start = Instant::now();
+            while v.entries.len() != count || v.loading || v.picture.is_none() {
+                v.receive(&ctx);
+                assert!(start.elapsed() < Duration::from_secs(4), "{}", v.status);
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        };
+        wait(&mut v, 2);
+        assert!(v.browse.picks.contains(&c));
+        assert_eq!(v.picked_files(), [a.clone(), b.clone()]);
+        assert_eq!(v.image_position(), Some((1, 2)));
+        assert!(v.can_copy_picks() && v.can_batch());
+        v.start_slideshow(&ctx);
+        assert!(v.slideshow.is_some());
+        v.navigate(true);
+        wait(&mut v, 2);
+        v.stop_slideshow(&ctx);
+        assert_eq!(v.file, Some(b.clone()));
+        assert!(v.browse.scope.all_picks);
+        v.open_batch();
+        assert!(v.batch.take().is_some());
+        v.toggle_pick();
+        wait(&mut v, 1);
+        assert_eq!(v.file, Some(a.clone()));
+        assert_eq!(*Browse::from_store(store).picks, HashSet::from([a, c]));
+        v.clear_scope();
+        assert!(!v.browse.scope.active());
     }
     #[test]
     fn picks_merge_across_windows_and_survive_rename() {

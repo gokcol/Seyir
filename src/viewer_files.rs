@@ -11,6 +11,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[path = "group_files.rs"]
+mod group;
+
 struct Rename {
     path: PathBuf,
     stem: String,
@@ -24,20 +27,26 @@ pub(super) struct Controls {
     batch: Option<Vec<PathBuf>>,
     busy: bool,
     error: Option<String>,
-    undo: Vec<Trashed>,
+    undo: Vec<Vec<Trashed>>,
+    group: Option<group::Prompt>,
     notice: Option<Instant>,
 }
 
 impl Controls {
     pub(super) fn modal_open(&self) -> bool {
-        self.busy || self.destination.is_some() || self.rename.is_some() || self.error.is_some()
+        self.busy
+            || self.group.is_some()
+            || self.destination.is_some()
+            || self.rename.is_some()
+            || self.error.is_some()
     }
 }
 
 pub(super) enum Change {
     Relocated(PathBuf, PathBuf),
     Copied(PathBuf),
-    CopiedPicks(usize, Vec<String>),
+    Group(group::Group),
+    RestoredGroup(Vec<PathBuf>, Vec<Trashed>, Vec<String>),
     Duplicated { source: PathBuf, copy: PathBuf },
     Trashed(Trashed),
     Restored(PathBuf),
@@ -191,15 +200,7 @@ impl Viewer {
             return;
         };
         if let Some(paths) = self.file_controls.batch.take() {
-            self.run_file_operation(ctx, move || {
-                let mut errors = Vec::new();
-                for path in &paths {
-                    if let Err(e) = Transfer::Copy.to_folder(path, &folder) {
-                        errors.push(format!("{} · {e}", path_name(path)));
-                    }
-                }
-                Ok(Change::CopiedPicks(paths.len() - errors.len(), errors))
-            });
+            self.transfer_group(ctx, paths, action, folder);
             return;
         }
         self.run_file_operation(ctx, move || {
@@ -225,7 +226,7 @@ impl Viewer {
                     ui.disable();
                 }
                 if let Some(paths) = &self.file_controls.batch {
-                    ui.heading(format!("{} · {}", tr("Copy Picks to…"), paths.len()));
+                    ui.heading(format!("{} · {}", tr(action.label()), paths.len()));
                 } else {
                     ui.heading(tr(action.label()));
                     ui.add(egui::Label::new(path_name(source)).truncate())
@@ -298,10 +299,25 @@ impl Viewer {
     }
 
     fn undo_trash(&mut self, ctx: &egui::Context) {
-        if let Some(item) = self.file_controls.undo.last().cloned() {
+        if let Some(mut items) = self.file_controls.undo.last().cloned() {
             self.run_file_operation(ctx, move || {
-                item.restore()?;
-                Ok(Change::Restored(item.original))
+                if items.len() == 1 {
+                    let item = items.pop().unwrap();
+                    item.restore()?;
+                    return Ok(Change::Restored(item.original));
+                }
+                let mut restored = Vec::new();
+                let mut failed = Vec::new();
+                let mut errors = Vec::new();
+                for item in items {
+                    if let Err(e) = item.restore() {
+                        errors.push(format!("{} · {e}", item.original.display()));
+                        failed.push(item);
+                    } else {
+                        restored.push(item.original);
+                    }
+                }
+                Ok(Change::RestoredGroup(restored, failed, errors))
             });
         }
     }
@@ -317,12 +333,25 @@ impl Viewer {
         };
         self.file_controls.destination = None;
         match change {
-            Change::CopiedPicks(count, errors) => {
-                let msg = format!("{} · {count}/{}", tr("Picks"), count + errors.len());
-                if let Some(first) = errors.first() {
-                    self.file_controls.error = Some(format!("{msg}\n{first}"));
+            Change::Group(group) => self.finish_group(group),
+            Change::RestoredGroup(paths, failed, mut errors) => {
+                self.file_controls.undo.pop();
+                self.file_controls.notice = None;
+                if !failed.is_empty() {
+                    self.file_controls.undo.push(failed);
                 }
-                self.report(Ok(msg));
+                let picked: Vec<_> = paths
+                    .into_iter()
+                    .filter(|p| self.browse.trash_picks.remove(p))
+                    .collect();
+                if !picked.is_empty()
+                    && let Err(e) = self.browse.set_picks(&picked, true)
+                {
+                    errors.push(e.to_string());
+                }
+                if !errors.is_empty() {
+                    self.file_controls.error = Some(errors.join("\n"));
+                }
                 self.refresh_folder();
             }
             Change::Copied(path) => {
@@ -366,12 +395,16 @@ impl Viewer {
                 if self.file.as_ref() == Some(&old) && self.picture.is_none() {
                     self.open_file(new.clone());
                 } else if self.file.as_ref() == Some(&old) {
-                    if changed_folder && let Some(folder) = new.parent() {
+                    if changed_folder
+                        && !self.browse.scope.all_picks
+                        && self.browse.scope.selection.is_none()
+                        && let Some(folder) = new.parent()
+                    {
                         self.index_folder(folder.to_owned());
                     }
                     self.retarget_loaded_image(&new);
                 }
-                if self.folder.as_deref() == old.parent() {
+                if self.browse.scope.active() || self.folder.as_deref() == old.parent() {
                     self.refresh_folder();
                 }
                 if changed_folder {
@@ -387,7 +420,7 @@ impl Viewer {
                     self.browse.trash_picks.insert(item.original.clone());
                 }
                 self.after_trashing(&item.original);
-                self.file_controls.undo.push(item);
+                self.file_controls.undo.push(vec![item]);
                 self.file_controls.notice = Some(Instant::now());
             }
             Change::Restored(path) => {
@@ -398,7 +431,9 @@ impl Viewer {
                 }
                 self.file_controls.undo.pop();
                 self.file_controls.notice = None;
-                self.open_file(path);
+                if self.tools.grid.is_none() && !self.browse.scope.active() {
+                    self.open_file(path);
+                }
                 self.refresh_folder();
             }
         }
@@ -436,24 +471,30 @@ impl Viewer {
         self.forget_file(path);
         if self.file.as_deref() == Some(path) {
             let next = self.neighbor(true).or_else(|| self.neighbor(false));
-            if let Some(next) = next {
-                self.load_file(next, super::TransitionStyle::Instant, true);
-            } else {
-                self.file = None;
-                self.picture = None;
-                self.clear_image_edits();
-                self.clear_info();
-                self.transition = None;
-                self.image_request = self.image_request.wrapping_add(1);
-                self.loading = false;
-                self.error = false;
-                self.status.clear();
-                self.preview_folder_image = true;
-            }
+            self.show_after_trash(next);
         }
-        if self.folder.as_deref() == path.parent() {
-            self.entries.retain(|entry| entry.path != path);
+        if self.folder.as_deref() == path.parent() || self.browse.scope.active() {
+            if self.tools.grid.is_none() {
+                self.entries.retain(|entry| entry.path != path);
+            }
             self.refresh_folder();
+        }
+    }
+
+    fn show_after_trash(&mut self, next: Option<PathBuf>) {
+        if let Some(next) = next {
+            self.load_file(next, super::TransitionStyle::Instant, true);
+        } else {
+            self.file = None;
+            self.picture = None;
+            self.clear_image_edits();
+            self.clear_info();
+            self.transition = None;
+            self.image_request = self.image_request.wrapping_add(1);
+            self.loading = false;
+            self.error = false;
+            self.status.clear();
+            self.preview_folder_image = true;
         }
     }
 
@@ -463,6 +504,8 @@ impl Viewer {
             egui::Modal::new("source-file-busy".into()).show(ctx, |ui| {
                 ui.spinner();
             });
+        } else if controls.group.is_some() {
+            self.group_prompt(ctx);
         } else if controls.destination.is_some() {
             self.destination_picker(ctx);
         } else if let Some(rename) = &mut controls.rename {
@@ -516,7 +559,11 @@ impl Viewer {
         } else if let Some(error) = &controls.error {
             let response = egui::Modal::new("source-file-error".into()).show(ctx, |ui| {
                 ui.set_max_width(320.);
-                ui.label(error);
+                egui::ScrollArea::vertical()
+                    .max_height(ctx.content_rect().height() * 0.55)
+                    .show(ui, |ui| {
+                        ui.label(error);
+                    });
                 if ui.add(ActionButton::new(Glyph::Close, "Close")).clicked() {
                     ui.close();
                 }
@@ -543,7 +590,11 @@ impl Viewer {
                                         egui::Label::new(format!(
                                             "{} · {}",
                                             tr("Moved to Trash"),
-                                            path_name(&item.original)
+                                            if item.len() == 1 {
+                                                path_name(&item[0].original)
+                                            } else {
+                                                item.len().to_string()
+                                            }
                                         ))
                                         .truncate(),
                                     );

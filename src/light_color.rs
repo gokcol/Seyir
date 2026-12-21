@@ -91,6 +91,23 @@ fn smooth(image: &RgbaImage, x: u32, y: u32, center: [u8; 3], strength: i32) -> 
 }
 
 impl Adjustments {
+    pub(super) fn export_choices() -> Vec<(String, Self)> {
+        let mut choices = vec![(crate::i18n::tr("Original").to_owned(), Self::default())];
+        choices.extend(
+            Self::filters()
+                .into_iter()
+                .chain(Self::presets())
+                .map(|(label, a)| (preset_label(label).to_owned(), a)),
+        );
+        choices.extend(
+            presets::Presets::load()
+                .entries
+                .into_iter()
+                .map(|(name, a)| (format!("★ {name}"), a)),
+        );
+        choices
+    }
+
     pub(super) fn presets() -> [(&'static str, Self); 10] {
         let base = Self::default();
         [

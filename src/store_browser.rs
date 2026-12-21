@@ -113,6 +113,7 @@ impl Viewer {
     }
 
     pub(super) fn prune_access(&mut self) {
+        self.store.access.protect_picks(&self.browse.picks);
         self.store
             .access
             .prune(self.favourites.folders(), self.recents.paths());

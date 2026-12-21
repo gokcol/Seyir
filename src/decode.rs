@@ -315,7 +315,7 @@ pub(crate) fn decoder_limits() -> Limits {
     limits
 }
 
-fn validate_dimensions(width: u32, height: u32) -> Result<(), String> {
+pub(crate) fn validate_dimensions(width: u32, height: u32) -> Result<(), String> {
     if width == 0
         || height == 0
         || width > MAX_SIDE
