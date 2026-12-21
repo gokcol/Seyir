@@ -133,13 +133,14 @@ impl Viewer {
                         chosen = Some(matches[find.selected].path.clone());
                     }
                     let height = 30.;
-                    let mut scroll = egui::ScrollArea::vertical().max_height(240.);
-                    if field.changed() || up || down {
-                        scroll = scroll.vertical_scroll_offset(
-                            (find.selected as f32 * (height + ui.spacing().item_spacing.y) - 100.)
-                                .max(0.),
-                        );
-                    }
+                    let scroll = crate::gallery::vertical_list(
+                        ui,
+                        "folder-find-results",
+                        (field.changed() || up || down).then_some(find.selected),
+                        height,
+                        ui.spacing().item_spacing.y,
+                        ui.available_height().min(240.),
+                    );
                     scroll.show_rows(ui, height, matches.len(), |ui, rows| {
                         for i in rows {
                             let entry = matches[i];
@@ -175,6 +176,55 @@ mod tests {
     use super::*;
     use crate::{OpenQueue, work};
     use std::fs;
+
+    #[test]
+    fn arrow_keys_scroll_only_when_the_selected_result_leaves_the_view() {
+        let ctx = egui::Context::default();
+        let mut viewer = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        viewer.entries = (0..40)
+            .map(|i| work::Entry::selected(format!("pic{i:02}.png").into()))
+            .collect();
+        viewer.start_folder_find();
+        let mut frame = |down: bool| {
+            let mut input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1120., 760.),
+                )),
+                ..Default::default()
+            };
+            if down {
+                input
+                    .events
+                    .extend([true, false].map(|pressed| egui::Event::Key {
+                        key: egui::Key::ArrowDown,
+                        physical_key: None,
+                        pressed,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    }));
+            }
+            let out = ctx.run(input, |ctx| viewer.show_folder_find(ctx));
+            out.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == "pic05.png" => Some(t.pos.y),
+                _ => None,
+            })
+        };
+        frame(false);
+        frame(false);
+        let start = frame(false).unwrap();
+        for _ in 0..5 {
+            assert_eq!(frame(true), Some(start));
+        }
+        for _ in 0..3 {
+            frame(true);
+        }
+        assert!(frame(false).unwrap() < start);
+        assert_eq!(viewer.folder_find.as_ref().unwrap().selected, 8);
+    }
 
     #[test]
     fn positions_survive_reopening_and_fall_back_when_missing() {

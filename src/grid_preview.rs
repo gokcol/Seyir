@@ -125,7 +125,7 @@ impl super::Viewer {
         } else {
             area.max.x = (row.left() - 20.).max(area.left() + 200.);
         }
-        let cached = self.thumbnails.images.get(path).and_then(Option::as_ref);
+        let cached = self.thumbnails.texture(path);
         let p = ctx.layer_painter(egui::LayerId::new(
             egui::Order::Tooltip,
             "folder-peek".into(),

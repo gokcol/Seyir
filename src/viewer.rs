@@ -85,7 +85,7 @@ enum Reply {
     Folder(u64, Result<Vec<Entry>, String>),
     #[cfg(mac_app_store)]
     FolderDenied(u64),
-    Thumbnail(usize, PathBuf, Option<RgbaImage>),
+    Thumbnail(usize, PathBuf, u32, Option<RgbaImage>),
     Info(u64, Result<ImageMetadata, String>),
     Overlay(u64, Capture),
     SavedInfo(u64, Result<ImageMetadata, String>),
@@ -183,12 +183,15 @@ struct Reference {
 
 struct ImageTransition {
     style: TransitionStyle,
+    name: String,
     previous: Canvas,
     texture: egui::TextureHandle,
     size: [u32; 2],
     forward: bool,
     started: Option<f64>,
 }
+
+const LOADING_DELAY: Duration = Duration::from_millis(180);
 
 struct Repaint(egui::Context);
 impl Wake for Repaint {
@@ -223,34 +226,90 @@ fn thumbnail_budget(view: Vec2, scale: f32, dpi: f32) -> (usize, u32) {
     (capacity, edge)
 }
 
-struct ThumbnailCache {
-    images: HashMap<PathBuf, Option<egui::TextureHandle>>,
+struct Thumbnail {
+    texture: egui::TextureHandle,
+    requested_edge: u32,
+}
+
+pub(crate) struct ThumbnailCache {
+    images: HashMap<PathBuf, Option<Thumbnail>>,
     order: VecDeque<PathBuf>,
     pending: [Option<PathBuf>; 2],
     capacity: usize,
+    edge: u32,
+    pixels: usize,
 }
 
 impl ThumbnailCache {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             images: HashMap::new(),
             order: VecDeque::new(),
             pending: Default::default(),
             capacity: 160,
+            edge: 110,
+            pixels: 0,
         }
     }
 
-    fn insert(&mut self, path: PathBuf, texture: Option<egui::TextureHandle>) {
-        if self.images.contains_key(&path) {
-            return;
+    pub(crate) fn texture(&self, path: &Path) -> Option<&egui::TextureHandle> {
+        self.images.get(path)?.as_ref().map(|item| &item.texture)
+    }
+
+    pub(crate) fn needs(&self, path: &Path, display_edge: f32) -> bool {
+        match self.images.get(path) {
+            None => true,
+            Some(None) => false,
+            Some(Some(item)) => {
+                // Small originals may already be at their native resolution.
+                let edge = item.requested_edge as f32;
+                edge < display_edge.min(self.edge as f32)
+                    && item.texture.size_vec2().max_elem() >= edge
+            }
         }
-        while self.order.len() >= self.capacity
+    }
+
+    fn remove(&mut self, path: &Path) {
+        if let Some(item) = self.images.remove(path) {
+            if let Some(item) = item {
+                self.pixels -= item.texture.size().iter().product::<usize>();
+            }
+            self.order.retain(|p| p != path);
+        }
+    }
+
+    fn trim(&mut self) {
+        // A mix of preview sizes can survive a resize. Bound the actual RGBA
+        // allocation as well as the item count, evicting only as needed.
+        while (self.order.len() > self.capacity || self.pixels > 32 * 1024 * 1024)
             && let Some(old) = self.order.pop_front()
         {
-            self.images.remove(&old);
+            if let Some(Some(item)) = self.images.remove(&old) {
+                self.pixels -= item.texture.size().iter().product::<usize>();
+            }
+        }
+    }
+
+    fn insert(&mut self, path: PathBuf, edge: u32, texture: Option<egui::TextureHandle>) {
+        if let Some(Some(old)) = self.images.get_mut(&path)
+            && (old.requested_edge >= edge || texture.is_none())
+        {
+            old.requested_edge = old.requested_edge.max(edge);
+            return;
+        }
+        self.remove(&path);
+        if let Some(tex) = &texture {
+            self.pixels += tex.size().iter().product::<usize>();
         }
         self.order.push_back(path.clone());
-        self.images.insert(path, texture);
+        self.images.insert(
+            path,
+            texture.map(|texture| Thumbnail {
+                texture,
+                requested_edge: edge,
+            }),
+        );
+        self.trim();
     }
 }
 
@@ -300,7 +359,6 @@ pub struct Viewer {
     max_texture_side: u32,
     textures: VecDeque<(Arc<Decoded>, egui::TextureHandle)>,
     thumbnails: ThumbnailCache,
-    thumbnail_edge: u32,
     canvas: Canvas,
     reference: Option<Reference>,
     animation: Option<animation::Player>,
@@ -415,7 +473,7 @@ impl Viewer {
             let post = post(tx.clone(), ctx.clone());
             Latest::start(move |(path, edge): (PathBuf, u32)| {
                 let image = decode::thumbnail(&path, edge).ok();
-                post(Reply::Thumbnail(slot, path, image));
+                post(Reply::Thumbnail(slot, path, edge, image));
             })
         });
         let details = {
@@ -490,7 +548,6 @@ impl Viewer {
             max_texture_side: max_side,
             textures: VecDeque::new(),
             thumbnails: ThumbnailCache::new(),
-            thumbnail_edge: 110,
             canvas: Canvas::default(),
             reference: None,
             animation: None,
@@ -562,7 +619,13 @@ impl Viewer {
                             self.picture = Some((loaded.image, texture));
                             self.discover_local();
                             if let Some(transition) = &mut self.transition {
-                                transition.started = Some(ctx.input(|input| input.time));
+                                // Only fade in from the background on the initial open.
+                                self.browse.loading_since = None;
+                                if transition.style == TransitionStyle::Instant {
+                                    self.transition = None;
+                                } else {
+                                    transition.started = Some(ctx.input(|input| input.time));
+                                }
                             }
                             self.status.clear();
                             self.error = false;
@@ -587,6 +650,17 @@ impl Viewer {
                 Reply::Folder(token, result) if token == self.folder_request => match result {
                     Ok(items) => {
                         let old_index = self.current_index();
+                        let old_start = self.entries.partition_point(|e| e.directory);
+                        let new_start = items.partition_point(|e| e.directory);
+                        let old = &self.entries[old_start..];
+                        let new = &items[new_start..];
+                        // Directory timestamps also change for unrelated files.
+                        // Only rebuild image-dependent views when their order changes.
+                        let images_changed = old.len() != new.len()
+                            || old.iter().zip(new).any(|(a, b)| a.path != b.path);
+                        if images_changed && let Some(grid) = &mut self.tools.grid {
+                            grid.update_entries(old, new);
+                        }
                         self.entries = items;
                         #[cfg(mac_app_store)]
                         if let Some((scan, image, forward)) = self.store.after_scan.take()
@@ -595,9 +669,9 @@ impl Viewer {
                         {
                             self.navigate(forward);
                         }
-                        self.reset_grid_cursor();
                         self.update_pick_state();
-                        if self.slideshow.as_ref().is_some_and(|s| s.current.shuffle) {
+                        let shuffle = self.slideshow.as_ref().is_some_and(|s| s.current.shuffle);
+                        if images_changed && shuffle {
                             self.reset_shuffle();
                         }
                         if self.current_index().is_none()
@@ -618,8 +692,8 @@ impl Viewer {
                         {
                             self.open_file(e.path.clone());
                         }
-                        self.focus_folder_file = true;
-                        self.focus_strip = true;
+                        self.focus_folder_file |= images_changed || old_start != new_start;
+                        self.focus_strip |= images_changed;
                         if self.tools.grid.is_none()
                             && self.preview_folder_image
                             && self.file.is_none()
@@ -628,19 +702,19 @@ impl Viewer {
                                 .selection(self.folder.as_deref(), &self.entries)
                         {
                             self.open_file(path);
-                        } else {
+                        } else if images_changed && !shuffle {
                             self.prepare_neighbors();
                         }
                     }
                     Err(error) => self.report(Err(error)),
                 },
-                Reply::Thumbnail(slot, path, image) => {
+                Reply::Thumbnail(slot, path, edge, image) => {
                     let expected = self.thumbnails.pending[slot].take();
                     if expected.as_ref() == Some(&path) {
                         let texture = image
                             .as_ref()
                             .map(|pixels| load_texture(ctx, "Seyir thumbnail", pixels));
-                        self.thumbnails.insert(path, texture);
+                        self.thumbnails.insert(path, edge, texture);
                     }
                 }
                 Reply::Overlay(token, info) if token == self.image_request => {
@@ -701,8 +775,7 @@ impl Viewer {
                     match result {
                         Ok(path) => {
                             if path.parent() == self.folder.as_deref() {
-                                self.thumbnails.images.remove(&path);
-                                self.thumbnails.order.retain(|cached| cached != &path);
+                                self.thumbnails.remove(&path);
                                 self.refresh_folder();
                             }
                             self.report(Ok(format!("{} · {}", tr("Saved"), path_name(&path))));
@@ -919,11 +992,12 @@ impl Viewer {
         if let Some(show) = &mut self.slideshow {
             show.advance_at = None;
         }
-        self.transition = if style == TransitionStyle::Instant {
-            None
-        } else if let Some((image, texture)) = &self.picture {
+        // Hold the last rendered texture until the new file is ready, even
+        // for Instant. The outgoing pixels never become the new file's data.
+        self.transition = if let Some((image, texture)) = &self.picture {
             Some(ImageTransition {
                 style,
+                name: self.file.as_deref().map(path_name).unwrap_or_default(),
                 previous: self.canvas.clone(),
                 texture: texture.clone(),
                 size: [image.pixels.width(), image.pixels.height()],
@@ -1037,7 +1111,7 @@ impl Viewer {
             ui,
             &self.entries[first..],
             self.file.as_deref(),
-            &self.thumbnails.images,
+            &self.thumbnails,
             gallery::Marks {
                 picks: &self.browse.picks,
                 rejected: &self.tools.review.rejects,
@@ -2421,10 +2495,20 @@ impl Viewer {
             });
     }
 
+    fn switching_images(&self) -> bool {
+        self.loading
+            && self.transition.is_some()
+            && self
+                .browse
+                .loading_since
+                .is_some_and(|t| t.elapsed() < LOADING_DELAY)
+    }
+
     fn toolbar_tools(&mut self, ui: &mut egui::Ui) {
         use crate::chrome::{self, Icon, Tile};
 
         let has_picture = self.picture.is_some();
+        let switching = self.switching_images();
         chrome::group(ui, |ui| {
             chrome::more_menu(ui, |ui| self.more_tools_menu(ui));
             self.folder_toggle(ui);
@@ -2451,7 +2535,7 @@ impl Viewer {
         ui.separator();
         chrome::group(ui, |ui| {
             if Tile::new(Icon::ZoomOut, "Zoom out")
-                .enabled(has_picture)
+                .image_enabled(has_picture, switching)
                 .show(ui)
                 .clicked()
             {
@@ -2459,7 +2543,7 @@ impl Viewer {
             }
             if Tile::new(Icon::Fit, "Fit image")
                 .hint("Fit image · 0")
-                .enabled(has_picture)
+                .image_enabled(has_picture, switching)
                 .show(ui)
                 .clicked()
             {
@@ -2467,21 +2551,21 @@ impl Viewer {
             }
             if Tile::new(Icon::Actual, "Actual pixels")
                 .hint("Actual pixels · 1")
-                .enabled(has_picture)
+                .image_enabled(has_picture, switching)
                 .show(ui)
                 .clicked()
             {
                 self.canvas.set_zoom(1.);
             }
             if Tile::new(Icon::ZoomIn, "Zoom in")
-                .enabled(has_picture)
+                .image_enabled(has_picture, switching)
                 .show(ui)
                 .clicked()
             {
                 self.canvas.step_zoom(1.25);
             }
             if Tile::new(Icon::Rotate, "Rotate right 90°")
-                .enabled(self.can_transform_image())
+                .image_enabled(self.can_transform_image(), switching)
                 .show(ui)
                 .clicked()
             {
@@ -2493,7 +2577,10 @@ impl Viewer {
         ui.separator();
         chrome::group(ui, |ui| {
             if Tile::new(Icon::Play, "Start Slideshow")
-                .enabled(self.slideshow.is_none() && self.has_slideshow_images())
+                .image_enabled(
+                    self.slideshow.is_none() && self.has_slideshow_images(),
+                    switching,
+                )
                 .show(ui)
                 .clicked()
             {
@@ -2635,19 +2722,19 @@ impl Viewer {
         ui.add_space(if compact { 1. } else { 3. });
 
         let mut missing = Vec::new();
-        let mut scroll = egui::ScrollArea::vertical().id_salt("folder-list");
+        let focus = std::mem::take(&mut self.focus_folder_file)
+            .then(|| self.current_index())
+            .flatten();
+        let mut scroll = gallery::vertical_list(
+            ui,
+            "folder-list",
+            focus,
+            row_height,
+            ui.spacing().item_spacing.y,
+            ui.available_height(),
+        );
         if compact {
             scroll = scroll.auto_shrink([false, false]);
-        }
-        if self.focus_folder_file {
-            if let Some(index) = self.current_index() {
-                let row_stride = row_height + ui.spacing().item_spacing.y;
-                let viewport_height = ui.available_height();
-                scroll = scroll.vertical_scroll_offset(
-                    (index as f32 * row_stride - viewport_height / 2.).max(0.),
-                );
-            }
-            self.focus_folder_file = false;
         }
         let peek = self.can_peek(ui.ctx());
         let clicked = scroll.show_rows(ui, row_height, self.entries.len(), |ui, rows| {
@@ -2676,8 +2763,7 @@ impl Viewer {
                         );
                         if entry.directory {
                             panel_ui::folder_art(ui, preview);
-                        } else if let Some(Some(texture)) = self.thumbnails.images.get(&entry.path)
-                        {
+                        } else if let Some(texture) = self.thumbnails.texture(&entry.path) {
                             let factor = thumb_side / texture.size_vec2().max_elem();
                             let fitted = egui::Rect::from_center_size(
                                 preview.center(),
@@ -2694,11 +2780,14 @@ impl Viewer {
                                 Glyph::Image,
                                 visuals.weak_text_color(),
                             );
-                            if !self.thumbnails.images.contains_key(&entry.path)
-                                && missing.len() < 6
-                            {
-                                missing.push(entry.path.clone());
-                            }
+                        }
+                        if !entry.directory
+                            && missing.len() < 6
+                            && self
+                                .thumbnails
+                                .needs(&entry.path, thumb_side * ui.ctx().pixels_per_point())
+                        {
+                            missing.push(entry.path.clone());
                         }
 
                         let rejected = self.tools.review.rejects.contains(&entry.path);
@@ -2759,17 +2848,17 @@ impl Viewer {
 
     fn request_thumbnails(&mut self, missing: Vec<PathBuf>) {
         for path in missing {
-            let slots = &mut self.thumbnails.pending;
-            if self.thumbnails.images.contains_key(&path)
-                || slots.iter().flatten().any(|p| p == &path)
+            if !self.thumbnails.needs(&path, self.thumbnails.edge as f32)
+                || self.thumbnails.pending.iter().flatten().any(|p| p == &path)
             {
                 continue;
             }
+            let slots = &mut self.thumbnails.pending;
             let Some(slot) = slots.iter().position(Option::is_none) else {
                 break;
             };
             slots[slot] = Some(path.clone());
-            self.thumbs[slot].submit((path, self.thumbnail_edge));
+            self.thumbs[slot].submit((path, self.thumbnails.edge));
         }
     }
 
@@ -2822,7 +2911,7 @@ impl Viewer {
             ui,
             &self.entries,
             self.file.as_deref(),
-            &self.thumbnails.images,
+            &self.thumbnails,
             gallery::Marks {
                 picks: &self.browse.picks,
                 rejected: &self.tools.review.rejects,
@@ -2850,6 +2939,9 @@ impl Viewer {
         let filename = path.as_deref().map(path_name);
         let file_hint = path.as_ref().map(|path| path.display().to_string());
         if floating {
+            // Loading metadata briefly replaces a long form with one line.
+            // Keep the user's window size while its contents change.
+            ui.set_min_size(ui.available_size());
             if let Some((name, hint)) = filename.as_deref().zip(file_hint.as_deref()) {
                 ui.add(egui::Label::new(RichText::new(name).weak()).truncate())
                     .on_hover_text(hint);
@@ -3126,14 +3218,9 @@ impl Viewer {
         // capping physical texture size on dense displays.
         let (capacity, edge) =
             thumbnail_budget(ctx.content_rect().size(), scale, ctx.pixels_per_point());
-        if self.thumbnails.pending.iter().all(Option::is_none)
-            && (edge > self.thumbnail_edge
-                || capacity * self.thumbnail_edge.pow(2) as usize > 32 * 1024 * 1024)
-        {
-            self.thumbnail_edge = edge;
-            self.thumbnails = ThumbnailCache::new();
-        }
+        self.thumbnails.edge = edge;
         self.thumbnails.capacity = capacity;
+        self.thumbnails.trim();
         use crate::theme;
 
         if self.tools.grid.is_some() {
@@ -3430,6 +3517,7 @@ impl Viewer {
         let popup_id = egui::Id::new("floating-options");
         let options_open = egui::Popup::is_id_open(ctx, popup_id);
         let has_picture = self.picture.is_some();
+        let switching = self.switching_images();
         let dock = egui::Area::new(egui::Id::new("floating-controls"))
             .order(egui::Order::Foreground)
             .pivot(egui::Align2::CENTER_BOTTOM)
@@ -3442,19 +3530,20 @@ impl Viewer {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 3.;
                             if !has_picture
+                                && self.transition.is_none()
                                 && Tile::new(Icon::OpenImage, "Open Image…").show(ui).clicked()
                             {
                                 self.pick(PickKind::Image);
                             }
                             if Tile::new(Icon::ZoomOut, "Zoom Out")
-                                .enabled(has_picture)
+                                .image_enabled(has_picture, switching)
                                 .show(ui)
                                 .clicked()
                             {
                                 self.canvas.step_zoom(0.8);
                             }
                             if Tile::new(Icon::ZoomIn, "Zoom In")
-                                .enabled(has_picture)
+                                .image_enabled(has_picture, switching)
                                 .show(ui)
                                 .clicked()
                             {
@@ -3483,7 +3572,7 @@ impl Viewer {
                                 .selected(options_open)
                                 .show(ui);
                             if Tile::new(Icon::Play, "Start Slideshow")
-                                .enabled(self.has_slideshow_images())
+                                .image_enabled(self.has_slideshow_images(), switching)
                                 .show(ui)
                                 .clicked()
                             {
@@ -3767,6 +3856,12 @@ impl Viewer {
             && !egui::Popup::is_any_open(ui.ctx());
         let held =
             input && ui.input(|i| i.focused && i.modifiers.is_none() && i.key_down(egui::Key::B));
+        // The outgoing texture is still on screen until decoding succeeds.
+        // Rapid requests carry the same texture and its original label.
+        let displayed_name = match &self.transition {
+            Some(previous) if self.picture.is_none() => previous.name.clone(),
+            _ => self.file.as_deref().map(path_name).unwrap_or_default(),
+        };
         let compare_bar::Response {
             swap,
             overlay,
@@ -3775,7 +3870,7 @@ impl Viewer {
         } = compare_bar::show(
             ui,
             &reference.name,
-            &self.file.as_deref().map(path_name).unwrap_or_default(),
+            &displayed_name,
             self.browse.swapped,
             held,
             self.picture.is_some() && self.image_position().is_some_and(|(_, n)| n > 1),
@@ -3969,9 +4064,21 @@ impl Viewer {
                 self.navigate(direction == canvas::Swipe::Next);
             }
         } else if let Some(transition) = &self.transition {
+            let view = ui.available_rect_before_wrap();
             transition
                 .previous
                 .paint_still(ui, transition.texture.id(), transition.size);
+            if let Some(since) = self.browse.loading_since {
+                if let Some(delay) = LOADING_DELAY.checked_sub(since.elapsed()) {
+                    ui.ctx().request_repaint_after(delay);
+                } else {
+                    let center = view.center_top() + egui::vec2(0., 30.);
+                    ui.painter()
+                        .circle_filled(center, 16., ui.visuals().window_fill);
+                    egui::Spinner::new()
+                        .paint_at(ui, egui::Rect::from_center_size(center, Vec2::splat(20.)));
+                }
+            }
         } else if quiet && !self.error && !self.loading {
             let (_, canvas) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click());
             egui::Popup::context_menu(&canvas)
@@ -4793,9 +4900,11 @@ mod tests {
     #[test]
     fn shuffled_slideshow_visits_each_photo_once_and_retraces_steps() {
         let ctx = egui::Context::default();
-        let creation = eframe::CreationContext::_new_kittest(ctx);
-        let mut viewer = Viewer::new(&creation, OpenQueue::default());
+        let creation = eframe::CreationContext::_new_kittest(ctx.clone());
         let folder = tempfile::tempdir().unwrap();
+        let incoming = OpenQueue::default();
+        incoming.lock().unwrap().push_back(folder.path().to_owned());
+        let mut viewer = Viewer::new(&creation, incoming);
         std::fs::create_dir(folder.path().join("subfolder")).unwrap();
         let photos: Vec<_> = (0..6)
             .map(|index| {
@@ -4828,6 +4937,19 @@ mod tests {
             seen.push(next);
         }
         assert!(viewer.neighbor(true).is_none());
+        std::fs::write(folder.path().join("notes.txt"), []).unwrap();
+        viewer.focus_strip = false;
+        viewer.focus_folder_file = false;
+        viewer
+            .sender
+            .send(Reply::Folder(
+                viewer.folder_request,
+                work::folder(folder.path()),
+            ))
+            .unwrap();
+        viewer.receive(&ctx);
+        assert_eq!(viewer.slideshow.as_ref().unwrap().order, seen);
+        assert!(!viewer.focus_strip && !viewer.focus_folder_file);
         viewer.slideshow.as_mut().unwrap().current.repeat = true;
         assert_eq!(viewer.neighbor(true).as_ref(), seen.first());
         viewer.slideshow = None;
@@ -4925,6 +5047,97 @@ mod tests {
                     egui::Shape::Text(t) if t.galley.job.text == summary)));
             }
         }
+    }
+
+    #[test]
+    fn browsing_keeps_the_floating_list_dock_and_canvas_steady() {
+        let dir = tempfile::tempdir().unwrap();
+        for index in 0..24 {
+            RgbaImage::new(40, 20)
+                .save(dir.path().join(format!("image {index:02}.png")))
+                .unwrap();
+        }
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        v.layout = Layout::FloatingControls;
+        v.browser = true;
+        v.info.visible = true;
+        v.browse_transition = TransitionStyle::Instant;
+        let wait = |v: &mut Viewer| {
+            let start = Instant::now();
+            while v.loading || v.entries.len() != 24 || v.info.loaded.is_none() {
+                v.receive(&ctx);
+                assert!(
+                    !v.error && start.elapsed() < Duration::from_secs(5),
+                    "{}",
+                    v.status
+                );
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        };
+        let frame = |v: &mut Viewer| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(920., 680.),
+                    )),
+                    ..Default::default()
+                },
+                |ctx| v.workspace(ctx),
+            )
+        };
+        let positions = |out: &egui::FullOutput| {
+            let row = out
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(text) if text.galley.job.text == "image 11.png" => {
+                        Some(text.pos)
+                    }
+                    _ => None,
+                })
+                .expect("neighbour is visible");
+            let bounds = |id| ctx.read_response(egui::Id::new(id)).unwrap().rect;
+            (
+                row,
+                bounds("focus-folder"),
+                bounds("floating-controls"),
+                bounds("floating-image-info"),
+            )
+        };
+        v.open_file(dir.path().join("image 12.png"));
+        wait(&mut v);
+        for _ in 0..3 {
+            frame(&mut v);
+        }
+        let before = positions(&frame(&mut v));
+        let outgoing = v.picture.as_ref().unwrap().1.id();
+        v.navigate(false);
+        assert!(v.loading && !v.can_transform_image());
+        let pending = frame(&mut v);
+        assert_eq!(positions(&pending), before);
+        assert_eq!(positions(&frame(&mut v)), before);
+        assert!(pending.shapes.iter().any(|s| {
+            matches!(&s.shape, egui::Shape::Mesh(mesh) if mesh.texture_id == outgoing)
+        }));
+        wait(&mut v);
+        assert_eq!(v.current_index(), Some(11));
+        assert!(v.transition.is_none() && v.browse.loading_since.is_none());
+        assert_eq!(positions(&frame(&mut v)), before);
+
+        // Repeated navigation must hold the last real image and honor the
+        // selected transition only once the most recent request completes.
+        v.browse_transition = TransitionStyle::Fade;
+        v.navigate(true);
+        v.navigate(true);
+        assert!(v.transition.as_ref().unwrap().started.is_none());
+        wait(&mut v);
+        assert_eq!(v.current_index(), Some(13));
+        assert!(v.transition.as_ref().unwrap().started.is_some());
     }
 
     #[test]

@@ -557,6 +557,13 @@ mod tests {
         assert!(viewer.animation.as_ref().unwrap().paused);
         assert_eq!(color(&viewer), 40);
         key(&mut viewer, &ctx, egui::Modifiers::NONE, egui::Key::Space);
+        viewer.toggle_grid();
+        for time in [1.2, 1.4, 1.6] {
+            tick(&mut viewer, time);
+            assert_eq!(color(&viewer), 40);
+            assert!(!viewer.animation.as_ref().unwrap().paused);
+        }
+        viewer.toggle_grid();
         let start = Instant::now();
         while color(&viewer) != 90 {
             tick(&mut viewer, 2.);

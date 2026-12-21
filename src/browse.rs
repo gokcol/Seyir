@@ -96,7 +96,7 @@ impl Filter {
                     .contains(camera))
     }
 }
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub(super) struct Scope {
     pub(super) selection: Option<Arc<Vec<PathBuf>>>,
     pub(super) filter: Filter,
@@ -838,8 +838,31 @@ mod tests {
         v.toggle_comparison();
         wait(&mut v);
         assert_eq!(v.file.as_ref(), Some(&b));
+        let check_right_pane = |v: &mut Viewer, name: &str, texture| {
+            let out = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1120., 760.),
+                    )),
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| v.image_stage(ui, false));
+                },
+            );
+            assert!(out.shapes.iter().any(|s| matches!(&s.shape,
+                egui::Shape::Text(t) if t.pos.x > 560. && t.galley.text() == name)));
+            assert!(out.shapes.iter().any(|s| matches!(&s.shape,
+                egui::Shape::Mesh(m) if m.texture_id == texture && m.calc_bounds().center().x > 560.)));
+        };
+        let previous = v.picture.as_ref().unwrap().1.id();
         v.keep_winner();
+        // The request has advanced, but the next decode hasn't been received.
+        check_right_pane(&mut v, "b.png", previous);
         wait(&mut v);
+        let next = v.picture.as_ref().unwrap().1.id();
+        check_right_pane(&mut v, "c.png", next);
         assert_eq!(v.reference.as_ref().unwrap().name, "b.png");
         assert_eq!(v.file.as_ref(), Some(&c));
         assert!(v.recents.paths().is_empty());

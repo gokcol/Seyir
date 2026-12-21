@@ -1,11 +1,13 @@
 //! Virtualized thumbnail layouts backed by the viewer's shared thumbnail cache.
 use crate::{
-    viewer::panel_ui::{self, Glyph},
+    viewer::{
+        ThumbnailCache,
+        panel_ui::{self, Glyph},
+    },
     work::Entry,
 };
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 use std::{
-    collections::HashMap,
     ops::Range,
     path::{Path, PathBuf},
 };
@@ -16,8 +18,6 @@ const FILMSTRIP_CARD_HEIGHT: f32 = 62.0;
 const GRID_MIN_WIDTH: f32 = 118.0;
 const GAP: f32 = 8.0;
 const THUMBNAIL_BATCH: usize = 6;
-
-type Images = HashMap<PathBuf, Option<egui::TextureHandle>>;
 
 #[derive(Default)]
 pub(crate) struct Outcome {
@@ -43,7 +43,7 @@ pub(crate) fn filmstrip(
     ui: &mut egui::Ui,
     entries: &[Entry],
     file: Option<&Path>,
-    images: &Images,
+    images: &ThumbnailCache,
     marks: Marks<'_>,
     focus: Option<usize>,
     scale: f32,
@@ -51,12 +51,18 @@ pub(crate) fn filmstrip(
     let extra_width = 60. * (scale - 1.);
     let width = FILMSTRIP_CARD_WIDTH + extra_width;
     let stride = width + GAP;
+    let salt = "filmstrip-thumbnails";
     let strip = egui::ScrollArea::horizontal()
-        .id_salt("filmstrip-thumbnails")
+        .id_salt(salt)
         .max_height(FILMSTRIP_HEIGHT * scale)
         .auto_shrink([false, true]);
     let strip = if let Some(index) = focus {
-        let offset = selected_offset(index, 1, stride, ui.available_width());
+        let offset = reveal_offset(
+            scroll_offset(ui, salt).x,
+            ui.available_width(),
+            index as f32 * stride,
+            width,
+        );
         strip.horizontal_scroll_offset(offset)
     } else {
         strip
@@ -102,7 +108,7 @@ pub(crate) fn contact_sheet(
     ui: &mut egui::Ui,
     entries: &[Entry],
     file: Option<&Path>,
-    images: &Images,
+    images: &ThumbnailCache,
     marks: Marks<'_>,
     focus: Option<usize>,
     scale: f32,
@@ -134,7 +140,7 @@ pub(crate) fn sheet(
     ui: &mut egui::Ui,
     sheet: Sheet<'_>,
     file: Option<&Path>,
-    images: &Images,
+    images: &ThumbnailCache,
     marks: Marks<'_>,
     focus: Option<usize>,
     scale: f32,
@@ -147,15 +153,15 @@ pub(crate) fn sheet(
     let card_height = preview_height + 29.0;
     let row_stride = card_height + GAP;
     let row_count = len.div_ceil(columns);
-    let scroll = egui::ScrollArea::vertical()
-        .id_salt(("contact-sheet-thumbnails", sheet.quick))
-        .auto_shrink([false, false]);
-    let scroll = if let Some(index) = focus {
-        let offset = selected_offset(index, columns, row_stride, ui.available_height());
-        scroll.vertical_scroll_offset(offset)
-    } else {
-        scroll
-    };
+    let scroll = vertical_list(
+        ui,
+        ("contact-sheet-thumbnails", sheet.quick),
+        focus.map(|index| index / columns),
+        card_height,
+        GAP,
+        ui.available_height(),
+    )
+    .auto_shrink([false, false]);
     let mut outcome = Outcome::default();
     scroll.show_viewport(ui, |ui, viewport| {
         ui.set_min_height((row_count as f32 * row_stride - GAP).max(0.0));
@@ -200,9 +206,37 @@ pub(crate) fn sheet(
     outcome
 }
 
-fn selected_offset(index: usize, columns: usize, stride: f32, view: f32) -> f32 {
-    let center = (index / columns) as f32 * stride + stride * 0.5;
-    (center - view * 0.5).max(0.0)
+// Read the same state as ScrollArea::id_salt before computing the visible rows.
+fn scroll_offset(ui: &egui::Ui, salt: impl std::hash::Hash) -> Vec2 {
+    let id = ui.make_persistent_id(egui::Id::new(salt));
+    egui::scroll_area::State::load(ui.ctx(), id).map_or(Vec2::ZERO, |state| state.offset)
+}
+
+// Keep visible items still. At an edge, reveal only the clipped part of the item.
+fn reveal_offset(current: f32, view: f32, start: f32, size: f32) -> f32 {
+    let room = (view - size).max(0.);
+    current.clamp((start - room).max(0.), start)
+}
+
+pub(crate) fn vertical_list(
+    ui: &egui::Ui,
+    salt: impl std::hash::Hash + Copy,
+    focus: Option<usize>,
+    height: f32,
+    gap: f32,
+    viewport: f32,
+) -> egui::ScrollArea {
+    let area = egui::ScrollArea::vertical()
+        .id_salt(salt)
+        .max_height(viewport);
+    let Some(row) = focus else { return area };
+    let start = row as f32 * (height + gap);
+    area.vertical_scroll_offset(reveal_offset(
+        scroll_offset(ui, salt).y,
+        viewport,
+        start,
+        height,
+    ))
 }
 
 fn visible(min: f32, max: f32, stride: f32, count: usize) -> Range<usize> {
@@ -228,7 +262,7 @@ impl Outcome {
         ui: &egui::Ui,
         entry: &Entry,
         file: Option<&Path>,
-        images: &Images,
+        images: &ThumbnailCache,
         card: Card,
     ) {
         let Card {
@@ -283,13 +317,16 @@ impl Outcome {
         painter.rect_filled(preview, 6, preview_fill);
 
         if !entry.directory
-            && !images.contains_key(&entry.path)
             && self.missing.len() < THUMBNAIL_BATCH
+            && images.needs(
+                &entry.path,
+                preview.size().max_elem() * ui.ctx().pixels_per_point(),
+            )
         {
             self.missing.push(entry.path.clone());
         }
         if !entry.directory
-            && let Some(Some(texture)) = images.get(&entry.path)
+            && let Some(texture) = images.texture(&entry.path)
         {
             let area = preview.shrink2(egui::vec2(3.0_f32.min(preview.width() * 0.25), 3.0));
             let pixels = texture.size_vec2();
@@ -410,6 +447,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn selection_scrolls_only_past_the_visible_edges() {
+        assert_eq!(reveal_offset(120., 200., 145., 40.), 120.);
+        assert_eq!(reveal_offset(120., 200., 280., 40.), 120.);
+        assert_eq!(reveal_offset(120., 200., 290., 40.), 130.);
+        assert_eq!(reveal_offset(120., 200., 110., 40.), 110.);
+        assert_eq!(reveal_offset(120., 200., 0., 40.), 0.);
+        assert_eq!(reveal_offset(120., 20., 240., 40.), 240.);
+    }
+
+    #[test]
     fn galleries_scroll_to_selection_and_only_request_visible_thumbnails() {
         let folder = tempfile::tempdir().unwrap();
         for index in 0..120 {
@@ -417,7 +464,7 @@ mod tests {
         }
         let entries = crate::work::folder(folder.path()).unwrap();
         let selected = entries[84].path.as_path();
-        let cache = Images::new();
+        let cache = ThumbnailCache::new();
 
         for render in [filmstrip, contact_sheet] {
             let context = egui::Context::default();

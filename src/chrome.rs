@@ -159,6 +159,7 @@ pub(crate) struct Tile<'a> {
     label: &'a str,
     hint: Option<&'a str>,
     enabled: bool,
+    defer_dimming: bool,
     selected: Option<bool>,
     caption: bool,
     min_width: f32,
@@ -171,6 +172,7 @@ impl<'a> Tile<'a> {
             label: tr(label),
             hint: None,
             enabled: true,
+            defer_dimming: false,
             selected: None,
             caption: false,
             min_width: 0.,
@@ -180,6 +182,13 @@ impl<'a> Tile<'a> {
     pub(crate) fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
         self
+    }
+
+    // A fast image swap should not flash the toolbar's disabled colours.
+    // The command still stays inactive until the new image can be used.
+    pub(crate) fn image_enabled(mut self, enabled: bool, switching: bool) -> Self {
+        self.defer_dimming = switching;
+        self.enabled(enabled)
     }
 
     pub(crate) fn selected(mut self, selected: bool) -> Self {
@@ -262,7 +271,7 @@ impl<'a> Tile<'a> {
             } else if pressed || (clickable && response.hovered()) {
                 let intensity = if pressed { 0.12 } else { 0.08 };
                 painter.rect_filled(face, TILE_CORNER, surface.lerp_to_gamma(tone, intensity));
-            } else if !clickable {
+            } else if !clickable && !self.defer_dimming {
                 ink = surface.lerp_to_gamma(tone, 0.55);
             }
             if response.has_focus() {

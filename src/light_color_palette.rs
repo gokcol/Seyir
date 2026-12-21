@@ -102,6 +102,7 @@ impl Session {
     ) -> Option<DialogAction> {
         self.receive_preview(ctx);
         let before = self.values;
+        let histogram_was_open = self.histogram_open;
         let bounds = ctx.content_rect().shrink(8.);
         let compact = bounds.height() < 650.;
         let width = 338_f32.min(bounds.width() - 26.);
@@ -169,13 +170,12 @@ impl Session {
                                         vec2(ui.available_width(), 66.),
                                         Sense::hover(),
                                     );
-                                    let histogram = if self.comparing {
-                                        None
+                                    let histogram = if self.comparing || self.adjusted.is_none() {
+                                        self.source_histogram.as_ref()
                                     } else {
                                         self.histogram.as_ref()
                                     };
-                                    if let Some(hist) = histogram.or(self.source_histogram.as_ref())
-                                    {
+                                    if let Some(hist) = histogram {
                                         hist.paint(ui, rect);
                                     }
                                 }
@@ -201,12 +201,21 @@ impl Session {
             .rect;
         if self.values != before {
             self.fade = None;
+            if !self.histogram_open {
+                self.histogram = None;
+            }
             if self.values == Adjustments::default() {
                 self.adjusted = None;
                 self.histogram = None;
                 self.fade_next = false;
             }
-            self.worker.submit(self.values);
+            self.request_preview(true);
+        } else if self.histogram_open
+            && !histogram_was_open
+            && (self.source_histogram.is_none()
+                || (self.values != Adjustments::default() && self.histogram.is_none()))
+        {
+            self.request_preview(false);
         }
         if self.applying { None } else { action }
     }
@@ -1253,9 +1262,18 @@ mod tests {
         assert!(session.split.is_some());
         out = frame(&mut v, key(Key::Escape, Modifiers::NONE));
         assert!(v.light_color.as_ref().unwrap().split.is_none());
+        assert!(v.light_color.as_ref().unwrap().source_histogram.is_none());
+        assert!(v.light_color.as_ref().unwrap().histogram.is_none());
         let hist = label(&out, "…") + vec2(33., 0.);
         click(&mut v, hist);
         assert!(v.light_color.as_ref().unwrap().histogram_open);
+        let start = std::time::Instant::now();
+        while v.light_color.as_ref().unwrap().histogram.is_none() {
+            frame(&mut v, vec![]);
+            assert!(start.elapsed() < std::time::Duration::from_secs(5));
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert!(v.light_color.as_ref().unwrap().source_histogram.is_some());
         frame(&mut v, key(Key::O, Modifiers::SHIFT));
         assert!(v.light_color.as_ref().unwrap().split.is_some());
         frame(&mut v, key(Key::Escape, Modifiers::NONE));

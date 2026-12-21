@@ -90,9 +90,14 @@ impl Viewer {
             return;
         }
         if let Some(grid) = self.tools.grid.take() {
-            self.sort = grid.sort;
-            self.browse.scope = grid.scope;
-            self.refresh_folder();
+            if self.sort != grid.sort || self.browse.scope != grid.scope {
+                self.sort = grid.sort;
+                self.browse.scope = grid.scope;
+                self.refresh_folder();
+            } else if self.file.is_some() && self.current_index().is_none() {
+                // A background change or an unpick may have removed the open file.
+                self.refresh_folder();
+            }
             return;
         }
         self.end_review();
@@ -293,7 +298,7 @@ impl Viewer {
                         quick: true,
                     },
                     Some(file),
-                    &self.thumbnails.images,
+                    &self.thumbnails,
                     gallery::Marks {
                         picks: &self.browse.picks,
                         rejected: &self.tools.review.rejects,
@@ -312,7 +317,7 @@ impl Viewer {
                     }
                 }
                 if peek {
-                    let cached = self.thumbnails.images.get(file).and_then(Option::as_ref);
+                    let cached = self.thumbnails.texture(file);
                     grid.preview
                         .get_or_insert_with(|| preview::Preview::new(ctx))
                         .show(ui.painter(), area, file, cached);
@@ -353,10 +358,22 @@ impl Viewer {
             self.select_grid(path, rect);
         }
     }
-    pub(super) fn reset_grid_cursor(&mut self) {
-        if let Some(grid) = self.tools.grid.as_mut() {
-            let start = self.entries.partition_point(|e| e.directory);
-            grid.filter(&self.entries[start..]);
+}
+
+impl Grid {
+    pub(super) fn update_entries(&mut self, old: &[Entry], new: &[Entry]) {
+        let cursor = self.cursor;
+        let selected = cursor.and_then(|i| old.get(self.index(i)));
+        self.filter(new);
+        let count = self.matches.as_ref().map_or(new.len(), Vec::len);
+        if let Some(i) = cursor
+            && count > 0
+        {
+            self.cursor = Some(
+                selected
+                    .and_then(|entry| (0..count).find(|&j| new[self.index(j)].path == entry.path))
+                    .unwrap_or_else(|| i.min(count - 1)),
+            );
         }
     }
 }
@@ -392,6 +409,98 @@ mod tests {
             v.workspace(ctx)
         })
     }
+    #[test]
+    fn folder_changes_preserve_grid_selection_and_cancel_only_rescans_for_a_changed_view() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let files = ["a.png", "photo1.png", "photo2.png", "photo3.png"].map(|name| {
+            let path = dir.path().join(name);
+            image::RgbaImage::new(8, 8).save(&path).unwrap();
+            path
+        });
+        let incoming = crate::OpenQueue::default();
+        incoming.lock().unwrap().push_back(files[0].clone());
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            incoming,
+        );
+        v.folder = Some(dir.path().to_owned());
+        v.entries = crate::work::folder(dir.path()).unwrap();
+        v.file = Some(files[0].clone());
+        let token = v.folder_request;
+        v.toggle_grid();
+        let grid = v.tools.grid.as_mut().unwrap();
+        grid.query = "photo".into();
+        grid.filter(&v.entries);
+        grid.cursor = Some(1);
+        grid.focus = false;
+        let update = |v: &mut Viewer| {
+            v.sender
+                .send(super::super::Reply::Folder(
+                    token,
+                    crate::work::folder(dir.path()),
+                ))
+                .unwrap();
+            v.receive(&ctx);
+            let grid = v.tools.grid.as_ref().unwrap();
+            let selected = grid.index(grid.cursor.unwrap());
+            assert_eq!(v.entries[selected].path, files[2]);
+        };
+        std::fs::write(dir.path().join("notes.txt"), "unrelated").unwrap();
+        update(&mut v);
+        assert!(!v.tools.grid.as_ref().unwrap().focus);
+        std::fs::copy(&files[1], dir.path().join("photo0.png")).unwrap();
+        update(&mut v);
+        assert_eq!(v.tools.grid.as_ref().unwrap().cursor, Some(2));
+        frame(&ctx, &mut v, key(Key::Escape, egui::Modifiers::NONE));
+        assert!(v.tools.grid.is_none());
+        assert_eq!(v.folder_request, token);
+        v.toggle_grid();
+        v.sort = Sort::Modified;
+        v.toggle_grid();
+        assert_eq!(v.folder_request, token + 1);
+        assert!(v.sort == Sort::Name);
+    }
+
+    #[test]
+    fn grid_draws_cached_thumbnails_while_upgrading_only_the_ones_that_need_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let small = dir.path().join("small.png");
+        let large = dir.path().join("large.png");
+        v.entries = vec![
+            Entry::selected(small.clone()),
+            Entry::selected(large.clone()),
+        ];
+        let textures = [(&small, 32), (&large, 128)].map(|(path, size)| {
+            let pixels = image::RgbaImage::new(size, size);
+            let texture = super::super::load_texture(&ctx, "cached", &pixels);
+            let id = texture.id();
+            v.thumbnails.insert(path.clone(), 128, Some(texture));
+            id
+        });
+        v.toggle_grid();
+        let out = frame(&ctx, &mut v, vec![]);
+        assert!(v.thumbnails.edge > 128);
+        for id in textures {
+            assert!(
+                out.shapes
+                    .iter()
+                    .any(|s| matches!(&s.shape, egui::Shape::Mesh(m) if m.texture_id == id))
+            );
+        }
+        assert_eq!(v.thumbnails.pending, [Some(large.clone()), None]);
+        // A failed upgrade should leave the working thumbnail in place.
+        v.thumbnails.insert(large.clone(), v.thumbnails.edge, None);
+        assert_eq!(v.thumbnails.texture(&large).unwrap().id(), textures[1]);
+        assert!(!v.thumbnails.needs(&large, 200.));
+        assert_eq!(v.thumbnails.pixels, 32 * 32 + 128 * 128);
+    }
+
     #[test]
     fn search_and_peek_can_pick_another_file_without_leaving_an_edit() {
         let dir = tempfile::tempdir().unwrap();

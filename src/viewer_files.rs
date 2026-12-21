@@ -424,8 +424,7 @@ impl Viewer {
 
     fn forget_file(&mut self, path: &Path) {
         self.folder_places.forget(path);
-        self.thumbnails.images.remove(path);
-        self.thumbnails.order.retain(|p| p != path);
+        self.thumbnails.remove(path);
         if let Err(e) = self.recents.forget(path) {
             eprintln!("Could not update recent images: {e}");
         }

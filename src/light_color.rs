@@ -330,14 +330,25 @@ impl Adjustments {
     }
 }
 
+#[derive(Default)]
+struct PreviewRequest {
+    values: Adjustments,
+    render: bool,
+    histogram: bool,
+}
+
 enum Preview {
     Ready {
         thumbnails: Vec<ColorImage>,
         levels: Adjustments,
         enhance: Adjustments,
-        histogram: Box<Histogram>,
     },
-    Adjusted(Adjustments, ColorImage, Box<Histogram>),
+    SourceHistogram(Box<Histogram>),
+    Adjusted {
+        values: Adjustments,
+        image: Option<ColorImage>,
+        histogram: Option<Box<Histogram>>,
+    },
 }
 
 pub(super) struct Session {
@@ -359,7 +370,7 @@ pub(super) struct Session {
     tab: palette::Tab,
     pub(super) comparing: bool,
     adjusted: Option<TextureHandle>,
-    worker: Latest<Adjustments>,
+    worker: Latest<PreviewRequest>,
     previews: mpsc::Receiver<Preview>,
     applying: bool,
 }
@@ -369,7 +380,9 @@ impl Session {
         let (send, previews) = mpsc::channel();
         let repaint = ctx.clone();
         let mut base = None;
-        let worker = Latest::start(move |values: Adjustments| {
+        let mut rendered: Option<(Adjustments, RgbaImage)> = None;
+        let mut source_histogram_sent = false;
+        let worker = Latest::start(move |request: PreviewRequest| {
             let to_texture = |pixels: &RgbaImage| {
                 ColorImage::from_rgba_unmultiplied(
                     [pixels.width() as usize, pixels.height() as usize],
@@ -401,20 +414,35 @@ impl Session {
                     thumbnails,
                     levels,
                     enhance: levels.enhance(&p),
-                    histogram: Box::new(Histogram::new(&p)),
                 });
                 p
             });
-            if values != Adjustments::default() {
-                let adjusted = values.render(pixels);
-                publish(Preview::Adjusted(
-                    values,
-                    to_texture(&adjusted),
-                    Box::new(Histogram::new(&adjusted)),
-                ));
+            // Keep only the latest, display-sized result. Opening the histogram
+            // can use it without applying the edits or uploading a texture again.
+            let values = request.values;
+            if request.histogram && !source_histogram_sent {
+                publish(Preview::SourceHistogram(Box::new(Histogram::new(pixels))));
+                source_histogram_sent = true;
             }
+            if values == Adjustments::default() {
+                rendered = None;
+                return;
+            }
+            // A request to open the graph may supersede a queued slider change.
+            let cached = rendered.as_ref().is_some_and(|(v, _)| *v == values);
+            if !cached {
+                rendered = Some((values, values.render(pixels)));
+            }
+            let (_, adjusted) = rendered.as_ref().unwrap();
+            publish(Preview::Adjusted {
+                values,
+                image: (request.render || !cached).then(|| to_texture(adjusted)),
+                histogram: request
+                    .histogram
+                    .then(|| Box::new(Histogram::new(adjusted))),
+            });
         });
-        worker.submit(Adjustments::default());
+        worker.submit(PreviewRequest::default());
         Self {
             values: Adjustments::default(),
             thumbnails: Vec::new(),
@@ -440,6 +468,14 @@ impl Session {
         }
     }
 
+    fn request_preview(&self, changed: bool) {
+        self.worker.submit(PreviewRequest {
+            values: self.values,
+            render: changed || self.adjusted.is_none(),
+            histogram: self.histogram_open,
+        });
+    }
+
     fn receive_preview(&mut self, ctx: &egui::Context) {
         for preview in self.previews.try_iter() {
             match preview {
@@ -447,10 +483,8 @@ impl Session {
                     thumbnails,
                     levels,
                     enhance,
-                    histogram,
                 } => {
                     self.enhance = Some(enhance);
-                    self.source_histogram = Some(histogram);
                     self.thumbnails = thumbnails
                         .into_iter()
                         .map(|image| {
@@ -459,7 +493,12 @@ impl Session {
                         .collect();
                     self.levels = Some(levels);
                 }
-                Preview::Adjusted(values, image, histogram) => {
+                Preview::SourceHistogram(histogram) => self.source_histogram = Some(histogram),
+                Preview::Adjusted {
+                    values,
+                    image,
+                    histogram,
+                } => {
                     // While dragging, display the latest completed frame. Ignore
                     // late results after a reset or a different preset selection.
                     if self.values == Adjustments::default()
@@ -468,7 +507,10 @@ impl Session {
                     {
                         continue;
                     }
-                    self.histogram = Some(histogram);
+                    if values == self.values || image.is_some() {
+                        self.histogram = histogram;
+                    }
+                    let Some(image) = image else { continue };
                     if self.fade_next && ctx.style().animation_time > 0. {
                         self.fade = Some((ctx.input(|i| i.time), self.adjusted.take()));
                     }

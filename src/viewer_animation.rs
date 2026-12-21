@@ -69,7 +69,8 @@ impl Viewer {
         if self.animation.is_none() {
             return;
         }
-        let wait = self.image_dialog_open()
+        let wait = self.tools.grid.is_some()
+            || self.image_dialog_open()
             || self.settings_open
             || self.editing_image
             || self.saving_image
