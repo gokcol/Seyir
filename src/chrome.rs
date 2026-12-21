@@ -16,6 +16,7 @@ pub(crate) enum Icon {
     OpenImage,
     OpenFolder,
     Picks,
+    Collage,
     Archive,
     Save,
     SaveAs,
@@ -451,7 +452,7 @@ fn menu_button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool, shortcut: &s
         .max(LABEL_LEFT + text.size().x + trailing);
     let (rect, response) = ui
         .add_enabled_ui(enabled, |ui| {
-            // File has 18 rows, two separators and a frame even at minimum window height.
+            // Leave room for the longest menus and separators on short windows.
             let height = ((ui.ctx().content_rect().height() - 40.) / 18.)
                 .floor()
                 .clamp(21., 27.);
@@ -717,6 +718,23 @@ fn edit_panel(
     action.or_else(|| tools.bediz.show(ui, canvas.angle))
 }
 
+pub(crate) fn paint_collage(painter: &Painter, rect: Rect, ink: Color32) {
+    let scale = rect.size().min_elem() / 20.;
+    let at = |x, y| rect.center() + vec2(x, y) * scale;
+    for (min, max) in [
+        (at(-8., -8.), at(-1.5, 8.)),
+        (at(1.5, -8.), at(8., -1.5)),
+        (at(1.5, 1.5), at(8., 8.)),
+    ] {
+        painter.rect_stroke(
+            Rect::from_min_max(min, max),
+            1,
+            Stroke::new(1.5 * scale, ink),
+            StrokeKind::Middle,
+        );
+    }
+}
+
 /// A stack of photographs with a check badge, shared by the library and menus.
 pub(crate) fn paint_picks(painter: &Painter, rect: Rect, ink: Color32) {
     let scale = rect.size().min_elem() / 20.;
@@ -764,7 +782,8 @@ impl Icon {
             Self::Previous | Self::Next | Self::Settings | Self::Menu => {
                 ([58, 78, 123], [170, 190, 235])
             }
-            Self::Rotate
+            Self::Collage
+            | Self::Rotate
             | Self::RotateLeft
             | Self::LightColor
             | Self::Crop
@@ -831,6 +850,11 @@ impl Icon {
                 line(&[(9.2, 12.5), (15.5, 12.5)]);
                 line(&[(9.2, 16.5), (15.5, 16.5)]);
             }
+            Self::Collage => paint_collage(
+                painter,
+                Rect::from_center_size(center, Vec2::splat(20.)),
+                ink,
+            ),
             Self::Picks => paint_picks(
                 painter,
                 Rect::from_center_size(center, Vec2::splat(20.)),

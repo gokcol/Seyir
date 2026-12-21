@@ -1,5 +1,5 @@
 //! Native menus for the main viewer window.
-use super::{ExportKind, PickKind, Reply, Viewer, files::FileAction, path_name, post};
+use super::{ExportKind, OpenTarget, Reply, Viewer, files::FileAction, path_name, post};
 use crate::chrome::EditAction;
 use eframe::egui;
 use muda::{
@@ -11,18 +11,15 @@ use std::{path::PathBuf, sync::Arc};
 #[derive(Clone, Copy)]
 enum Command {
     Tool(super::view_tools::Tool),
-    OpenImage,
-    OpenFolder,
-    OpenArchive,
-    OpenProject,
+    Open(OpenTarget),
     Recover,
     PasteImage,
-    FindInFolder,
     Pick,
     PicksOnly,
     AllPicks,
     CopyPicks,
-    Collage,
+    CreateCollage,
+    OpenCollageProject,
     Batch,
     Filter,
     ShowAll,
@@ -97,7 +94,8 @@ impl Command {
                 }
             }
             Self::CopyPicks => "Copy Picks to…",
-            Self::Collage => super::collage::CREATE,
+            Self::CreateCollage => super::collage::CREATE,
+            Self::OpenCollageProject => super::collage::OPEN_PROJECT,
             Self::Batch => "Batch export…",
             Self::Filter => "Filter",
             Self::ShowAll => "Show All",
@@ -112,11 +110,7 @@ impl Command {
                     "Private browsing"
                 }
             }
-            Self::FindInFolder => super::folder_find::TITLE,
-            Self::OpenImage => "Open Image…",
-            Self::OpenFolder => "Open Folder…",
-            Self::OpenArchive => "Open ZIP…",
-            Self::OpenProject => super::collage::OPEN_PROJECT,
+            Self::Open(target) => target.label(),
             Self::Recover => "Recover collage",
             Self::PasteImage => "Paste image",
             Self::Save => "Save Image",
@@ -177,8 +171,7 @@ impl Command {
 
     fn shortcut(self) -> Option<Accelerator> {
         let (modifiers, key) = match self {
-            Self::FindInFolder => (CMD_OR_CTRL, Code::KeyF),
-            Self::OpenImage => (CMD_OR_CTRL, Code::KeyO),
+            Self::Open(OpenTarget::Image) => (CMD_OR_CTRL, Code::KeyO),
             Self::Save => (CMD_OR_CTRL, Code::KeyS),
             Self::SaveAs => (CMD_OR_CTRL | Modifiers::SHIFT, Code::KeyS),
             Self::Print => (CMD_OR_CTRL, Code::KeyP),
@@ -206,20 +199,16 @@ impl Command {
             Self::Compare => !show && ((picture && v.file.is_some()) || v.reference.is_some()),
             Self::Animation => !show && v.animation.is_some() && !v.has_pixel_edits(),
             Self::ZoomLock => !show,
-            Self::Shortcuts
-            | Self::About
-            | Self::OpenImage
-            | Self::OpenFolder
-            | Self::OpenArchive
-            | Self::Settings
-            | Self::Playback => true,
+            Self::Shortcuts | Self::About | Self::Settings | Self::Playback => true,
             Self::Tool(tool) => tool.enabled(v),
             Self::Pick => picture && v.file.is_some() && !show,
             Self::AllPicks => !show && !v.browse.picks.is_empty(),
             Self::PicksOnly | Self::Filter => !show && v.folder.is_some(),
             Self::ShowAll => !show && v.browse.scope.active(),
             Self::Batch => !show && v.can_batch(),
-            Self::Collage | Self::OpenProject => !show,
+            Self::CreateCollage => !show,
+            Self::OpenCollageProject => OpenTarget::Project.enabled(v),
+            Self::Open(target) => target.enabled(v),
             Self::Recover => !show && !v.browse.private && v.extras.draft.is_some(),
             Self::CopyPicks => !show && v.can_copy_picks(),
             Self::Back => v.can_travel(false),
@@ -227,7 +216,6 @@ impl Command {
             Self::QuickExport => picture && !v.saving_image && v.extras.export.is_some(),
             Self::ClearRecent => !v.recents.paths().is_empty(),
             Self::Private => true,
-            Self::FindInFolder => v.can_find_in_folder(),
             Self::Save => v.can_save_image() || v.pasted(),
             Self::PasteImage => !editing_text && v.can_paste(),
             Self::SaveAs => picture && !v.saving_image,
@@ -262,10 +250,7 @@ impl Command {
     fn run(self, v: &mut Viewer, ctx: &egui::Context) {
         egui::Popup::close_all(ctx);
         match self {
-            Self::OpenImage => v.pick(PickKind::Image),
-            Self::OpenFolder => v.pick(PickKind::Folder),
-            Self::OpenArchive => v.pick(PickKind::Archive),
-            Self::OpenProject => v.pick(PickKind::CollageOpen),
+            Self::Open(target) => v.pick(target.picker()),
             Self::Recover => v.recover_collage(ctx),
             Self::PasteImage => v.paste_image(ctx),
             Self::Tool(tool) => tool.run(v, ctx),
@@ -273,7 +258,8 @@ impl Command {
             Self::PicksOnly => v.toggle_picks_only(),
             Self::AllPicks => v.open_all_picks(),
             Self::CopyPicks => v.start_copy_picks(),
-            Self::Collage => v.open_collage(ctx),
+            Self::CreateCollage => v.open_collage(ctx),
+            Self::OpenCollageProject => v.pick(OpenTarget::Project.picker()),
             Self::Batch => v.open_batch(),
             Self::Filter => v.start_filter(),
             Self::ShowAll => v.clear_scope(),
@@ -282,7 +268,6 @@ impl Command {
             Self::Forward => v.travel(true),
             Self::QuickExport => v.quick_export(),
             Self::ClearRecent => v.clear_recents(),
-            Self::FindInFolder => v.start_folder_find(),
             Self::Save => v.confirm_save_image(),
             Self::SaveAs => v.open_export(ExportKind::SaveAs),
             Self::Print => v.print_image(ctx),
@@ -410,30 +395,20 @@ impl MenuBar {
             self.root.append(&app)?;
         }
         let file = self.submenu("&File");
-        self.add(
-            &file,
-            &[OpenImage, OpenFolder, OpenArchive, OpenProject, Recover],
-            v,
-            ctx,
-        )?;
-        file.append(&self.recent_menu)?;
+        let open = self.submenu("Open");
+        self.add(&open, &OpenTarget::ALL.map(Open), v, ctx)?;
+        open.append_items(&[&separator(), &self.recent_menu])?;
+        file.append(&open)?;
+        self.add(&file, &[Recover], v, ctx)?;
         let picks = self.submenu("Picks");
-        self.add(
-            &picks,
-            &[Pick, PicksOnly, AllPicks, CopyPicks, Collage],
-            v,
-            ctx,
-        )?;
+        self.add(&picks, &[Pick, PicksOnly, AllPicks, CopyPicks], v, ctx)?;
         file.append(&picks)?;
+        let collage = self.submenu("Collage");
+        self.add(&collage, &[CreateCollage, OpenCollageProject], v, ctx)?;
+        file.append(&collage)?;
         let history = self.submenu("History");
         self.add(&history, &[Back, Forward, Private, ClearRecent], v, ctx)?;
         file.append(&history)?;
-        self.add(
-            &file,
-            &[FindInFolder, Tool(super::view_tools::Tool::Organize)],
-            v,
-            ctx,
-        )?;
         file.append(&separator())?;
         self.add(&file, &[Save, SaveAs, QuickExport, Batch], v, ctx)?;
         let local = self.submenu("Local edits");
@@ -744,6 +719,41 @@ impl Drop for MenuBar {
 mod tests {
     use super::*;
     use crate::{OpenQueue, decode::Decoded};
+
+    #[test]
+    fn both_project_commands_use_the_same_localized_picker() {
+        let ctx = egui::Context::default();
+        let v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        let targets = OpenTarget::ALL.map(Command::Open);
+        assert!(targets[0].shortcut().is_some());
+        assert!(targets[1..].iter().all(|cmd| cmd.shortcut().is_none()));
+        assert!(matches!(
+            OpenTarget::Project.picker(),
+            super::super::PickKind::CollageOpen
+        ));
+        for &lang in crate::i18n::Language::ALL {
+            lang.activate();
+            for (cmd, title) in
+                targets
+                    .into_iter()
+                    .zip(["Image…", "Folder…", "ZIP…", "Collage Project…"])
+            {
+                assert_eq!(cmd.label(&v, &ctx), crate::i18n::native(title));
+            }
+            assert_eq!(
+                Command::OpenCollageProject.label(&v, &ctx),
+                crate::i18n::native(super::super::collage::OPEN_PROJECT)
+            );
+            assert_eq!(
+                Command::OpenCollageProject.enabled(&v, &ctx, false),
+                targets[3].enabled(&v, &ctx, false)
+            );
+        }
+        crate::i18n::Language::English.activate();
+    }
 
     #[test]
     fn image_paste_leaves_text_shortcuts_and_dialogs_alone() {

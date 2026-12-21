@@ -134,6 +134,41 @@ impl Loaded {
 
 type FolderRequest = (u64, PathBuf);
 
+/// Both File menus use the same order, picker labels and availability.
+#[derive(Clone, Copy)]
+enum OpenTarget {
+    Image,
+    Folder,
+    Zip,
+    Project,
+}
+
+impl OpenTarget {
+    const ALL: [Self; 4] = [Self::Image, Self::Folder, Self::Zip, Self::Project];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Image => "Image…",
+            Self::Folder => "Folder…",
+            Self::Zip => "ZIP…",
+            Self::Project => "Collage Project…",
+        }
+    }
+
+    fn enabled(self, viewer: &Viewer) -> bool {
+        !matches!(self, Self::Project) || viewer.slideshow.is_none()
+    }
+
+    fn picker(self) -> PickKind {
+        match self {
+            Self::Image => PickKind::Image,
+            Self::Folder => PickKind::Folder,
+            Self::Zip => PickKind::Archive,
+            Self::Project => PickKind::CollageOpen,
+        }
+    }
+}
+
 enum PickKind {
     #[cfg(mac_app_store)]
     Access(PathBuf, u64, store_browser::Request),
@@ -2894,16 +2929,28 @@ impl Viewer {
                                 self.start_filter();
                                 ui.close();
                             }
-                            if !self.browse.scope.all_picks
-                                && ui
+                            if !self.browse.scope.all_picks {
+                                if ui
                                     .add(
                                         ActionButton::new(Glyph::Picks, "Show Picks Only")
                                             .toggle(self.browse.scope.filter.picks),
                                     )
                                     .clicked()
-                            {
-                                self.toggle_picks_only();
-                                ui.close();
+                                {
+                                    self.toggle_picks_only();
+                                    ui.close();
+                                }
+                                let tools = view_tools::Tool::Organize;
+                                if ui
+                                    .add_enabled(
+                                        tools.enabled(self),
+                                        ActionButton::new(Glyph::Folder, tools.label(self)),
+                                    )
+                                    .clicked()
+                                {
+                                    tools.run(self, ui.ctx());
+                                    ui.close();
+                                }
                             }
                         })
                         .response
@@ -4477,8 +4524,11 @@ impl Viewer {
                     .frame(crate::theme::menu_frame(ui.style()))
                     .style(crate::theme::menu_style)
                     .show(|ui| {
+                        // Let the popup shift above its anchor before limiting the list to a scroll area.
+                        let height = (ui.ctx().content_rect().height() - 24.).max(60.);
+                        ui.set_max_height(height);
                         egui::ScrollArea::vertical()
-                            .max_height((ui.ctx().content_rect().height() - 24.).max(60.))
+                            .max_height(height)
                             .show(ui, |ui| {
                                 if keyboard_open {
                                     crate::chrome::focus_first_menu_item(ui);
@@ -4661,34 +4711,31 @@ impl Viewer {
     fn open_actions(&mut self, ui: &mut egui::Ui) {
         use crate::chrome::{Icon, menu_item, submenu};
 
-        let open = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
-            egui::Modifiers::COMMAND,
-            egui::Key::O,
-        ));
-        if menu_item(ui, Icon::OpenImage, "Open Image…", true, &open) {
-            self.pick(PickKind::Image);
-        }
+        submenu(ui, Icon::OpenFolder, "Open", |ui| {
+            let open = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
+                egui::Modifiers::COMMAND,
+                egui::Key::O,
+            ));
+            for target in OpenTarget::ALL {
+                let (icon, hint) = match target {
+                    OpenTarget::Image => (Icon::OpenImage, open.as_str()),
+                    OpenTarget::Folder => (Icon::OpenFolder, ""),
+                    OpenTarget::Zip => (Icon::Archive, ""),
+                    OpenTarget::Project => (Icon::File, ""),
+                };
+                if menu_item(ui, icon, target.label(), target.enabled(self), hint) {
+                    self.pick(target.picker());
+                }
+            }
+            ui.separator();
+            self.recent_actions(ui);
+        });
         let paste = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
             egui::Modifiers::COMMAND,
             egui::Key::V,
         ));
         if menu_item(ui, Icon::Copy, "Paste image", self.can_paste(), &paste) {
             self.paste_image(ui.ctx());
-        }
-        if menu_item(ui, Icon::OpenFolder, "Open Folder…", true, "") {
-            self.pick(PickKind::Folder);
-        }
-        if menu_item(ui, Icon::Archive, "Open ZIP…", true, "") {
-            self.pick(PickKind::Archive);
-        }
-        if menu_item(
-            ui,
-            Icon::File,
-            collage::OPEN_PROJECT,
-            self.slideshow.is_none(),
-            "",
-        ) {
-            self.pick(PickKind::CollageOpen);
         }
         if self.extras.draft.is_some()
             && !self.browse.private
@@ -4702,6 +4749,11 @@ impl Viewer {
         {
             self.recover_collage(ui.ctx());
         }
+    }
+
+    fn recent_actions(&mut self, ui: &mut egui::Ui) {
+        use crate::chrome::{Icon, submenu};
+
         let recent = submenu(ui, Icon::OpenImage, "Recent Images", |ui| {
             ui.set_width(228.);
             ui.horizontal(|ui| {
@@ -4718,20 +4770,26 @@ impl Viewer {
                     }
                 }
             });
-            let mut available = self.recents.available().peekable();
-            if available.peek().is_none() {
-                ui.weak(tr("No recent images available"));
-            }
-            for path in available {
-                if ui
-                    .add(ActionButton::row(Glyph::Image, &path_name(path)))
-                    .on_hover_text(work::display_name(path.as_os_str()))
-                    .clicked()
-                {
-                    ui.close();
-                    return Some(path.to_owned());
-                }
-            }
+            // Keep history controls reachable even with twelve recents in a short window.
+            let chosen = egui::ScrollArea::vertical()
+                .max_height((ui.ctx().content_rect().height() - 140.).max(64.))
+                .show(ui, |ui| {
+                    let mut available = self.recents.available().peekable();
+                    if available.peek().is_none() {
+                        ui.weak(tr("No recent images available"));
+                    }
+                    for path in available {
+                        if ui
+                            .add(ActionButton::row(Glyph::Image, &path_name(path)))
+                            .on_hover_text(work::display_name(path.as_os_str()))
+                            .clicked()
+                        {
+                            return Some(path.to_owned());
+                        }
+                    }
+                    None
+                })
+                .inner;
             ui.separator();
             if ui
                 .add(ActionButton::new(Glyph::Trash, "Clear Recent Images"))
@@ -4741,13 +4799,39 @@ impl Viewer {
                 ui.close();
             }
             ui.checkbox(&mut self.browse.private, tr("Private browsing"));
-            None
+            chosen
         });
         if let Some(path) = recent.flatten() {
             egui::Popup::close_all(ui.ctx());
             self.stop_slideshow(ui.ctx());
             self.open_paths(vec![path]);
         }
+    }
+
+    fn collage_menu(&mut self, ui: &mut egui::Ui) {
+        use crate::chrome::{Icon, menu_item, submenu};
+        submenu(ui, Icon::Collage, "Collage", |ui| {
+            ui.set_min_width(192.);
+            if menu_item(
+                ui,
+                Icon::Collage,
+                collage::CREATE,
+                self.slideshow.is_none(),
+                "",
+            ) {
+                self.open_collage(ui.ctx());
+            }
+            let project = OpenTarget::Project;
+            if menu_item(
+                ui,
+                Icon::File,
+                collage::OPEN_PROJECT,
+                project.enabled(self),
+                "",
+            ) {
+                self.pick(project.picker());
+            }
+        });
     }
 
     fn file_actions(&mut self, ui: &mut egui::Ui) {
@@ -4757,21 +4841,8 @@ impl Viewer {
             ui.spacing_mut().item_spacing.y = 0.;
         }
         self.open_actions(ui);
-        view_tools::Tool::Organize.item(self, ui);
-        let find_key = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
-            egui::Modifiers::COMMAND,
-            egui::Key::F,
-        ));
-        if menu_item(
-            ui,
-            Icon::OpenFolder,
-            folder_find::TITLE,
-            self.can_find_in_folder(),
-            &find_key,
-        ) {
-            self.start_folder_find();
-        }
         self.picks_menu(ui);
+        self.collage_menu(ui);
         crate::chrome::submenu(ui, Icon::Save, "Local edits", |ui| {
             for t in view_tools::Tool::LOCAL {
                 t.item(self, ui);
@@ -4864,6 +4935,7 @@ impl Viewer {
                 self.toggle_comparison();
             }
             self.picks_menu(ui);
+            self.collage_menu(ui);
             if let Some(animation) = &self.animation {
                 let label = if animation.paused {
                     "Play Animation"
@@ -5851,7 +5923,7 @@ mod tests {
             frame(vec![]);
             let output = frame(vec![]);
             assert!(output.shapes.iter().any(|s| matches!(&s.shape,
-                egui::Shape::Text(t) if t.galley.job.text == "Open Image…" && t.pos.x < popup.left() && stage.contains(t.pos))));
+                egui::Shape::Text(t) if t.galley.job.text == "Open" && t.pos.x < popup.left() && stage.contains(t.pos))));
             egui::Popup::close_all(&ctx);
         }
     }
@@ -5866,6 +5938,11 @@ mod tests {
         let recent_path = directory.path().join("Recent test image.png");
         RgbaImage::new(2, 2).save(&recent_path).unwrap();
         viewer.recents = recents::Recents::default();
+        for i in 0..11 {
+            let other = directory.path().join(format!("Other {i}.png"));
+            std::fs::copy(&recent_path, &other).unwrap();
+            viewer.recents.record(&other).unwrap();
+        }
         viewer.recents.record(&recent_path).unwrap();
         let stage = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(680., 420.));
         let mut frame = |events| {
@@ -5962,15 +6039,64 @@ mod tests {
             let name = label(&output, command).unwrap();
             assert!(hint.x > name.x && (hint.y - name.y).abs() <= 1.);
         }
-        assert!(stage.contains(label(&output, "Open ZIP…").expect("File opens ZIP archives")));
-        assert!(
-            stage.contains(label(&output, collage::OPEN_PROJECT).expect("File opens projects"))
-        );
-        let open_image = label(&output, "Open Image…").expect("File opens a submenu");
-        assert!(stage.contains(open_image));
-        let recent_images = label(&output, "Recent Images").expect("File shows Recent Images");
+        let open = label(&output, "Open").expect("File contains Open");
+        assert!(stage.contains(open));
+        for name in [
+            "Folder tools",
+            "Find in This Folder…",
+            "Image…",
+            "Folder…",
+            "ZIP…",
+            "Collage Project…",
+            "Recent Images",
+        ] {
+            assert!(
+                label(&output, name).is_none(),
+                "{name} must not be in the File menu"
+            );
+        }
+        assert!(label(&output, "Paste image").is_some());
+        let picks = label(&output, "Picks").unwrap();
+        let collage = label(&output, "Collage").unwrap();
+        frame(vec![egui::Event::PointerMoved(picks)]);
+        frame(vec![]);
+        let output = frame(vec![]);
+        assert!(label(&output, "Copy Picks to…").is_some());
+        assert!(label(&output, collage::CREATE).is_none());
+        frame(vec![egui::Event::PointerMoved(collage)]);
+        frame(vec![]);
+        let output = frame(vec![]);
+        let create = label(&output, collage::CREATE).expect("Collage offers Create");
+        let project = label(&output, collage::OPEN_PROJECT).expect("Collage offers Open");
+        assert!(stage.contains(create) && stage.contains(project) && create.y < project.y);
+        frame(vec![egui::Event::PointerMoved(open)]);
+        frame(vec![]);
+        let output = frame(vec![]);
+        let mut last = 0.;
+        for name in [
+            "Image…",
+            "Folder…",
+            "ZIP…",
+            "Collage Project…",
+            "Recent Images",
+        ] {
+            let at = label(&output, name).unwrap_or_else(|| panic!("missing Open → {name}"));
+            assert!(stage.contains(at) && at.y > last, "{name} at {at:?}");
+            last = at.y;
+        }
+        let hint = ctx
+            .format_shortcut(&egui::KeyboardShortcut::new(
+                egui::Modifiers::COMMAND,
+                egui::Key::O,
+            ))
+            .replace("Cmd+", "⌘");
+        let key = label(&output, &hint).expect("Open Image shortcut");
+        let image = label(&output, "Image…").unwrap();
+        assert!(key.x > image.x && (key.y - image.y).abs() <= 1.);
+        let recent_images = label(&output, "Recent Images").unwrap();
         frame(vec![egui::Event::PointerMoved(recent_images)]);
         let output = frame(vec![]);
+        assert!(stage.contains(label(&output, "Clear Recent Images").unwrap()));
         let recent_image =
             label(&output, "Recent test image.png").expect("Recent Images opens a submenu");
         let output = frame(vec![egui::Event::PointerMoved(recent_image)]);
@@ -5978,6 +6104,7 @@ mod tests {
         frame(vec![click(recent_image, true)]);
         frame(vec![click(recent_image, false)]);
 
+        assert!(!egui::Popup::is_any_open(&ctx));
         // Loading the first photo removes the Open Image tile and recenters the dock.
         frame(vec![]);
         let more = hamburger(&frame(vec![]));
@@ -6158,6 +6285,13 @@ mod tests {
         }
         for name in ["Copy Image", "Copy Resized…"] {
             assert!(label(&output, name).is_some());
+        }
+        let collage = label(&output, "Collage").expect("image context menu has Collage");
+        frame(&mut viewer, vec![egui::Event::PointerMoved(collage)]);
+        frame(&mut viewer, vec![]);
+        let submenu = frame(&mut viewer, vec![]);
+        for name in [collage::CREATE, collage::OPEN_PROJECT] {
+            assert!(stage.contains(label(&submenu, name).unwrap()));
         }
         let edit = label(&output, "Edit image").expect("image context menu has Edit image");
         assert!(edit.y < label(&output, "Undo").unwrap().y);

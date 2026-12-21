@@ -5,7 +5,6 @@ use crate::path_list;
 use eframe::egui;
 use std::path::{Path, PathBuf};
 
-pub(super) const TITLE: &str = "Find in This Folder…";
 const FOLDER_LIMIT: usize = 256;
 
 #[derive(Default)]

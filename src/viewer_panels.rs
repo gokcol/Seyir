@@ -193,20 +193,7 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
             line(&[(0., -7.), (0., 7.)]);
             line(&[(-3., 7.), (3., 7.)]);
         }
-        Glyph::Collage => {
-            for (min, max) in [
-                ((-8., -8.), (-1.5, 8.)),
-                ((1.5, -8.), (8., -1.5)),
-                ((1.5, 1.5), (8., 8.)),
-            ] {
-                painter.rect_stroke(
-                    Rect::from_min_max(pos(min.0, min.1), pos(max.0, max.1)),
-                    1,
-                    stroke,
-                    egui::StrokeKind::Middle,
-                );
-            }
-        }
+        Glyph::Collage => crate::chrome::paint_collage(painter, rect, ink),
         Glyph::Grid => {
             for x in [-4.5, 4.5] {
                 for y in [-4.5, 4.5] {
