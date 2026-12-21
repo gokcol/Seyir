@@ -8,7 +8,7 @@ work=$(mktemp -d "$PWD/dist/mac-app-store/tests.XXXXXX")
 export SEYIR_TEST_CANARY="$(mktemp "$PWD/target/seyir-denied.XXXXXX")"
 trap 'rm -rf "$work"; rm -f "$SEYIR_TEST_CANARY"' EXIT
 printf '%s\n' 'outside-sandbox' > "$SEYIR_TEST_CANARY"
-cargo test --locked --no-default-features --features mac-app-store --bin seyir --no-run --message-format=json > "$work/build.json"
+python3 scripts/cargo-macos-store.py test --locked --no-default-features --features mac-app-store --bin seyir --no-run --message-format=json > "$work/build.json"
 binary=$(python3 -c 'import json,sys
 for line in sys.stdin:
     msg=json.loads(line)
@@ -17,6 +17,7 @@ for line in sys.stdin:
 app="$work/Seyir Store Tests.app"
 exe="$app/Contents/MacOS/Seyir"
 mkdir -p "$app/Contents/MacOS"
+scripts/check-macos-store-imports.sh "$binary"
 install -m 755 "$binary" "$exe"
 plist="$app/Contents/Info.plist"
 cp packaging/macos/Info.plist "$plist"

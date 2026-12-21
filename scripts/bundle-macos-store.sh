@@ -24,7 +24,8 @@ case ${1:-local} in
     *) echo 'Usage: scripts/bundle-macos-store.sh [local|distribution]' >&2; exit 2 ;;
 esac
 
-cargo build --locked --release --no-default-features --features mac-app-store
+python3 scripts/cargo-macos-store.py build --locked --release --no-default-features --features mac-app-store
+scripts/check-macos-store-imports.sh "$CARGO_TARGET_DIR/release/seyir"
 mkdir -p "$dest"
 work=$(mktemp -d "$dest/build.XXXXXX")
 trap 'rm -rf "$work"' EXIT
