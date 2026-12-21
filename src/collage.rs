@@ -34,7 +34,7 @@ mod render;
 #[path = "collage_shapes.rs"]
 mod shapes;
 #[path = "collage_text.rs"]
-mod text;
+pub(super) mod text;
 use render::{Template, Theme};
 
 pub(super) const DEFAULT_COUNT: usize = 9;

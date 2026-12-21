@@ -37,9 +37,7 @@ enum Command {
     Copy,
     CopyResized,
     Crop,
-    Blur,
-    LocalLight,
-    PasteArea,
+    EditArea,
     Resize,
     LightColor,
     Rotate(f32),
@@ -117,7 +115,6 @@ impl Command {
             Self::Recover => "Recover collage",
             Self::PasteImage if viewer.region_editor_open() => "Paste Image",
             Self::PasteImage => "From Clipboard",
-            Self::PasteArea => "Paste Image",
             Self::Save => "Save Image",
             Self::SaveAs => "Save As…",
             Self::Print => "Print…",
@@ -126,8 +123,7 @@ impl Command {
             Self::Redo => "Redo",
             Self::Copy => "Copy Image",
             Self::CopyResized => "Copy Resized…",
-            Self::Blur => "Blur && Pixelate…",
-            Self::LocalLight => "Shadows && Highlights…",
+            Self::EditArea => "Edit Area…",
             Self::Crop => "Crop…",
             Self::Resize => "Resize Image…",
             Self::LightColor => "Light && Color…",
@@ -224,7 +220,6 @@ impl Command {
             Self::Private => true,
             Self::Save => v.can_save_image() || v.pasted(),
             Self::PasteImage => !editing_text && (v.can_paste() || v.can_paste_into_area()),
-            Self::PasteArea => !editing_text && v.can_transform_image() && !v.copying,
             Self::SaveAs => picture && !v.saving_image,
             Self::Print => picture && !v.printing,
             Self::Manage(action) => v.can_manage_file(action),
@@ -232,8 +227,7 @@ impl Command {
             Self::Redo => !editing_text && v.can_transform_image() && v.edit_history.can_redo(),
             Self::Copy | Self::CopyResized => !editing_text && picture && !v.copying,
             Self::Revert => v.can_transform_image() && v.image_edit_tools().can_revert,
-            Self::Blur
-            | Self::LocalLight
+            Self::EditArea
             | Self::Crop
             | Self::Resize
             | Self::LightColor
@@ -285,9 +279,7 @@ impl Command {
             Self::Copy => v.copy(ctx, false),
             Self::CopyResized => v.open_export(ExportKind::Copy),
             Self::Crop => v.apply_image_edit(ctx, EditAction::Crop),
-            Self::Blur => v.apply_image_edit(ctx, EditAction::Blur),
-            Self::LocalLight => v.apply_image_edit(ctx, EditAction::LocalLight),
-            Self::PasteArea => v.apply_image_edit(ctx, EditAction::PasteArea),
+            Self::EditArea => v.apply_image_edit(ctx, EditAction::EditArea),
             Self::Resize => v.apply_image_edit(ctx, EditAction::Resize),
             Self::LightColor => v.apply_image_edit(ctx, EditAction::LightColor),
             Self::Flip(true) => v.apply_image_edit(ctx, EditAction::FlipHorizontal),
@@ -485,10 +477,7 @@ impl MenuBar {
         edit.append(&separator())?;
         self.add(&edit, &[Copy, CopyResized], v, ctx)?;
         edit.append(&separator())?;
-        self.add(&edit, &[Crop], v, ctx)?;
-        let area = self.submenu("Edit Area");
-        self.add(&area, &[Blur, LocalLight, PasteArea], v, ctx)?;
-        edit.append(&area)?;
+        self.add(&edit, &[Crop, EditArea], v, ctx)?;
         self.add(
             &edit,
             &[
@@ -855,7 +844,7 @@ mod tests {
             }),
             texture,
         ));
-        Command::Blur.run(&mut v, &ctx);
+        Command::EditArea.run(&mut v, &ctx);
         assert_eq!(Command::PasteImage.label(&v, &ctx), "Paste Image");
         assert!(Command::PasteImage.available(&v) && Command::PasteImage.enabled(&v, &ctx, false));
         assert!(!Command::PasteImage.enabled(&v, &ctx, true));

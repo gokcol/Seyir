@@ -1,7 +1,7 @@
 //! Interactive selection of a crop in the current image orientation.
 use crate::{
     canvas, theme,
-    viewer::panel_ui::{Glyph, dialog_button, dialog_title},
+    viewer::panel_ui::{ActionButton, Glyph, dialog_button, dialog_title},
 };
 use crate::{i18n::tr, viewer::region_effect::RegionEffect};
 use eframe::egui::{self, Color32, CursorIcon, Pos2, Rect, Stroke, Vec2, pos2, vec2};
@@ -16,6 +16,8 @@ pub(crate) enum CropAction {
     },
     Cancel,
     Paste,
+    CropPaste,
+    CropPhoto,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -43,6 +45,39 @@ impl Preset {
     }
 }
 
+#[derive(Clone)]
+struct Area {
+    visible: bool,
+    rect: Rect,
+    effect: RegionEffect,
+}
+
+impl Area {
+    fn fitted(&self, [w, h]: [u32; 2]) -> Rect {
+        if self.effect.healing() {
+            return Rect::from_min_max(Pos2::ZERO, pos2(1., 1.));
+        }
+        if let Some(ratio) = self.effect.paste_ratio() {
+            let size = fit_aspect(self.rect.size(), ratio * h as f32 / w as f32);
+            Rect::from_center_size(self.rect.center(), size)
+        } else {
+            self.rect
+        }
+    }
+
+    fn bounds(&self, size: [u32; 2]) -> Option<CropAction> {
+        if !self.visible || !self.effect.active() {
+            return None;
+        }
+        pixel_bounds(self.fitted(size), size)
+    }
+}
+
+struct Trim {
+    pasted: bool,
+    editor: Box<CropSelection>,
+}
+
 pub(crate) struct CropSelection {
     selection: Option<Rect>,
     drag: Option<Drag>,
@@ -52,7 +87,12 @@ pub(crate) struct CropSelection {
     grid: bool,
     trim: bool,
     horizon: bool,
-    pub(crate) effect: Option<RegionEffect>,
+    areas: Vec<Area>,
+    active: usize,
+    trim_editor: Option<Trim>,
+    photo_crop: Option<Rect>,
+    compare: bool,
+    sample: Option<Pos2>,
 }
 
 // All interaction is normalized to the final, oriented pixel canvas.
@@ -109,13 +149,146 @@ impl CropSelection {
             grid: true,
             trim: false,
             horizon: false,
-            effect: None,
+            areas: Vec::new(),
+            active: 0,
+            trim_editor: None,
+            photo_crop: None,
+            compare: false,
+            sample: None,
         }
     }
 
     pub(crate) fn set_effect(&mut self, effect: RegionEffect) {
-        self.effect = Some(effect);
-        self.selection = Some(Self::default_area());
+        self.areas = vec![Area {
+            visible: true,
+            rect: Self::default_area(),
+            effect,
+        }];
+        self.active = 0;
+    }
+
+    pub(crate) fn is_area_editor(&self) -> bool {
+        !self.areas.is_empty()
+    }
+
+    pub(crate) fn accepts_paste(&self) -> bool {
+        self.is_area_editor()
+            && self.trim_editor.is_none()
+            && !self.areas[self.active].effect.picking()
+    }
+
+    fn activate(&mut self, index: usize) {
+        self.areas[self.active].effect.stop_picking();
+        self.active = index;
+        self.drag = None;
+    }
+
+    fn add_area(&mut self, duplicate: bool) {
+        let mut next = self.areas[self.active].clone();
+        if !duplicate {
+            next.effect = next.effect.fresh();
+            next.rect = Self::default_area();
+        }
+        next.visible = true;
+        next.effect.stop_picking();
+        let mut rect = next.rect;
+        for _ in 0..self.areas.len() {
+            if !self.areas.iter().any(|a| a.rect == rect) {
+                break;
+            }
+            let mut min = rect.min + Vec2::splat(0.06);
+            for axis in 0..2 {
+                if min[axis] + rect.size()[axis] > 1. {
+                    min[axis] = 0.;
+                }
+            }
+            rect = Rect::from_min_size(min, rect.size());
+        }
+        next.rect = rect;
+        self.areas.push(next);
+        self.activate(self.areas.len() - 1);
+    }
+
+    fn remove_area(&mut self) {
+        if self.areas.len() == 1 {
+            self.areas[0] = Area {
+                visible: true,
+                rect: Self::default_area(),
+                effect: self.areas[0].effect.fresh(),
+            };
+        } else {
+            self.areas.remove(self.active);
+            self.active = self.active.min(self.areas.len() - 1);
+        }
+        self.drag = None;
+    }
+
+    pub(crate) fn pick_color(&mut self, ctx: &egui::Context, source: &image::RgbaImage) {
+        let Some(pos) = self.sample.take() else {
+            return;
+        };
+        let (width, height) = canvas::oriented_size(source.dimensions(), self.angle());
+        let (sin, cos) = f64::from(self.angle()).to_radians().sin_cos();
+        let coord = |t: f32, n: u32| {
+            (f64::from(t) * f64::from(n)).floor().min(f64::from(n - 1)) + 0.5 - f64::from(n) / 2.
+        };
+        let x = coord(pos.x, width);
+        let y = coord(pos.y, height);
+        let pixel = canvas::sample(
+            source,
+            x * cos + y * sin + f64::from(source.width()) / 2. - 0.5,
+            -x * sin + y * cos + f64::from(source.height()) / 2. - 0.5,
+        );
+        if pixel[3] != 0 {
+            self.areas[self.active]
+                .effect
+                .pick(ctx, [pixel[0], pixel[1], pixel[2]]);
+            ctx.request_repaint();
+        }
+    }
+
+    fn prepare_areas(&mut self, ctx: &egui::Context, size: [u32; 2]) {
+        for idx in 0..self.areas.len() {
+            let (prior, remaining) = self.areas.split_at_mut(idx);
+            let area = &mut remaining[0];
+            if !area.visible {
+                continue;
+            }
+            let target = area.fitted(size);
+            area.effect.prepare(
+                ctx,
+                prior
+                    .iter()
+                    .filter(|a| a.visible && a.effect.active())
+                    .map(|a| (a.fitted(size), &a.effect))
+                    .filter(|(rect, _)| rect.intersects(target)),
+            );
+        }
+    }
+
+    pub(crate) fn apply_areas(&self, mut image: image::RgbaImage) -> image::RgbaImage {
+        let size = [image.width(), image.height()];
+        for area in &self.areas {
+            if let Some(CropAction::Apply {
+                x,
+                y,
+                width,
+                height,
+            }) = area.bounds(size)
+            {
+                area.effect.apply(&mut image, x, y, width, height);
+            }
+        }
+        if let Some(CropAction::Apply {
+            x,
+            y,
+            width,
+            height,
+        }) = self.photo_crop.and_then(|r| pixel_bounds(r, size))
+        {
+            return image::imageops::crop_imm(&image, x, y, width, height).to_image();
+        }
+        image
     }
 
     fn default_area() -> Rect {
@@ -123,11 +296,9 @@ impl CropSelection {
     }
 
     pub(crate) fn paste(&mut self, ctx: &egui::Context, result: Result<image::RgbaImage, String>) {
-        if let Some(effect) = &mut self.effect
-            && effect.paste(ctx, result)
-        {
+        if self.accepts_paste() && self.areas[self.active].effect.paste(ctx, result) {
+            self.areas[self.active].visible = true;
             self.drag = None;
-            self.selection.get_or_insert_with(Self::default_area);
         }
     }
 
@@ -140,7 +311,10 @@ impl CropSelection {
         let (width, height) = canvas::oriented_size((w, h), angle);
         let (fw, fh) = (width as f32, height as f32);
         let ratio = match self.preset {
-            Preset::Free => self.effect.as_ref().and_then(RegionEffect::paste_ratio),
+            Preset::Free => self
+                .areas
+                .get(self.active)
+                .and_then(|a| a.effect.paste_ratio()),
             Preset::Original => {
                 let (w, h) =
                     canvas::oriented_size((w, h), (self.initial_angle / 90.).round() * 90.);
@@ -178,29 +352,17 @@ impl CropSelection {
         if !frame.limit.is_positive() {
             return None;
         }
-        let rect = self
-            .selection
-            .map(|rect| {
-                if self.effect.is_some()
-                    && let Some(ratio) = frame.ratio
-                {
-                    // Fit the pasted photo inside the existing area without stretching it.
-                    frame.fitted(Rect::from_center_size(
-                        rect.center(),
-                        fit_aspect(rect.size(), ratio),
-                    ))
-                } else {
-                    frame.fitted(rect)
-                }
+        if let Some(area) = self.areas.get(self.active) {
+            return Some(area.fitted(frame.size));
+        }
+        let rect = self.selection.map(|rect| frame.fitted(rect)).or_else(|| {
+            (self.preset != Preset::Free || self.straighten != 0. || self.trim).then(|| {
+                let size = frame
+                    .ratio
+                    .map_or(frame.limit.size(), |r| fit_aspect(frame.limit.size(), r));
+                Rect::from_center_size(frame.limit.center(), size)
             })
-            .or_else(|| {
-                (self.preset != Preset::Free || self.straighten != 0. || self.trim).then(|| {
-                    let size = frame
-                        .ratio
-                        .map_or(frame.limit.size(), |r| fit_aspect(frame.limit.size(), r));
-                    Rect::from_center_size(frame.limit.center(), size)
-                })
-            })?;
+        })?;
         let (rw, rh) = match self.preset {
             Preset::Square => (1, 1),
             Preset::FourThree => (4, 3),
@@ -240,8 +402,12 @@ impl CropSelection {
         let bounds = self
             .current_selection(&frame)
             .and_then(|r| pixel_bounds(r, frame.size));
-        if let Some(effect) = &self.effect {
-            let apply = bounds.filter(|_| effect.active());
+        if self.is_area_editor() {
+            let apply = self
+                .areas
+                .iter()
+                .find_map(|a| a.bounds(frame.size))
+                .or_else(|| self.photo_crop.and_then(|r| pixel_bounds(r, frame.size)));
             return (apply.is_some(), apply);
         }
         let changed = self.straighten != 0.
@@ -266,7 +432,7 @@ impl CropSelection {
         if size.contains(&0) {
             return Some(CropAction::Cancel);
         }
-        if self.effect.is_some() {
+        if self.is_area_editor() {
             return self.region_editor(ctx, texture, size);
         }
         let available = ctx.content_rect().size();
@@ -374,23 +540,185 @@ impl CropSelection {
             .or_else(|| modal.should_close().then_some(CropAction::Cancel))
     }
 
+    fn reorder(&mut self, from: usize, to: usize) {
+        self.activate(from);
+        self.areas.swap(from, to);
+        self.active = to;
+    }
+
+    fn area_list(&mut self, ui: &mut egui::Ui) {
+        let count = self.areas.len();
+        let button = ui.add(ActionButton::new(Glyph::List, "Areas").key(&format!(
+            "{}/{}",
+            self.active + 1,
+            count
+        )));
+        egui::Popup::menu(&button)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                ui.set_width(345.);
+                ui.horizontal(|ui| {
+                    ui.strong(tr("Areas"));
+                    if ui
+                        .add(ActionButton::new(Glyph::Copy, "Duplicate Area"))
+                        .clicked()
+                    {
+                        self.add_area(true);
+                    }
+                    if ui.add(ActionButton::new(Glyph::Trash, "Remove")).clicked() {
+                        self.remove_area();
+                    }
+                });
+                ui.separator();
+                let n = self.areas.len();
+                egui::ScrollArea::vertical()
+                    .max_height((ui.ctx().content_rect().height() * 0.5).min(360.))
+                    .show(ui, |ui| {
+                        for idx in (0..n).rev() {
+                            ui.push_id(idx, |ui| {
+                                ui.horizontal(|ui| {
+                                    let (icon, label) = self.areas[idx].effect.description();
+                                    let visible = self.areas[idx].visible;
+                                    if ui
+                                        .add(
+                                            ActionButton::new(
+                                                Glyph::Eye,
+                                                if visible { "Hide Area" } else { "Show Area" },
+                                            )
+                                            .toggle(visible)
+                                            .compact(true),
+                                        )
+                                        .clicked()
+                                    {
+                                        self.areas[idx].visible = !visible;
+                                    }
+                                    let label = format!("{}  {}", idx + 1, label);
+                                    let width = ui.available_width() - 84.;
+                                    if ui
+                                        .allocate_ui(vec2(width, 30.), |ui| {
+                                            ui.add(
+                                                ActionButton::row(icon, &label)
+                                                    .toggle(idx == self.active),
+                                            )
+                                        })
+                                        .inner
+                                        .clicked()
+                                    {
+                                        self.activate(idx);
+                                        ui.close();
+                                    }
+                                    if ui
+                                        .add_enabled(
+                                            idx + 1 < n,
+                                            ActionButton::new(Glyph::Up, "Move up").compact(true),
+                                        )
+                                        .clicked()
+                                    {
+                                        self.reorder(idx, idx + 1);
+                                    }
+                                    if ui
+                                        .add_enabled(
+                                            idx > 0,
+                                            ActionButton::new(Glyph::Down, "Move down")
+                                                .compact(true),
+                                        )
+                                        .clicked()
+                                    {
+                                        self.reorder(idx, idx - 1);
+                                    }
+                                })
+                            });
+                        }
+                    });
+            });
+    }
+
     fn region_editor(
         &mut self,
         ctx: &egui::Context,
         texture: egui::TextureId,
         size: [u32; 2],
     ) -> Option<CropAction> {
-        let effect = self.effect.as_mut().expect("active area effect");
-        let paste = egui::TopBottomPanel::top("area-settings")
-            .frame(theme::bar(ctx, 10))
-            .show(ctx, |ui| effect.controls(ui))
+        let popup = egui::Popup::is_any_open(ctx);
+        let mut action = egui::TopBottomPanel::top("area-settings")
+            .frame(theme::bar(ctx, 8))
+            .show(ctx, |ui| {
+                ui.spacing_mut().item_spacing = vec2(4., 4.);
+                ui.push_id(self.active, |ui| {
+                    if !self.areas[self.active].visible {
+                        if ui.add(ActionButton::new(Glyph::Eye, "Show Area")).clicked() {
+                            self.areas[self.active].visible = true;
+                        }
+                        None
+                    } else {
+                        let canvas = self
+                            .photo_crop
+                            .unwrap_or_else(|| Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)));
+                        let area = &mut self.areas[self.active];
+                        area.effect.controls(ui, &mut area.rect, canvas)
+                    }
+                })
+                .inner
+            })
             .inner;
-        let mut action = paste.then_some(CropAction::Paste);
         let (_, bounds) = self.pending_crop(size);
         egui::TopBottomPanel::bottom("area-actions")
-            .frame(theme::bar(ctx, 10))
+            .frame(theme::bar(ctx, 8))
             .show(ctx, |ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let compact = ui.available_width() < 940.;
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.;
+                    self.area_list(ui);
+                    if ui.add(ActionButton::new(Glyph::Plus, "Add Area")).clicked() {
+                        self.add_area(false);
+                    }
+                    if ui
+                        .add(ActionButton::new(Glyph::Copy, "Duplicate Area").compact(compact))
+                        .clicked()
+                    {
+                        self.add_area(true);
+                    }
+                    if ui
+                        .add(ActionButton::new(Glyph::Trash, "Remove").compact(true))
+                        .clicked()
+                    {
+                        self.remove_area();
+                    }
+                    let count = self.areas.len();
+                    if ui
+                        .add_enabled(
+                            count > 1,
+                            ActionButton::new(Glyph::Previous, "Previous Area").compact(true),
+                        )
+                        .clicked()
+                    {
+                        self.activate((self.active + count - 1) % count);
+                    }
+
+                    if ui
+                        .add_enabled(
+                            count > 1,
+                            ActionButton::new(Glyph::Next, "Next Area").compact(true),
+                        )
+                        .clicked()
+                    {
+                        self.activate((self.active + 1) % count);
+                    }
+                    self.compare = ui
+                        .add(ActionButton::new(Glyph::Eye, "Hold to compare").compact(compact))
+                        .is_pointer_button_down_on();
+                    if ui
+                        .add(ActionButton::new(Glyph::Refresh, "Reset").compact(true))
+                        .clicked()
+                    {
+                        self.drag = None;
+                        let area = &mut self.areas[self.active];
+                        area.rect = Self::default_area();
+                        area.effect.reset(ctx);
+                    }
+                    if dialog_button(ui, Glyph::Close, "Cancel", false).clicked() {
+                        action = Some(CropAction::Cancel);
+                    }
                     if ui
                         .add_enabled_ui(bounds.is_some(), |ui| {
                             dialog_button(ui, Glyph::Check, "Apply", true)
@@ -400,23 +728,6 @@ impl CropSelection {
                     {
                         action = bounds;
                     }
-                    if dialog_button(ui, Glyph::Close, "Cancel", false).clicked() {
-                        action = Some(CropAction::Cancel);
-                    }
-                    if dialog_button(ui, Glyph::Refresh, "Reset", false).clicked() {
-                        self.selection = None;
-                        self.drag = None;
-                        self.effect.as_mut().unwrap().reset(ctx);
-                    }
-                    ui.add_space(8.);
-                    ui.add(
-                        egui::Label::new(tr(if self.selection.is_some() {
-                            "Drag to move. Drag a corner to resize."
-                        } else {
-                            "Drag to select an area."
-                        }))
-                        .wrap(),
-                    );
                 });
             });
         egui::CentralPanel::default()
@@ -424,10 +735,135 @@ impl CropSelection {
             .show(ctx, |ui| {
                 self.preview(ui, texture, size, ui.available_size(), &self.frame(size));
             });
-        action.or_else(|| {
-            ctx.input(|input| input.key_pressed(egui::Key::Escape))
-                .then_some(CropAction::Cancel)
-        })
+        if matches!(action, Some(CropAction::CropPaste | CropAction::CropPhoto)) {
+            let pasted = action == Some(CropAction::CropPaste);
+            let mut editor = Box::new(Self::new(if pasted { 0. } else { self.angle() }));
+            editor.selection = if pasted {
+                self.areas[self.active].effect.crop_source().map(|s| s.2)
+            } else {
+                self.photo_crop
+            };
+            self.trim_editor = Some(Trim { pasted, editor });
+        }
+        if self.trim_editor.is_some() {
+            self.trim_dialog(ctx, texture, size);
+            return None;
+        }
+        if !popup && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            let active = &mut self.areas[self.active].effect;
+            if active.picking() {
+                active.stop_picking();
+            } else {
+                action = Some(CropAction::Cancel);
+            }
+        }
+        action
+    }
+
+    fn trim_dialog(&mut self, ctx: &egui::Context, texture: egui::TextureId, size: [u32; 2]) {
+        let trim = self.trim_editor.as_mut().unwrap();
+        let pasted = trim.pasted;
+        let (texture, size) = if pasted {
+            let Some((id, dims, _)) = self.areas[self.active].effect.crop_source() else {
+                self.trim_editor = None;
+                return;
+            };
+            (id, dims)
+        } else {
+            (texture, size)
+        };
+        let editor = &mut trim.editor;
+        let frame = editor.frame(size);
+        let view =
+            (ctx.content_rect().size() - vec2(72., 155.)).clamp(vec2(240., 100.), vec2(840., 560.));
+        let modal = egui::Modal::new("trim-area".into())
+            .frame(theme::floating(ctx).inner_margin(12))
+            .show(ctx, |ui| {
+                ui.set_width(view.x);
+                dialog_title(
+                    ui,
+                    Glyph::Crop,
+                    if pasted {
+                        "Crop Pasted Image"
+                    } else {
+                        "Crop Image"
+                    },
+                    Some(tr("Drag to select an area.")),
+                );
+                editor.preview(ui, texture, size, view, &frame);
+                ui.horizontal(|ui| {
+                    if dialog_button(ui, Glyph::Refresh, "Reset", false).clicked() {
+                        editor.selection = None;
+                    }
+                    if dialog_button(ui, Glyph::Close, "Cancel", false).clicked() {
+                        return Some(false);
+                    }
+                    if dialog_button(ui, Glyph::Check, "Apply Crop", true).clicked() {
+                        return Some(true);
+                    }
+                    None
+                })
+                .inner
+            });
+        if modal.inner == Some(true) {
+            let bounds = editor
+                .current_selection(&frame)
+                .and_then(|r| pixel_bounds(r, frame.size));
+            let [w, h] = frame.size.map(|v| v as f32);
+            let rect = if let Some(CropAction::Apply {
+                x,
+                y,
+                width,
+                height,
+            }) = bounds
+            {
+                Rect::from_min_max(
+                    pos2(x as f32 / w, y as f32 / h),
+                    pos2((x + width) as f32 / w, (y + height) as f32 / h),
+                )
+            } else {
+                frame.limit
+            };
+            if pasted {
+                self.areas[self.active].effect.set_crop(rect);
+            } else {
+                self.photo_crop = (rect != frame.limit).then_some(rect);
+            }
+        }
+        if modal.inner.is_some() || modal.should_close() {
+            self.trim_editor = None;
+        }
+    }
+
+    fn snap(&self, rect: Rect, frame: &CropFrame, screen: Vec2) -> (Rect, [Option<f32>; 2]) {
+        let mut delta = Vec2::ZERO;
+        let mut guides = [None, None];
+        for axis in 0..2 {
+            let mut best = 4. / screen[axis];
+            let refs = std::iter::once(frame.limit).chain(
+                self.areas
+                    .iter()
+                    .enumerate()
+                    .filter(|(idx, _)| *idx != self.active)
+                    .map(|(_, area)| area.fitted(frame.size)),
+            );
+            for other in refs {
+                for target in [other.min[axis], other.center()[axis], other.max[axis]] {
+                    for point in [rect.min[axis], rect.center()[axis], rect.max[axis]] {
+                        let diff = target - point;
+                        if diff.abs() <= best
+                            && rect.min[axis] + diff >= 0.
+                            && rect.max[axis] + diff <= 1.
+                        {
+                            best = diff.abs();
+                            guides[axis] = Some(target);
+                            delta[axis] = diff;
+                        }
+                    }
+                }
+            }
+        }
+        (rect.translate(delta), guides)
     }
 
     fn preview(
@@ -440,9 +876,9 @@ impl CropSelection {
     ) {
         let (stage, response) = ui.allocate_exact_size(view, egui::Sense::hover());
         let oriented = vec2(frame.size[0] as f32, frame.size[1] as f32);
-        let scale = ((stage.size() - Vec2::splat(16.)) / oriented).min_elem();
+        let scale = ((stage.size() - Vec2::splat(16.)).max(Vec2::splat(1.)) / oriented).min_elem();
         let image = Rect::from_center_size(stage.center(), oriented * scale);
-        let selection = self.current_selection(frame);
+        let mut selection = self.current_selection(frame);
         let interaction = ui.interact(
             image,
             response.id.with("image"),
@@ -452,7 +888,7 @@ impl CropSelection {
             egui::WidgetInfo::labeled(
                 egui::WidgetType::Image,
                 ui.is_enabled(),
-                if self.effect.is_some() {
+                if self.is_area_editor() {
                     tr("Edit Area")
                 } else {
                     "Crop preview"
@@ -467,7 +903,42 @@ impl CropSelection {
             )
         });
         let mut line = None;
-        if self.horizon {
+        let mut guides = [None, None];
+        let picking = self
+            .areas
+            .get(self.active)
+            .is_some_and(|a| a.effect.picking());
+        let brush = self
+            .areas
+            .get(self.active)
+            .is_some_and(|a| a.visible && a.effect.healing());
+        if brush {
+            if interaction.hovered() {
+                ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+            }
+            if let Some(pos) = interaction.interact_pointer_pos() {
+                let effect = &mut self.areas[self.active].effect;
+                if interaction.clicked() {
+                    effect.stroke(to_image(image, pos), true);
+                } else if interaction.dragged_by(egui::PointerButton::Primary)
+                    || interaction.drag_stopped_by(egui::PointerButton::Primary)
+                {
+                    if interaction.drag_started() {
+                        effect.stroke(to_image(image, origin.unwrap_or(pos)), true);
+                    }
+                    effect.stroke(to_image(image, pos), false);
+                }
+            }
+        } else if picking {
+            if interaction.hovered() {
+                ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+            }
+            if interaction.clicked()
+                && let Some(pos) = interaction.interact_pointer_pos()
+            {
+                self.sample = Some(to_image(image, pos));
+            }
+        } else if self.horizon {
             if interaction.hovered() {
                 ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
             }
@@ -486,6 +957,21 @@ impl CropSelection {
                 }
             }
         } else {
+            if self.is_area_editor()
+                && (interaction.clicked() || interaction.drag_started())
+                && let Some(pos) = origin.or(pointer)
+                && !selection.is_some_and(|r| corner_at(r, image, pos).is_some())
+                && let Some(idx) = self.areas.iter().rposition(|a| {
+                    a.visible
+                        && !a.effect.healing()
+                        && a.fitted(frame.size).contains(to_image(image, pos))
+                })
+                && (interaction.clicked()
+                    || !selection.is_some_and(|r| r.contains(to_image(image, pos))))
+            {
+                self.activate(idx);
+                selection = Some(self.areas[idx].fitted(frame.size));
+            }
             if interaction.drag_started_by(egui::PointerButton::Primary)
                 && frame.limit.is_positive()
                 && let Some(origin) = origin
@@ -508,10 +994,27 @@ impl CropSelection {
             if let Some(drag) = self.drag {
                 if let Some(pos) = pointer {
                     let pos = to_image(image, pos);
-                    self.selection = Some(match drag {
+                    let frame = self.frame(size);
+                    let rect = match drag {
                         Drag::Draw { anchor } => frame.draw(anchor, pos),
-                        Drag::Move { origin, rect } => frame.fitted(rect.translate(pos - origin)),
-                    });
+                        Drag::Move { origin, rect } => {
+                            let moved = frame.fitted(rect.translate(pos - origin));
+                            if self.is_area_editor() && !ui.input(|i| i.modifiers.alt) {
+                                let (snapped, lines) = self.snap(moved, &frame, image.size());
+                                guides = lines;
+                                snapped
+                            } else {
+                                moved
+                            }
+                        }
+                    };
+                    if self.is_area_editor() {
+                        if rect.is_positive() {
+                            self.areas[self.active].rect = rect;
+                        }
+                    } else {
+                        self.selection = Some(rect);
+                    }
                 }
                 if !down {
                     self.drag = None;
@@ -537,12 +1040,58 @@ impl CropSelection {
         egui::Image::new((texture, source_size))
             .rotate(self.angle().to_radians(), vec2(0.5, 0.5))
             .paint_at(ui, Rect::from_center_size(image.center(), source_size));
+        self.prepare_areas(ui.ctx(), frame.size);
+        if self.compare || picking {
+            return;
+        }
+        for (index, area) in self.areas.iter().enumerate() {
+            let rect = from_image(image, area.fitted(frame.size));
+            if !area.visible {
+                continue;
+            }
+            area.effect.paint(painter, image, rect);
+            if index != self.active && !area.effect.healing() {
+                painter.rect_stroke(
+                    rect,
+                    2,
+                    (1., Color32::from_white_alpha(140)),
+                    egui::StrokeKind::Middle,
+                );
+            }
+        }
+        if let Some(trim) = self.photo_crop {
+            draw_selection(painter, image, from_image(image, trim));
+        }
+        for (axis, guide) in guides.into_iter().enumerate() {
+            if let Some(at) = guide {
+                let mut points = [image.min, image.max];
+                for point in &mut points {
+                    point[axis] = image.min[axis] + image.size()[axis] * at;
+                }
+                painter.line_segment(points, (1.5, ui.visuals().selection.stroke.color));
+            }
+        }
         let selection = self
             .current_selection(frame)
             .map(|rect| from_image(image, rect));
         if let Some(rect) = selection {
-            if let Some(effect) = &self.effect {
-                effect.paint(painter, image, rect);
+            if self.is_area_editor() {
+                if brush {
+                    if let Some(pointer) = interaction.hover_pos() {
+                        let radius =
+                            self.areas[self.active].effect.brush_radius() * image.size().min_elem();
+                        painter.circle_stroke(
+                            pointer,
+                            radius,
+                            (3., Color32::from_black_alpha(130)),
+                        );
+                        painter.circle_stroke(pointer, radius, (1.25, Color32::WHITE));
+                    }
+                    return;
+                }
+                if !self.areas[self.active].visible {
+                    return;
+                }
                 painter.rect_stroke(
                     rect,
                     2,
@@ -566,7 +1115,7 @@ impl CropSelection {
             painter.line_segment(l, (4., Color32::BLACK));
             painter.line_segment(l, (2., Color32::LIGHT_GREEN));
         }
-        if self.grid && self.effect.is_none() {
+        if self.grid && !self.is_area_editor() {
             draw_grid(painter, selection.unwrap_or(image));
         }
     }
@@ -608,7 +1157,7 @@ fn from_image(image: Rect, rect: Rect) -> Rect {
     )
 }
 
-fn pixel_bounds(rect: Rect, [width, height]: [u32; 2]) -> Option<CropAction> {
+pub(crate) fn pixel_bounds(rect: Rect, [width, height]: [u32; 2]) -> Option<CropAction> {
     if width == 0 || height == 0 || rect.width() <= 0. || rect.height() <= 0. {
         return None;
     }
@@ -777,6 +1326,54 @@ mod tests {
             }
             assert!(rotated.get_pixel(x + width / 2, y + height / 2)[3] < 255);
         }
+    }
+
+    #[test]
+    fn edit_area_overlap_order_visibility_duplicate_delete_and_final_crop() {
+        use crate::viewer::region_effect::Mode;
+        use image::{Rgba, RgbaImage};
+        let ctx = egui::Context::default();
+        let src = RgbaImage::from_pixel(100, 100, Rgba([0, 0, 64, 255]));
+        let mut areas = CropSelection::new(0.);
+        areas.set_effect(RegionEffect::new(&ctx, &src, 0., Mode::Select).unwrap());
+        let pixel = |v| Ok(RgbaImage::from_pixel(3, 3, Rgba([v, 0, 0, 255])));
+        areas.paste(&ctx, pixel(100));
+        areas.add_area(true);
+        assert_ne!(areas.areas[0].rect, areas.areas[1].rect);
+        areas.paste(&ctx, pixel(200));
+        let center = |a: &CropSelection| a.apply_areas(src.clone())[(50, 50)][0];
+        assert_eq!(center(&areas), 200);
+        areas.reorder(1, 0);
+        assert_eq!(center(&areas), 100);
+        areas.areas[1].visible = false;
+        assert_eq!(center(&areas), 200);
+        areas.remove_area();
+        assert_eq!(areas.pending_crop([100, 100]), (false, None));
+        areas.areas[0].visible = true;
+        areas.add_area(false);
+        areas.areas[1].effect = RegionEffect::new(&ctx, &src, 0., Mode::Pixelate).unwrap();
+        areas.prepare_areas(&ctx, [100, 100]);
+        assert_eq!(center(&areas), 100);
+        areas.areas[0].visible = false;
+        areas.prepare_areas(&ctx, [100, 100]);
+        assert_eq!(center(&areas), 0);
+        areas.photo_crop = Some(Rect::from_min_max(pos2(0.2, 0.3), pos2(0.9, 0.8)));
+        assert_eq!(areas.apply_areas(src).dimensions(), (70, 50));
+    }
+
+    #[test]
+    fn edit_area_snaps_to_nearby_center_and_edges_only() {
+        let area = CropSelection::new(0.);
+        let frame = area.frame([500, 500]);
+        let (rect, guides) = area.snap(
+            Rect::from_center_size(pos2(0.507, 0.205), vec2(0.4, 0.4)),
+            &frame,
+            vec2(500., 500.),
+        );
+        assert_eq!(guides, [Some(0.5), Some(0.)]);
+        assert!((rect.center().x - 0.5).abs() < 1e-6);
+        let (_, guides) = area.snap(rect.translate(vec2(0.05, 0.05)), &frame, vec2(500., 500.));
+        assert_eq!(guides, [None, None]);
     }
 
     #[test]

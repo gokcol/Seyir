@@ -58,7 +58,7 @@ pub(super) fn luminance([r, g, b]: [f32; 3]) -> f32 {
 }
 
 // Use luminance detail to avoid adding color fringes along edges.
-fn detail(source: &RgbaImage, x: u32, y: u32, center: f32) -> f32 {
+pub(super) fn detail(source: &RgbaImage, x: u32, y: u32, center: f32) -> f32 {
     let mut sum = 0.;
     let mut weight = 0.;
     for (nx, ny) in [

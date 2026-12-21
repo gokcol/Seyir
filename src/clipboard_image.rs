@@ -44,7 +44,11 @@ impl Viewer {
     }
 
     pub(super) fn can_paste_into_area(&self) -> bool {
-        self.region_editor_open() && self.preview_exit.is_none() && !self.copying
+        self.crop
+            .as_ref()
+            .is_some_and(|crop| crop.selection.accepts_paste())
+            && self.preview_exit.is_none()
+            && !self.copying
     }
 
     pub(super) fn paste_image(&mut self, ctx: &egui::Context) {

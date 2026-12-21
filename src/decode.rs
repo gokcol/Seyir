@@ -439,6 +439,14 @@ fn platform_image(bytes: &[u8], format: &str) -> Result<RgbaImage, String> {
 }
 
 pub(crate) fn decode_svg(bytes: &[u8]) -> Result<RgbaImage, String> {
+    render_svg(bytes, None)
+}
+
+pub(crate) fn svg_overlay(bytes: &[u8]) -> Result<RgbaImage, String> {
+    render_svg(bytes, Some(1536.))
+}
+
+fn render_svg(bytes: &[u8], overlay_size: Option<f32>) -> Result<RgbaImage, String> {
     use resvg::{tiny_skia, usvg};
     let xml = std::str::from_utf8(bytes).map_err(|_| "This SVG is not UTF-8.".to_owned())?;
     let options = roxmltree::ParsingOptions {
@@ -504,11 +512,20 @@ pub(crate) fn decode_svg(bytes: &[u8]) -> Result<RgbaImage, String> {
     if u64::from(width) * u64::from(height) > MAX_SVG_PIXELS {
         return Err("The SVG canvas exceeds Seyir’s 16 megapixel rendering limit.".into());
     }
+    let scale = overlay_size.map_or(1., |limit| limit / size.width().max(size.height()));
+    let (width, height) = if overlay_size.is_some() {
+        (
+            (size.width() * scale).ceil().max(1.) as u32,
+            (size.height() * scale).ceil().max(1.) as u32,
+        )
+    } else {
+        (width, height)
+    };
     let mut pixmap =
         tiny_skia::Pixmap::new(width, height).ok_or("Could not allocate the SVG canvas.")?;
     resvg::render(
         &scene,
-        tiny_skia::Transform::identity(),
+        tiny_skia::Transform::from_scale(scale, scale),
         &mut pixmap.as_mut(),
     );
     straight_pixels(width, height, pixmap.take())

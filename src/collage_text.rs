@@ -33,7 +33,7 @@ impl Style {
 }
 
 #[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub(super) struct Lettering {
+pub(in crate::viewer) struct Lettering {
     pub words: String,
     font: String,
     color: [u8; 3],
@@ -96,6 +96,92 @@ fn escape(s: &str) -> String {
 }
 
 impl Lettering {
+    fn limit_lines(&mut self) {
+        let mut lines = 1;
+        self.words.retain(|c| {
+            if c == '\n' {
+                lines += 1;
+                lines <= 3
+            } else {
+                !c.is_control()
+            }
+        });
+    }
+    fn font_picker(&mut self, ui: &mut Ui, width: f32) {
+        egui::ComboBox::from_id_salt("collage-font")
+            .width(width)
+            .truncate()
+            .selected_text(&self.font)
+            .show_ui(ui, |ui| {
+                for name in families() {
+                    if ui.selectable_label(self.font == *name, name).clicked() {
+                        self.font = name.clone();
+                    }
+                }
+            })
+            .response
+            .on_hover_text(tr("Font"));
+    }
+    fn format_controls(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            for (active, key, text) in [
+                (&mut self.bold, "Bold", egui::RichText::new("B").strong()),
+                (
+                    &mut self.italic,
+                    "Italic",
+                    egui::RichText::new("I").italics(),
+                ),
+                (
+                    &mut self.underline,
+                    "Underline",
+                    egui::RichText::new("U").underline(),
+                ),
+            ] {
+                if ui
+                    .add_sized([25., 24.], egui::Button::selectable(*active, text))
+                    .on_hover_text(tr(key))
+                    .clicked()
+                {
+                    *active = !*active;
+                }
+            }
+            ui.color_edit_button_srgb(&mut self.color)
+                .on_hover_text(tr("Text color"));
+            ui.color_edit_button_srgb(&mut self.accent)
+                .on_hover_text(tr("Effect color"));
+        });
+    }
+
+    pub(in crate::viewer) fn area_controls(&mut self, ui: &mut Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(4., 4.);
+            ui.add(
+                egui::TextEdit::multiline(&mut self.words)
+                    .desired_width(172.)
+                    .desired_rows(1)
+                    .char_limit(96)
+                    .hint_text(tr("Caption or slogan")),
+            );
+            self.limit_lines();
+            self.font_picker(ui, 128.);
+            self.format_controls(ui);
+            let label = Style::CHOICES
+                .iter()
+                .find(|(s, _)| *s == self.style)
+                .unwrap()
+                .1;
+            egui::ComboBox::from_id_salt("area-text-effect")
+                .width(105.)
+                .truncate()
+                .selected_text(tr(label))
+                .show_ui(ui, |ui| {
+                    for (style, key) in Style::CHOICES {
+                        ui.selectable_value(&mut self.style, style, tr(key));
+                    }
+                });
+        });
+    }
+
     fn copy_style(&mut self, style: &Self) {
         *self = Self {
             words: std::mem::take(&mut self.words),
@@ -128,11 +214,11 @@ impl Lettering {
             ..self.clone()
         }
     }
-    pub(super) fn visible(&self) -> bool {
+    pub(in crate::viewer) fn visible(&self) -> bool {
         !self.words.trim().is_empty()
     }
 
-    pub(super) fn image(&self) -> Result<RgbaImage, String> {
+    pub(in crate::viewer) fn image(&self) -> Result<RgbaImage, String> {
         if !self.valid() || !self.visible() {
             return Err("Choose a different title.".into());
         }
@@ -402,55 +488,9 @@ impl Editor {
                         .char_limit(96)
                         .hint_text(tr("Caption or slogan")),
                 );
-                let mut lines = 1;
-                label.words.retain(|c| {
-                    if c == '\n' {
-                        lines += 1;
-                        lines <= 3
-                    } else {
-                        !c.is_control()
-                    }
-                });
-                egui::ComboBox::from_id_salt("collage-font")
-                    .width(ui.available_width())
-                    .truncate()
-                    .selected_text(&label.font)
-                    .show_ui(ui, |ui| {
-                        for name in families() {
-                            if ui.selectable_label(label.font == *name, name).clicked() {
-                                label.font = name.clone();
-                            }
-                        }
-                    })
-                    .response
-                    .on_hover_text(tr("Font"));
-                ui.horizontal(|ui| {
-                    for (active, key, text) in [
-                        (&mut label.bold, "Bold", egui::RichText::new("B").strong()),
-                        (
-                            &mut label.italic,
-                            "Italic",
-                            egui::RichText::new("I").italics(),
-                        ),
-                        (
-                            &mut label.underline,
-                            "Underline",
-                            egui::RichText::new("U").underline(),
-                        ),
-                    ] {
-                        if ui
-                            .add_sized([25., 24.], egui::Button::selectable(*active, text))
-                            .on_hover_text(tr(key))
-                            .clicked()
-                        {
-                            *active = !*active;
-                        }
-                    }
-                    ui.color_edit_button_srgb(&mut label.color)
-                        .on_hover_text(tr("Text color"));
-                    ui.color_edit_button_srgb(&mut label.accent)
-                        .on_hover_text(tr("Effect color"));
-                });
+                label.limit_lines();
+                label.font_picker(ui, ui.available_width());
+                label.format_controls(ui);
                 let width = (ui.available_width() - 4.) * 0.5;
                 for pair in Style::CHOICES.chunks(2) {
                     ui.horizontal(|ui| {

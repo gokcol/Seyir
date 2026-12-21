@@ -15,9 +15,9 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const TITLE: &str = "What’s new";
 const LANGUAGES: &str = "Choose from 17 languages";
 const HIGHLIGHTS: [(Glyph, &str); 4] = [
-    (Glyph::Blur, "Blur & Pixelate…"),
-    (Glyph::Light, "Shadows & Highlights"),
-    (Glyph::Paste, "Paste Image"),
+    (Glyph::Blur, "Edit Area"),
+    (Glyph::Color, "Replace Color"),
+    (Glyph::Smile, "Choose Emoji"),
     (Glyph::Save, "Saved Edit"),
 ];
 

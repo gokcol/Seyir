@@ -1,19 +1,60 @@
-//! One movable adjustment. The preview and final render sample the same
+//! Movable adjustments share immutable source and preview buffers. The preview and final render sample the same
 //! oriented effect, so moving a selection never changes the pixel grid.
+#[path = "area_emoji.rs"]
+mod emoji;
+#[path = "healing.rs"]
+mod healing;
+
 use super::{
-    light_color::{luminance, shadow_highlight_shift},
+    collage::text::Lettering,
+    light_color::{detail, luminance, shadow_highlight_shift},
     panel_ui::{ActionButton, Glyph},
 };
 use crate::{canvas, i18n::tr, theme};
 use eframe::egui::{self, Color32, Rect, TextureOptions};
 use image::{Rgba, RgbaImage, imageops};
+use std::sync::Arc;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Mode {
+    Select,
+    Heal,
     Blur,
     Pixelate,
     Light,
     Paste,
+    Emoji,
+    Text,
+    Svg,
+    Watermark,
+    Replace,
+    Mono,
+    Sharpen,
+    Fill,
+}
+
+const TOOLS: [(Mode, Glyph, &str); 13] = [
+    (Mode::Blur, Glyph::Blur, "Blur"),
+    (Mode::Pixelate, Glyph::Grid, "Pixelate"),
+    (Mode::Light, Glyph::Light, "Shadows & Highlights"),
+    (Mode::Paste, Glyph::Paste, "Paste Image"),
+    (Mode::Emoji, Glyph::Smile, "Emoji"),
+    (Mode::Text, Glyph::Text, "Add Text"),
+    (Mode::Svg, Glyph::Image, "SVG"),
+    (Mode::Watermark, Glyph::Pin, "Watermark"),
+    (Mode::Replace, Glyph::Color, "Replace Color"),
+    (Mode::Mono, Glyph::Greyscale, "Black & White"),
+    (Mode::Sharpen, Glyph::Detail, "Sharpen"),
+    (Mode::Fill, Glyph::Covers, "Solid Fill"),
+    (Mode::Heal, Glyph::Enhance, "Healing Brush"),
+];
+impl Mode {
+    fn insert(self) -> bool {
+        matches!(
+            self,
+            Self::Paste | Self::Emoji | Self::Text | Self::Svg | Self::Watermark
+        )
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -22,6 +63,10 @@ struct Settings {
     strength: i32,
     shadows: i32,
     highlights: i32,
+    from: Option<[u8; 3]>,
+    target: [u8; 3],
+    fill: [u8; 3],
+    tolerance: i32,
 }
 
 impl Default for Settings {
@@ -31,6 +76,10 @@ impl Default for Settings {
             strength: 50,
             shadows: 0,
             highlights: 0,
+            from: None,
+            target: [54, 126, 228],
+            fill: [20, 25, 33],
+            tolerance: 15,
         }
     }
 }
@@ -49,17 +98,77 @@ impl Settings {
         }
     }
 
+    fn adjust(self, pixel: &mut Rgba<u8>, detail: f32) {
+        let [r, g, b, alpha] = pixel.0;
+        let [red, green, blue] = self.fill;
+        if self.mode == Mode::Fill {
+            *pixel = Rgba([red, green, blue, 255]);
+            return;
+        }
+        if alpha == 0 {
+            return;
+        }
+        let rgb = [r, g, b].map(f32::from);
+        let luma = luminance(rgb);
+        let result = match self.mode {
+            Mode::Mono => [luma; 3],
+            Mode::Sharpen => rgb.map(|v| v + detail * self.strength as f32 / 50.),
+            Mode::Replace => {
+                let Some(from) = self.from else { return };
+                let base = from.map(f32::from);
+                let distance = (0..3)
+                    .map(|i| (rgb[i] - base[i]).powi(2))
+                    .sum::<f32>()
+                    .sqrt();
+                let limit = self.tolerance as f32 * 2.55 * 3_f32.sqrt();
+                if distance > limit {
+                    return;
+                }
+                // Soften the outer fifth of the tolerance range and preserve relative brightness.
+                let mix = if limit == 0. {
+                    1.
+                } else {
+                    ((1. - distance / limit) * 5.).clamp(0., 1.)
+                };
+                let shift = luma - luminance(base);
+                std::array::from_fn(|i| rgb[i] + mix * (f32::from(self.target[i]) + shift - rgb[i]))
+            }
+            _ => return,
+        };
+        pixel.0[..3].copy_from_slice(&result.map(|v| v.round() as u8));
+    }
+
+    fn sharpen_detail(source: &RgbaImage, x: u32, y: u32) -> f32 {
+        let [r, g, b, _] = source[(x, y)].0;
+        detail(source, x, y, luminance([r, g, b].map(f32::from)))
+    }
+
     fn render(self, source: &RgbaImage) -> RgbaImage {
         let strength = (self.strength as f32 / 100.).powi(2);
         let span = source.width().max(source.height()) as f32;
         match self.mode {
+            Mode::Select | Mode::Heal => RgbaImage::new(1, 1),
             Mode::Blur => imageops::fast_blur(source, 1. + span * 0.042 * strength),
             Mode::Pixelate => {
                 let block = 2. + span * 0.12 * strength;
                 let count = |n| (n as f32 / block).round().max(1.) as u32;
                 imageops::thumbnail(source, count(source.width()), count(source.height()))
             }
-            Mode::Paste => RgbaImage::new(1, 1),
+            Mode::Paste | Mode::Emoji | Mode::Text | Mode::Svg | Mode::Watermark => {
+                RgbaImage::new(1, 1)
+            }
+            Mode::Mono | Mode::Replace | Mode::Sharpen | Mode::Fill => {
+                RgbaImage::from_fn(source.width(), source.height(), |x, y| {
+                    let mut pixel = source[(x, y)];
+                    let d = if self.mode == Mode::Sharpen {
+                        Self::sharpen_detail(source, x, y)
+                    } else {
+                        0.
+                    };
+                    self.adjust(&mut pixel, d);
+                    pixel
+                })
+            }
             Mode::Light => {
                 let mut result = source.clone();
                 for pixel in result.pixels_mut() {
@@ -86,22 +195,121 @@ impl Settings {
     }
 }
 
+#[derive(Clone)]
 struct PastedImage {
-    pixels: RgbaImage,
+    pixels: Arc<RgbaImage>,
+    crop: Rect,
+    angle: f32,
     texture: egui::TextureHandle,
     opacity: i32,
 }
 
+#[derive(Clone, Default)]
+struct Watermark {
+    logo: bool,
+    tiled: bool,
+    label: Lettering,
+    text: Option<PastedImage>,
+    image: Option<PastedImage>,
+}
+
+impl Watermark {
+    fn current(&self) -> Option<&PastedImage> {
+        if self.logo {
+            self.image.as_ref()
+        } else {
+            self.text.as_ref()
+        }
+    }
+    fn current_mut(&mut self) -> Option<&mut PastedImage> {
+        if self.logo {
+            self.image.as_mut()
+        } else {
+            self.text.as_mut()
+        }
+    }
+    fn set(&mut self, ctx: &egui::Context, pixels: RgbaImage) {
+        let mut next = RegionEffect::replace_overlay(ctx, pixels, self.current());
+        if self.current().is_none() {
+            next.opacity = 30;
+        }
+        if self.logo {
+            self.image = Some(next);
+        } else {
+            self.text = Some(next);
+        }
+    }
+    fn position(&self, canvas: Rect, anchor: egui::Vec2) -> Rect {
+        if self.tiled {
+            return canvas;
+        }
+        let size = canvas.size() * egui::vec2(0.28, 0.16);
+        let margin = canvas.size() * 0.025;
+        Rect::from_min_size(
+            canvas.min + margin + (canvas.size() - size - margin * 2.) * anchor,
+            size,
+        )
+    }
+}
+
 impl PastedImage {
+    fn tiles(&self, rect: Rect) -> impl Iterator<Item = Rect> {
+        let cell = rect.size() / 3.;
+        let extent = self.extent();
+        let size = extent * (cell / extent).min_elem() * 0.78;
+        (0..9).map(move |index| {
+            let at = egui::vec2((index % 3) as f32 + 0.5, (index / 3) as f32 + 0.5);
+            Rect::from_center_size(rect.min + cell * at, size)
+        })
+    }
+
+    fn dimensions(&self) -> egui::Vec2 {
+        egui::vec2(self.pixels.width() as f32, self.pixels.height() as f32)
+    }
+
+    fn extent(&self) -> egui::Vec2 {
+        let size = self.crop.size() * self.dimensions();
+        let (sin, cos) = self.angle.to_radians().sin_cos();
+        size * cos.abs() + egui::vec2(size.y, size.x) * sin.abs()
+    }
+
+    fn paint(&self, painter: &egui::Painter, selection: Rect) {
+        let mut mesh = egui::Mesh::with_texture(self.texture.id());
+        let size = self.crop.size() * self.dimensions();
+        mesh.add_rect_with_uv(
+            Rect::from_center_size(egui::Pos2::ZERO, size),
+            self.crop,
+            Color32::WHITE.gamma_multiply(self.opacity as f32 / 100.),
+        );
+        let rotation = egui::emath::Rot2::from_angle(self.angle.to_radians());
+        let scale = selection.size() / self.extent();
+        for vertex in &mut mesh.vertices {
+            vertex.pos = selection.center() + (rotation * vertex.pos.to_vec2()) * scale;
+        }
+        painter.add(mesh);
+    }
+
     fn composite(&self, image: &mut RgbaImage, x: u32, y: u32, w: u32, h: u32) {
-        let coordinate = |i, src, dest| {
-            ((f64::from(i) + 0.5) * f64::from(src) / f64::from(dest) - 0.5)
-                .clamp(0., f64::from(src - 1))
-        };
+        // Map output pixel centres back to the original paste, avoiding repeated
+        // resampling as the user crops, rotates, and resizes the selection.
+        let size = self.dimensions();
+        let origin = (self.crop.min.to_vec2() * size).round();
+        let span = (self.crop.size() * size).round().max(egui::Vec2::splat(1.));
+        let (sin, cos) = f64::from(self.angle).to_radians().sin_cos();
+        let (sw, sh) = (f64::from(span.x), f64::from(span.y));
+        let dx = (sw * cos.abs() + sh * sin.abs()) / f64::from(w);
+        let dy = (sw * sin.abs() + sh * cos.abs()) / f64::from(h);
         for row in 0..h {
-            let sy = coordinate(row, self.pixels.height(), h);
+            let cy = (f64::from(row) + 0.5 - f64::from(h) * 0.5) * dy;
             for col in 0..w {
-                let sx = coordinate(col, self.pixels.width(), w);
+                let cx = (f64::from(col) + 0.5 - f64::from(w) * 0.5) * dx;
+                let u = cx * cos + cy * sin + sw * 0.5;
+                let v = cy * cos - cx * sin + sh * 0.5;
+                if u < 0. || u >= sw || v < 0. || v >= sh {
+                    continue;
+                }
+                let sx = f64::from(origin.x) + (u - 0.5).clamp(0., sw - 1.);
+                let sy = f64::from(origin.y) + (v - 0.5).clamp(0., sh - 1.);
                 // Interpolate premultiplied color, then attenuate the original alpha.
                 let sample = canvas::sample(&self.pixels, sx, sy);
                 let alpha = (u32::from(sample[3]) * self.opacity as u32 + 50) / 100;
@@ -123,11 +331,30 @@ impl PastedImage {
     }
 }
 
+#[derive(Clone, PartialEq)]
+struct Input {
+    tiled: bool,
+    rect: Rect,
+    texture: egui::TextureId,
+    overlay: Option<(Rect, f32, i32)>,
+}
+
+#[derive(Clone)]
 pub(crate) struct RegionEffect {
-    source: RgbaImage,
+    inputs: Vec<Input>,
+    brush: healing::Brush,
+    insert: bool,
+    watermark: Watermark,
+    source: Arc<RgbaImage>,
     settings: Settings,
-    filtered: RgbaImage,
+    filtered: Arc<RgbaImage>,
     paste: Option<PastedImage>,
+    label: Lettering,
+    text: Option<PastedImage>,
+    markup: String,
+    svg: Option<PastedImage>,
+    sticker: Option<(usize, PastedImage)>,
+    picking: bool,
     paste_error: Option<String>,
     texture: egui::TextureHandle,
 }
@@ -148,10 +375,20 @@ impl RegionEffect {
         let filtered = settings.render(&source);
         let texture = settings.texture(ctx, &filtered);
         Ok(Self {
-            source,
+            inputs: Vec::new(),
+            brush: healing::Brush::default(),
+            insert: mode.insert(),
+            watermark: Watermark::default(),
+            source: Arc::new(source),
             settings,
-            filtered,
+            filtered: Arc::new(filtered),
             paste: None,
+            label: Lettering::default(),
+            text: None,
+            markup: String::new(),
+            svg: None,
+            sticker: None,
+            picking: false,
             paste_error: None,
             texture,
         })
@@ -159,9 +396,17 @@ impl RegionEffect {
 
     pub(crate) fn active(&self) -> bool {
         match self.settings.mode {
+            Mode::Select => false,
+            Mode::Heal => self.brush.active(),
             Mode::Light => self.settings.shadows != 0 || self.settings.highlights != 0,
-            Mode::Paste => self.paste.as_ref().is_some_and(|p| p.opacity > 0),
-            Mode::Blur | Mode::Pixelate => true,
+            Mode::Paste | Mode::Emoji | Mode::Text | Mode::Svg | Mode::Watermark => {
+                self.overlay().is_some_and(|p| p.opacity > 0)
+            }
+            Mode::Replace => self
+                .settings
+                .from
+                .is_some_and(|v| v != self.settings.target),
+            Mode::Blur | Mode::Pixelate | Mode::Mono | Mode::Sharpen | Mode::Fill => true,
         }
     }
 
@@ -173,6 +418,33 @@ impl RegionEffect {
                 return false;
             }
         };
+        if self.settings.mode == Mode::Watermark && self.watermark.logo {
+            self.watermark.set(ctx, pixels);
+            self.paste_error = None;
+            return true;
+        }
+        self.paste = Some(Self::new_overlay(ctx, pixels));
+        self.settings.mode = Mode::Paste;
+        self.insert = true;
+        self.picking = false;
+        self.paste_error = None;
+        true
+    }
+
+    fn replace_overlay(
+        ctx: &egui::Context,
+        pixels: RgbaImage,
+        previous: Option<&PastedImage>,
+    ) -> PastedImage {
+        let mut next = Self::new_overlay(ctx, pixels);
+        if let Some(prev) = previous {
+            next.angle = prev.angle;
+            next.opacity = prev.opacity;
+        }
+        next
+    }
+
+    fn new_overlay(ctx: &egui::Context, pixels: RgbaImage) -> PastedImage {
         let preview;
         let display = if pixels.width().max(pixels.height()) > 1024 {
             preview = super::scaled(&pixels, 1024);
@@ -181,40 +453,221 @@ impl RegionEffect {
             &pixels
         };
         let texture = super::load_texture(ctx, "paste into area", display);
-        self.paste = Some(PastedImage {
-            pixels,
+        PastedImage {
+            pixels: Arc::new(pixels),
+            crop: Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
+            angle: 0.,
             texture,
             opacity: 100,
-        });
-        self.settings.mode = Mode::Paste;
-        self.paste_error = None;
-        true
+        }
+    }
+
+    fn overlay(&self) -> Option<&PastedImage> {
+        match self.settings.mode {
+            Mode::Paste => self.paste.as_ref(),
+            Mode::Watermark => self.watermark.current(),
+            Mode::Text => self.text.as_ref(),
+            Mode::Svg => self.svg.as_ref(),
+            Mode::Emoji => self.sticker.as_ref().map(|s| &s.1),
+            _ => None,
+        }
+    }
+
+    // When an adjustment covers an earlier insert, filter the composite, not
+    // the original pixels underneath. Cache it across idle frames and moves.
+    pub(crate) fn prepare<'a>(
+        &mut self,
+        ctx: &egui::Context,
+        prior: impl Iterator<Item = (Rect, &'a Self)>,
+    ) {
+        if !self.active() || self.settings.mode.insert() || self.settings.mode == Mode::Fill {
+            return;
+        }
+        let prior: Vec<_> = prior.collect();
+        let inputs: Vec<_> = prior
+            .iter()
+            .map(|(rect, effect)| {
+                let overlay = effect.overlay();
+                Input {
+                    tiled: effect.tiled(),
+                    rect: *rect,
+                    texture: overlay.map_or_else(|| effect.texture.id(), |p| p.texture.id()),
+                    overlay: overlay.map(|p| (p.crop, p.angle, p.opacity)),
+                }
+            })
+            .collect();
+        if self.inputs == inputs && !(self.healing() && self.brush.dirty) {
+            return;
+        }
+        self.inputs = inputs;
+        let mut source = self.source.clone();
+        for (rect, effect) in prior {
+            let size = [source.width(), source.height()];
+            if let Some(crate::crop::CropAction::Apply {
+                x,
+                y,
+                width,
+                height,
+            }) = crate::crop::pixel_bounds(rect, size)
+            {
+                effect.apply(Arc::make_mut(&mut source), x, y, width, height);
+            }
+        }
+        self.filtered = if self.healing() {
+            let mut preview = (*source).clone();
+            self.brush.apply(&mut preview);
+            for (pixel, original) in preview.pixels_mut().zip(source.pixels()) {
+                if pixel == original {
+                    *pixel = Rgba([0; 4]);
+                }
+            }
+            self.brush.dirty = false;
+            Arc::new(preview)
+        } else {
+            Arc::new(self.settings.render(&source))
+        };
+        self.texture = self.settings.texture(ctx, &self.filtered);
+    }
+
+    pub(crate) fn description(&self) -> (Glyph, String) {
+        if self.settings.mode == Mode::Text && self.label.visible() {
+            return (
+                Glyph::Text,
+                self.label
+                    .words
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            );
+        }
+        if let Some((entry, _)) = &self.sticker
+            && self.settings.mode == Mode::Emoji
+        {
+            return (Glyph::Smile, emoji::description(*entry).to_owned());
+        }
+        TOOLS
+            .iter()
+            .find(|(mode, _, _)| *mode == self.settings.mode)
+            .map(|(_, icon, label)| (*icon, tr(label).to_owned()))
+            .unwrap_or_else(|| (Glyph::Crop, tr("Selection").to_owned()))
+    }
+
+    pub(crate) fn fresh(&self) -> Self {
+        let mut fresh = self.clone();
+        fresh.settings = Settings {
+            mode: Mode::Select,
+            ..Default::default()
+        };
+        fresh.brush = healing::Brush::default();
+        fresh.paste = None;
+        fresh.sticker = None;
+        fresh.label = Lettering::default();
+        fresh.watermark = Watermark::default();
+        fresh.text = None;
+        fresh.svg = None;
+        fresh.markup.clear();
+        fresh.picking = false;
+        fresh.paste_error = None;
+        fresh
+    }
+
+    pub(crate) fn healing(&self) -> bool {
+        self.settings.mode == Mode::Heal
+    }
+    pub(crate) fn brush_radius(&self) -> f32 {
+        self.brush.radius()
+    }
+    pub(crate) fn stroke(&mut self, point: egui::Pos2, start: bool) {
+        self.brush.dab(point, start);
+    }
+    pub(crate) fn picking(&self) -> bool {
+        self.picking
+    }
+
+    pub(crate) fn stop_picking(&mut self) {
+        self.picking = false;
+    }
+
+    pub(crate) fn pick(&mut self, ctx: &egui::Context, color: [u8; 3]) {
+        self.picking = false;
+        self.change(
+            ctx,
+            Settings {
+                from: Some(color),
+                ..self.settings
+            },
+        );
+    }
+
+    fn tiled(&self) -> bool {
+        self.settings.mode == Mode::Watermark && self.watermark.tiled
     }
 
     pub(crate) fn paste_ratio(&self) -> Option<f32> {
-        if self.settings.mode != Mode::Paste {
+        if self.tiled() {
             return None;
         }
-        let pixels = &self.paste.as_ref()?.pixels;
-        Some(pixels.width() as f32 / pixels.height() as f32)
+        let size = self.overlay()?.extent();
+        Some(size.x / size.y)
+    }
+
+    pub(crate) fn crop_source(&self) -> Option<(egui::TextureId, [u32; 2], Rect)> {
+        let paste = self.paste.as_ref()?;
+        Some((
+            paste.texture.id(),
+            [paste.pixels.width(), paste.pixels.height()],
+            paste.crop,
+        ))
+    }
+
+    pub(crate) fn set_crop(&mut self, rect: Rect) {
+        if let Some(paste) = &mut self.paste {
+            paste.crop = rect;
+        }
     }
 
     fn change(&mut self, ctx: &egui::Context, settings: Settings) {
         if settings != self.settings {
             self.settings = settings;
+            if self.healing() {
+                self.brush.dirty = true;
+            }
+            self.inputs.clear();
             self.paste_error = None;
-            if settings.mode == Mode::Paste {
+            self.picking = settings.mode == Mode::Replace && settings.from.is_none();
+            if matches!(
+                settings.mode,
+                Mode::Paste | Mode::Emoji | Mode::Text | Mode::Svg | Mode::Watermark
+            ) {
                 return;
             }
-            self.filtered = settings.render(&self.source);
+            self.filtered = Arc::new(settings.render(&self.source));
             self.texture = settings.texture(ctx, &self.filtered);
         }
     }
 
     pub(crate) fn reset(&mut self, ctx: &egui::Context) {
+        if self.healing() {
+            self.brush = healing::Brush::default();
+        }
         self.paste_error = None;
-        if let Some(paste) = &mut self.paste {
-            paste.opacity = 100;
+        self.picking = false;
+        let overlay = match self.settings.mode {
+            Mode::Paste => self.paste.as_mut(),
+            Mode::Watermark => self.watermark.current_mut(),
+            Mode::Text => self.text.as_mut(),
+            Mode::Svg => self.svg.as_mut(),
+            Mode::Emoji => self.sticker.as_mut().map(|s| &mut s.1),
+            _ => None,
+        };
+        if let Some(paste) = overlay {
+            paste.opacity = if self.settings.mode == Mode::Watermark {
+                30
+            } else {
+                100
+            };
+            paste.angle = 0.;
+            paste.crop = Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.));
         }
         self.change(
             ctx,
@@ -225,24 +678,52 @@ impl RegionEffect {
         );
     }
 
-    pub(crate) fn controls(&mut self, ui: &mut egui::Ui) -> bool {
-        let mut read_paste = false;
+    pub(crate) fn controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        rect: &mut Rect,
+        canvas: Rect,
+    ) -> Option<crate::crop::CropAction> {
+        use crate::crop::CropAction;
+        let mut action = None;
         let mut next = self.settings;
         ui.horizontal_wrapped(|ui| {
             ui.strong(tr("Edit Area"));
-            ui.add_space(6.);
-            for (mode, icon, title) in [
-                (Mode::Blur, Glyph::Blur, "Blur"),
-                (Mode::Pixelate, Glyph::Grid, "Pixelate"),
-                (Mode::Light, Glyph::Light, "Shadows & Highlights"),
-                (Mode::Paste, Glyph::Paste, "Paste Image"),
-            ] {
+            if ui
+                .add(ActionButton::new(Glyph::Light, "Adjust").toggle(!self.insert))
+                .clicked()
+            {
+                self.insert = false;
+            }
+            if ui
+                .add(ActionButton::new(Glyph::Plus, "Insert").toggle(self.insert))
+                .clicked()
+            {
+                self.insert = true;
+                self.stop_picking();
+            }
+            if ui
+                .add(ActionButton::new(Glyph::Crop, "Crop Image"))
+                .clicked()
+            {
+                action = Some(CropAction::CropPhoto);
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            for (mode, icon, title) in TOOLS {
+                if mode.insert() != self.insert {
+                    continue;
+                }
+
                 if ui
                     .add(ActionButton::new(icon, title).toggle(next.mode == mode))
                     .clicked()
                 {
                     if mode == Mode::Paste && (self.paste.is_none() || next.mode == Mode::Paste) {
-                        read_paste = true;
+                        if next.mode == Mode::Watermark {
+                            self.watermark.logo = false;
+                        }
+                        action = Some(CropAction::Paste);
                     } else {
                         next.mode = mode;
                     }
@@ -262,38 +743,237 @@ impl RegionEffect {
                 .labelled_by(name.id);
             });
         };
-        if next.mode == Mode::Light {
+        if next.mode == Mode::Select || self.insert != next.mode.insert() {
+            ui.label(tr("Drag to move. Drag a corner to resize."));
+        } else if next.mode == Mode::Heal {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(tr("Brush size"));
+                theme::adjustment_slider(
+                    ui,
+                    egui::Slider::new(&mut self.brush.size, 3..=100),
+                    180.,
+                );
+                if ui
+                    .add_enabled(
+                        self.brush.active(),
+                        ActionButton::new(Glyph::Undo, "Undo stroke"),
+                    )
+                    .clicked()
+                {
+                    self.brush.undo();
+                }
+            });
+        } else if next.mode == Mode::Light {
             ui.columns(2, |columns| {
                 slider(&mut columns[0], "Shadows", &mut next.shadows, -100);
                 slider(&mut columns[1], "Highlights", &mut next.highlights, -100);
             });
-        } else if next.mode == Mode::Paste {
-            if let Some(pasted) = &mut self.paste {
-                slider(ui, "Opacity", &mut pasted.opacity, 0);
+        } else if next.mode == Mode::Replace {
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add(ActionButton::new(Glyph::Color, "Pick Color").toggle(self.picking))
+                    .clicked()
+                {
+                    self.picking = !self.picking;
+                }
+                if let Some(source) = &mut next.from {
+                    ui.color_edit_button_srgb(source);
+                }
+                ui.label("→");
+                ui.label(tr("Color"));
+                ui.color_edit_button_srgb(&mut next.target);
+                slider(ui, "Tolerance", &mut next.tolerance, 0);
+            });
+        } else if next.mode == Mode::Fill {
+            ui.horizontal(|ui| {
+                ui.label(tr("Color"));
+                ui.color_edit_button_srgb(&mut next.fill);
+            });
+        } else if matches!(
+            next.mode,
+            Mode::Paste | Mode::Emoji | Mode::Text | Mode::Svg | Mode::Watermark
+        ) {
+            let overlay = if next.mode == Mode::Watermark {
+                if self.settings.mode != Mode::Watermark {
+                    *rect = self.watermark.position(canvas, egui::vec2(1., 1.));
+                }
+                ui.horizontal_wrapped(|ui| {
+                    ui.selectable_value(&mut self.watermark.logo, false, tr("Add Text"));
+                    if ui
+                        .selectable_label(self.watermark.logo, tr("Paste Logo"))
+                        .clicked()
+                    {
+                        self.watermark.logo = true;
+                        action = Some(CropAction::Paste);
+                    }
+                    if ui.checkbox(&mut self.watermark.tiled, tr("Tile")).changed() {
+                        *rect = self.watermark.position(canvas, egui::vec2(1., 1.));
+                    }
+                    if !self.watermark.tiled {
+                        for (label, x, y) in [
+                            ("↖", 0., 0.),
+                            ("↗", 1., 0.),
+                            ("⊙", 0.5, 0.5),
+                            ("↙", 0., 1.),
+                            ("↘", 1., 1.),
+                        ] {
+                            if ui.button(label).clicked() {
+                                *rect = self.watermark.position(canvas, egui::vec2(x, y));
+                            }
+                        }
+                    }
+                });
+                if !self.watermark.logo {
+                    let before = self.watermark.label.clone();
+                    self.watermark.label.area_controls(ui);
+                    if before != self.watermark.label {
+                        self.paste_error = None;
+                        if !self.watermark.label.visible() {
+                            self.watermark.text = None;
+                        } else {
+                            match self.watermark.label.image() {
+                                Ok(pixels) => self.watermark.set(ui.ctx(), pixels),
+                                Err(e) => {
+                                    self.watermark.text = None;
+                                    self.paste_error = Some(e);
+                                }
+                            }
+                        }
+                    }
+                }
+                self.watermark.current_mut()
+            } else if next.mode == Mode::Svg {
+                let response = egui::ScrollArea::vertical()
+                    .id_salt("svg-input")
+                    .max_height(52.)
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::TextEdit::multiline(&mut self.markup)
+                                .font(egui::TextStyle::Monospace)
+                                .hint_text(tr("Paste SVG code here"))
+                                .desired_rows(2)
+                                .desired_width(ui.available_width())
+                                .char_limit(262_144),
+                        )
+                    })
+                    .inner;
+                if self.settings.mode != Mode::Svg {
+                    response.request_focus();
+                }
+                if response.changed() {
+                    self.paste_error = None;
+                    self.svg = if self.markup.trim().is_empty() {
+                        None
+                    } else {
+                        match crate::decode::svg_overlay(self.markup.trim().as_bytes()) {
+                            Ok(img) => {
+                                Some(Self::replace_overlay(ui.ctx(), img, self.svg.as_ref()))
+                            }
+                            Err(_) => {
+                                self.paste_error = Some(tr("Cannot preview this SVG.").into());
+                                None
+                            }
+                        }
+                    };
+                }
+                self.svg.as_mut()
+            } else if next.mode == Mode::Text {
+                let before = self.label.clone();
+                self.label.area_controls(ui);
+                if before != self.label {
+                    self.paste_error = None;
+                    self.text = if self.label.visible() {
+                        match self.label.image() {
+                            Ok(img) => {
+                                Some(Self::replace_overlay(ui.ctx(), img, self.text.as_ref()))
+                            }
+                            Err(e) => {
+                                self.paste_error = Some(e);
+                                None
+                            }
+                        }
+                    } else {
+                        None
+                    };
+                }
+                self.text.as_mut()
+            } else if next.mode == Mode::Emoji {
+                let current = self.sticker.as_ref().map(|s| s.0);
+                let choice = emoji::picker(ui, current, self.settings.mode != Mode::Emoji);
+                if current != Some(choice) {
+                    match emoji::render(choice, 768) {
+                        Ok(img) => {
+                            let sticker = Self::replace_overlay(
+                                ui.ctx(),
+                                img,
+                                self.sticker.as_ref().map(|s| &s.1),
+                            );
+                            self.sticker = Some((choice, sticker));
+                        }
+                        Err(error) => self.paste_error = Some(error),
+                    }
+                }
+                self.sticker.as_mut().map(|s| &mut s.1)
+            } else {
+                self.paste.as_mut()
+            };
+            if let Some(pasted) = overlay {
+                ui.horizontal_wrapped(|ui| {
+                    if next.mode == Mode::Paste
+                        && ui
+                            .add(ActionButton::new(Glyph::Crop, "Crop Pasted Image"))
+                            .clicked()
+                    {
+                        action = Some(CropAction::CropPaste);
+                    }
+                    for (glyph, label, step) in [
+                        (Glyph::TurnLeft, "Rotate Left 90°", -90.),
+                        (Glyph::TurnRight, "Rotate Right 90°", 90.),
+                    ] {
+                        if ui
+                            .add(ActionButton::new(glyph, label).compact(true))
+                            .clicked()
+                        {
+                            pasted.angle = (pasted.angle + step + 180.).rem_euclid(360.) - 180.;
+                        }
+                    }
+                    let label = ui.label(tr("Rotation"));
+                    theme::adjustment_slider(
+                        ui,
+                        egui::Slider::new(&mut pasted.angle, -180.0..=180.0)
+                            .step_by(0.1)
+                            .suffix("°"),
+                        145.,
+                    )
+                    .labelled_by(label.id);
+                    slider(ui, "Opacity", &mut pasted.opacity, 0);
+                });
             }
-        } else {
+        } else if next.mode != Mode::Mono {
             slider(ui, "Strength", &mut next.strength, 1);
         }
         self.change(ui.ctx(), next);
+        if self.picking {
+            ui.label(tr("Click a color in the photo."));
+        }
         if let Some(error) = &self.paste_error {
             ui.colored_label(ui.visuals().error_fg_color, error);
         }
-        read_paste
+        action
     }
 
     pub(crate) fn paint(&self, painter: &egui::Painter, image: Rect, selection: Rect) {
         if !self.active() {
             return;
         }
-        if self.settings.mode == Mode::Paste
-            && let Some(paste) = &self.paste
-        {
-            painter.image(
-                paste.texture.id(),
-                selection,
-                Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
-                Color32::WHITE.gamma_multiply(paste.opacity as f32 / 100.),
-            );
+        if let Some(paste) = self.overlay() {
+            if self.tiled() {
+                for tile in paste.tiles(selection) {
+                    paste.paint(painter, tile);
+                }
+            } else {
+                paste.paint(painter, selection);
+            }
             return;
         }
         let mut mesh = egui::Mesh::with_texture(self.texture.id());
@@ -336,13 +1016,66 @@ impl RegionEffect {
     }
 
     pub(crate) fn apply(&self, image: &mut RgbaImage, x: u32, y: u32, w: u32, h: u32) {
-        if self.settings.mode == Mode::Paste {
-            if let Some(paste) = &self.paste {
-                paste.composite(image, x, y, w, h);
+        if self.healing() {
+            self.brush.apply(image);
+            return;
+        }
+        if matches!(
+            self.settings.mode,
+            Mode::Paste | Mode::Emoji | Mode::Text | Mode::Svg | Mode::Watermark
+        ) {
+            if let Some(paste) = self.overlay() {
+                if self.tiled() {
+                    let rect = Rect::from_min_size(
+                        egui::pos2(x as f32, y as f32),
+                        egui::vec2(w as f32, h as f32),
+                    );
+                    for tile in paste.tiles(rect) {
+                        let min = tile.min.round();
+                        let span = tile.max.round() - min;
+                        if span.min_elem() >= 1. {
+                            paste.composite(
+                                image,
+                                min.x as u32,
+                                min.y as u32,
+                                span.x as u32,
+                                span.y as u32,
+                            );
+                        }
+                    }
+                } else {
+                    paste.composite(image, x, y, w, h);
+                }
             }
             return;
         }
-        let small = &self.filtered;
+        if matches!(
+            self.settings.mode,
+            Mode::Mono | Mode::Replace | Mode::Fill | Mode::Sharpen
+        ) {
+            // Snapshot just this patch and the one-pixel neighbours needed by the sharpener.
+            let (left, top) = (x.saturating_sub(1), y.saturating_sub(1));
+            let patch = (self.settings.mode == Mode::Sharpen).then(|| {
+                imageops::crop_imm(
+                    image,
+                    left,
+                    top,
+                    (x + w + 1).min(image.width()) - left,
+                    (y + h + 1).min(image.height()) - top,
+                )
+                .to_image()
+            });
+            for j in y..y + h {
+                for i in x..x + w {
+                    let d = patch
+                        .as_ref()
+                        .map_or(0., |p| Settings::sharpen_detail(p, i - left, j - top));
+                    self.settings.adjust(&mut image[(i, j)], d);
+                }
+            }
+            return;
+        }
+        let small = self.filtered.as_ref();
         let scale = egui::vec2(
             small.width() as f32 / image.width() as f32,
             small.height() as f32 / image.height() as f32,
@@ -376,6 +1109,124 @@ impl RegionEffect {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn edit_area_watermark_tiling_opacity_and_bounds() {
+        let ctx = egui::Context::default();
+        let mut image = RgbaImage::new(110, 110);
+        let mut effect = RegionEffect::new(&ctx, &image, 0., Mode::Watermark).unwrap();
+        effect.watermark.logo = true;
+        assert!(effect.paste(&ctx, Ok(RgbaImage::from_pixel(8, 8, Rgba([255; 4])))));
+        effect.watermark.tiled = true;
+        effect.apply(&mut image, 10, 10, 90, 90);
+        for x in [25, 55, 85] {
+            for y in [25, 55, 85] {
+                assert_eq!(image[(x, y)][3], 77);
+            }
+        }
+        assert_eq!(image[(5, 5)][3], 0);
+        assert_eq!(image[(40, 40)][3], 0);
+        assert!(effect.paste_ratio().is_none());
+    }
+
+    #[test]
+    fn edit_area_color_tolerance_preserves_shading_and_alpha() {
+        let src = RgbaImage::from_fn(4, 1, |x, _| {
+            Rgba(match x {
+                0 => [110, 30, 30, 100],
+                1 => [120, 40, 40, 254],
+                2 => [10, 160, 200, 255],
+                _ => [110, 30, 30, 0],
+            })
+        });
+        let ctx = egui::Context::default();
+        let mut effect = RegionEffect::new(&ctx, &src, 0., Mode::Replace).unwrap();
+        assert!(!effect.active());
+        effect.change(
+            &ctx,
+            Settings {
+                from: Some([110, 30, 30]),
+                target: [10, 110, 40],
+                ..effect.settings
+            },
+        );
+        let mut out = src.clone();
+        effect.apply(&mut out, 0, 0, 4, 1);
+        assert_eq!(out[(0, 0)], Rgba([10, 110, 40, 100]));
+        assert_eq!(out[(1, 0)], Rgba([20, 120, 50, 254]));
+        assert_eq!(out[(2, 0)], src[(2, 0)]);
+        assert_eq!(out[(3, 0)], src[(3, 0)]);
+        effect.change(
+            &ctx,
+            Settings {
+                tolerance: 0,
+                ..effect.settings
+            },
+        );
+        assert_eq!(effect.filtered[(1, 0)], src[(1, 0)]);
+    }
+
+    #[test]
+    fn edit_area_fill_mono_sharpen_stay_in_bounds() {
+        let src = RgbaImage::from_fn(8, 8, |x, y| {
+            Rgba([
+                if x < 4 { 100 } else { 180 },
+                40,
+                10,
+                if y == 2 { 0 } else { 189 },
+            ])
+        });
+        let ctx = egui::Context::default();
+        for mode in [Mode::Mono, Mode::Sharpen, Mode::Fill] {
+            let effect = RegionEffect::new(&ctx, &src, 0., mode).unwrap();
+            let mut out = src.clone();
+            effect.apply(&mut out, 2, 2, 4, 4);
+            for (x, y, p) in out.enumerate_pixels() {
+                if (2..6).contains(&x) && (2..6).contains(&y) {
+                    assert_eq!(p, &effect.filtered[(x, y)]);
+                } else {
+                    assert_eq!(p, &src[(x, y)]);
+                }
+            }
+            match mode {
+                Mode::Mono => assert_eq!(out[(3, 3)][0], out[(3, 3)][1]),
+                Mode::Sharpen => assert!(out[(3, 3)][0] < 100 && out[(4, 3)][0] > 180),
+                Mode::Fill => assert_eq!(out[(3, 2)][3], 255),
+                _ => unreachable!(),
+            }
+        }
+    }
+
+    #[test]
+    fn edit_area_paste_crop_and_rotation_keep_original_pixels() {
+        let ctx = egui::Context::default();
+        let mut out = RgbaImage::new(6, 6);
+        let pixels = RgbaImage::from_fn(4, 2, |x, y| Rgba([x as u8, y as u8, 200, 255]));
+        let mut effect = RegionEffect::new(&ctx, &out, 0., Mode::Paste).unwrap();
+        effect.paste(&ctx, Ok(pixels.clone()));
+        effect.set_crop(Rect::from_min_max(egui::pos2(0.25, 0.), egui::pos2(1., 1.)));
+        effect.paste.as_mut().unwrap().angle = 90.;
+        effect.apply(&mut out, 1, 1, 2, 3);
+        for x in 0..2 {
+            for y in 0..3 {
+                assert_eq!(out[(1 + x, 1 + y)], pixels[(1 + y, 1 - x)]);
+            }
+        }
+        assert_eq!(out[(0, 0)][3], 0);
+        effect.reset(&ctx);
+        assert_eq!(effect.paste_ratio(), Some(2.));
+        assert_eq!(*effect.paste.as_ref().unwrap().pixels, pixels);
+    }
+
+    #[test]
+    fn edit_area_svg_preview_renders_transparent_shapes_without_external_images() {
+        let svg=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 8"><image href="file:///missing.png" width="16" height="8"/><circle cx="8" cy="4" r="3" fill="red"/></svg>"#;
+        let img = crate::decode::svg_overlay(svg).unwrap();
+        assert_eq!(img.dimensions(), (1536, 768));
+        assert_eq!(img[(0, 0)][3], 0);
+        assert_eq!(img[(768, 384)], Rgba([255, 0, 0, 255]));
+        assert!(crate::decode::svg_overlay(b"<svg>").is_err());
+    }
 
     #[test]
     fn edit_area_strength_increases_blur_and_pixel_block_size() {

@@ -9,7 +9,7 @@ use std::{collections::VecDeque, sync::Arc};
 pub(super) struct CropSession {
     preview: Arc<Decoded>,
     texture: egui::TextureHandle,
-    selection: CropSelection,
+    pub(super) selection: CropSelection,
 }
 
 type Picture = (Arc<Decoded>, egui::TextureHandle);
@@ -222,7 +222,7 @@ impl Viewer {
     pub(super) fn region_editor_open(&self) -> bool {
         self.crop
             .as_ref()
-            .is_some_and(|crop| crop.selection.effect.is_some())
+            .is_some_and(|crop| crop.selection.is_area_editor())
     }
 
     pub(super) fn show_crop(&mut self, ctx: &egui::Context) {
@@ -231,8 +231,9 @@ impl Viewer {
             return;
         };
         let size = [crop.preview.pixels.width(), crop.preview.pixels.height()];
-        let area = crop.selection.effect.is_some();
+        let area = crop.selection.is_area_editor();
         let mut action = crop.selection.show(ctx, crop.texture.id(), size);
+        crop.selection.pick_color(ctx, &crop.preview.pixels);
         if !confirming && matches!(action, Some(CropAction::Paste)) {
             self.paste_image(ctx);
             return;
@@ -265,11 +266,9 @@ impl Viewer {
         std::thread::spawn(move || {
             let source = &crop.preview.pixels;
             let angle = crop.selection.angle();
-            let pixels = if let Some(effect) = &crop.selection.effect {
-                canvas::oriented_pixels(source, angle).map(|mut pixels| {
-                    effect.apply(&mut pixels, x, y, width, height);
-                    pixels
-                })
+            let pixels = if area {
+                canvas::oriented_pixels(source, angle)
+                    .map(|pixels| crop.selection.apply_areas(pixels))
             } else {
                 let crop_pixels = |image: &image::RgbaImage| {
                     image::imageops::crop_imm(image, x, y, width, height).to_image()
@@ -1072,7 +1071,7 @@ mod tests {
             source.clone(),
             super::super::load_texture(&ctx, "base", &source.pixels),
         ));
-        v.apply_image_edit(&ctx, EditAction::Blur);
+        v.apply_image_edit(&ctx, EditAction::EditArea);
         assert!(v.can_paste_into_area() && !v.can_paste());
         let pending = |v: &Viewer| v.crop.as_ref().unwrap().selection.pending_crop([200, 100]);
         let before = pending(&v);
@@ -1111,6 +1110,54 @@ mod tests {
     }
 
     #[test]
+    fn edit_area_mixed_batch_with_two_pastes_is_one_history_step() {
+        use crate::chrome::EditAction;
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let original = Arc::new(Decoded {
+            pixels: image::RgbaImage::from_fn(100, 100, |x, y| {
+                image::Rgba([0, (x % 2 * 255) as u8, (y % 2 * 255) as u8, 255])
+            }),
+            format: "PNG".into(),
+        });
+        v.original = Some(original.clone());
+        v.picture = Some((
+            original.clone(),
+            super::super::load_texture(&ctx, "base", &original.pixels),
+        ));
+        v.apply_image_edit(&ctx, EditAction::EditArea);
+        for label in ["Blur", "Add Area", "Pixelate"] {
+            click_dialog(&mut v, &ctx, Viewer::show_crop, label);
+        }
+        for value in [100, 200] {
+            click_dialog(&mut v, &ctx, Viewer::show_crop, "Add Area");
+            v.paste_into_area(
+                &ctx,
+                Ok(image::RgbaImage::from_pixel(
+                    3,
+                    3,
+                    image::Rgba([value, 0, 0, 255]),
+                )),
+            );
+        }
+        click_dialog(&mut v, &ctx, Viewer::show_crop, "Apply");
+        settle(&mut v, &ctx);
+        let out = &v.picture.as_ref().unwrap().0.pixels;
+        assert_eq!(out[(0, 0)], original.pixels[(0, 0)]);
+        assert_ne!(out[(32, 32)], original.pixels[(32, 32)]);
+        assert_eq!(out[(44, 44)][0], 100);
+        assert_eq!(out[(65, 65)][0], 200);
+        v.step_edit_history(false);
+        assert!(Arc::ptr_eq(&v.picture.as_ref().unwrap().0, &original));
+        assert!(!v.edit_history.can_undo());
+        v.step_edit_history(true);
+        assert_eq!(v.picture.as_ref().unwrap().0.pixels[(65, 65)][0], 200);
+    }
+
+    #[test]
     fn edit_area_switches_effects_without_applying_until_confirmed_and_undoes_once() {
         use crate::chrome::EditAction;
         let ctx = egui::Context::default();
@@ -1130,7 +1177,8 @@ mod tests {
             super::super::load_texture(&ctx, "source", &source.pixels),
         ));
         v.canvas.rotate_by(90.);
-        v.apply_image_edit(&ctx, EditAction::LocalLight);
+        v.apply_image_edit(&ctx, EditAction::EditArea);
+        click_dialog(&mut v, &ctx, Viewer::show_crop, "Shadows & Highlights");
         let size = [120, 80];
         let pending = |v: &Viewer| v.crop.as_ref().unwrap().selection.pending_crop(size);
         assert_eq!(pending(&v), (false, None));
@@ -1144,7 +1192,7 @@ mod tests {
         assert!(v.confirming_preview());
         click_dialog(&mut v, &ctx, Viewer::show_crop, "Discard");
         assert!(!v.region_editor_open() && !v.edit_history.can_undo());
-        v.apply_image_edit(&ctx, EditAction::Blur);
+        v.apply_image_edit(&ctx, EditAction::EditArea);
         click_dialog(&mut v, &ctx, Viewer::show_crop, "Pixelate");
         click_dialog(&mut v, &ctx, Viewer::show_crop, "Apply");
         assert!(!v.region_editor_open());

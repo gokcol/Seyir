@@ -4704,14 +4704,7 @@ impl Viewer {
         match action {
             EditAction::LightColor => self.start_light_color(ctx),
             EditAction::Crop => self.start_crop(ctx),
-            EditAction::Blur => self.start_region_effect(ctx, region_effect::Mode::Blur),
-            EditAction::LocalLight => self.start_region_effect(ctx, region_effect::Mode::Light),
-            EditAction::PasteArea => {
-                self.start_region_effect(ctx, region_effect::Mode::Paste);
-                if self.can_paste_into_area() {
-                    self.paste_image(ctx);
-                }
-            }
+            EditAction::EditArea => self.start_region_effect(ctx, region_effect::Mode::Select),
             EditAction::Resize => {
                 self.stop_slideshow(ctx);
                 self.open_export(ExportKind::Resize);

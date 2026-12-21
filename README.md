@@ -2,10 +2,12 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
-## What’s new in Seyir 3.3.2 (build 45)
+## What’s new in Seyir 3.3.2 (build 46)
 
-- Under **Edit → Edit Area**, choose **Blur & Pixelate…**, **Shadows & Highlights…** or **Paste Image**. Drag the rectangle to move it, drag a corner to resize it, or draw a new one. Preview the selected effect with the sliders. **Apply** changes the working image in one undo step.
-- While **Edit Area** is open, **⌘V / Ctrl+V** fits a clipboard image inside the rectangle, preserving its proportions and transparency. Adjust **Opacity** to blend it with the photo. Outside the editor, the same shortcut opens a clipboard image on its own.
+- Choose **Edit → Edit Area…** or right-click an image and choose **Edit image → Edit Area…**. Under **Adjust**, blur, pixelate, adjust shadows and highlights, replace a sampled color, convert to black and white, sharpen, fill, or use the Healing Brush for small spots.
+- Under **Insert**, paste an image, add styled text, search 3,944 emoji, paste SVG code, or place a text or logo watermark. Adjust rotation and opacity. Crop a pasted picture independently or choose **Crop Image** to trim the final composition.
+- Choose **Add Area** for each new effect. Use **Areas** to select, reorder, hide, duplicate, or remove entries. Drag corners to resize. Hold Alt or Option while moving to bypass snapping. Hold **Compare** to see the original. **Apply** combines all visible areas in one undo step. Individual areas remain editable until Apply.
+- While **Edit Area** is open, **⌘V / Ctrl+V** fits a clipboard image into the selected area, preserving proportions and transparency. In text and SVG fields the same shortcut pastes text.
 - **File → Saved Edit** shows the commands that apply to the current photo. Save an edited copy, restore it later or delete the saved version without changing the original file.
 - **File → Open → From Clipboard** opens a clipboard image in its own right with **⌘V / Ctrl+V**.
 
@@ -167,3 +169,7 @@ Use Rust 1.93.1 or newer. Run `cargo run --locked` from this repository. Pass an
 The **Native builds** GitHub Actions workflow runs tests on both platforms and uploads the macOS and Windows packages. GitHub requires sign-in to download workflow artifacts.
 
 For a source check, run `cargo fmt --all -- --check`, `cargo clippy --locked --all-targets -- -D warnings`, and `cargo test --locked --all-targets`.
+
+## Emoji credits
+
+Seyir bundles [Twemoji 17.0.3](https://github.com/jdecked/twemoji/tree/v17.0.3), artwork by Twitter and other contributors under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The SVGs are compressed for distribution and rendered at the chosen size. Emoji names and search terms use [Unicode Emoji 17](https://www.unicode.org/Public/17.0.0/emoji/emoji-test.txt) and [CLDR 48](https://cldr.unicode.org/). See the [Unicode license](assets/emoji/Unicode-LICENSE.txt), [graphics license](assets/emoji/LICENSE-GRAPHICS) and [catalog builder](scripts/emoji_catalog.py).

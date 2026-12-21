@@ -33,7 +33,6 @@ pub(crate) enum Icon {
     RotateLeft,
     LightColor,
     Area,
-    Blur,
     Crop,
     FlipHorizontal,
     FlipVertical,
@@ -51,9 +50,7 @@ pub(crate) enum Icon {
 }
 
 pub(crate) enum EditAction {
-    Blur,
-    LocalLight,
-    PasteArea,
+    EditArea,
     Resize,
     LightColor,
     Crop,
@@ -623,23 +620,8 @@ fn edit_panel(
         ui.close();
         return Some(EditAction::Crop);
     }
-    if let Some(Some(action)) = submenu(ui, Icon::Area, "Edit Area", |ui| {
-        ui.set_width(220.);
-        if menu_item(ui, Icon::Blur, "Blur & Pixelate…", tools.enabled, "") {
-            return Some(EditAction::Blur);
-        }
-        if menu_item(
-            ui,
-            Icon::LightColor,
-            "Shadows & Highlights…",
-            tools.enabled,
-            "",
-        ) {
-            return Some(EditAction::LocalLight);
-        }
-        menu_item(ui, Icon::Copy, "Paste Image", tools.enabled, "").then_some(EditAction::PasteArea)
-    }) {
-        return Some(action);
+    if menu_item(ui, Icon::Area, "Edit Area…", tools.enabled, "") {
+        return Some(EditAction::EditArea);
     }
     if menu_item(ui, Icon::Fit, "Resize Image…", tools.enabled, "") {
         return Some(EditAction::Resize);
@@ -821,7 +803,6 @@ impl Icon {
             | Self::RotateLeft
             | Self::LightColor
             | Self::Area
-            | Self::Blur
             | Self::Crop
             | Self::FlipHorizontal
             | Self::FlipVertical
@@ -835,7 +816,7 @@ impl Icon {
         Color32::from_rgb(r, g, b)
     }
 
-    fn paint(self, painter: &Painter, center: Pos2, ink: Color32) {
+    pub(crate) fn paint(self, painter: &Painter, center: Pos2, ink: Color32) {
         let direction = if matches!(self, Self::RotateLeft | Self::Redo) {
             -1.
         } else {
@@ -1017,7 +998,6 @@ impl Icon {
                 corners(9., 5.);
                 painter.circle_filled(center, 3., ink);
             }
-            Self::Blur => blur_icon(painter, center, 1., ink),
             Self::LightColor => {
                 circle(12., 12., 4.);
                 for (dx, dy) in [(0., 1.), (1., 0.), (0.707, 0.707), (0.707, -0.707)] {
