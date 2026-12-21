@@ -17,6 +17,8 @@ mod art;
 mod design;
 #[path = "collage_gallery.rs"]
 mod gallery;
+#[path = "collage_text_handles.rs"]
+mod handles;
 #[path = "collage_photos.rs"]
 mod photos;
 #[path = "collage_project.rs"]
@@ -224,7 +226,7 @@ struct Preview {
     request: Request,
     photos: HashMap<PathBuf, TextureHandle>,
     caption: Option<TextureHandle>,
-    lettering: HashMap<text::Lettering, TextureHandle>,
+    lettering: HashMap<text::Lettering, (TextureHandle, Vec2)>,
     error: Option<String>,
     complete: bool,
 }
@@ -338,13 +340,17 @@ fn previews(ctx: &egui::Context) -> (Latest<Request>, mpsc::Receiver<Preview>) {
             }
             match key.image() {
                 Ok(image) => {
+                    let extent = vec2(image.width() as f32, image.height() as f32);
                     let edge = preview_edge(request.lettering.len());
                     let reduced = if image.width().max(image.height()) > edge {
                         super::scaled(&image, edge)
                     } else {
                         image
                     };
-                    lettering.insert(key.clone(), load_texture(&ctx, "Frame text", &reduced));
+                    lettering.insert(
+                        key.clone(),
+                        (load_texture(&ctx, "Frame text", &reduced), extent),
+                    );
                 }
                 Err(e) => error = Some(tr(&e).to_owned()),
             }
@@ -367,6 +373,13 @@ fn previews(ctx: &egui::Context) -> (Latest<Request>, mpsc::Receiver<Preview>) {
     (worker, rx)
 }
 
+struct CanvasLayout {
+    slots: Vec<Rect>,
+    cutout: Option<shapes::Cutout>,
+    pieces: Vec<puzzle::Piece>,
+    captions: Vec<handles::Caption>,
+}
+
 enum Completed {
     Image(PathBuf),
     Saved(project::Document),
@@ -379,6 +392,7 @@ pub(super) struct Editor {
     history: gallery::History,
     designer: design::Designer,
     text_open: bool,
+    text_drag: Option<handles::Drag>,
     gallery: bool,
     strip_view: Option<(Template, f32)>,
     worker: Latest<Request>,
@@ -425,6 +439,7 @@ impl Editor {
             history: Default::default(),
             designer: Default::default(),
             text_open: false,
+            text_drag: None,
             gallery: false,
             strip_view: None,
             worker,
@@ -472,6 +487,7 @@ impl Editor {
                     self.history = Default::default();
                     self.designer = Default::default();
                     self.text_open = false;
+                    self.text_drag = None;
                     self.sources = Some(opened.sources);
                     self.select_one(0);
                     self.strip_view = None;
@@ -598,12 +614,7 @@ impl Editor {
             .get(&self.plan.photos.get(i)?.path)
     }
 
-    fn paint(
-        &self,
-        ui: &Ui,
-        template: Template,
-        bounds: Rect,
-    ) -> (Vec<Rect>, Option<shapes::Cutout>, Vec<puzzle::Piece>) {
+    fn paint(&self, ui: &Ui, template: Template, bounds: Rect) -> CanvasLayout {
         let mut scene = self.plan.scene(template);
         let size = self.plan.size();
         let scale = (bounds.size() / size).min_elem();
@@ -691,25 +702,26 @@ impl Editor {
             area: map(c.area),
             ..c
         });
+        let mut captions = Vec::new();
         if let Some(preview) = self.preview.as_ref().filter(|p| !p.lettering.is_empty()) {
             for (i, (slot, photo)) in slots.iter().zip(&self.plan.photos).enumerate() {
                 if !photo.text.visible() {
                     continue;
                 }
-                let Some(texture) = preview.lettering.get(&photo.text.raster_key()) else {
+                let Some((texture, extent)) = preview.lettering.get(&photo.text.raster_key())
+                else {
                     continue;
                 };
                 let area = text::area(*slot, template, self.plan.corners, cutout);
-                let mut rect = photo.text.placement(area, texture.size_vec2());
-                let mut image = egui::Image::new(texture);
-                if template.tilted() {
-                    let rotation = shapes::tilt(i);
-                    let offset = rect.center() - slot.center();
-                    rect =
-                        rect.translate(egui::emath::Rot2::from_angle(rotation) * offset - offset);
-                    image = image.rotate(rotation, Vec2::splat(0.5));
-                }
-                image.paint_at(ui, rect);
+                let tilt = if template.tilted() {
+                    shapes::tilt(i)
+                } else {
+                    0.
+                };
+                let caption =
+                    handles::Caption::new(i, area, *extent, &photo.text, tilt, slot.center());
+                caption.paint(ui, texture);
+                captions.push(caption);
             }
         }
         for item in &scene.foreground {
@@ -724,7 +736,12 @@ impl Editor {
             let r = Rect::from_center_size(area.center(), size * (area.size() / size).min_elem());
             egui::Image::new(texture).paint_at(ui, r);
         }
-        (slots, cutout, scene.puzzle)
+        CanvasLayout {
+            slots,
+            cutout,
+            pieces: scene.puzzle,
+            captions,
+        }
     }
 
     fn paint_mask(&self, ui: &Ui, cutout: Option<shapes::Cutout>) {
@@ -736,78 +753,134 @@ impl Editor {
 
     fn canvas(&mut self, ui: &mut Ui, bounds: Rect, action: &mut Action) {
         let accent = ui.visuals().selection.stroke.color;
-        let (slots, cutout, pieces) = self.paint(ui, self.plan.template, bounds.shrink(8.));
+        let (pointer, press, down, mods) = ui.input(|i| {
+            (
+                i.pointer.interact_pos(),
+                i.pointer.press_origin(),
+                i.pointer.primary_down(),
+                i.modifiers,
+            )
+        });
+        // Update before painting so the selected text and its handles track
+        // the pointer in the same frame, including a final move on release.
+        if ui.is_enabled()
+            && let (Some(drag), Some(pos)) = (self.text_drag, pointer)
+            && let Some(photo) = self.plan.photos.get_mut(drag.caption.index)
+        {
+            drag.update(&mut photo.text, pos);
+        }
+        let CanvasLayout {
+            slots,
+            cutout,
+            pieces,
+            captions,
+        } = self.paint(ui, self.plan.template, bounds.shrink(8.));
         if self.plan.template == Template::Custom && self.designer.editing {
             self.design_canvas(ui, &slots);
             return;
         }
-        let pos = ui.input(|i| i.pointer.interact_pos());
-        let visible = pos.is_none_or(|p| cutout.is_none_or(|m| m.contains(p)));
-        let hit = |p| {
-            if pieces.is_empty() {
-                slots.iter().position(|r| r.contains(p))
-            } else {
-                pieces.iter().position(|piece| piece.contains(p))
+        // One gesture owner for the preview. A handle can extend outside its
+        // photo and a puzzle tab can cross the boundary of the adjacent cell.
+        let response = ui.interact(
+            bounds,
+            ui.id().with("collage-canvas"),
+            Sense::click_and_drag(),
+        );
+        let tilted = self.plan.template.tilted();
+        let photo_at = |p: egui::Pos2| {
+            if cutout.is_some_and(|m| !m.contains(p)) {
+                return None;
             }
+            if !pieces.is_empty() {
+                return pieces.iter().position(|piece| piece.contains(p));
+            }
+            slots.iter().enumerate().position(|(i, r)| {
+                let local = if tilted {
+                    r.center() + egui::emath::Rot2::from_angle(-shapes::tilt(i)) * (p - r.center())
+                } else {
+                    p
+                };
+                r.contains(local)
+            })
         };
-        let target = pos.filter(|_| visible).and_then(hit);
-        // Use one interaction for the entire puzzle so tabs belong to the
-        // piece under the pointer, even when they cross the grid boundary.
-        let puzzle = (!pieces.is_empty()).then(|| {
-            ui.interact(
-                slots.iter().copied().reduce(Rect::union).unwrap(),
-                ui.id().with("puzzle"),
-                Sense::click_and_drag(),
-            )
-        });
-        let origin = self
-            .dragged
-            .or_else(|| ui.input(|i| i.pointer.press_origin()).and_then(hit))
-            .or(target);
-        for (i, rect) in slots.iter().copied().enumerate() {
-            let response = if let Some(response) = &puzzle {
-                if Some(i) != origin {
-                    continue;
-                }
-                response.clone()
-            } else {
-                ui.interact(
-                    rect,
-                    ui.id().with(("collage-photo", i)),
-                    Sense::click_and_drag(),
-                )
+        let selected = self.selected;
+        let edit_text = self.text_open && !self.reframing && !self.multiple();
+        let can_hit_text =
+            !self.reframing && !self.multiple() && mods.is_none() && self.dragged.is_none();
+        let caption_at = |p| {
+            if !can_hit_text {
+                return None;
+            }
+            let hit = |c: &handles::Caption| {
+                c.hit(p, bounds, edit_text && c.index == selected)
+                    .map(|part| (*c, part))
             };
-            if !visible && !response.dragged() && !response.drag_stopped() {
-                continue;
-            }
-            if i >= self.plan.photos.len() {
-                if response
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .clicked()
-                {
-                    *action = Action::Add
+            // Check the active controls before any neighbouring text.
+            captions
+                .iter()
+                .find(|c| c.index == selected)
+                .and_then(hit)
+                .or_else(|| captions.iter().find_map(hit))
+        };
+        let hovered = response.hover_pos();
+        let over_caption = hovered.and_then(caption_at);
+        let drag_start = response.drag_started_by(egui::PointerButton::Primary);
+        if (drag_start || response.clicked())
+            && let Some(start) = press.or(pointer)
+        {
+            if let Some((caption, part)) = caption_at(start) {
+                self.select_one(caption.index);
+                self.text_open = true;
+                if drag_start {
+                    let drag = handles::Drag {
+                        caption,
+                        part,
+                        start,
+                    };
+                    drag.update(
+                        &mut self.plan.photos[caption.index].text,
+                        pointer.unwrap_or(start),
+                    );
+                    self.text_drag = Some(drag);
                 }
-                continue;
+                ui.ctx().request_repaint();
+            } else if let Some(i) = photo_at(start) {
+                if i >= self.plan.photos.len() {
+                    if response.clicked() {
+                        *action = Action::Add;
+                    }
+                } else if drag_start {
+                    let pan = self.selected == i && self.reframing;
+                    self.select_one(i);
+                    self.reframing = pan;
+                    self.dragged = Some(i);
+                } else {
+                    self.photo_click(i, &response);
+                }
             }
-            if response.clicked() {
-                self.photo_click(i, &response);
+        }
+        let target = pointer.and_then(photo_at);
+        if let Some(drag) = self.text_drag {
+            if !down || !ui.is_enabled() {
+                self.text_drag = None;
             }
-            if response.drag_started() {
-                let pan = self.selected == i && self.reframing;
-                self.select_one(i);
-                self.reframing = pan;
-                self.dragged = Some(i);
-            }
-            if response.dragged()
-                && self.reframing
+            ui.ctx().set_cursor_icon(drag.caption.cursor(drag.part));
+        } else if let Some(i) = self.dragged {
+            if self.reframing
+                && response.dragged()
                 && let Some(tex) = self.texture(i)
             {
                 let size = tex.size_vec2();
-                let frame = pieces.get(i).map_or(rect, |p| p.bounds);
-                self.plan.photos[i].pan(size, frame.size(), response.drag_delta());
+                let frame = pieces.get(i).map_or(slots[i], |p| p.bounds);
+                let mut delta = response.drag_delta();
+                if tilted {
+                    delta = egui::emath::Rot2::from_angle(-shapes::tilt(i)) * delta;
+                }
+                self.plan.photos[i].pan(size, frame.size(), delta);
             }
-            if response.drag_stopped() {
+            if !down {
                 if !self.reframing
+                    && response.drag_stopped()
                     && let Some(j) = target
                     && j < self.plan.photos.len()
                 {
@@ -816,48 +889,72 @@ impl Editor {
                 }
                 self.dragged = None;
             }
-            let over = target == Some(i) && self.dragged.is_some();
-            if pieces.is_empty() && (over || response.hovered() || self.marked(i)) {
-                if self.plan.template.tilted() {
-                    ui.painter().add(egui::Shape::closed_line(
-                        shapes::outline(rect, i, false),
-                        egui::Stroke::new(2_f32, accent),
-                    ));
-                } else {
-                    let corners = self.rounding(self.plan.template, rect);
-                    ui.painter().rect_stroke(
-                        rect,
-                        corners,
-                        (3., Color32::WHITE),
-                        StrokeKind::Inside,
-                    );
-                    ui.painter().rect_stroke(
-                        rect.shrink(1.),
-                        corners,
-                        (2., accent),
-                        StrokeKind::Inside,
-                    );
-                }
+        } else if let Some((caption, part)) = over_caption {
+            ui.ctx().set_cursor_icon(caption.cursor(part));
+        } else if let Some(i) = hovered.and_then(photo_at) {
+            if let Some(photo) = self.plan.photos.get(i) {
+                response
+                    .on_hover_cursor(if self.reframing && self.selected == i {
+                        egui::CursorIcon::Move
+                    } else {
+                        egui::CursorIcon::Grab
+                    })
+                    .on_hover_text(super::path_name(&photo.path));
+            } else {
+                response.on_hover_cursor(egui::CursorIcon::PointingHand);
             }
-            response
-                .on_hover_cursor(if self.reframing && self.selected == i {
-                    egui::CursorIcon::Move
-                } else {
-                    egui::CursorIcon::Grab
-                })
-                .on_hover_text(super::path_name(&self.plan.photos[i].path));
         }
-        for (i, piece) in pieces.iter().enumerate() {
-            if target == Some(i) || self.marked(i) {
+        let hover = if let Some(drag) = self.text_drag {
+            Some(drag.caption.index)
+        } else if let Some((caption, _)) = over_caption {
+            Some(caption.index)
+        } else if self.dragged.is_some() {
+            target
+        } else {
+            hovered.and_then(photo_at)
+        };
+        for (i, rect) in slots
+            .iter()
+            .copied()
+            .enumerate()
+            .take(self.plan.photos.len())
+        {
+            if hover != Some(i) && !self.marked(i) {
+                continue;
+            }
+            if let Some(piece) = pieces.get(i) {
                 ui.painter().add(egui::Shape::closed_line(
                     piece.points.clone(),
                     egui::Stroke::new(2_f32, accent),
                 ));
+            } else if tilted {
+                ui.painter().add(egui::Shape::closed_line(
+                    shapes::outline(rect, i, false),
+                    egui::Stroke::new(2_f32, accent),
+                ));
+            } else {
+                let corners = self.rounding(self.plan.template, rect);
+                ui.painter()
+                    .rect_stroke(rect, corners, (3., Color32::WHITE), StrokeKind::Inside);
+                ui.painter().rect_stroke(
+                    rect.shrink(1.),
+                    corners,
+                    (2., accent),
+                    StrokeKind::Inside,
+                );
             }
         }
         self.paint_mask(ui, cutout);
+        if self.dragged.is_none() && !self.reframing && !self.multiple() {
+            for caption in captions {
+                let active = self.text_open && self.selected == caption.index;
+                if active || over_caption.is_some_and(|(c, _)| c.index == caption.index) {
+                    caption.outline(ui, bounds, active);
+                }
+            }
+        }
         if !self.reframing
-            && let (Some(i), Some(pos)) = (self.dragged, pos)
+            && let (Some(i), Some(pos)) = (self.dragged, pointer)
             && let Some(tex) = self.texture(i)
         {
             let size = tex.size_vec2();
@@ -1253,6 +1350,8 @@ impl Editor {
                         "Choose a template"
                     } else if self.reframing {
                         "Drag to reposition."
+                    } else if self.text_open && !self.multiple() {
+                        "Drag text to move. Drag a corner to resize or the round handle to rotate."
                     } else {
                         "Drag to swap. Double-click to reframe."
                     };

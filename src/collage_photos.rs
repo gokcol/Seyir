@@ -136,6 +136,7 @@ impl Editor {
     pub(super) fn photo_keys(&mut self, ctx: &egui::Context) {
         if self.gallery
             || self.dragged.is_some()
+            || self.text_drag.is_some()
             || self.selection.dragging.is_some()
             || ctx.input(|i| i.pointer.primary_down())
             || ctx.current_pass_index() != 0

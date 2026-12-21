@@ -2,6 +2,11 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
+## What’s new in Seyir 3.2.1 (build 42)
+
+- Click a caption on a collage photo to reveal its handles. Drag the text to move it, a corner to resize it proportionally, or the circular arrow to rotate it.
+- Use the nine-dot grid in **Frame text** to snap the caption back into alignment. Enter an exact size or angle for fine adjustments. **Save Collage Project…** keeps the caption editable in its new position.
+
 ## What’s new in Seyir 3.2.0 (build 41)
 
 - The folder browser keeps **Favourites** inside **Browse**. Switch between **Folder Library** and **Folder Covers**, or expand the browser for **Split View**. **More Tools** now opens from the **☰** button at the far right of the toolbar.

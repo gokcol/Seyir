@@ -1326,3 +1326,122 @@ fn captions_follow_photos_and_reopen_with_identical_pixels() {
     assert_eq!(reopened.plan.photos[0].text.words, "Second");
     assert_eq!(reopened.plan.render().unwrap().as_raw(), before.as_raw());
 }
+
+#[test]
+fn caption_gestures_on_tilted_prints_preserve_photos_and_undo_once_per_drag() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let paths = samples(dir.path());
+    let mut editor = Editor::new(&ctx, paths.clone());
+    editor.plan.template = Template::Clothesline;
+    editor.plan.long_edge = 1200;
+    editor.plan.photos[1].text.words = "Summer".into();
+    editor.sync();
+    wait_editor(&mut editor);
+    let request = Request::from(&editor.plan);
+    let texture = editor
+        .preview
+        .as_ref()
+        .unwrap()
+        .lettering
+        .values()
+        .next()
+        .unwrap()
+        .0
+        .id();
+    let caption = |out: &FullOutput| {
+        out.shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                Shape::Mesh(m) if m.texture_id == texture => Some(m.calc_bounds()),
+                _ => None,
+            })
+            .max_by(|a, b| a.area().total_cmp(&b.area()))
+            .unwrap()
+    };
+    let handle = |out: &FullOutput, radius: f32| {
+        out.shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                Shape::Circle(c) if (c.radius - radius).abs() < 0.01 => Some(c.center),
+                _ => None,
+            })
+            .expect("visible caption handle")
+    };
+    for _ in 0..3 {
+        editor_frame(&mut editor, &ctx, vec![]);
+    }
+    let before = editor.plan.clone();
+    let out = editor_frame(&mut editor, &ctx, vec![]);
+    let start = caption(&out).center();
+    // Start on an unselected caption with the sidebar closed, then make
+    // several moves before release. The pointer crosses the tilted photo.
+    let to = start + vec2(12., -50.);
+    editor_frame(
+        &mut editor,
+        &ctx,
+        vec![Event::PointerMoved(start), button(start, true)],
+    );
+    for step in 1..=4 {
+        editor_frame(
+            &mut editor,
+            &ctx,
+            vec![Event::PointerMoved(start.lerp(to, step as f32 / 4.))],
+        );
+    }
+    editor_frame(&mut editor, &ctx, vec![button(to, false)]);
+    let moved = editor.plan.clone();
+    let out = editor_frame(&mut editor, &ctx, vec![]);
+    assert_eq!(editor.selected, 1);
+    assert!(editor.text_open);
+    assert!(
+        caption(&out).center().distance(to) < 0.2,
+        "{:?} {to:?}",
+        caption(&out)
+    );
+    assert!(editor.plan.photos[0] == before.photos[0]);
+    let corner = handle(&out, 4.1);
+    edit_gesture(
+        &mut editor,
+        &ctx,
+        corner,
+        corner.lerp(to, 0.48),
+        Modifiers::NONE,
+    );
+    let smaller = editor.plan.clone();
+    assert!(smaller.photos[1].text.size < moved.photos[1].text.size);
+    let out = editor_frame(&mut editor, &ctx, vec![]);
+    let pivot = caption(&out).center();
+    let knob = handle(&out, 8.6);
+    let turn = pivot + egui::emath::Rot2::from_angle(35_f32.to_radians()) * (knob - pivot);
+    edit_gesture(&mut editor, &ctx, knob, turn, Modifiers::NONE);
+    assert_eq!(editor.plan.photos[1].text.angle, 35);
+    let rotated = editor.plan.clone();
+    assert!(request == Request::from(&editor.plan));
+    assert!(!editor.busy());
+    for expected in [&smaller, &moved, &before] {
+        press(&mut editor, &ctx, egui::Key::Z, Modifiers::COMMAND);
+        assert!(editor.plan == *expected);
+    }
+    for expected in [&moved, &smaller, &rotated] {
+        press(&mut editor, &ctx, egui::Key::Y, Modifiers::CTRL);
+        assert!(editor.plan == *expected);
+    }
+    let file = dir.path().join("dragged.seyir");
+    project::save(file.clone(), rotated.clone(), false, None).unwrap();
+    let reopened = project::open(file).unwrap();
+    assert!(reopened.plan.photos[1].text == rotated.photos[1].text);
+    let output = rotated.render().unwrap();
+    assert_eq!(reopened.plan.render().unwrap().as_raw(), output.as_raw());
+    let out = editor_frame(&mut editor, &ctx, vec![]);
+    let center = caption(&out).center();
+    edit_gesture(
+        &mut editor,
+        &ctx,
+        center,
+        center - vec2(380., 250.),
+        Modifiers::NONE,
+    );
+    assert_eq!(editor.plan.photos[1].path, paths[1]);
+    assert!(editor.plan.photos[0] == before.photos[0]);
+}

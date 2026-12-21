@@ -71,6 +71,7 @@ impl Editor {
         self.selection = Default::default();
         self.reframing = false;
         self.dragged = None;
+        self.text_drag = None;
     }
 
     pub(super) fn step_history(&mut self, redo: bool) -> bool {
@@ -95,6 +96,7 @@ impl Editor {
         to.push(previous);
         self.selection = Default::default();
         self.dragged = None;
+        self.text_drag = None;
         self.reframing = false;
         self.message = None;
         history.typing = false;
@@ -182,8 +184,8 @@ impl Editor {
         let mut sample = rect.shrink(if rect.height() < 48. { 3. } else { 7. });
         sample.max.y -= 17.;
         if let Some(template) = template {
-            let (_, mask, _) = self.paint(ui, template, sample);
-            self.paint_mask(ui, mask);
+            let layout = self.paint(ui, template, sample);
+            self.paint_mask(ui, layout.cutout);
         } else {
             panel_ui::glyph(
                 ui,

@@ -647,8 +647,12 @@ impl Plan {
                     rect.height().round().max(1.) as u32,
                     imageops::FilterType::Lanczos3,
                 );
-                let p = (rect.min - slot.min).round();
-                imageops::overlay(&mut pixels, &label, p.x as i64, p.y as i64);
+                super::text::overlay(
+                    &mut pixels,
+                    &label,
+                    rect.translate(-slot.min.to_vec2()),
+                    photo.text.radians(),
+                );
             }
             if self.template.tilted() {
                 shapes::stamp(&mut output, &pixels, slot, i);

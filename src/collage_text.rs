@@ -1,8 +1,8 @@
 //! One editable text block per photo. The preview and exporter use the
 //! same transparent lettering and the same placement inside the cut line.
 use super::*;
-use egui::{emath::Rot2, pos2};
-use image::{GenericImageView, Rgba, RgbaImage, imageops};
+use egui::{Pos2, emath::Rot2, pos2};
+use image::{GenericImageView, Pixel, Rgba, RgbaImage, imageops};
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 
@@ -42,9 +42,13 @@ pub(super) struct Lettering {
     bold: bool,
     italic: bool,
     underline: bool,
-    angle: i16,
-    size: u8,
+    pub(super) angle: i16,
+    pub(super) size: u8,
     anchor: u8,
+    // Centre in ten-thousandths of the usable frame. Older projects and
+    // the nine alignment buttons use the anchor alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    center: Option<[u16; 2]>,
 }
 
 impl Default for Lettering {
@@ -61,6 +65,7 @@ impl Default for Lettering {
             angle: 0,
             size: 72,
             anchor: 7,
+            center: None,
         }
     }
 }
@@ -98,6 +103,9 @@ impl Lettering {
             && self.font.len() <= 160
             && !self.font.chars().any(char::is_control)
             && self.anchor < 9
+            && self
+                .center
+                .is_none_or(|p| p.into_iter().all(|v| v <= 10_000))
             && (-180..=180).contains(&self.angle)
             && (10..=100).contains(&self.size)
     }
@@ -105,6 +113,8 @@ impl Lettering {
     pub(super) fn raster_key(&self) -> Self {
         Self {
             anchor: 0,
+            center: None,
+            angle: 0,
             size: 100,
             ..self.clone()
         }
@@ -199,7 +209,7 @@ impl Lettering {
             }
             _ => ink,
         };
-        if matches!(self.style, Style::Blow | Style::Arch | Style::Wave) || self.angle != 0 {
+        if matches!(self.style, Style::Blow | Style::Arch | Style::Wave) {
             if image.width().max(image.height()) > 1600 {
                 image = super::super::scaled(&image, 1600)
             }
@@ -209,8 +219,6 @@ impl Lettering {
     }
 
     fn transform(&self, image: &RgbaImage) -> RgbaImage {
-        let angle = (self.angle as f32).to_radians();
-        let inverse = Rot2::from_angle(-angle);
         let source = vec2(image.width() as f32, image.height() as f32);
         let mut size = source;
         size.y *= match self.style {
@@ -218,11 +226,10 @@ impl Lettering {
             Style::Arch | Style::Wave => 1.6,
             _ => 1.,
         };
-        let rotated = angle.cos().abs() * size + angle.sin().abs() * vec2(size.y, size.x);
-        let mut out = RgbaImage::new(rotated.x.ceil() as u32 + 2, rotated.y.ceil() as u32 + 2);
+        let mut out = RgbaImage::new(size.x.ceil() as u32 + 2, size.y.ceil() as u32 + 2);
         let center = vec2(out.width() as f32, out.height() as f32) * 0.5;
         for (x, y, p) in out.enumerate_pixels_mut() {
-            let mut v = inverse * (vec2(x as f32 + 0.5, y as f32 + 0.5) - center);
+            let mut v = vec2(x as f32 + 0.5, y as f32 + 0.5) - center;
             let f = 2. * v.x / source.x;
             if f.abs() > 1. {
                 continue;
@@ -241,11 +248,69 @@ impl Lettering {
         out
     }
 
+    pub(super) fn place_center(&mut self, area: Rect, texture: Vec2, center: Pos2) {
+        let half = self.extent(area, texture).1 * 0.5;
+        let travel = (area.size() * 0.5 - half).max(Vec2::ZERO);
+        let offset = (center - area.center()).clamp(-travel, travel);
+        let fraction = Vec2::splat(0.5) + offset / area.size();
+        self.center = Some([fraction.x, fraction.y].map(|v| (v * 10_000.).round() as u16));
+    }
+
+    // Fit the rotated footprint, while keeping a tight, oriented box for
+    // the text itself. The size field remains a percentage of maximum fit.
+    fn extent(&self, area: Rect, texture: Vec2) -> (Vec2, Vec2) {
+        let rotated = footprint(texture, self.radians());
+        let scale = (area.size() / rotated).min_elem() * self.size as f32 * 0.01;
+        (texture * scale, rotated * scale)
+    }
+
+    pub(super) fn radians(&self) -> f32 {
+        (self.angle as f32).to_radians()
+    }
+
     pub(super) fn placement(&self, area: Rect, texture: Vec2) -> Rect {
-        let scale = (area.size() / texture).min_elem() * self.size as f32 * 0.01;
-        let size = texture * scale;
-        let anchor = vec2((self.anchor % 3) as f32, (self.anchor / 3) as f32) * 0.5;
-        Rect::from_min_size(area.min + (area.size() - size) * anchor, size)
+        let (size, outer) = self.extent(area, texture);
+        let travel = (area.size() - outer).max(Vec2::ZERO);
+        let offset = if let Some([x, y]) = self.center {
+            let v = vec2(x as f32, y as f32) / 10_000. - Vec2::splat(0.5);
+            (v * area.size()).clamp(-travel * 0.5, travel * 0.5)
+        } else {
+            let anchor = vec2((self.anchor % 3) as f32, (self.anchor / 3) as f32) * 0.5;
+            travel * (anchor - Vec2::splat(0.5))
+        };
+        Rect::from_center_size(area.center() + offset, size)
+    }
+}
+
+pub(super) fn footprint(size: Vec2, radians: f32) -> Vec2 {
+    size * radians.cos().abs() + vec2(size.y, size.x) * radians.sin().abs()
+}
+
+// The label has already been resized with Lanczos. Rotate it around its
+// centre inside the photo before the template applies masks or print tilt.
+pub(super) fn overlay(pixels: &mut RgbaImage, label: &RgbaImage, rect: Rect, angle: f32) {
+    if angle == 0. {
+        imageops::overlay(
+            pixels,
+            label,
+            rect.left().round() as i64,
+            rect.top().round() as i64,
+        );
+        return;
+    }
+    let inverse = Rot2::from_angle(-angle);
+    let size = vec2(label.width() as f32, label.height() as f32);
+    let bounds = Rect::from_center_size(rect.center(), footprint(size, angle));
+    for y in bounds.top() as u32..(bounds.bottom().ceil() as u32).min(pixels.height()) {
+        for x in bounds.left() as u32..(bounds.right().ceil() as u32).min(pixels.width()) {
+            let v = inverse * (pos2(x as f32 + 0.5, y as f32 + 0.5) - rect.center()) + size * 0.5;
+            if v.x >= 0. && v.y >= 0. && v.x < size.x && v.y < size.y {
+                let q = (v - Vec2::splat(0.5)).clamp(Vec2::ZERO, size - Vec2::splat(1.));
+                if let Some(ink) = imageops::interpolate_bilinear(label, q.x, q.y) {
+                    pixels[(x, y)].blend(&ink);
+                }
+            }
+        }
     }
 }
 
@@ -423,7 +488,7 @@ impl Editor {
                             ui.horizontal(|ui| {
                                 for col in 0..3 {
                                     let index = row * 3 + col;
-                                    let active = label.anchor == index;
+                                    let active = label.center.is_none() && label.anchor == index;
                                     let r = ui.add_sized(
                                         [25., 20.],
                                         egui::Button::selectable(
@@ -432,7 +497,8 @@ impl Editor {
                                         ),
                                     );
                                     if r.on_hover_text(tr("Text position")).clicked() {
-                                        label.anchor = index
+                                        label.center = None;
+                                        label.anchor = index;
                                     }
                                 }
                             });
@@ -496,6 +562,57 @@ impl Editor {
 mod tests {
     use super::*;
     #[test]
+    fn free_placement_matches_export_at_all_edges_and_loads_old_anchors() {
+        let legacy = serde_json::to_value(Lettering::default()).unwrap();
+        assert!(legacy.get("center").is_none());
+        let mut label: Lettering = serde_json::from_value(legacy).unwrap();
+        let frame = Rect::from_min_max(pos2(10., 10.), pos2(310., 210.));
+        let source = vec2(180., 56.);
+        let original = label.placement(frame, source);
+        assert!((original.center().x - frame.center().x).abs() < 0.01);
+        assert!((original.bottom() - frame.bottom()).abs() < 0.01);
+        for angle in [-180, -90, -37, 0, 45, 90, 167] {
+            label.angle = angle;
+            for center in [
+                frame.left_top(),
+                frame.right_top(),
+                frame.left_bottom(),
+                frame.right_bottom(),
+                pos2(183., 121.),
+            ] {
+                label.place_center(frame, source, center);
+                let rect = label.placement(frame, source);
+                let expected =
+                    Rect::from_center_size(rect.center(), footprint(rect.size(), label.radians()));
+                assert!(frame.expand(0.001).contains_rect(expected));
+                let ink = RgbaImage::from_pixel(
+                    rect.width().round() as u32,
+                    rect.height().round() as u32,
+                    Rgba([255; 4]),
+                );
+                let mut image = RgbaImage::new(320, 220);
+                overlay(&mut image, &ink, rect, label.radians());
+                let mut drawn = Rect::NOTHING;
+                for (x, y, pixel) in image.enumerate_pixels() {
+                    if pixel[3] > 0 {
+                        drawn.extend_with(pos2(x as f32 + 0.5, y as f32 + 0.5));
+                    }
+                }
+                assert!(
+                    expected.expand(1.).contains_rect(drawn),
+                    "{angle} {drawn:?}"
+                );
+                assert!(
+                    drawn.expand(2.).contains_rect(expected),
+                    "{angle} {drawn:?}"
+                );
+            }
+        }
+        label.center = Some([10_001, 0]);
+        assert!(!label.valid());
+    }
+
+    #[test]
     fn styled_labels_are_distinct_and_stay_inside_the_frame() {
         let mut images = std::collections::HashSet::new();
         for (style, name) in Style::CHOICES {
@@ -511,9 +628,13 @@ mod tests {
             assert!(pixels.pixels().any(|p| p[3] > 128), "{name}");
             assert!(images.insert(crc32fast::hash(pixels.as_raw())), "{name}");
             let area = Rect::from_min_size(pos2(7., 13.), vec2(132., 220.));
-            assert!(area.contains_rect(
-                sample.placement(area, vec2(pixels.width() as f32, pixels.height() as f32))
-            ));
+            let r = sample.placement(area, vec2(pixels.width() as f32, pixels.height() as f32));
+            let bounds = Rect::from_center_size(r.center(), footprint(r.size(), sample.radians()));
+            // Reconstructing a rotated box from its corners incurs subpixel round-off.
+            assert!(
+                area.expand(0.001).contains_rect(bounds),
+                "{name} {bounds:?}"
+            );
         }
         let mut invalid = Lettering {
             anchor: 9,
