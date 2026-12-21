@@ -654,3 +654,8 @@ Tile	Döşe
 Healing Brush	Onarma fırçası
 Brush size	Fırça boyutu
 Undo stroke	Son fırça darbesini geri al
+Rectangle	Dikdörtgen
+Ellipse	Elips
+Polygon	Çokgen
+Undo point	Son noktayı geri al
+Click to add points. Double-click to finish.	Nokta eklemek için tıklayın. Bitirmek için çift tıklayın.

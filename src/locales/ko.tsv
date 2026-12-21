@@ -654,3 +654,8 @@ Tile	바둑판식
 Healing Brush	복구 브러시
 Brush size	브러시 크기
 Undo stroke	획 실행 취소
+Rectangle	직사각형
+Ellipse	타원
+Polygon	다각형
+Undo point	점 실행 취소
+Click to add points. Double-click to finish.	클릭하여 점을 추가하고 두 번 클릭하여 마칩니다.

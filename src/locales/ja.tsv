@@ -654,3 +654,8 @@ Tile	タイル状
 Healing Brush	修復ブラシ
 Brush size	ブラシサイズ
 Undo stroke	描画を取り消す
+Rectangle	長方形
+Ellipse	楕円
+Polygon	多角形
+Undo point	点を取り消す
+Click to add points. Double-click to finish.	クリックで点を追加し、ダブルクリックで完了します。

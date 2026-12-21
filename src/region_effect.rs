@@ -1,9 +1,13 @@
 //! Movable adjustments share immutable source and preview buffers. The preview and final render sample the same
 //! oriented effect, so moving a selection never changes the pixel grid.
+#[path = "area_shape.rs"]
+mod area_shape;
 #[path = "area_emoji.rs"]
 mod emoji;
 #[path = "healing.rs"]
 mod healing;
+pub(crate) use area_shape::Shape;
+use area_shape::{Coverage, blend};
 
 use super::{
     collage::text::Lettering,
@@ -289,7 +293,7 @@ impl PastedImage {
         painter.add(mesh);
     }
 
-    fn composite(&self, image: &mut RgbaImage, x: u32, y: u32, w: u32, h: u32) {
+    fn composite(&self, image: &mut RgbaImage, x: u32, y: u32, w: u32, h: u32, mask: &Coverage) {
         // Map output pixel centres back to the original paste, avoiding repeated
         // resampling as the user crops, rotates, and resizes the selection.
         let size = self.dimensions();
@@ -312,7 +316,11 @@ impl PastedImage {
                 let sy = f64::from(origin.y) + (v - 0.5).clamp(0., sh - 1.);
                 // Interpolate premultiplied color, then attenuate the original alpha.
                 let sample = canvas::sample(&self.pixels, sx, sy);
-                let alpha = (u32::from(sample[3]) * self.opacity as u32 + 50) / 100;
+                let alpha = (u32::from(sample[3])
+                    * self.opacity as u32
+                    * u32::from(mask.at(x + col, y + row))
+                    + 12750)
+                    / 25500;
                 if alpha == 0 {
                     continue;
                 }
@@ -333,6 +341,7 @@ impl PastedImage {
 
 #[derive(Clone, PartialEq)]
 struct Input {
+    shape: Shape,
     tiled: bool,
     rect: Rect,
     texture: egui::TextureId,
@@ -341,6 +350,8 @@ struct Input {
 
 #[derive(Clone)]
 pub(crate) struct RegionEffect {
+    pub(crate) shape: Shape,
+    clipped: Option<(Input, egui::TextureHandle)>,
     inputs: Vec<Input>,
     brush: healing::Brush,
     insert: bool,
@@ -375,6 +386,8 @@ impl RegionEffect {
         let filtered = settings.render(&source);
         let texture = settings.texture(ctx, &filtered);
         Ok(Self {
+            shape: Shape::Rectangle,
+            clipped: None,
             inputs: Vec::new(),
             brush: healing::Brush::default(),
             insert: mode.insert(),
@@ -473,6 +486,64 @@ impl RegionEffect {
         }
     }
 
+    fn input(&self, rect: Rect) -> Input {
+        let overlay = self.overlay();
+        Input {
+            shape: self.shape.clone(),
+            tiled: self.tiled(),
+            rect,
+            texture: overlay.map_or_else(|| self.texture.id(), |p| p.texture.id()),
+            overlay: overlay.map(|p| (p.crop, p.angle, p.opacity)),
+        }
+    }
+
+    pub(crate) fn prepare_shape(&mut self, ctx: &egui::Context, rect: Rect) {
+        if self.shape == Shape::Rectangle || self.healing() || !self.active() {
+            self.clipped = None;
+            return;
+        }
+        let input = self.input(rect);
+        if self
+            .clipped
+            .as_ref()
+            .is_some_and(|(last, _)| *last == input)
+        {
+            return;
+        }
+        let size = [self.source.width(), self.source.height()];
+        let Some(crate::crop::CropAction::Apply {
+            x,
+            y,
+            width: w,
+            height: h,
+        }) = crate::crop::pixel_bounds(rect, size)
+        else {
+            return;
+        };
+        let mask = self.shape.coverage(0, 0, w, h);
+        let mut pixels = RgbaImage::new(w, h);
+        if let Some(paste) = self.overlay() {
+            self.composite_overlay(paste, &mut pixels, [0, 0, w, h], &mask);
+        } else {
+            for (i, j, pixel) in pixels.enumerate_pixels_mut() {
+                let fx = (x + i) as u64 * 2 + 1;
+                let fy = (y + j) as u64 * 2 + 1;
+                let sx = (fx * u64::from(self.filtered.width()) / (2 * u64::from(size[0]))) as u32;
+                let sy = (fy * u64::from(self.filtered.height()) / (2 * u64::from(size[1]))) as u32;
+                *pixel = self.filtered[(sx, sy)];
+                let mut alpha = u32::from(mask.at(i, j));
+                if self.settings.mode == Mode::Light {
+                    let edge = i.min(w - 1 - i).min(j.min(h - 1 - j));
+                    alpha = (alpha as f32
+                        * ((edge as f32 + 0.5) / (w.min(h) as f32 * SOFT_EDGE)).min(1.))
+                    .round() as u32;
+                }
+                pixel[3] = ((u32::from(pixel[3]) * alpha + 127) / 255) as u8;
+            }
+        }
+        self.clipped = Some((input, self.settings.texture(ctx, &pixels)));
+    }
+
     // When an adjustment covers an earlier insert, filter the composite, not
     // the original pixels underneath. Cache it across idle frames and moves.
     pub(crate) fn prepare<'a>(
@@ -486,15 +557,7 @@ impl RegionEffect {
         let prior: Vec<_> = prior.collect();
         let inputs: Vec<_> = prior
             .iter()
-            .map(|(rect, effect)| {
-                let overlay = effect.overlay();
-                Input {
-                    tiled: effect.tiled(),
-                    rect: *rect,
-                    texture: overlay.map_or_else(|| effect.texture.id(), |p| p.texture.id()),
-                    overlay: overlay.map(|p| (p.crop, p.angle, p.opacity)),
-                }
-            })
+            .map(|(rect, effect)| effect.input(*rect))
             .collect();
         if self.inputs == inputs && !(self.healing() && self.brush.dirty) {
             return;
@@ -559,6 +622,8 @@ impl RegionEffect {
             ..Default::default()
         };
         fresh.brush = healing::Brush::default();
+        fresh.shape = Shape::Rectangle;
+        fresh.clipped = None;
         fresh.paste = None;
         fresh.sticker = None;
         fresh.label = Lettering::default();
@@ -708,15 +773,58 @@ impl RegionEffect {
             {
                 action = Some(CropAction::CropPhoto);
             }
+            if !self.healing() {
+                ui.separator();
+                let compact = ui.available_width() < 320.;
+                for (icon, label, selected) in [
+                    (
+                        Glyph::Rectangle,
+                        "Rectangle",
+                        self.shape == Shape::Rectangle,
+                    ),
+                    (Glyph::Ellipse, "Ellipse", self.shape == Shape::Ellipse),
+                    (
+                        Glyph::Polygon,
+                        "Polygon",
+                        matches!(self.shape, Shape::Polygon(_)),
+                    ),
+                ] {
+                    if ui
+                        .add(
+                            ActionButton::new(icon, label)
+                                .compact(compact)
+                                .toggle(selected),
+                        )
+                        .clicked()
+                    {
+                        match icon {
+                            Glyph::Rectangle => self.shape = Shape::Rectangle,
+                            Glyph::Ellipse => self.shape = Shape::Ellipse,
+                            _ => {
+                                self.stop_picking();
+                                action = Some(CropAction::Polygon);
+                            }
+                        }
+                    }
+                }
+            }
         });
         ui.horizontal_wrapped(|ui| {
+            let compact = ui.available_width() < 940. && !self.insert;
             for (mode, icon, title) in TOOLS {
                 if mode.insert() != self.insert {
                     continue;
                 }
 
                 if ui
-                    .add(ActionButton::new(icon, title).toggle(next.mode == mode))
+                    .add(
+                        ActionButton::new(icon, title)
+                            .compact(
+                                compact
+                                    && !matches!(mode, Mode::Blur | Mode::Pixelate | Mode::Light),
+                            )
+                            .toggle(next.mode == mode),
+                    )
                     .clicked()
                 {
                     if mode == Mode::Paste && (self.paste.is_none() || next.mode == Mode::Paste) {
@@ -966,6 +1074,15 @@ impl RegionEffect {
         if !self.active() {
             return;
         }
+        if let Some((_, texture)) = &self.clipped {
+            painter.image(
+                texture.id(),
+                selection,
+                Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
+                Color32::WHITE,
+            );
+            return;
+        }
         if let Some(paste) = self.overlay() {
             if self.tiled() {
                 for tile in paste.tiles(selection) {
@@ -1015,37 +1132,46 @@ impl RegionEffect {
         painter.add(mesh);
     }
 
+    fn composite_overlay(
+        &self,
+        paste: &PastedImage,
+        image: &mut RgbaImage,
+        [x, y, w, h]: [u32; 4],
+        mask: &Coverage,
+    ) {
+        if self.tiled() {
+            let rect = Rect::from_min_size(
+                egui::pos2(x as f32, y as f32),
+                egui::vec2(w as f32, h as f32),
+            );
+            for tile in paste.tiles(rect) {
+                let min = tile.min.round();
+                let span = tile.max.round() - min;
+                if span.min_elem() >= 1. {
+                    paste.composite(
+                        image,
+                        min.x as u32,
+                        min.y as u32,
+                        span.x as u32,
+                        span.y as u32,
+                        mask,
+                    );
+                }
+            }
+        } else {
+            paste.composite(image, x, y, w, h, mask);
+        }
+    }
+
     pub(crate) fn apply(&self, image: &mut RgbaImage, x: u32, y: u32, w: u32, h: u32) {
         if self.healing() {
             self.brush.apply(image);
             return;
         }
-        if matches!(
-            self.settings.mode,
-            Mode::Paste | Mode::Emoji | Mode::Text | Mode::Svg | Mode::Watermark
-        ) {
+        let mask = self.shape.coverage(x, y, w, h);
+        if self.settings.mode.insert() {
             if let Some(paste) = self.overlay() {
-                if self.tiled() {
-                    let rect = Rect::from_min_size(
-                        egui::pos2(x as f32, y as f32),
-                        egui::vec2(w as f32, h as f32),
-                    );
-                    for tile in paste.tiles(rect) {
-                        let min = tile.min.round();
-                        let span = tile.max.round() - min;
-                        if span.min_elem() >= 1. {
-                            paste.composite(
-                                image,
-                                min.x as u32,
-                                min.y as u32,
-                                span.x as u32,
-                                span.y as u32,
-                            );
-                        }
-                    }
-                } else {
-                    paste.composite(image, x, y, w, h);
-                }
+                self.composite_overlay(paste, image, [x, y, w, h], &mask);
             }
             return;
         }
@@ -1070,7 +1196,9 @@ impl RegionEffect {
                     let d = patch
                         .as_ref()
                         .map_or(0., |p| Settings::sharpen_detail(p, i - left, j - top));
+                    let original = image[(i, j)];
                     self.settings.adjust(&mut image[(i, j)], d);
+                    image[(i, j)] = blend(original, image[(i, j)], mask.at(i, j));
                 }
             }
             return;
@@ -1085,11 +1213,17 @@ impl RegionEffect {
         for row in 0..h {
             for col in 0..w {
                 let (i, j) = (x + col, y + row);
+                let weight = mask.at(i, j);
+                if weight == 0 {
+                    continue;
+                }
                 let pixel = &mut image[(i, j)];
+                let before = *pixel;
                 if self.settings.mode == Mode::Light {
                     let edge = row.min(h - row - 1).min(col.min(w - col - 1));
                     self.settings
                         .tone(pixel, ((edge as f32 + 0.5) / inset).min(1.));
+                    *pixel = blend(before, *pixel, weight);
                     continue;
                 }
                 let center = (egui::vec2(i as f32, j as f32) + egui::Vec2::splat(0.5)) * scale;
@@ -1101,6 +1235,7 @@ impl RegionEffect {
                     imageops::interpolate_bilinear(small, p.x, p.y).unwrap()
                 };
                 pixel.0[..3].copy_from_slice(&color.0[..3]);
+                *pixel = blend(before, *pixel, weight);
             }
         }
     }
@@ -1109,6 +1244,51 @@ impl RegionEffect {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn edit_area_masks_crop_concave_polygons_and_ellipses_without_touching_background() {
+        use egui::pos2;
+        let ctx = egui::Context::default();
+        let src = RgbaImage::from_fn(80, 80, |x, y| Rgba([x as u8 * 2, y as u8, 60, 100]));
+        let (shape, _) = Shape::polygon(&[
+            pos2(0., 0.),
+            pos2(1., 0.),
+            pos2(1., 0.4),
+            pos2(0.4, 0.4),
+            pos2(0.4, 1.),
+            pos2(0., 1.),
+        ])
+        .unwrap();
+        let bounds = Rect::from_min_max(pos2(0.125, 0.125), pos2(0.875, 0.875));
+        assert!(!shape.contains(bounds, pos2(0.65, 0.65)));
+        assert!(shape.contains(bounds, pos2(0.3, 0.65)));
+        for mode in [Mode::Fill, Mode::Mono, Mode::Pixelate, Mode::Paste] {
+            let mut e = RegionEffect::new(&ctx, &src, 0., mode).unwrap();
+            if mode == Mode::Paste {
+                e.paste(
+                    &ctx,
+                    Ok(RgbaImage::from_pixel(8, 8, Rgba([255, 255, 255, 172]))),
+                );
+            }
+            e.shape = shape.clone();
+            e.prepare_shape(&ctx, bounds);
+            let id = e.clipped.as_ref().unwrap().1.id();
+            e.prepare_shape(&ctx, bounds);
+            assert_eq!(id, e.clipped.as_ref().unwrap().1.id());
+            let mut result = src.clone();
+            e.apply(&mut result, 10, 10, 60, 60);
+            assert_eq!(result[(54, 58)], src[(54, 58)]);
+            assert_ne!(result[(18, 18)], src[(18, 18)]);
+            e.shape = Shape::Ellipse;
+            e.prepare_shape(&ctx, bounds);
+            assert_ne!(id, e.clipped.as_ref().unwrap().1.id());
+            let mut ellipse = src.clone();
+            e.apply(&mut ellipse, 10, 10, 60, 60);
+            assert_eq!(ellipse[(10, 10)], src[(10, 10)]);
+            assert_ne!(ellipse[(41, 39)], src[(41, 39)]);
+            assert_eq!(ellipse[(73, 30)], src[(73, 30)]);
+        }
+    }
 
     #[test]
     fn edit_area_watermark_tiling_opacity_and_bounds() {

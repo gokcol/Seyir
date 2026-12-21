@@ -654,3 +654,8 @@ Tile	Mosaïque
 Healing Brush	Pinceau correcteur
 Brush size	Taille du pinceau
 Undo stroke	Annuler le trait
+Rectangle	Rectangle
+Ellipse	Ellipse
+Polygon	Polygone
+Undo point	Annuler le point
+Click to add points. Double-click to finish.	Cliquez pour ajouter des points. Double-cliquez pour terminer.

@@ -35,6 +35,9 @@ pub(crate) enum Glyph {
     TurnRight,
     Plus,
     Smile,
+    Rectangle,
+    Ellipse,
+    Polygon,
     Color,
     Detail,
     Enhance,
@@ -260,6 +263,31 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
         }
         Glyph::TurnLeft => crate::chrome::Icon::RotateLeft.paint(painter, rect.center(), ink),
         Glyph::TurnRight => crate::chrome::Icon::Rotate.paint(painter, rect.center(), ink),
+        Glyph::Rectangle => {
+            painter.rect_stroke(
+                Rect::from_center_size(rect.center(), egui::vec2(16., 12.) * scale),
+                2.,
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+        }
+        Glyph::Ellipse => {
+            painter.add(egui::Shape::ellipse_stroke(
+                rect.center(),
+                egui::vec2(8., 6.5) * scale,
+                stroke,
+            ));
+        }
+        Glyph::Polygon => {
+            let vertices = [(-7., -3.), (1., -8.), (8., 0.), (4., 7.), (-6., 6.)];
+            painter.add(egui::Shape::closed_line(
+                vertices.iter().map(|&(x, y)| pos(x, y)).collect(),
+                stroke,
+            ));
+            for (x, y) in vertices {
+                painter.circle_filled(pos(x, y), 2. * scale, ink);
+            }
+        }
         Glyph::Smile => {
             painter.circle_stroke(rect.center(), 8. * scale, stroke);
             for x in [-3., 3.] {

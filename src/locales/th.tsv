@@ -654,3 +654,8 @@ Tile	เรียงซ้ำ
 Healing Brush	แปรงซ่อมแซม
 Brush size	ขนาดแปรง
 Undo stroke	เลิกทำการลากเส้น
+Rectangle	สี่เหลี่ยมผืนผ้า
+Ellipse	วงรี
+Polygon	รูปหลายเหลี่ยม
+Undo point	เลิกทำจุด
+Click to add points. Double-click to finish.	คลิกเพื่อเพิ่มจุด ดับเบิลคลิกเพื่อเสร็จสิ้น

@@ -654,3 +654,8 @@ Tile	Замостить
 Healing Brush	Восстанавливающая кисть
 Brush size	Размер кисти
 Undo stroke	Отменить мазок
+Rectangle	Прямоугольник
+Ellipse	Эллипс
+Polygon	Многоугольник
+Undo point	Отменить точку
+Click to add points. Double-click to finish.	Щелчок добавляет точку. Двойной щелчок завершает контур.

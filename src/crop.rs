@@ -1,9 +1,12 @@
 //! Interactive selection of a crop in the current image orientation.
+#[path = "area_editor.rs"]
+mod area_editor;
 use crate::{
     canvas, theme,
     viewer::panel_ui::{ActionButton, Glyph, dialog_button, dialog_title},
 };
 use crate::{i18n::tr, viewer::region_effect::RegionEffect};
+use area_editor::PolygonDraft;
 use eframe::egui::{self, Color32, CursorIcon, Pos2, Rect, Stroke, Vec2, pos2, vec2};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,6 +21,7 @@ pub(crate) enum CropAction {
     Paste,
     CropPaste,
     CropPhoto,
+    Polygon,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -89,6 +93,9 @@ pub(crate) struct CropSelection {
     horizon: bool,
     areas: Vec<Area>,
     active: usize,
+    drawing: Option<PolygonDraft>,
+    vertex: Option<usize>,
+    reveal: Option<usize>,
     trim_editor: Option<Trim>,
     photo_crop: Option<Rect>,
     compare: bool,
@@ -151,6 +158,9 @@ impl CropSelection {
             horizon: false,
             areas: Vec::new(),
             active: 0,
+            drawing: None,
+            vertex: None,
+            reveal: None,
             trim_editor: None,
             photo_crop: None,
             compare: false,
@@ -174,6 +184,7 @@ impl CropSelection {
     pub(crate) fn accepts_paste(&self) -> bool {
         self.is_area_editor()
             && self.trim_editor.is_none()
+            && self.drawing.is_none()
             && !self.areas[self.active].effect.picking()
     }
 
@@ -181,6 +192,8 @@ impl CropSelection {
         self.areas[self.active].effect.stop_picking();
         self.active = index;
         self.drag = None;
+        self.vertex = None;
+        self.reveal = Some(index);
     }
 
     fn add_area(&mut self, duplicate: bool) {
@@ -263,6 +276,7 @@ impl CropSelection {
                     .map(|a| (a.fitted(size), &a.effect))
                     .filter(|(rect, _)| rect.intersects(target)),
             );
+            area.effect.prepare_shape(ctx, target);
         }
     }
 
@@ -544,6 +558,7 @@ impl CropSelection {
         self.activate(from);
         self.areas.swap(from, to);
         self.active = to;
+        self.reveal = Some(to);
     }
 
     fn area_list(&mut self, ui: &mut egui::Ui) {
@@ -640,10 +655,23 @@ impl CropSelection {
         size: [u32; 2],
     ) -> Option<CropAction> {
         let popup = egui::Popup::is_any_open(ctx);
+        let size_oriented = self.frame(size).size;
+        let was_drawing = self.drawing.is_some();
         let mut action = egui::TopBottomPanel::top("area-settings")
-            .frame(theme::bar(ctx, 8))
+            .frame(theme::bar(
+                ctx,
+                if ctx.content_rect().height() < 500. {
+                    4
+                } else {
+                    8
+                },
+            ))
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing = vec2(4., 4.);
+                if was_drawing {
+                    self.polygon_controls(ui, size_oriented);
+                    return None;
+                }
                 ui.push_id(self.active, |ui| {
                     if !self.areas[self.active].visible {
                         if ui.add(ActionButton::new(Glyph::Eye, "Show Area")).clicked() {
@@ -661,10 +689,31 @@ impl CropSelection {
                 .inner
             })
             .inner;
+        if action == Some(CropAction::Polygon) {
+            self.start_polygon();
+            action = None;
+        }
         let (_, bounds) = self.pending_crop(size);
         egui::TopBottomPanel::bottom("area-actions")
-            .frame(theme::bar(ctx, 8))
+            .frame(theme::bar(
+                ctx,
+                if ctx.content_rect().height() < 500. {
+                    4
+                } else {
+                    8
+                },
+            ))
             .show(ctx, |ui| {
+                if self.drawing.is_some() {
+                    return;
+                }
+                if (self.photo_crop.is_some()
+                    || self.areas.len() > 1
+                    || self.areas[self.active].effect.active())
+                    && self.actions(ui, size_oriented)
+                {
+                    action = Some(CropAction::CropPhoto);
+                }
                 let compact = ui.available_width() < 940.;
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.;
@@ -714,6 +763,7 @@ impl CropSelection {
                         self.drag = None;
                         let area = &mut self.areas[self.active];
                         area.rect = Self::default_area();
+                        area.effect.shape = Default::default();
                         area.effect.reset(ctx);
                     }
                     if dialog_button(ui, Glyph::Close, "Cancel", false).clicked() {
@@ -747,6 +797,10 @@ impl CropSelection {
         }
         if self.trim_editor.is_some() {
             self.trim_dialog(ctx, texture, size);
+            return None;
+        }
+        if was_drawing && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.stop_polygon(true);
             return None;
         }
         if !popup && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
@@ -938,6 +992,8 @@ impl CropSelection {
             {
                 self.sample = Some(to_image(image, pos));
             }
+        } else if self.is_area_editor() && self.polygon_input(ui, &interaction, image, frame.size) {
+            // The point editor owns this gesture until the last vertex is released.
         } else if self.horizon {
             if interaction.hovered() {
                 ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
@@ -961,11 +1017,10 @@ impl CropSelection {
                 && (interaction.clicked() || interaction.drag_started())
                 && let Some(pos) = origin.or(pointer)
                 && selection.is_none_or(|r| corner_at(r, image, pos).is_none())
-                && let Some(idx) = self.areas.iter().rposition(|a| {
-                    a.visible
-                        && !a.effect.healing()
-                        && a.fitted(frame.size).contains(to_image(image, pos))
-                })
+                && let Some(idx) = self
+                    .areas
+                    .iter()
+                    .rposition(|a| a.contains(frame.size, to_image(image, pos)))
                 && (interaction.clicked()
                     || !selection.is_some_and(|r| r.contains(to_image(image, pos))))
             {
@@ -1045,19 +1100,30 @@ impl CropSelection {
             return;
         }
         for (index, area) in self.areas.iter().enumerate() {
+            if self
+                .drawing
+                .as_ref()
+                .is_some_and(|draft| draft.points.len() < 3)
+                && index == self.active
+            {
+                continue;
+            }
             let rect = from_image(image, area.fitted(frame.size));
             if !area.visible {
                 continue;
             }
             area.effect.paint(painter, image, rect);
             if index != self.active && !area.effect.healing() {
-                painter.rect_stroke(
+                area.effect.shape.outline(
+                    painter,
                     rect,
-                    2,
-                    (1., Color32::from_white_alpha(140)),
-                    egui::StrokeKind::Middle,
+                    Stroke::new(1_f32, Color32::from_white_alpha(140)),
                 );
             }
+        }
+        if self.drawing.is_some() {
+            self.paint_draft(ui, image, interaction.hover_pos());
+            return;
         }
         if let Some(trim) = self.photo_crop {
             draw_selection(painter, image, from_image(image, trim));
@@ -1092,13 +1158,32 @@ impl CropSelection {
                 if !self.areas[self.active].visible {
                     return;
                 }
-                painter.rect_stroke(
+                let active = &self.areas[self.active];
+                active.effect.shape.outline(
+                    painter,
                     rect,
-                    2,
-                    (3., Color32::from_black_alpha(155)),
-                    egui::StrokeKind::Middle,
+                    Stroke::new(3_f32, Color32::from_black_alpha(155)),
                 );
-                painter.rect_stroke(rect, 2, (1.25, Color32::WHITE), egui::StrokeKind::Middle);
+                active
+                    .effect
+                    .shape
+                    .outline(painter, rect, Stroke::new(1.25_f32, Color32::WHITE));
+                if active.effect.shape != crate::viewer::region_effect::Shape::Rectangle {
+                    painter.rect_stroke(
+                        rect,
+                        1.,
+                        (1., Color32::from_white_alpha(90)),
+                        egui::StrokeKind::Middle,
+                    );
+                    for p in active.vertices(frame.size) {
+                        painter.circle(
+                            image.min + p.to_vec2() * image.size(),
+                            4.,
+                            Color32::WHITE,
+                            (1., Color32::BLACK),
+                        );
+                    }
+                }
                 for c in corners(rect) {
                     painter.circle(
                         c,
@@ -1329,6 +1414,84 @@ mod tests {
     }
 
     #[test]
+    fn edit_area_polygon_cancels_or_commits_and_strip_switches_between_shapes() {
+        use crate::viewer::region_effect::{Mode, Shape};
+        let ctx = egui::Context::default();
+        let mut editor = CropSelection::new(0.);
+        let source = image::RgbaImage::new(400, 300);
+        let texture = egui::TextureId::Managed(777);
+        editor.set_effect(RegionEffect::new(&ctx, &source, 0., Mode::Fill).unwrap());
+        editor.areas[0].effect.shape = Shape::Ellipse;
+        editor.add_area(true);
+        let frame = |editor: &mut CropSelection, events| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1100., 720.))),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    assert!(editor.show(ctx, texture, [400, 300]).is_none());
+                },
+            )
+        };
+        let click = |editor: &mut CropSelection, pos: Pos2| {
+            frame(editor, vec![egui::Event::PointerMoved(pos)]);
+            for pressed in [true, false] {
+                frame(
+                    editor,
+                    vec![egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                );
+            }
+        };
+        let label = |editor: &mut CropSelection, text: &str| {
+            frame(editor, vec![]);
+            let response = frame(editor, vec![]);
+            let pos = response
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.job.text == text => {
+                        Some(t.pos + t.galley.size() * 0.5)
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("not visible: {text}"));
+            click(editor, pos);
+        };
+        label(&mut editor, "Polygon");
+        assert!(editor.drawing.is_some());
+        let before = editor.areas[1].rect;
+        for done in [false, true] {
+            frame(&mut editor, vec![]);
+            for v in [pos2(352., 220.), pos2(703., 250.), pos2(536., 490.)] {
+                click(&mut editor, v);
+            }
+            assert!(matches!(editor.areas[1].effect.shape, Shape::Polygon(_)));
+            if done {
+                label(&mut editor, "Done");
+            } else {
+                label(&mut editor, "Cancel");
+                assert!(matches!(editor.areas[1].effect.shape, Shape::Ellipse));
+                assert_eq!(editor.areas[1].rect, before);
+                label(&mut editor, "Polygon");
+            }
+        }
+        assert!(editor.drawing.is_none());
+        assert_eq!(editor.areas[1].vertices([400, 300]).len(), 3);
+        label(&mut editor, "1  Solid Fill");
+        assert_eq!(editor.active, 0);
+        assert!(matches!(editor.areas[0].effect.shape, Shape::Ellipse));
+        label(&mut editor, "2  Solid Fill");
+        assert_eq!(editor.active, 1);
+    }
+
+    #[test]
     fn edit_area_overlap_order_visibility_duplicate_delete_and_final_crop() {
         use crate::viewer::region_effect::Mode;
         use image::{Rgba, RgbaImage};
@@ -1409,7 +1572,10 @@ mod tests {
                 _ => None,
             })
             .unwrap();
-        assert!(screen.contains_rect(image) && image.height() > 200.);
+        assert!(
+            screen.contains_rect(image) && image.height() > 200.,
+            "image bounds {image:?}"
+        );
         let drag = |area: &mut CropSelection, from: Pos2, to: Pos2| {
             let click = |pos, pressed| egui::Event::PointerButton {
                 pos,

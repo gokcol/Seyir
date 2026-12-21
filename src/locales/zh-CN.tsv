@@ -654,3 +654,8 @@ Tile	平铺
 Healing Brush	修复画笔
 Brush size	画笔大小
 Undo stroke	撤销笔画
+Rectangle	矩形
+Ellipse	椭圆
+Polygon	多边形
+Undo point	撤销顶点
+Click to add points. Double-click to finish.	点击添加顶点，双击完成。
