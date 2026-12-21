@@ -4,13 +4,20 @@ use crate::viewer::region_effect::Shape;
 
 pub(super) struct PolygonDraft {
     pub(super) points: Vec<Pos2>,
+    freehand: bool,
     initial: Shape,
+    rotation: f32,
     rect: Rect,
 }
 
 impl Area {
     pub(super) fn contains(&self, size: [u32; 2], p: Pos2) -> bool {
-        self.visible && !self.effect.healing() && self.effect.shape.contains(self.fitted(size), p)
+        self.visible
+            && !self.effect.healing()
+            && self
+                .effect
+                .shape
+                .contains(self.fitted(size), self.map_point(size, p, true))
     }
 
     pub(super) fn vertices(&self, size: [u32; 2]) -> Vec<Pos2> {
@@ -20,7 +27,7 @@ impl Area {
         let rect = self.fitted(size);
         points
             .iter()
-            .map(|p| rect.min + p.to_vec2() * rect.size())
+            .map(|p| self.map_point(size, rect.min + p.to_vec2() * rect.size(), false))
             .collect()
     }
 
@@ -28,13 +35,13 @@ impl Area {
         let Some((mut shape, bounds)) = Shape::polygon(points) else {
             return false;
         };
-        if self.effect.paste_ratio().is_some() {
+        if self.effect.paste_ratio().is_some() || self.effect.rotation != 0. {
             // A cutout must not change the placement of the pasted photo.
             let rect = self.fitted(size);
             shape = Shape::Polygon(
                 points
                     .iter()
-                    .map(|p| ((*p - rect.min) / rect.size()).to_pos2())
+                    .map(|p| ((self.map_point(size, *p, true) - rect.min) / rect.size()).to_pos2())
                     .collect(),
             );
         } else {
@@ -46,13 +53,18 @@ impl Area {
 }
 
 impl CropSelection {
-    pub(super) fn start_polygon(&mut self) {
-        let area = &self.areas[self.active];
+    pub(super) fn start_polygon(&mut self, freehand: bool) {
+        let area = &mut self.areas[self.active];
         self.drawing = Some(PolygonDraft {
             points: Vec::new(),
+            freehand,
             initial: area.effect.shape.clone(),
+            rotation: area.effect.rotation,
             rect: area.rect,
         });
+        if area.effect.paste_ratio().is_none() {
+            area.effect.rotation = 0.;
+        }
         self.drag = None;
         self.vertex = None;
     }
@@ -64,6 +76,7 @@ impl CropSelection {
             let area = &mut self.areas[self.active];
             area.rect = draft.rect;
             area.effect.shape = draft.initial;
+            area.effect.rotation = draft.rotation;
         }
         self.drag = None;
     }
@@ -74,11 +87,25 @@ impl CropSelection {
         if !area.set_vertices(&draft.points, size) {
             area.effect.shape = draft.initial.clone();
             area.rect = draft.rect;
+        } else if draft.freehand
+            && let Shape::Polygon(points) = &mut area.effect.shape
+        {
+            area.effect.shape = Shape::Freehand(std::mem::take(points));
         }
     }
 
     pub(super) fn polygon_controls(&mut self, ui: &mut egui::Ui, size: [u32; 2]) {
         let draft = self.drawing.as_ref().unwrap();
+        if draft.freehand {
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(tr("Draw"));
+                ui.label(tr("Trace around an area and lift to close."));
+                if ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked() {
+                    self.stop_polygon(true);
+                }
+            });
+            return;
+        }
         let valid = Shape::polygon(&draft.points).is_some();
         let has_point = !draft.points.is_empty();
         ui.horizontal_wrapped(|ui| {
@@ -111,16 +138,69 @@ impl CropSelection {
         size: [u32; 2],
     ) -> bool {
         let area = &mut self.areas[self.active];
-        let limit = if area.effect.paste_ratio().is_some() {
+        let limit = if area.effect.paste_ratio().is_some() || area.effect.rotation != 0. {
             area.fitted(size)
         } else {
             Rect::from_min_max(Pos2::ZERO, pos2(1., 1.))
         };
-        let normalized = |pos| to_image(image, pos).clamp(limit.min, limit.max);
+        let normalized = |pos| {
+            let local = area
+                .map_point(size, to_image(image, pos), true)
+                .clamp(limit.min, limit.max);
+            area.map_point(size, local, false)
+        };
         let screen = |p: Pos2| image.min + p.to_vec2() * image.size();
         if let Some(draft) = &mut self.drawing {
             if response.hovered() {
                 ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+            }
+            if draft.freehand {
+                let interrupted = ui.input(|i| {
+                    i.multi_touch().is_some()
+                        || i.events.iter().any(|e| {
+                            matches!(
+                                e,
+                                egui::Event::Touch {
+                                    phase: egui::TouchPhase::Cancel,
+                                    ..
+                                }
+                            )
+                        })
+                });
+                if interrupted {
+                    self.stop_polygon(true);
+                    return true;
+                }
+                if response.drag_started_by(egui::PointerButton::Primary)
+                    && let Some(p) = ui.input(|i| i.pointer.press_origin())
+                {
+                    draft.points.clear();
+                    draft.points.push(normalized(p));
+                }
+                if !draft.points.is_empty() && (response.dragged() || response.drag_stopped()) {
+                    if let Some(pos) = response.interact_pointer_pos() {
+                        let point = normalized(pos);
+                        if draft
+                            .points
+                            .last()
+                            .is_none_or(|p| screen(*p).distance(screen(point)) >= 2.)
+                        {
+                            draft.points.push(point);
+                        }
+                    }
+                    let done = response.drag_stopped();
+                    let valid = Shape::polygon(&draft.points).is_some();
+                    self.update_polygon(size);
+                    if done {
+                        if valid {
+                            self.stop_polygon(false);
+                        } else {
+                            self.drawing.as_mut().unwrap().points.clear();
+                        }
+                    }
+                    ui.ctx().request_repaint();
+                }
+                return true;
             }
             if response.clicked()
                 && let Some(pos) = response.interact_pointer_pos()
@@ -187,13 +267,15 @@ impl CropSelection {
             .collect();
         let painter = ui.painter();
         let ink = ui.visuals().selection.stroke.color;
-        for (idx, p) in points.iter().enumerate() {
-            painter.circle(
-                *p,
-                if idx == 0 { 6. } else { 4. },
-                ink,
-                (1.5, Color32::WHITE),
-            );
+        if !draft.freehand {
+            for (idx, p) in points.iter().enumerate() {
+                painter.circle(
+                    *p,
+                    if idx == 0 { 6. } else { 4. },
+                    ink,
+                    (1.5, Color32::WHITE),
+                );
+            }
         }
         if let Some(pos) = hover {
             points.push(pos);
@@ -279,7 +361,7 @@ impl CropSelection {
                                 rect.min + Vec2::splat(4.),
                                 Vec2::splat(height - 8.),
                             );
-                            let target = area.fitted(size);
+                            let target = area.world_bounds(size);
                             let aspect = target.aspect_ratio() * size[0] as f32 / size[1] as f32;
                             let preview = Rect::from_center_size(
                                 thumb.center(),
@@ -294,12 +376,12 @@ impl CropSelection {
                                 area.effect.paint(
                                     &ui.painter().with_clip_rect(thumb),
                                     image,
-                                    preview,
+                                    from_image(image, area.fitted(size)),
                                 );
                             } else {
-                                area.effect.shape.outline(
-                                    ui.painter(),
-                                    thumb.shrink(2.),
+                                area.draw_outline(
+                                    &ui.painter().with_clip_rect(thumb),
+                                    from_image(image, area.fitted(size)),
                                     Stroke::new(1.5_f32, accent),
                                 );
                             }

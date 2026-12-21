@@ -660,3 +660,6 @@ Ellipse	Эллипс
 Polygon	Многоугольник
 Undo point	Отменить точку
 Click to add points. Double-click to finish.	Щелчок добавляет точку. Двойной щелчок завершает контур.
+Item only	Только объект
+Draw	Рисовать
+Trace around an area and lift to close.	Обведите область и поднимите палец, чтобы замкнуть контур.

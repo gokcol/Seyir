@@ -660,3 +660,6 @@ Ellipse	วงรี
 Polygon	รูปหลายเหลี่ยม
 Undo point	เลิกทำจุด
 Click to add points. Double-click to finish.	คลิกเพื่อเพิ่มจุด ดับเบิลคลิกเพื่อเสร็จสิ้น
+Item only	เฉพาะวัตถุ
+Draw	วาด
+Trace around an area and lift to close.	ลากเส้นรอบพื้นที่แล้วยกนิ้วเพื่อปิดเส้นรอบรูป

@@ -3,12 +3,53 @@
 use eframe::egui::{self, Pos2, Rect, Stroke, Vec2, pos2, vec2};
 use resvg::tiny_skia::{self, FillRule, Mask, PathBuilder, Transform};
 
+/// Rotate in pixels, before converting back to normalized image coordinates.
+/// The frame can extend beyond the photo. Only allocate the visible pixels.
+pub(super) struct Placement {
+    pub(super) bounds: [u32; 4],
+    pub(super) size: Vec2,
+    center: Vec2,
+    axes: Vec2,
+}
+
+impl Placement {
+    pub(super) fn new([x, y, w, h]: [u32; 4], angle: f32, canvas: [u32; 2]) -> Self {
+        let (s, c) = f64::from(angle).to_radians().sin_cos();
+        let axes = vec2(c as f32, s as f32);
+        let size = vec2(w as f32, h as f32);
+        let center = vec2(x as f32, y as f32) + size * 0.5;
+        let half = (size * axes.x.abs() + vec2(size.y, size.x) * axes.y.abs()) * 0.5;
+        let min = (center - half).floor().max(Vec2::ZERO);
+        let max = (center + half)
+            .ceil()
+            .min(vec2(canvas[0] as f32, canvas[1] as f32));
+        let span = max - min;
+        Self {
+            bounds: [min.x as u32, min.y as u32, span.x as u32, span.y as u32],
+            size,
+            center: center - min,
+            axes,
+        }
+    }
+
+    pub(super) fn local(&self, col: u32, row: u32) -> Vec2 {
+        let d = vec2(col as f32 + 0.5, row as f32 + 0.5) - self.center;
+        vec2(d.dot(self.axes), -d.dot(self.axes.rot90()))
+    }
+
+    pub(super) fn feather(&self, col: u32, row: u32) -> f32 {
+        let edge = self.size * 0.5 - self.local(col, row).abs();
+        (edge.min_elem() / (self.size.min_elem() * super::SOFT_EDGE)).clamp(0., 1.)
+    }
+}
+
 #[derive(Clone, Default, PartialEq)]
 pub(crate) enum Shape {
     #[default]
     Rectangle,
     Ellipse,
     Polygon(Vec<Pos2>),
+    Freehand(Vec<Pos2>),
 }
 
 impl Shape {
@@ -40,6 +81,7 @@ impl Shape {
             Self::Rectangle => "Rectangle",
             Self::Ellipse => "Ellipse",
             Self::Polygon(_) => "Polygon",
+            Self::Freehand(_) => "Draw",
         }
     }
 
@@ -51,7 +93,7 @@ impl Shape {
         match self {
             Self::Rectangle => true,
             Self::Ellipse => (p - pos2(0.5, 0.5)).length_sq() <= 0.25,
-            Self::Polygon(vertices) => {
+            Self::Polygon(vertices) | Self::Freehand(vertices) => {
                 let mut inside = false;
                 let mut prev = vertices[vertices.len() - 1];
                 for &v in vertices {
@@ -79,7 +121,7 @@ impl Shape {
                     stroke,
                 ));
             }
-            Self::Polygon(vertices) => {
+            Self::Polygon(vertices) | Self::Freehand(vertices) => {
                 let points = vertices
                     .iter()
                     .map(|p| rect.min + p.to_vec2() * rect.size())
@@ -89,14 +131,19 @@ impl Shape {
         }
     }
 
-    pub(super) fn coverage(&self, x: u32, y: u32, w: u32, h: u32) -> Coverage {
-        let dims = vec2(w as f32, h as f32);
+    pub(super) fn coverage(&self, frame: &Placement) -> Coverage {
+        let [_, _, w, h] = frame.bounds;
+        let dims = frame.size;
+        let axes = frame.axes;
         let path = match self {
-            Self::Rectangle => return Coverage::Full,
+            Self::Rectangle if axes == Vec2::X => return Coverage::Full,
+            Self::Rectangle => {
+                tiny_skia::Rect::from_xywh(0., 0., dims.x, dims.y).map(PathBuilder::from_rect)
+            }
             Self::Ellipse => {
                 tiny_skia::Rect::from_xywh(0., 0., dims.x, dims.y).and_then(PathBuilder::from_oval)
             }
-            Self::Polygon(vertices) => {
+            Self::Polygon(vertices) | Self::Freehand(vertices) => {
                 let mut builder = PathBuilder::new();
                 for (idx, v) in vertices.iter().enumerate() {
                     let Vec2 { x, y } = v.to_vec2() * dims;
@@ -114,16 +161,18 @@ impl Shape {
             return Coverage::Empty;
         };
         if let Some(path) = path {
-            mask.fill_path(&path, FillRule::EvenOdd, true, Transform::identity());
+            let shift = frame.center - (dims.x * axes - dims.y * axes.rot90()) * 0.5;
+            let transform = Transform::from_row(axes.x, axes.y, -axes.y, axes.x, shift.x, shift.y);
+            mask.fill_path(&path, FillRule::EvenOdd, true, transform);
         }
-        Coverage::Path { x, y, w, mask }
+        Coverage::Path { w, mask }
     }
 }
 
 pub(super) enum Coverage {
     Empty,
     Full,
-    Path { x: u32, y: u32, w: u32, mask: Mask },
+    Path { w: u32, mask: Mask },
 }
 
 impl Coverage {
@@ -131,7 +180,7 @@ impl Coverage {
         match self {
             Self::Empty => 0,
             Self::Full => 255,
-            Self::Path { x, y, w, mask } => mask.data()[((j - y) * w + i - x) as usize],
+            Self::Path { w, mask } => mask.data()[(j * w + i) as usize],
         }
     }
 }

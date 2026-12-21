@@ -7,7 +7,7 @@ mod emoji;
 #[path = "healing.rs"]
 mod healing;
 pub(crate) use area_shape::Shape;
-use area_shape::{Coverage, blend};
+use area_shape::{Coverage, Placement, blend};
 
 use super::{
     collage::text::Lettering,
@@ -201,6 +201,7 @@ impl Settings {
 
 #[derive(Clone)]
 struct PastedImage {
+    ink: bool,
     pixels: Arc<RgbaImage>,
     crop: Rect,
     angle: f32,
@@ -286,27 +287,48 @@ impl PastedImage {
             Color32::WHITE.gamma_multiply(self.opacity as f32 / 100.),
         );
         let rotation = egui::emath::Rot2::from_angle(self.angle.to_radians());
-        let scale = selection.size() / self.extent();
+        let scale = (selection.size() / self.extent()).min_elem();
         for vertex in &mut mesh.vertices {
             vertex.pos = selection.center() + (rotation * vertex.pos.to_vec2()) * scale;
         }
         painter.add(mesh);
     }
 
-    fn composite(&self, image: &mut RgbaImage, x: u32, y: u32, w: u32, h: u32, mask: &Coverage) {
-        // Map output pixel centres back to the original paste, avoiding repeated
-        // resampling as the user crops, rotates, and resizes the selection.
+    fn composite(
+        &self,
+        image: &mut RgbaImage,
+        origin: [u32; 2],
+        frame: &Placement,
+        mask: &Coverage,
+        tiled: bool,
+    ) {
+        // Undo the frame turn and then the independent item turn before
+        // sampling once from the original, including after crop and resize.
+        let [x, y] = origin;
+        let [_, _, w, h] = frame.bounds;
         let size = self.dimensions();
         let origin = (self.crop.min.to_vec2() * size).round();
         let span = (self.crop.size() * size).round().max(egui::Vec2::splat(1.));
         let (sin, cos) = f64::from(self.angle).to_radians().sin_cos();
         let (sw, sh) = (f64::from(span.x), f64::from(span.y));
-        let dx = (sw * cos.abs() + sh * sin.abs()) / f64::from(w);
-        let dy = (sw * sin.abs() + sh * cos.abs()) / f64::from(h);
+        let cell = if tiled { frame.size / 3. } else { frame.size };
+        let extent = self.extent();
+        let mut scale = extent / cell;
+        if tiled || self.angle != 0. {
+            scale = egui::Vec2::splat(scale.max_elem() / if tiled { 0.78 } else { 1. });
+        }
         for row in 0..h {
-            let cy = (f64::from(row) + 0.5 - f64::from(h) * 0.5) * dy;
             for col in 0..w {
-                let cx = (f64::from(col) + 0.5 - f64::from(w) * 0.5) * dx;
+                let weight = mask.at(col, row);
+                if weight == 0 {
+                    continue;
+                }
+                let mut local = frame.local(col, row);
+                if tiled {
+                    local -= (local / cell).round() * cell;
+                }
+                let cx = f64::from(local.x) * f64::from(scale.x);
+                let cy = f64::from(local.y) * f64::from(scale.y);
                 let u = cx * cos + cy * sin + sw * 0.5;
                 let v = cy * cos - cx * sin + sh * 0.5;
                 if u < 0. || u >= sw || v < 0. || v >= sh {
@@ -316,9 +338,7 @@ impl PastedImage {
                 let sy = f64::from(origin.y) + (v - 0.5).clamp(0., sh - 1.);
                 // Interpolate premultiplied color, then attenuate the original alpha.
                 let sample = canvas::sample(&self.pixels, sx, sy);
-                let alpha = (u32::from(sample[3])
-                    * self.opacity as u32
-                    * u32::from(mask.at(x + col, y + row))
+                let alpha = (u32::from(sample[3]) * self.opacity as u32 * u32::from(weight)
                     + 12750)
                     / 25500;
                 if alpha == 0 {
@@ -341,6 +361,7 @@ impl PastedImage {
 
 #[derive(Clone, PartialEq)]
 struct Input {
+    rotation: f32,
     shape: Shape,
     tiled: bool,
     rect: Rect,
@@ -350,8 +371,10 @@ struct Input {
 
 #[derive(Clone)]
 pub(crate) struct RegionEffect {
+    pub(crate) rotation: f32,
+    item_only: bool,
     pub(crate) shape: Shape,
-    clipped: Option<(Input, egui::TextureHandle)>,
+    clipped: Option<(Input, egui::TextureHandle, Rect)>,
     inputs: Vec<Input>,
     brush: healing::Brush,
     insert: bool,
@@ -387,6 +410,8 @@ impl RegionEffect {
         let texture = settings.texture(ctx, &filtered);
         Ok(Self {
             shape: Shape::Rectangle,
+            rotation: 0.,
+            item_only: false,
             clipped: None,
             inputs: Vec::new(),
             brush: healing::Brush::default(),
@@ -444,6 +469,13 @@ impl RegionEffect {
         true
     }
 
+    pub(crate) fn set_ink(&mut self, ctx: &egui::Context, pixels: RgbaImage) {
+        self.paste(ctx, Ok(pixels));
+        if let Some(item) = &mut self.paste {
+            item.ink = true;
+        }
+    }
+
     fn replace_overlay(
         ctx: &egui::Context,
         pixels: RgbaImage,
@@ -467,6 +499,7 @@ impl RegionEffect {
         };
         let texture = super::load_texture(ctx, "paste into area", display);
         PastedImage {
+            ink: false,
             pixels: Arc::new(pixels),
             crop: Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
             angle: 0.,
@@ -486,10 +519,43 @@ impl RegionEffect {
         }
     }
 
+    fn overlay_mut(&mut self) -> Option<&mut PastedImage> {
+        match self.settings.mode {
+            Mode::Paste => self.paste.as_mut(),
+            Mode::Watermark => self.watermark.current_mut(),
+            Mode::Text => self.text.as_mut(),
+            Mode::Svg => self.svg.as_mut(),
+            Mode::Emoji => self.sticker.as_mut().map(|s| &mut s.1),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn rotating_item(&self) -> bool {
+        self.item_only && self.overlay().is_some()
+    }
+
+    pub(crate) fn handle_angle(&self) -> f32 {
+        self.overlay()
+            .filter(|_| self.item_only)
+            .map_or(self.rotation, |item| item.angle)
+    }
+
+    pub(crate) fn set_handle_angle(&mut self, angle: f32) {
+        let angle = (angle + 180.).rem_euclid(360.) - 180.;
+        if self.item_only
+            && let Some(item) = self.overlay_mut()
+        {
+            item.angle = angle;
+        } else {
+            self.rotation = angle;
+        }
+    }
+
     fn input(&self, rect: Rect) -> Input {
         let overlay = self.overlay();
         Input {
             shape: self.shape.clone(),
+            rotation: self.rotation,
             tiled: self.tiled(),
             rect,
             texture: overlay.map_or_else(|| self.texture.id(), |p| p.texture.id()),
@@ -498,7 +564,10 @@ impl RegionEffect {
     }
 
     pub(crate) fn prepare_shape(&mut self, ctx: &egui::Context, rect: Rect) {
-        if self.shape == Shape::Rectangle || self.healing() || !self.active() {
+        if (self.rotation == 0. && self.shape == Shape::Rectangle)
+            || self.healing()
+            || !self.active()
+        {
             self.clipped = None;
             return;
         }
@@ -506,7 +575,7 @@ impl RegionEffect {
         if self
             .clipped
             .as_ref()
-            .is_some_and(|(last, _)| *last == input)
+            .is_some_and(|(last, _, _)| *last == input)
         {
             return;
         }
@@ -520,10 +589,12 @@ impl RegionEffect {
         else {
             return;
         };
-        let mask = self.shape.coverage(0, 0, w, h);
+        let frame = Placement::new([x, y, w, h], self.rotation, size);
+        let [x, y, w, h] = frame.bounds;
+        let mask = self.shape.coverage(&frame);
         let mut pixels = RgbaImage::new(w, h);
         if let Some(paste) = self.overlay() {
-            self.composite_overlay(paste, &mut pixels, [0, 0, w, h], &mask);
+            paste.composite(&mut pixels, [0, 0], &frame, &mask, self.tiled());
         } else {
             for (i, j, pixel) in pixels.enumerate_pixels_mut() {
                 let fx = (x + i) as u64 * 2 + 1;
@@ -533,15 +604,17 @@ impl RegionEffect {
                 *pixel = self.filtered[(sx, sy)];
                 let mut alpha = u32::from(mask.at(i, j));
                 if self.settings.mode == Mode::Light {
-                    let edge = i.min(w - 1 - i).min(j.min(h - 1 - j));
-                    alpha = (alpha as f32
-                        * ((edge as f32 + 0.5) / (w.min(h) as f32 * SOFT_EDGE)).min(1.))
-                    .round() as u32;
+                    alpha = (alpha as f32 * frame.feather(i, j)).round() as u32;
                 }
                 pixel[3] = ((u32::from(pixel[3]) * alpha + 127) / 255) as u8;
             }
         }
-        self.clipped = Some((input, self.settings.texture(ctx, &pixels)));
+        let dims = egui::vec2(size[0] as f32, size[1] as f32);
+        let dst = Rect::from_min_size(
+            (egui::vec2(x as f32, y as f32) / dims).to_pos2(),
+            egui::vec2(w as f32, h as f32) / dims,
+        );
+        self.clipped = Some((input, self.settings.texture(ctx, &pixels), dst));
     }
 
     // When an adjustment covers an earlier insert, filter the composite, not
@@ -593,6 +666,9 @@ impl RegionEffect {
     }
 
     pub(crate) fn description(&self) -> (Glyph, String) {
+        if self.settings.mode == Mode::Paste && self.paste.as_ref().is_some_and(|p| p.ink) {
+            return (Glyph::Rename, tr("Draw").to_owned());
+        }
         if self.settings.mode == Mode::Text && self.label.visible() {
             return (
                 Glyph::Text,
@@ -623,6 +699,8 @@ impl RegionEffect {
         };
         fresh.brush = healing::Brush::default();
         fresh.shape = Shape::Rectangle;
+        fresh.rotation = 0.;
+        fresh.item_only = false;
         fresh.clipped = None;
         fresh.paste = None;
         fresh.sticker = None;
@@ -672,7 +750,8 @@ impl RegionEffect {
         if self.tiled() {
             return None;
         }
-        let size = self.overlay()?.extent();
+        let item = self.overlay()?;
+        let size = item.crop.size() * item.dimensions();
         Some(size.x / size.y)
     }
 
@@ -712,25 +791,17 @@ impl RegionEffect {
     }
 
     pub(crate) fn reset(&mut self, ctx: &egui::Context) {
+        self.rotation = 0.;
+        self.item_only = false;
         if self.healing() {
             self.brush = healing::Brush::default();
         }
         self.paste_error = None;
         self.picking = false;
-        let overlay = match self.settings.mode {
-            Mode::Paste => self.paste.as_mut(),
-            Mode::Watermark => self.watermark.current_mut(),
-            Mode::Text => self.text.as_mut(),
-            Mode::Svg => self.svg.as_mut(),
-            Mode::Emoji => self.sticker.as_mut().map(|s| &mut s.1),
-            _ => None,
-        };
+        let watermark = self.settings.mode == Mode::Watermark;
+        let overlay = self.overlay_mut();
         if let Some(paste) = overlay {
-            paste.opacity = if self.settings.mode == Mode::Watermark {
-                30
-            } else {
-                100
-            };
+            paste.opacity = if watermark { 30 } else { 100 };
             paste.angle = 0.;
             paste.crop = Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.));
         }
@@ -748,34 +819,65 @@ impl RegionEffect {
             Shape::Rectangle => Glyph::Rectangle,
             Shape::Ellipse => Glyph::Ellipse,
             Shape::Polygon(_) => Glyph::Polygon,
+            Shape::Freehand(_) => Glyph::Rename,
         };
         let button = ui
             .add(ActionButton::new(current, "Select Area").dropdown())
             .on_hover_text(tr(self.shape.name()));
         let mut action = None;
-        egui::Popup::menu(&button).show(|ui| {
-            ui.set_width(180.);
-            for (icon, name) in [
-                (Glyph::Rectangle, "Rectangle"),
-                (Glyph::Ellipse, "Ellipse"),
-                (Glyph::Polygon, "Polygon"),
-            ] {
-                if ui
-                    .add(ActionButton::row(icon, tr(name)).toggle(self.shape.name() == name))
-                    .clicked()
-                {
-                    match icon {
-                        Glyph::Rectangle => self.shape = Shape::Rectangle,
-                        Glyph::Ellipse => self.shape = Shape::Ellipse,
-                        _ => {
-                            self.stop_picking();
-                            action = Some(crate::crop::CropAction::Polygon);
+        egui::Popup::menu(&button)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                ui.set_width(180.);
+                for (icon, name) in [
+                    (Glyph::Rectangle, "Rectangle"),
+                    (Glyph::Ellipse, "Ellipse"),
+                    (Glyph::Polygon, "Polygon"),
+                ] {
+                    if ui
+                        .add(ActionButton::row(icon, tr(name)).toggle(self.shape.name() == name))
+                        .clicked()
+                    {
+                        match icon {
+                            Glyph::Rectangle => self.shape = Shape::Rectangle,
+                            Glyph::Ellipse => self.shape = Shape::Ellipse,
+                            _ => {
+                                self.stop_picking();
+                                action = Some(crate::crop::CropAction::Polygon);
+                            }
                         }
+                        ui.close();
                     }
+                }
+                if crate::crop::touch_available(ui)
+                    && ui
+                        .add(
+                            ActionButton::row(Glyph::Rename, tr("Draw"))
+                                .toggle(matches!(self.shape, Shape::Freehand(_))),
+                        )
+                        .clicked()
+                {
+                    self.stop_picking();
+                    action = Some(crate::crop::CropAction::Trace);
                     ui.close();
                 }
-            }
-        });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label(tr("Rotation"));
+                    ui.add(
+                        egui::DragValue::new(&mut self.rotation)
+                            .range(-180.0..=180.0)
+                            .speed(0.2)
+                            .suffix("°"),
+                    );
+                    if ui
+                        .add(ActionButton::new(Glyph::Refresh, "Reset rotation").compact(true))
+                        .clicked()
+                    {
+                        self.rotation = 0.;
+                    }
+                });
+            });
         action
     }
 
@@ -816,6 +918,13 @@ impl RegionEffect {
         });
         ui.horizontal_wrapped(|ui| {
             let compact = ui.available_width() < 940. && !self.insert;
+            if self.insert
+                && crate::crop::touch_available(ui)
+                && ui.add(ActionButton::new(Glyph::Rename, "Draw")).clicked()
+            {
+                self.stop_picking();
+                action = Some(CropAction::Draw);
+            }
             for (mode, icon, title) in TOOLS {
                 if mode.insert() != self.insert {
                     continue;
@@ -1039,6 +1148,12 @@ impl RegionEffect {
                     {
                         action = Some(CropAction::CropPaste);
                     }
+                    ui.checkbox(&mut self.item_only, tr("Item only"));
+                    let angle = if self.item_only {
+                        &mut pasted.angle
+                    } else {
+                        &mut self.rotation
+                    };
                     for (glyph, label, step) in [
                         (Glyph::TurnLeft, "Rotate Left 90°", -90.),
                         (Glyph::TurnRight, "Rotate Right 90°", 90.),
@@ -1047,13 +1162,13 @@ impl RegionEffect {
                             .add(ActionButton::new(glyph, label).compact(true))
                             .clicked()
                         {
-                            pasted.angle = (pasted.angle + step + 180.).rem_euclid(360.) - 180.;
+                            *angle = (*angle + step + 180.).rem_euclid(360.) - 180.;
                         }
                     }
                     let label = ui.label(tr("Rotation"));
                     theme::adjustment_slider(
                         ui,
-                        egui::Slider::new(&mut pasted.angle, -180.0..=180.0)
+                        egui::Slider::new(angle, -180.0..=180.0)
                             .step_by(0.1)
                             .suffix("°"),
                         145.,
@@ -1079,10 +1194,13 @@ impl RegionEffect {
         if !self.active() {
             return;
         }
-        if let Some((_, texture)) = &self.clipped {
+        if let Some((_, texture, bounds)) = &self.clipped {
             painter.image(
                 texture.id(),
-                selection,
+                Rect::from_min_size(
+                    image.min + bounds.min.to_vec2() * image.size(),
+                    bounds.size() * image.size(),
+                ),
                 Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
                 Color32::WHITE,
             );
@@ -1137,46 +1255,17 @@ impl RegionEffect {
         painter.add(mesh);
     }
 
-    fn composite_overlay(
-        &self,
-        paste: &PastedImage,
-        image: &mut RgbaImage,
-        [x, y, w, h]: [u32; 4],
-        mask: &Coverage,
-    ) {
-        if self.tiled() {
-            let rect = Rect::from_min_size(
-                egui::pos2(x as f32, y as f32),
-                egui::vec2(w as f32, h as f32),
-            );
-            for tile in paste.tiles(rect) {
-                let min = tile.min.round();
-                let span = tile.max.round() - min;
-                if span.min_elem() >= 1. {
-                    paste.composite(
-                        image,
-                        min.x as u32,
-                        min.y as u32,
-                        span.x as u32,
-                        span.y as u32,
-                        mask,
-                    );
-                }
-            }
-        } else {
-            paste.composite(image, x, y, w, h, mask);
-        }
-    }
-
     pub(crate) fn apply(&self, image: &mut RgbaImage, x: u32, y: u32, w: u32, h: u32) {
         if self.healing() {
             self.brush.apply(image);
             return;
         }
-        let mask = self.shape.coverage(x, y, w, h);
+        let frame = Placement::new([x, y, w, h], self.rotation, [image.width(), image.height()]);
+        let [x, y, w, h] = frame.bounds;
+        let mask = self.shape.coverage(&frame);
         if self.settings.mode.insert() {
             if let Some(paste) = self.overlay() {
-                self.composite_overlay(paste, image, [x, y, w, h], &mask);
+                paste.composite(image, [x, y], &frame, &mask, self.tiled());
             }
             return;
         }
@@ -1203,7 +1292,7 @@ impl RegionEffect {
                         .map_or(0., |p| Settings::sharpen_detail(p, i - left, j - top));
                     let original = image[(i, j)];
                     self.settings.adjust(&mut image[(i, j)], d);
-                    image[(i, j)] = blend(original, image[(i, j)], mask.at(i, j));
+                    image[(i, j)] = blend(original, image[(i, j)], mask.at(i - x, j - y));
                 }
             }
             return;
@@ -1214,20 +1303,17 @@ impl RegionEffect {
             small.height() as f32 / image.height() as f32,
         );
         let max = egui::vec2((small.width() - 1) as f32, (small.height() - 1) as f32);
-        let inset = w.min(h) as f32 * SOFT_EDGE;
         for row in 0..h {
             for col in 0..w {
                 let (i, j) = (x + col, y + row);
-                let weight = mask.at(i, j);
+                let weight = mask.at(col, row);
                 if weight == 0 {
                     continue;
                 }
                 let pixel = &mut image[(i, j)];
                 let before = *pixel;
                 if self.settings.mode == Mode::Light {
-                    let edge = row.min(h - row - 1).min(col.min(w - col - 1));
-                    self.settings
-                        .tone(pixel, ((edge as f32 + 0.5) / inset).min(1.));
+                    self.settings.tone(pixel, frame.feather(col, row));
                     *pixel = blend(before, *pixel, weight);
                     continue;
                 }
@@ -1378,6 +1464,91 @@ mod tests {
                 Mode::Sharpen => assert!(out[(3, 3)][0] < 100 && out[(4, 3)][0] > 180),
                 Mode::Fill => assert_eq!(out[(3, 2)][3], 255),
                 _ => unreachable!(),
+            }
+        }
+    }
+
+    #[test]
+    fn edit_area_rotates_item_and_frame_independently_without_moving_the_mask() {
+        let ctx = egui::Context::default();
+        let photo = RgbaImage::new(160, 100);
+        let pixels = RgbaImage::from_fn(80, 40, |x, _| {
+            if x < 40 {
+                Rgba([255, 0, 0, 255])
+            } else {
+                Rgba([0, 0, 255, 255])
+            }
+        });
+        let mut effect = RegionEffect::new(&ctx, &photo, 0., Mode::Paste).unwrap();
+        effect.paste(&ctx, Ok(pixels));
+        effect.shape = Shape::Ellipse;
+        effect.set_handle_angle(90.);
+        assert!(!effect.rotating_item());
+        let rect = Rect::from_center_size(egui::pos2(0.5, 0.5), egui::vec2(0.5, 0.4));
+        effect.prepare_shape(&ctx, rect);
+        let (_, texture, view) = effect.clipped.as_ref().unwrap();
+        assert_eq!(texture.size(), [40, 80]);
+        let before = (*view, texture.id());
+        let mut out = photo.clone();
+        effect.apply(&mut out, 40, 30, 80, 40);
+        assert_eq!(out[(80, 20)], Rgba([255, 0, 0, 255]));
+        assert_eq!(out[(80, 80)], Rgba([0, 0, 255, 255]));
+        assert_eq!(out[(52, 50)][3], 0);
+        effect.item_only = true;
+        effect.set_handle_angle(180.);
+        assert_eq!(effect.rotation, 90.);
+        assert_eq!(effect.paste_ratio(), Some(2.));
+        effect.prepare_shape(&ctx, rect);
+        let (_, texture, view) = effect.clipped.as_ref().unwrap();
+        assert_eq!(*view, before.0);
+        assert_ne!(texture.id(), before.1);
+        let mut flipped = photo.clone();
+        effect.apply(&mut flipped, 40, 30, 80, 40);
+        assert_eq!(flipped[(80, 20)], Rgba([0, 0, 255, 255]));
+        assert_eq!(flipped[(80, 80)], Rgba([255, 0, 0, 255]));
+        assert!(
+            out.pixels()
+                .zip(flipped.pixels())
+                .all(|(a, b)| a[3] == b[3])
+        );
+        effect.reset(&ctx);
+        assert_eq!(effect.rotation, 0.);
+        assert!(!effect.rotating_item());
+    }
+
+    #[test]
+    fn edit_area_rotated_frames_clip_to_photo_and_match_preview_mask() {
+        let ctx = egui::Context::default();
+        let src = RgbaImage::from_pixel(124, 64, Rgba([248, 154, 16, 255]));
+        for shape in [
+            Shape::Rectangle,
+            Shape::Ellipse,
+            Shape::Polygon(vec![
+                egui::pos2(0., 0.),
+                egui::pos2(1., 0.),
+                egui::pos2(0.5, 1.),
+            ]),
+        ] {
+            for angle in [-137., -90., 45., 90.] {
+                let mut effect = RegionEffect::new(&ctx, &src, 0., Mode::Fill).unwrap();
+                effect.rotation = angle;
+                effect.shape = shape.clone();
+                let rect = Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(0.5, 0.25));
+                effect.prepare_shape(&ctx, rect);
+                let frame = Placement::new([0, 0, 62, 16], angle, [124, 64]);
+                let [x, y, w, h] = frame.bounds;
+                let mask = shape.coverage(&frame);
+                let mut out = src.clone();
+                effect.apply(&mut out, 0, 0, 62, 16);
+                assert_eq!(effect.clipped.unwrap().1.size(), [w as usize, h as usize]);
+                assert_ne!(out[(31, 8)], src[(31, 8)]);
+                assert_eq!(out[(119, 60)], src[(119, 60)]);
+                for (i, j, color) in out.enumerate_pixels() {
+                    if *color != src[(i, j)] {
+                        assert!((x..x + w).contains(&i) && (y..y + h).contains(&j));
+                        assert_ne!(mask.at(i - x, j - y), 0);
+                    }
+                }
             }
         }
     }

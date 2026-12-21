@@ -1,12 +1,18 @@
 //! Interactive selection of a crop in the current image orientation.
+#[path = "area_draw.rs"]
+mod area_draw;
 #[path = "area_editor.rs"]
 mod area_editor;
+pub(crate) use area_draw::touch_available;
+#[path = "area_rotation.rs"]
+mod area_rotation;
 use crate::{
     canvas, theme,
     viewer::panel_ui::{ActionButton, Glyph, dialog_button, dialog_title},
 };
 use crate::{i18n::tr, viewer::region_effect::RegionEffect};
 use area_editor::PolygonDraft;
+use area_rotation::{rotate_point, turned};
 use eframe::egui::{self, Color32, CursorIcon, Pos2, Rect, Stroke, Vec2, pos2, vec2};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,6 +28,8 @@ pub(crate) enum CropAction {
     CropPaste,
     CropPhoto,
     Polygon,
+    Trace,
+    Draw,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -94,6 +102,7 @@ pub(crate) struct CropSelection {
     areas: Vec<Area>,
     active: usize,
     drawing: Option<PolygonDraft>,
+    ink: Option<area_draw::Ink>,
     vertex: Option<usize>,
     reveal: Option<usize>,
     trim_editor: Option<Trim>,
@@ -141,6 +150,8 @@ impl CropFrame {
 
 #[derive(Clone, Copy)]
 enum Drag {
+    Rotate { offset: f32 },
+    Resize { anchor: Pos2, angle: f32 },
     Draw { anchor: Pos2 },
     Move { origin: Pos2, rect: Rect },
 }
@@ -159,6 +170,7 @@ impl CropSelection {
             areas: Vec::new(),
             active: 0,
             drawing: None,
+            ink: None,
             vertex: None,
             reveal: None,
             trim_editor: None,
@@ -185,6 +197,7 @@ impl CropSelection {
         self.is_area_editor()
             && self.trim_editor.is_none()
             && self.drawing.is_none()
+            && self.ink.is_none()
             && !self.areas[self.active].effect.picking()
     }
 
@@ -268,13 +281,15 @@ impl CropSelection {
                 continue;
             }
             let target = area.fitted(size);
+            let world = area.world_bounds(size);
             area.effect.prepare(
                 ctx,
                 prior
                     .iter()
-                    .filter(|a| a.visible && a.effect.active())
-                    .map(|a| (a.fitted(size), &a.effect))
-                    .filter(|(rect, _)| rect.intersects(target)),
+                    .filter(|a| {
+                        a.visible && a.effect.active() && a.world_bounds(size).intersects(world)
+                    })
+                    .map(|a| (a.fitted(size), &a.effect)),
             );
             area.effect.prepare_shape(ctx, target);
         }
@@ -422,6 +437,10 @@ impl CropSelection {
                 .iter()
                 .find_map(|a| a.bounds(frame.size))
                 .or_else(|| self.photo_crop.and_then(|r| pixel_bounds(r, frame.size)));
+            // Never offer to apply just the older areas over an unfinished drawing.
+            if self.ink.as_ref().is_some_and(area_draw::Ink::pending) {
+                return (true, None);
+            }
             return (apply.is_some(), apply);
         }
         let changed = self.straighten != 0.
@@ -657,6 +676,7 @@ impl CropSelection {
         let popup = egui::Popup::is_any_open(ctx);
         let size_oriented = self.frame(size).size;
         let was_drawing = self.drawing.is_some();
+        let was_inking = self.ink.is_some();
         let mut action = egui::TopBottomPanel::top("area-settings")
             .frame(theme::bar(
                 ctx,
@@ -668,6 +688,10 @@ impl CropSelection {
             ))
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing = vec2(4., 4.);
+                if was_inking {
+                    self.pen_controls(ui, size_oriented);
+                    return None;
+                }
                 if was_drawing {
                     self.polygon_controls(ui, size_oriented);
                     return None;
@@ -689,8 +713,13 @@ impl CropSelection {
                 .inner
             })
             .inner;
-        if action == Some(CropAction::Polygon) {
-            self.start_polygon();
+        if matches!(action, Some(CropAction::Polygon | CropAction::Trace)) {
+            self.start_polygon(action == Some(CropAction::Trace));
+            action = None;
+        } else if action == Some(CropAction::Draw) {
+            self.ink = Some(area_draw::Ink::default());
+            self.drag = None;
+            self.vertex = None;
             action = None;
         }
         let (_, bounds) = self.pending_crop(size);
@@ -704,7 +733,7 @@ impl CropSelection {
                 },
             ))
             .show(ctx, |ui| {
-                if self.drawing.is_some() {
+                if self.drawing.is_some() || self.ink.is_some() {
                     return;
                 }
                 if (self.photo_crop.is_some()
@@ -799,6 +828,10 @@ impl CropSelection {
             self.trim_dialog(ctx, texture, size);
             return None;
         }
+        if was_inking && !popup && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.ink = None;
+            return None;
+        }
         if was_drawing && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.stop_polygon(true);
             return None;
@@ -890,6 +923,13 @@ impl CropSelection {
     }
 
     fn snap(&self, rect: Rect, frame: &CropFrame, screen: Vec2) -> (Rect, [Option<f32>; 2]) {
+        let bounds = if let Some(active) = self.areas.get(self.active) {
+            let mut shifted = active.world_bounds(frame.size);
+            shifted = shifted.translate(rect.center() - shifted.center());
+            shifted
+        } else {
+            rect
+        };
         let mut delta = Vec2::ZERO;
         let mut guides = [None, None];
         for axis in 0..2 {
@@ -899,11 +939,11 @@ impl CropSelection {
                     .iter()
                     .enumerate()
                     .filter(|(idx, _)| *idx != self.active)
-                    .map(|(_, area)| area.fitted(frame.size)),
+                    .map(|(_, area)| area.world_bounds(frame.size)),
             );
             for other in refs {
                 for target in [other.min[axis], other.center()[axis], other.max[axis]] {
-                    for point in [rect.min[axis], rect.center()[axis], rect.max[axis]] {
+                    for point in [bounds.min[axis], bounds.center()[axis], bounds.max[axis]] {
                         let diff = target - point;
                         if diff.abs() <= best
                             && rect.min[axis] + diff >= 0.
@@ -966,7 +1006,9 @@ impl CropSelection {
             .areas
             .get(self.active)
             .is_some_and(|a| a.visible && a.effect.healing());
-        if brush {
+        if let Some(ink) = self.ink.as_mut() {
+            ink.input(ui, &interaction, image);
+        } else if brush {
             if interaction.hovered() {
                 ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
             }
@@ -992,7 +1034,10 @@ impl CropSelection {
             {
                 self.sample = Some(to_image(image, pos));
             }
-        } else if self.is_area_editor() && self.polygon_input(ui, &interaction, image, frame.size) {
+        } else if self.is_area_editor()
+            && (self.rotation_input(ui, &interaction, image, frame.size)
+                || self.polygon_input(ui, &interaction, image, frame.size))
+        {
             // The point editor owns this gesture until the last vertex is released.
         } else if self.horizon {
             if interaction.hovered() {
@@ -1013,16 +1058,20 @@ impl CropSelection {
                 }
             }
         } else {
+            let angle = self
+                .areas
+                .get(self.active)
+                .map_or(0., |a| a.effect.rotation);
             if self.is_area_editor()
                 && (interaction.clicked() || interaction.drag_started())
                 && let Some(pos) = origin.or(pointer)
-                && selection.is_none_or(|r| corner_at(r, image, pos).is_none())
+                && selection.is_none_or(|r| corner_at(r, image, pos, angle).is_none())
                 && let Some(idx) = self
                     .areas
                     .iter()
                     .rposition(|a| a.contains(frame.size, to_image(image, pos)))
                 && (interaction.clicked()
-                    || !selection.is_some_and(|r| r.contains(to_image(image, pos))))
+                    || !self.areas[self.active].contains(frame.size, to_image(image, pos)))
             {
                 self.activate(idx);
                 selection = Some(self.areas[idx].fitted(frame.size));
@@ -1032,17 +1081,42 @@ impl CropSelection {
                 && let Some(origin) = origin
             {
                 let normalized = to_image(image, origin).clamp(frame.limit.min, frame.limit.max);
+                let angle = self
+                    .areas
+                    .get(self.active)
+                    .map_or(0., |a| a.effect.rotation);
                 let corner = selection.and_then(|rect| {
-                    corner_at(rect, image, origin).map(|index| corners(rect)[(index + 2) % 4])
+                    corner_at(rect, image, origin, angle).map(|index| {
+                        rotate_point(
+                            corners(rect)[(index + 2) % 4],
+                            rect.center(),
+                            image.size(),
+                            angle,
+                        )
+                    })
                 });
                 self.drag = Some(if let Some(anchor) = corner {
-                    Drag::Draw { anchor }
-                } else if let Some(rect) = selection.filter(|rect| rect.contains(normalized)) {
+                    if angle == 0. {
+                        Drag::Draw { anchor }
+                    } else {
+                        Drag::Resize { anchor, angle }
+                    }
+                } else if let Some(rect) = selection.filter(|rect| {
+                    rect.contains(rotate_point(
+                        normalized,
+                        rect.center(),
+                        image.size(),
+                        -angle,
+                    ))
+                }) {
                     Drag::Move {
                         origin: normalized,
                         rect,
                     }
                 } else {
+                    if let Some(area) = self.areas.get_mut(self.active) {
+                        area.effect.rotation = 0.;
+                    }
                     Drag::Draw { anchor: normalized }
                 });
             }
@@ -1052,6 +1126,18 @@ impl CropSelection {
                     let frame = self.frame(size);
                     let rect = match drag {
                         Drag::Draw { anchor } => frame.draw(anchor, pos),
+                        Drag::Rotate { .. } => return,
+                        Drag::Resize { anchor, angle } => {
+                            let local = rotate_point(pos, anchor, image.size(), -angle);
+                            let mut delta = local - anchor;
+                            if let Some(ratio) = frame.ratio {
+                                let size = fit_aspect(delta.abs(), ratio);
+                                delta = vec2(size.x.copysign(delta.x), size.y.copysign(delta.y));
+                            }
+                            let center =
+                                rotate_point(anchor + delta * 0.5, anchor, image.size(), angle);
+                            frame.fitted(Rect::from_center_size(center, delta.abs()))
+                        }
                         Drag::Move { origin, rect } => {
                             let moved = frame.fitted(rect.translate(pos - origin));
                             if self.is_area_editor() && !ui.input(|i| i.modifiers.alt) {
@@ -1078,10 +1164,18 @@ impl CropSelection {
 
             if let Some(pos) = interaction.hover_pos() {
                 let cursor = match selection {
-                    Some(rect) => match corner_at(rect, image, pos) {
+                    Some(rect) => match corner_at(rect, image, pos, angle) {
                         Some(0 | 2) => CursorIcon::ResizeNwSe,
                         Some(_) => CursorIcon::ResizeNeSw,
-                        None if rect.contains(to_image(image, pos)) => CursorIcon::Move,
+                        None if rect.contains(rotate_point(
+                            to_image(image, pos),
+                            rect.center(),
+                            image.size(),
+                            -angle,
+                        )) =>
+                        {
+                            CursorIcon::Move
+                        }
                         None => CursorIcon::Crosshair,
                     },
                     None => CursorIcon::Crosshair,
@@ -1113,13 +1207,17 @@ impl CropSelection {
                 continue;
             }
             area.effect.paint(painter, image, rect);
-            if index != self.active && !area.effect.healing() {
-                area.effect.shape.outline(
+            if index != self.active && self.ink.is_none() && !area.effect.healing() {
+                area.draw_outline(
                     painter,
                     rect,
                     Stroke::new(1_f32, Color32::from_white_alpha(140)),
                 );
             }
+        }
+        if let Some(ink) = &self.ink {
+            ink.paint(ui, image);
+            return;
         }
         if self.drawing.is_some() {
             self.paint_draft(ui, image, interaction.hover_pos());
@@ -1159,22 +1257,17 @@ impl CropSelection {
                     return;
                 }
                 let active = &self.areas[self.active];
-                active.effect.shape.outline(
+                active.draw_outline(
                     painter,
                     rect,
                     Stroke::new(3_f32, Color32::from_black_alpha(155)),
                 );
-                active
-                    .effect
-                    .shape
-                    .outline(painter, rect, Stroke::new(1.25_f32, Color32::WHITE));
+                active.draw_outline(painter, rect, Stroke::new(1.25_f32, Color32::WHITE));
                 if active.effect.shape != crate::viewer::region_effect::Shape::Rectangle {
-                    painter.rect_stroke(
-                        rect,
-                        1.,
-                        (1., Color32::from_white_alpha(90)),
-                        egui::StrokeKind::Middle,
-                    );
+                    painter.add(egui::Shape::closed_line(
+                        turned(rect, active.effect.rotation).into(),
+                        Stroke::new(1_f32, Color32::from_white_alpha(90)),
+                    ));
                     for p in active.vertices(frame.size) {
                         painter.circle(
                             image.min + p.to_vec2() * image.size(),
@@ -1184,7 +1277,8 @@ impl CropSelection {
                         );
                     }
                 }
-                for c in corners(rect) {
+                self.draw_knob(ui, image, frame.size);
+                for c in turned(rect, active.effect.rotation) {
                     painter.circle(
                         c,
                         5.,
@@ -1220,8 +1314,8 @@ fn corners(rect: Rect) -> [Pos2; 4] {
     ]
 }
 
-fn corner_at(rect: Rect, image: Rect, pos: Pos2) -> Option<usize> {
-    corners(from_image(image, rect))
+fn corner_at(rect: Rect, image: Rect, pos: Pos2, angle: f32) -> Option<usize> {
+    turned(from_image(image, rect), angle)
         .into_iter()
         .enumerate()
         .map(|(index, corner)| (index, pos.distance_sq(corner)))

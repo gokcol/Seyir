@@ -660,3 +660,6 @@ Ellipse	타원
 Polygon	다각형
 Undo point	점 실행 취소
 Click to add points. Double-click to finish.	클릭하여 점을 추가하고 두 번 클릭하여 마칩니다.
+Item only	항목만
+Draw	그리기
+Trace around an area and lift to close.	영역을 따라 그린 후 손가락을 떼면 선택 영역이 닫힙니다.
