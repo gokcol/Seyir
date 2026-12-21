@@ -96,6 +96,15 @@ fn escape(s: &str) -> String {
 }
 
 impl Lettering {
+    fn copy_style(&mut self, style: &Self) {
+        *self = Self {
+            words: std::mem::take(&mut self.words),
+            anchor: self.anchor,
+            center: self.center,
+            angle: self.angle,
+            ..style.clone()
+        };
+    }
     pub(super) fn valid(&self) -> bool {
         self.words.chars().count() <= 96
             && self.words.split('\n').count() <= 3
@@ -525,6 +534,27 @@ impl Editor {
                         }
                     });
                 });
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .add_enabled(
+                            label.visible(),
+                            ActionButton::new(Glyph::Copy, tr("Copy style")),
+                        )
+                        .clicked()
+                    {
+                        self.extras.style = Some(label.clone());
+                    }
+                    if ui
+                        .add_enabled(
+                            self.extras.style.is_some(),
+                            ActionButton::new(Glyph::Paste, tr("Paste style")),
+                        )
+                        .clicked()
+                        && let Some(style) = &self.extras.style
+                    {
+                        label.copy_style(style);
+                    }
+                });
                 if count > 1 {
                     ui.label(format!("{} · {count}", tr("Frame text")));
                     apply = ui
@@ -548,6 +578,13 @@ impl Editor {
                     // Style-only changes preserve each photo's own wording.
                     let keep = !apply && !clear && before.words == label.words;
                     let mut next = label.clone();
+                    if keep && before.center == label.center && before.anchor == label.anchor {
+                        next.center = current.center;
+                        next.anchor = current.anchor;
+                    }
+                    if keep && before.angle == label.angle {
+                        next.angle = current.angle;
+                    }
                     if keep {
                         next.words.clone_from(&current.words)
                     }

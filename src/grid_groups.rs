@@ -1,0 +1,169 @@
+//! Build the filtered order once per scan. Hidden burst members cannot be
+//! accidentally selected by Select All, a marquee or batch file commands.
+use super::*;
+use chrono::{Datelike, NaiveDateTime};
+use std::collections::{BTreeMap, HashMap, HashSet};
+#[derive(Default)]
+pub(super) struct Groups {
+    pub period: u8,
+    pub stacks: bool,
+    pub expanded: HashSet<PathBuf>,
+    pub badges: HashMap<usize, (usize, bool)>,
+    starts: BTreeMap<usize, String>,
+    pub rows: Vec<gallery::Row>,
+    cols: usize,
+    reverse: HashMap<usize, usize>,
+}
+fn date(e: &Entry) -> Option<NaiveDateTime> {
+    e.taken.or_else(|| {
+        e.modified
+            .map(|t| chrono::DateTime::<chrono::Local>::from(t).naive_local())
+    })
+}
+fn burst(a: &Entry, b: &Entry) -> bool {
+    a.path.parent() == b.path.parent()
+        && a.taken
+            .zip(b.taken)
+            .is_some_and(|(x, y)| (x - y).num_seconds().abs() <= 2 && x.date() == y.date())
+}
+impl Groups {
+    pub fn index(&self, items: &[usize], i: usize) -> Option<usize> {
+        if self.reverse.is_empty() {
+            items.binary_search(&i).ok()
+        } else {
+            self.reverse.get(&i).copied()
+        }
+    }
+    pub fn filter(&mut self, entries: &[Entry], matches: &mut Option<Vec<usize>>) {
+        self.cols = 0;
+        self.badges.clear();
+        self.rows.clear();
+        self.starts.clear();
+        self.reverse.clear();
+        if !self.stacks && self.period == 0 {
+            return;
+        }
+        let mut indices = matches
+            .take()
+            .unwrap_or_else(|| (0..entries.len()).collect());
+        indices.sort_by_cached_key(|&i| std::cmp::Reverse(date(&entries[i])));
+        let mut visible = Vec::new();
+        let mut i = 0;
+        let mut previous = None;
+        while i < indices.len() {
+            let start = i;
+            let first = &entries[indices[start]];
+            i += 1;
+            if self.stacks {
+                while i < indices.len() && burst(&entries[indices[i - 1]], &entries[indices[i]]) {
+                    i += 1;
+                }
+            }
+            if self.period != 0 {
+                let key = date(first).map(|t| {
+                    (
+                        t.year(),
+                        if self.period < 3 { t.month() } else { 0 },
+                        if self.period == 1 { t.day() } else { 0 },
+                    )
+                });
+                if previous != Some(key) {
+                    let title = match key {
+                        Some((y, 0, _)) => format!("{y}"),
+                        Some((y, m, 0)) => format!("{y}-{m:02}"),
+                        Some((y, m, d)) => format!("{y}-{m:02}-{d:02}"),
+                        None => "—".into(),
+                    };
+                    self.starts.insert(visible.len(), title);
+                    previous = Some(key);
+                }
+            }
+            let expanded = self.expanded.contains(&first.path);
+            if i - start > 1 {
+                self.badges.insert(visible.len(), (i - start, expanded));
+            }
+            visible.extend_from_slice(&indices[start..if expanded { i } else { start + 1 }]);
+        }
+        self.reverse
+            .extend(visible.iter().enumerate().map(|(j, &i)| (i, j)));
+        *matches = Some(visible);
+    }
+    pub fn vertical(&self, index: usize, down: bool) -> usize {
+        if self.rows.is_empty() {
+            return if down {
+                index + self.cols
+            } else {
+                index.saturating_sub(self.cols)
+            };
+        }
+        let row = self.rows.partition_point(|r| r.end <= index);
+        let col = index - self.rows[row].first;
+        let target = if down { row + 1 } else { row.saturating_sub(1) };
+        self.rows
+            .get(target)
+            .map_or(index, |r| (r.first + col).min(r.end - 1))
+    }
+    pub fn layout(&mut self, cols: usize, count: usize) {
+        if self.cols == cols {
+            return;
+        }
+        self.cols = cols;
+        self.rows.clear();
+        let mut groups = self.starts.iter().peekable();
+        let mut section = 0;
+        while let Some((&start, name)) = groups.next() {
+            section += 1;
+            let end = groups.peek().map_or(count, |(index, _)| **index);
+            for first in (start..end).step_by(cols) {
+                self.rows.push(gallery::Row {
+                    row: self.rows.len(),
+                    first,
+                    end: (first + cols).min(end),
+                    heading: (first == start).then(|| name.clone()),
+                    section,
+                });
+            }
+        }
+    }
+}
+
+#[test]
+fn stacked_rows_follow_dates_and_exclude_collapsed_shots() {
+    let entries = [(1, 5), (2, 4), (2, 3), (2, 2), (2, 15)]
+        .into_iter()
+        .enumerate()
+        .map(|(i, (day, sec))| {
+            let mut e = Entry::selected(PathBuf::from(format!("test/{i}.jpg")));
+            e.taken = Some(
+                chrono::NaiveDate::from_ymd_opt(2026, 1, day)
+                    .unwrap()
+                    .and_hms_opt(10, 1, sec)
+                    .unwrap(),
+            );
+            e
+        })
+        .collect::<Vec<_>>();
+    let mut g = Groups {
+        period: 1,
+        stacks: true,
+        ..Default::default()
+    };
+    let mut m = None;
+    g.filter(&entries, &mut m);
+    assert_eq!(m, Some(vec![4, 1, 0]));
+    assert_eq!(g.badges[&1], (3, false));
+    g.layout(3, 3);
+    assert_eq!(g.rows.len(), 2);
+    assert_eq!(g.vertical(1, true), 2);
+    assert_eq!(g.vertical(2, false), 0);
+    assert_eq!(g.index(m.as_ref().unwrap(), 2), None);
+    g.expanded.insert(entries[1].path.clone());
+    m = None;
+    g.filter(&entries, &mut m);
+    assert_eq!(m, Some(vec![4, 1, 2, 3, 0]));
+    assert_eq!(g.badges[&1], (3, true));
+    g.layout(3, 5);
+    assert_eq!(g.rows.len(), 3);
+    assert_eq!(g.vertical(2, true), 3);
+    assert_eq!(g.vertical(3, true), 4);
+}

@@ -275,3 +275,90 @@ pub(super) fn clothesline(
     }
     slots
 }
+
+// A satin door, inset gasket and raised handle behind the tilted prints.
+// The same vector highlights and shadows are used in previews and exports.
+pub(super) fn fridge(
+    mats: &mut Vec<(Rect, [u8; 3])>,
+    front: &mut Vec<Oval>,
+    area: Rect,
+    n: usize,
+    gap: f32,
+    tint: [u8; 3],
+) -> Vec<Rect> {
+    let side = area.size().min_elem();
+    let metal = |light: f32| {
+        std::array::from_fn(|i| {
+            (tint[i] as f32 * 0.27 + [133., 142., 150.][i] + light).clamp(0., 255.) as u8
+        })
+    };
+    let mut band = |x: f32, w: f32, y: f32, h: f32, light: f32| {
+        let start = area.min + vec2(x, y) * area.size();
+        mats.push((
+            Rect::from_min_size(start, vec2(w, h) * area.size()).intersect(area),
+            metal(light),
+        ));
+    };
+    for j in 0..96 {
+        let x = j as f32 / 96.;
+        let sheen = (x * TAU - 1.).sin() * 17. + (x * TAU * 2.).cos() * 6.;
+        band(x, 1. / 96., 0., 1., sheen);
+    }
+    for (x, w, light) in [
+        (0., 0.004, 27.),
+        (0.996, 0.004, -42.),
+        (0.046, 0.006, -81.),
+        (0.052, 0.003, 33.),
+    ] {
+        band(x, w, 0., 1., light);
+    }
+    for (x, w, light) in [
+        (0.013, 0.022, -69.),
+        (0.012, 0.019, -15.),
+        (0.015, 0.01, 38.),
+    ] {
+        band(x, w, 0.24, 0.45, light);
+    }
+    let mut board = area.shrink(side * 0.016);
+    board.min.x += area.width() * 0.055;
+    let rows = (n as f32 / board.aspect_ratio())
+        .sqrt()
+        .round()
+        .clamp(1., n as f32) as usize;
+    let colors = [
+        [234u8, 69, 78],
+        [36, 171, 171],
+        [254, 179, 39],
+        [88, 122, 233],
+        [171, 100, 202],
+        [89, 172, 81],
+    ];
+    super::render::rows(board, n, rows, gap * 0.65)
+        .into_iter()
+        .enumerate()
+        .map(|(i, cell)| {
+            let slot = super::shapes::print_slot(cell, i);
+            let d = slot.height();
+            let r = d * 0.066;
+            let c = slot.center()
+                + Rot2::from_angle(super::shapes::tilt(i))
+                    * vec2(slot.width() * [-0.24, 0.08, 0.22, -0.06][i % 4], -0.509 * d);
+            let color = colors[(i + i / 6) % colors.len()];
+            for (dy, scale, ink) in [
+                (0.23, 1.04, [74, 76, 84]),
+                (0.10, 1., color.map(|v| v / 2)),
+                (0., 0.97, color),
+                (-0.14, 0.77, color.map(|v| v.saturating_add(16))),
+            ] {
+                front.push(Oval::disc(c + vec2(0., dy * r), r * scale, ink));
+            }
+            front.push(Oval::new(
+                c - vec2(0.25, 0.52) * r,
+                vec2(0.34, 0.14) * r,
+                -0.42,
+                [255, 247, 229],
+            ));
+            slot
+        })
+        .collect()
+}

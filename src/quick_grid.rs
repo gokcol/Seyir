@@ -9,6 +9,8 @@ use unicode_normalization::UnicodeNormalization;
 
 #[path = "selection_actions.rs"]
 mod actions;
+#[path = "grid_groups.rs"]
+mod groups;
 pub(super) use actions::Action;
 
 pub(super) struct Grid {
@@ -22,6 +24,7 @@ pub(super) struct Grid {
     cursor: Option<usize>,
     query: String,
     matches: Option<Vec<usize>>,
+    groups: groups::Groups,
     preview: Option<preview::Preview>,
     error: Option<String>,
 }
@@ -35,6 +38,7 @@ impl Grid {
                 .filter_map(|(i, e)| e.name.to_lowercase().contains(&query).then_some(i))
                 .collect()
         });
+        self.groups.filter(entries, &mut self.matches);
         self.cursor = None;
         self.selection.clear();
         self.focus = true;
@@ -140,6 +144,7 @@ impl Viewer {
             cursor: None,
             query: String::new(),
             matches: None,
+            groups: Default::default(),
             preview: None,
             error: None,
         });
@@ -201,6 +206,33 @@ impl Viewer {
                                 ui.selectable_value(&mut self.sort, Sort::Taken, tr("Date taken"));
                             });
                     }
+                    let old = (grid.groups.period, grid.groups.stacks);
+                    if before != self.sort {
+                        grid.groups.period = 0;
+                        grid.groups.stacks = false;
+                    }
+                    if self.browse.scope.selection.is_none() {
+                        ui.menu_button(tr("Group by date"), |ui| {
+                            for (v, key) in ["Off", "Day", "Month", "Year"].into_iter().enumerate()
+                            {
+                                if ui
+                                    .selectable_value(&mut grid.groups.period, v as u8, tr(key))
+                                    .clicked()
+                                {
+                                    ui.close();
+                                }
+                            }
+                            ui.separator();
+                            ui.checkbox(&mut grid.groups.stacks, tr("Photo Stacks"));
+                        });
+                    }
+                    if old != (grid.groups.period, grid.groups.stacks) {
+                        if grid.groups.period != 0 || grid.groups.stacks {
+                            self.sort = Sort::Taken;
+                        }
+                        grid.groups.expanded.clear();
+                        grid.update_entries(entries, entries);
+                    }
                     refresh = before != self.sort;
                     if ui
                         .add(
@@ -260,7 +292,7 @@ impl Viewer {
                     let count = grid.matches.as_ref().map_or(entries.len(), Vec::len);
                     if count > 0 {
                         let current = current.and_then(|i| match &grid.matches {
-                            Some(m) => m.binary_search(&i).ok(),
+                            Some(m) => grid.groups.index(m, i),
                             None => Some(i),
                         });
                         focused = Some((
@@ -345,20 +377,20 @@ impl Viewer {
                             && ui.input(|i| {
                                 i.focused && i.key_down(Key::Space) && i.modifiers.is_none()
                             })));
+                grid.groups.layout(gallery::columns(ui, grid.scale), count);
                 if can_key {
                     if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::A)) {
                         grid.selection.select_all(count);
                         grid.selection.anchor = Some(index);
                     }
-                    let cols = gallery::columns(ui, grid.scale);
                     let new = if tapped(ctx, Key::ArrowRight) {
                         index + 1
                     } else if tapped(ctx, Key::ArrowDown) {
-                        index + cols
+                        grid.groups.vertical(index, true)
                     } else if tapped(ctx, Key::ArrowLeft) {
                         index.saturating_sub(1)
                     } else if tapped(ctx, Key::ArrowUp) {
-                        index.saturating_sub(cols)
+                        grid.groups.vertical(index, false)
                     } else if tapped(ctx, Key::Home) {
                         0
                     } else if tapped(ctx, Key::End) {
@@ -378,6 +410,8 @@ impl Viewer {
                     ui,
                     gallery::Sheet {
                         entries,
+                        rows: &grid.groups.rows,
+                        badges: Some(&grid.groups.badges),
                         indices: grid.matches.as_deref(),
                         quick: Some(&mut grid.selection),
                     },
@@ -430,6 +464,19 @@ impl Viewer {
                     grid.preview
                         .get_or_insert_with(|| preview::Preview::new(ctx))
                         .show(ui.painter(), area, file, cached);
+                }
+                if let Some(pos) = out.stack
+                    && !peek
+                    && enabled
+                {
+                    let key = entries[grid.index(pos)].path.clone();
+                    if !grid.groups.expanded.remove(&key) {
+                        grid.groups.expanded.insert(key);
+                    }
+                    grid.update_entries(entries, entries);
+                    grid.cursor = Some(pos);
+                    grid.focus = true;
+                    ctx.request_repaint();
                 }
                 missing = out.missing;
             });
@@ -775,7 +822,7 @@ mod tests {
         for id in textures {
             assert!(out.shapes.iter().any(|s| s.shape.texture_id() == id));
         }
-        assert_eq!(v.thumbnails.pending, [Some(large.clone()), None]);
+        assert_eq!(v.thumbnails.pending, [Some(large.clone()), None, None]);
         // A failed upgrade should leave the working thumbnail in place.
         v.thumbnails.insert(large.clone(), v.thumbnails.edge, None);
         assert_eq!(v.thumbnails.texture(&large).unwrap().id(), textures[1]);

@@ -15,6 +15,8 @@ use std::{collections::HashMap, path::PathBuf, sync::mpsc};
 mod art;
 #[path = "collage_design.rs"]
 mod design;
+#[path = "collage_extras.rs"]
+mod extras;
 #[path = "collage_gallery.rs"]
 mod gallery;
 #[path = "collage_text_handles.rs"]
@@ -25,6 +27,8 @@ mod photos;
 mod project;
 #[path = "collage_puzzle.rs"]
 mod puzzle;
+#[path = "collage_recovery.rs"]
+pub(super) mod recovery;
 #[path = "collage_render.rs"]
 mod render;
 #[path = "collage_shapes.rs"]
@@ -384,6 +388,7 @@ enum Completed {
     Image(PathBuf),
     Saved(project::Document),
     Opened(project::Opened),
+    Recovered(Box<recovery::Restored>),
 }
 
 pub(super) struct Editor {
@@ -391,6 +396,8 @@ pub(super) struct Editor {
     baseline: Plan,
     history: gallery::History,
     designer: design::Designer,
+    extras: extras::Extras,
+    journal: recovery::Journal,
     text_open: bool,
     text_drag: Option<handles::Drag>,
     gallery: bool,
@@ -438,6 +445,8 @@ impl Editor {
             plan,
             history: Default::default(),
             designer: Default::default(),
+            extras: extras::Extras::load(),
+            journal: Default::default(),
             text_open: false,
             text_drag: None,
             gallery: false,
@@ -479,7 +488,12 @@ impl Editor {
             };
             self.task = None;
             let saved = match result {
+                Ok(Completed::Recovered(r)) => {
+                    self.restored(*r);
+                    return;
+                }
                 Ok(Completed::Opened(opened)) => {
+                    self.journal.saved(&opened.document.path, &opened.plan);
                     self.plan = opened.plan;
                     self.baseline = self.plan.clone();
                     self.jpeg = opened.document.jpeg;
@@ -505,6 +519,7 @@ impl Editor {
                     path
                 }
                 Ok(Completed::Saved(document)) => {
+                    self.journal.saved(&document.path, &self.plan);
                     self.baseline = self.plan.clone();
                     let path = document.path.clone();
                     self.document = Some(document);
@@ -767,7 +782,7 @@ impl Editor {
             && let (Some(drag), Some(pos)) = (self.text_drag, pointer)
             && let Some(photo) = self.plan.photos.get_mut(drag.caption.index)
         {
-            drag.update(&mut photo.text, pos);
+            drag.update(&mut photo.text, pos, !mods.alt);
         }
         let CanvasLayout {
             slots,
@@ -840,6 +855,7 @@ impl Editor {
                     drag.update(
                         &mut self.plan.photos[caption.index].text,
                         pointer.unwrap_or(start),
+                        !mods.alt,
                     );
                     self.text_drag = Some(drag);
                 }
@@ -949,6 +965,22 @@ impl Editor {
             for caption in captions {
                 let active = self.text_open && self.selected == caption.index;
                 if active || over_caption.is_some_and(|(c, _)| c.index == caption.index) {
+                    if active {
+                        if let Some(delta) = self.extras.nudge.take() {
+                            caption.nudge(&mut self.plan.photos[self.selected].text, delta);
+                            ui.ctx().request_repaint();
+                        }
+                        if matches!(
+                            self.text_drag,
+                            Some(handles::Drag {
+                                part: handles::Part::Move,
+                                ..
+                            })
+                        ) && !mods.alt
+                        {
+                            caption.guides(ui);
+                        }
+                    }
                     caption.outline(ui, bounds, active);
                 }
             }
@@ -1095,6 +1127,7 @@ impl Editor {
                 StrokeKind::Inside,
             );
             ui.label(tr("Background"));
+            self.palette_button(ui);
         });
         for (label, value, max) in [
             ("Spacing", &mut self.plan.spacing, 42),
@@ -1109,6 +1142,7 @@ impl Editor {
                         | Template::Daisy
                         | Template::Galaxy
                         | Template::Clothesline
+                        | Template::Magnets
                         | Template::Puzzle
                 )
             {
@@ -1178,7 +1212,9 @@ impl Editor {
         let keyboard =
             !locked && !egui::Popup::is_any_open(ctx) && !super::native_menu::text_focused(ctx);
         if keyboard {
-            self.photo_keys(ctx);
+            if !self.queue_nudge(ctx) {
+                self.photo_keys(ctx);
+            }
             ctx.input_mut(|i| {
                 let cmd = egui::Modifiers::COMMAND;
                 if i.consume_key(cmd, egui::Key::O) {
@@ -1393,6 +1429,8 @@ impl Editor {
                             .width(120.)
                             .selected_text(dimensions(self.plan.long_edge))
                             .show_ui(ui, |ui| {
+                                self.output_presets(ui);
+                                ui.separator();
                                 for &edge in self.plan.edges() {
                                     ui.selectable_value(
                                         &mut self.plan.long_edge,
@@ -1484,6 +1522,9 @@ impl Viewer {
             editor.open_after_close = None;
         }
         let mut action = editor.show(ctx, self.picker.is_some(), confirming);
+        if !self.browse.private && !editor.saving() {
+            editor.autosave(ctx);
+        }
         if let Some(PreviewExit::Exporting { quit }) = self.preview_exit {
             if self.picker.is_none() && !editor.saving() {
                 self.preview_exit = None;

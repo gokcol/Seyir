@@ -172,7 +172,7 @@ pub(super) struct Drag {
 }
 
 impl Drag {
-    pub(super) fn update(self, text: &mut Lettering, pointer: Pos2) {
+    pub(super) fn update(self, text: &mut Lettering, pointer: Pos2, snap: bool) {
         let c = self.caption;
         let center = c.rect.center();
         let delta = pointer - self.start;
@@ -204,7 +204,43 @@ impl Drag {
                 text.size = resize(c.rect.size(), text.radians());
             }
         }
-        let local = c.area.center() + Rot2::from_angle(-c.tilt) * (next - c.area.center());
+        let mut local = c.area.center() + Rot2::from_angle(-c.tilt) * (next - c.area.center());
+        if snap && matches!(self.part, Part::Move) {
+            for axis in 0..2 {
+                if (local[axis] - c.area.center()[axis]).abs()
+                    < (c.area.size()[axis] * 0.06).min(5.)
+                {
+                    local[axis] = c.area.center()[axis];
+                }
+            }
+        }
         text.place_center(c.area, c.texture, local);
+    }
+}
+
+impl Caption {
+    pub(super) fn nudge(self, text: &mut Lettering, delta: Vec2) {
+        let c = self.area.center();
+        text.place_center(
+            self.area,
+            self.texture,
+            c + Rot2::from_angle(-self.tilt) * (self.rect.center() - c + delta),
+        );
+    }
+    pub(super) fn guides(self, ui: &Ui) {
+        let c = self.area.center();
+        let rot = Rot2::from_angle(self.tilt);
+        let offset = Rot2::from_angle(-self.tilt) * (self.rect.center() - c);
+        for axis in 0..2 {
+            if offset[axis].abs() < 0.12 {
+                let mut d = Vec2::ZERO;
+                d[1 - axis] = self.area.size()[1 - axis] * 0.5;
+                let line = [c - rot * d, c + rot * d];
+                ui.painter()
+                    .line_segment(line, (3., Color32::from_black_alpha(95)));
+                ui.painter()
+                    .line_segment(line, (1.25, Color32::from_rgb(92, 240, 212)));
+            }
+        }
     }
 }

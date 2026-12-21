@@ -50,6 +50,8 @@ pub(crate) struct CropSelection {
     straighten: f32,
     grid: bool,
     trim: bool,
+    horizon: bool,
+    pub(crate) blur: Option<egui::TextureHandle>,
 }
 
 // All interaction is normalized to the final, oriented pixel canvas.
@@ -105,6 +107,8 @@ impl CropSelection {
             straighten: 0.,
             grid: true,
             trim: false,
+            horizon: false,
+            blur: None,
         }
     }
 
@@ -202,7 +206,8 @@ impl CropSelection {
         let bounds = self
             .current_selection(&frame)
             .and_then(|r| pixel_bounds(r, frame.size));
-        let changed = self.straighten != 0.
+        let changed = (self.blur.is_some() && bounds.is_some())
+            || self.straighten != 0.
             || bounds.is_some_and(|action| {
                 action
                     != CropAction::Apply {
@@ -236,50 +241,61 @@ impl CropSelection {
                 dialog_title(
                     ui,
                     Glyph::Crop,
-                    "Crop Image",
+                    if self.blur.is_some() {
+                        "Selective blur…"
+                    } else {
+                        "Crop Image"
+                    },
                     Some(tr("Drag to select an area.")),
                 );
                 ui.add_space(9.);
-                ui.horizontal_wrapped(|ui| {
-                    let before = self.preset;
-                    let label = ui.label(tr("Aspect ratio"));
-                    egui::ComboBox::from_id_salt("crop-aspect")
-                        .width(82.)
-                        .selected_text(tr(self.preset.label()))
-                        .show_ui(ui, |ui| {
-                            for preset in [
-                                Preset::Free,
-                                Preset::Original,
-                                Preset::Square,
-                                Preset::FourThree,
-                                Preset::SixteenNine,
-                                Preset::FourFive,
-                                Preset::NineSixteen,
-                            ] {
-                                ui.selectable_value(&mut self.preset, preset, tr(preset.label()));
-                            }
-                        })
-                        .response
+                if self.blur.is_none() {
+                    ui.horizontal_wrapped(|ui| {
+                        let before = self.preset;
+                        let label = ui.label(tr("Aspect ratio"));
+                        egui::ComboBox::from_id_salt("crop-aspect")
+                            .width(82.)
+                            .selected_text(tr(self.preset.label()))
+                            .show_ui(ui, |ui| {
+                                for preset in [
+                                    Preset::Free,
+                                    Preset::Original,
+                                    Preset::Square,
+                                    Preset::FourThree,
+                                    Preset::SixteenNine,
+                                    Preset::FourFive,
+                                    Preset::NineSixteen,
+                                ] {
+                                    ui.selectable_value(
+                                        &mut self.preset,
+                                        preset,
+                                        tr(preset.label()),
+                                    );
+                                }
+                            })
+                            .response
+                            .labelled_by(label.id);
+                        if self.preset != before {
+                            self.selection = None;
+                            self.drag = None;
+                        }
+                        ui.checkbox(&mut self.grid, tr("Grid"));
+                        ui.checkbox(&mut self.trim, tr("Trim empty corners"));
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        let label = ui.label(tr("Straighten"));
+                        let width = (ui.available_width() - 64.).clamp(72., 240.);
+                        theme::adjustment_slider(
+                            ui,
+                            egui::Slider::new(&mut self.straighten, -45.0..=45.0)
+                                .step_by(0.1)
+                                .suffix("°"),
+                            width,
+                        )
                         .labelled_by(label.id);
-                    if self.preset != before {
-                        self.selection = None;
-                        self.drag = None;
-                    }
-                    ui.checkbox(&mut self.grid, tr("Grid"));
-                    ui.checkbox(&mut self.trim, tr("Trim empty corners"));
-                });
-                ui.horizontal(|ui| {
-                    let label = ui.label(tr("Straighten"));
-                    let width = (ui.available_width() - 64.).clamp(72., 240.);
-                    theme::adjustment_slider(
-                        ui,
-                        egui::Slider::new(&mut self.straighten, -45.0..=45.0)
-                            .step_by(0.1)
-                            .suffix("°"),
-                        width,
-                    )
-                    .labelled_by(label.id);
-                });
+                        ui.toggle_value(&mut self.horizon, tr("Draw horizon"));
+                    });
+                }
                 let frame = self.frame(size);
                 self.preview(ui, texture, size, preview, &frame);
                 ui.add_space(10.);
@@ -295,7 +311,16 @@ impl CropSelection {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
                             .add_enabled_ui(bounds.is_some(), |ui| {
-                                dialog_button(ui, Glyph::Check, "Apply Crop", true)
+                                dialog_button(
+                                    ui,
+                                    Glyph::Check,
+                                    if self.blur.is_some() {
+                                        "Apply"
+                                    } else {
+                                        "Apply Crop"
+                                    },
+                                    true,
+                                )
                             })
                             .inner
                             .clicked()
@@ -317,7 +342,9 @@ impl CropSelection {
                             .inner
                             .clicked()
                         {
+                            let blur = self.blur.take();
                             *self = Self::new(self.initial_angle);
+                            self.blur = blur;
                         }
                     });
                 });
@@ -356,51 +383,71 @@ impl CropSelection {
                 input.pointer.primary_down(),
             )
         });
-        if interaction.drag_started_by(egui::PointerButton::Primary)
-            && frame.limit.is_positive()
-            && let Some(origin) = origin
-        {
-            let normalized = to_image(image, origin).clamp(frame.limit.min, frame.limit.max);
-            let corner = selection.and_then(|rect| {
-                corner_at(rect, image, origin).map(|index| corners(rect)[(index + 2) % 4])
-            });
-            self.drag = Some(if let Some(anchor) = corner {
-                Drag::Draw { anchor }
-            } else if let Some(rect) = selection.filter(|rect| rect.contains(normalized)) {
-                Drag::Move {
-                    origin: normalized,
-                    rect,
+        let mut line = None;
+        if self.horizon {
+            if interaction.hovered() {
+                ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+            }
+            if let (Some(start), Some(end)) = (origin, pointer)
+                && image.contains(start)
+                && (interaction.dragged() || interaction.drag_stopped())
+            {
+                let end = end.clamp(image.min, image.max);
+                line = Some([start, end]);
+                if interaction.drag_stopped() && start.distance(end) > 8. {
+                    self.straighten = horizon_angle(self.straighten, end - start);
+                    self.horizon = false;
+                    self.selection = None;
+                    self.drag = None;
+                    ui.ctx().request_repaint();
                 }
-            } else {
-                Drag::Draw { anchor: normalized }
-            });
-        }
-        if let Some(drag) = self.drag {
-            if let Some(pos) = pointer {
-                let pos = to_image(image, pos);
-                self.selection = Some(match drag {
-                    Drag::Draw { anchor } => frame.draw(anchor, pos),
-                    Drag::Move { origin, rect } => frame.fitted(rect.translate(pos - origin)),
+            }
+        } else {
+            if interaction.drag_started_by(egui::PointerButton::Primary)
+                && frame.limit.is_positive()
+                && let Some(origin) = origin
+            {
+                let normalized = to_image(image, origin).clamp(frame.limit.min, frame.limit.max);
+                let corner = selection.and_then(|rect| {
+                    corner_at(rect, image, origin).map(|index| corners(rect)[(index + 2) % 4])
+                });
+                self.drag = Some(if let Some(anchor) = corner {
+                    Drag::Draw { anchor }
+                } else if let Some(rect) = selection.filter(|rect| rect.contains(normalized)) {
+                    Drag::Move {
+                        origin: normalized,
+                        rect,
+                    }
+                } else {
+                    Drag::Draw { anchor: normalized }
                 });
             }
-            if !down {
-                self.drag = None;
+            if let Some(drag) = self.drag {
+                if let Some(pos) = pointer {
+                    let pos = to_image(image, pos);
+                    self.selection = Some(match drag {
+                        Drag::Draw { anchor } => frame.draw(anchor, pos),
+                        Drag::Move { origin, rect } => frame.fitted(rect.translate(pos - origin)),
+                    });
+                }
+                if !down {
+                    self.drag = None;
+                }
+            }
+
+            if let Some(pos) = interaction.hover_pos() {
+                let cursor = match selection {
+                    Some(rect) => match corner_at(rect, image, pos) {
+                        Some(0 | 2) => CursorIcon::ResizeNwSe,
+                        Some(_) => CursorIcon::ResizeNeSw,
+                        None if rect.contains(to_image(image, pos)) => CursorIcon::Move,
+                        None => CursorIcon::Crosshair,
+                    },
+                    None => CursorIcon::Crosshair,
+                };
+                ui.ctx().set_cursor_icon(cursor);
             }
         }
-
-        if let Some(pos) = interaction.hover_pos() {
-            let cursor = match selection {
-                Some(rect) => match corner_at(rect, image, pos) {
-                    Some(0 | 2) => CursorIcon::ResizeNwSe,
-                    Some(_) => CursorIcon::ResizeNeSw,
-                    None if rect.contains(to_image(image, pos)) => CursorIcon::Move,
-                    None => CursorIcon::Crosshair,
-                },
-                None => CursorIcon::Crosshair,
-            };
-            ui.ctx().set_cursor_icon(cursor);
-        }
-
         let painter = ui.painter();
         painter.rect_filled(stage, 8, theme::canvas(ui.ctx()));
         let source_size = vec2(size[0] as f32, size[1] as f32) * scale;
@@ -411,12 +458,36 @@ impl CropSelection {
             .current_selection(frame)
             .map(|rect| from_image(image, rect));
         if let Some(rect) = selection {
-            draw_selection(painter, image, rect);
+            if let Some(blur) = &self.blur {
+                let painter = painter.with_clip_rect(rect);
+                let mut mesh = egui::Mesh::with_texture(blur.id());
+                mesh.add_rect_with_uv(
+                    image,
+                    Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+                    Color32::WHITE,
+                );
+                painter.add(mesh);
+                painter.rect_stroke(rect, 1, (1., Color32::WHITE), egui::StrokeKind::Inside);
+                for c in corners(rect) {
+                    painter.circle_filled(c, 4., Color32::WHITE);
+                }
+            } else {
+                draw_selection(painter, image, rect);
+            }
         }
-        if self.grid {
+        if let Some(l) = line {
+            painter.line_segment(l, (4., Color32::BLACK));
+            painter.line_segment(l, (2., Color32::LIGHT_GREEN));
+        }
+        if self.grid && self.blur.is_none() {
             draw_grid(painter, selection.unwrap_or(image));
         }
     }
+}
+
+fn horizon_angle(current: f32, delta: Vec2) -> f32 {
+    let error = (delta.angle().to_degrees() + 45.).rem_euclid(90.) - 45.;
+    (current - error).clamp(-45., 45.)
 }
 
 fn corners(rect: Rect) -> [Pos2; 4] {
@@ -680,4 +751,12 @@ mod tests {
         );
         assert!(selection.drag.is_none());
     }
+}
+
+#[test]
+fn horizon_uses_the_closest_axis_in_either_direction() {
+    assert!((horizon_angle(0., Vec2::new(10., 1.)) + 5.71).abs() < 0.01);
+    assert!((horizon_angle(0., Vec2::new(-10., -1.)) + 5.71).abs() < 0.01);
+    assert!((horizon_angle(0., Vec2::new(1., 10.)) - 5.71).abs() < 0.01);
+    assert_eq!(horizon_angle(-43., Vec2::new(10., 1.)), -45.);
 }

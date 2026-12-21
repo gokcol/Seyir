@@ -26,6 +26,8 @@ use std::{
 
 #[path = "viewer_animation.rs"]
 mod animation;
+#[path = "collections.rs"]
+mod collections;
 #[path = "favourites.rs"]
 mod favourites;
 #[path = "viewer_files.rs"]
@@ -38,12 +40,16 @@ mod image_edit;
 mod light_color;
 #[path = "viewer_menu.rs"]
 pub(crate) mod native_menu;
+#[path = "navigation.rs"]
+mod navigation;
 #[path = "panel_memory.rs"]
 mod panel_memory;
 #[path = "viewer_panels.rs"]
 pub(crate) mod panel_ui;
 #[path = "recents.rs"]
 mod recents;
+#[path = "remember.rs"]
+mod remember;
 #[path = "resize_panel.rs"]
 mod resize_panel;
 #[path = "unsaved.rs"]
@@ -248,7 +254,7 @@ struct Thumbnail {
 pub(crate) struct ThumbnailCache {
     images: HashMap<PathBuf, Option<Thumbnail>>,
     order: VecDeque<PathBuf>,
-    pending: [Option<PathBuf>; 2],
+    pending: [Option<PathBuf>; 3],
     capacity: usize,
     edge: u32,
     pixels: usize,
@@ -338,13 +344,14 @@ pub struct Viewer {
     folders: Latest<browse::Scan>,
     browse: browse::Browse,
     tools: view_tools::Tools,
+    extras: navigation::Extras,
     local: local_edits::LocalEdits,
     organizer: Option<organize::Organizer>,
     batch: Option<sharing::Batch>,
     collage: Option<collage::Editor>,
     folder_generation: Arc<std::sync::atomic::AtomicU64>,
     nearby: Latest<Vec<PathBuf>>,
-    thumbs: [Latest<(PathBuf, u32)>; 2],
+    thumbs: [Latest<(PathBuf, u32)>; 3],
     details: Latest<(u64, PathBuf, bool)>,
     picker: Option<Picker>,
     export: Option<ExportOptions>,
@@ -526,6 +533,7 @@ impl Viewer {
             incoming,
             browse: browse::Browse::load(),
             tools: Default::default(),
+            extras: navigation::Extras::load(),
             local: local_edits::LocalEdits::new(post(tx.clone(), ctx.clone())),
             organizer: None,
             batch: None,
@@ -640,6 +648,10 @@ impl Viewer {
                                 )
                             });
                             self.picture = Some((loaded.image, texture));
+                            self.extras.tint = self
+                                .picture
+                                .as_ref()
+                                .map(|(img, _)| navigation::tint(&img.pixels));
                             self.discover_local();
                             if let Some(transition) = &mut self.transition {
                                 // Only fade in from the background on the initial open.
@@ -688,7 +700,10 @@ impl Viewer {
                         // Only rebuild image-dependent views when their order changes.
                         let images_changed = old.len() != new.len()
                             || old.iter().zip(new).any(|(a, b)| {
-                                a.path != b.path || a.archive_member != b.archive_member
+                                a.path != b.path
+                                    || a.archive_member != b.archive_member
+                                    || a.taken != b.taken
+                                    || a.modified != b.modified
                             });
                         if images_changed && let Some(grid) = &mut self.tools.grid {
                             grid.update_entries(old, new);
@@ -737,6 +752,11 @@ impl Viewer {
                                 .selection(self.folder.as_deref(), &self.entries)
                         {
                             self.open_file(path);
+                        } else if self.file.is_none()
+                            && !self.browse.private
+                            && let Some(dir) = &self.folder
+                        {
+                            self.extras.trail.record(dir);
                         } else if images_changed && !shuffle {
                             self.prepare_neighbors();
                         }
@@ -806,6 +826,7 @@ impl Viewer {
                     }
                 }
                 Reply::SavedPaste(token, result) => {
+                    self.finish_recipe(result.as_ref().ok());
                     self.saving_image = false;
                     if self.image_request == token {
                         match result {
@@ -822,6 +843,9 @@ impl Viewer {
                     }
                 }
                 Reply::SavedImage(result, original) => {
+                    if !original {
+                        self.finish_recipe(result.as_ref().ok());
+                    }
                     self.saving_image = false;
                     match result {
                         Ok(path) => {
@@ -1023,7 +1047,7 @@ impl Viewer {
                 path.clone(),
                 self.sort,
                 self.browse.scope.clone(),
-                self.browse.picks.clone(),
+                self.scan_picks(),
             ));
         }
     }
@@ -1091,12 +1115,12 @@ impl Viewer {
         self.focus_folder_file = true;
         self.focus_strip = true;
         self.status = tr("Opening image…").into();
-        let zoom = self.canvas.zoom;
+        let locked = self.canvas.locked();
         self.canvas = Canvas::default();
         if let Some(reference) = &self.reference {
             self.canvas.sync_view(&reference.canvas);
         } else if self.lock_zoom && self.slideshow.is_none() {
-            self.canvas.zoom = zoom;
+            self.canvas = locked;
         }
         self.image_request = self.image_request.wrapping_add(1);
         self.clear_info();
@@ -1476,10 +1500,14 @@ impl Viewer {
     }
 
     fn navigate_to(&mut self, path: PathBuf, forward: bool) {
-        let style = self
-            .slideshow
-            .as_ref()
-            .map_or(self.browse_transition, |show| show.current.transition);
+        let style = self.slideshow.as_ref().map_or(
+            if self.extras.appearance.smooth && self.browse_transition == TransitionStyle::Instant {
+                TransitionStyle::Fade
+            } else {
+                self.browse_transition
+            },
+            |show| show.current.transition,
+        );
         self.open_file_with_transition(path, style, forward);
     }
 
@@ -1765,6 +1793,15 @@ impl Viewer {
     }
 
     fn pick_export_path(&mut self, image: ExportImage, size: Size, sharing: output::Sharing) {
+        self.export_dialog(image, size, sharing, "png");
+    }
+    fn export_dialog(
+        &mut self,
+        image: ExportImage,
+        size: Size,
+        sharing: output::Sharing,
+        ext: &str,
+    ) {
         let stem = image.path.file_stem().map_or_else(
             || crate::i18n::native("Clipboard image").to_owned(),
             |s| format!("{} copy", s.to_string_lossy()),
@@ -1776,7 +1813,7 @@ impl Viewer {
                 if sharing.target_kb.is_some() {
                     "jpg"
                 } else {
-                    "png"
+                    ext
                 }
             ));
         dialog = if sharing.target_kb.is_some() {
@@ -1833,6 +1870,7 @@ impl Viewer {
             return;
         }
         self.saving_image = true;
+        self.extras.pending_export = Some((size, sharing));
         let post = post(self.sender.clone(), ctx.clone());
         std::thread::spawn(move || {
             let result = sharing
@@ -1982,6 +2020,7 @@ impl Viewer {
     fn image_dialog_open(&self) -> bool {
         self.pending_leave.is_some()
             || self.organizer.is_some()
+            || self.browse.sets.open
             || self.tool_dialog()
             || self.shortcuts_open
             || self.about_open
@@ -2017,6 +2056,16 @@ impl Viewer {
             && !egui::Popup::is_any_open(ctx)
             && self.slideshow.is_none()
         {
+            if self.tools.grid.is_none()
+                && let Some(forward) = ctx.input_mut(|i| {
+                    [(egui::Key::ArrowLeft, false), (egui::Key::ArrowRight, true)]
+                        .into_iter()
+                        .find_map(|(key, f)| i.consume_key(egui::Modifiers::ALT, key).then_some(f))
+                })
+            {
+                self.travel(forward);
+                return;
+            }
             if self.extra_keys(ctx) {
                 return;
             }
@@ -2336,6 +2385,8 @@ impl Viewer {
                                 ("Select all", "Cmd+A"),
                                 ("Clear selection", "Esc"),
                                 ("Hold to preview", "Space"),
+                                ("Quick Peek", "Q"),
+                                ("History", "Alt + ← / →"),
                                 ("Smart Review", "R"),
                                 ("Reject", "X"),
                                 ("Undo Review", "Backspace"),
@@ -2528,6 +2579,18 @@ impl Viewer {
                         let selected = layout::choices(ui, self.layout);
                         ui.add_space(8.);
                         ui.separator();
+                        let options = &mut self.extras.appearance;
+                        let previous = (options.ambient, options.smooth);
+                        setting_switch(
+                            ui,
+                            Glyph::Color,
+                            "Image-tinted background",
+                            &mut options.ambient,
+                        );
+                        setting_switch(ui, Glyph::Play, "Smooth motion", &mut options.smooth);
+                        if previous != (options.ambient, options.smooth) {
+                            let _ = remember::save("display.json", options);
+                        }
                         ui.strong(tr("Thumbnail size"));
                         ui.horizontal(|ui| {
                             for size in layout::ThumbnailSize::ALL {
@@ -2891,6 +2954,9 @@ impl Viewer {
         ui.separator();
         ui.add_space(if compact { 1. } else { 3. });
 
+        if self.browse.scope.all_picks {
+            self.collection_header(ui);
+        }
         if self.browse.scope.all_picks && self.entries.is_empty() {
             self.picks_empty(ui);
             return;
@@ -3140,6 +3206,8 @@ impl Viewer {
             gallery::sheet(
                 ui,
                 gallery::Sheet {
+                    rows: &[],
+                    badges: None,
                     entries: &self.entries,
                     indices: None,
                     quick: Some(&mut self.browse.panel_selection),
@@ -3374,6 +3442,9 @@ impl Viewer {
 }
 
 impl eframe::App for Viewer {
+    fn on_exit(&mut self) {
+        self.save_review();
+    }
     fn persist_egui_memory(&self) -> bool {
         false
     }
@@ -3472,11 +3543,13 @@ impl eframe::App for Viewer {
         }
         self.show_tool_dialog(ctx);
         self.show_organizer(ctx);
+        self.show_collections(ctx);
         self.show_batch(ctx);
         self.show_collage(ctx);
         self.show_filter(ctx);
         self.show_folder_find(ctx);
         self.show_file_controls(ctx);
+        self.edit_notice(ctx);
         self.sync_native_menu(ctx);
         if self.image_request != previous_image_request {
             let title = self.file.as_deref().map_or_else(
@@ -3614,7 +3687,7 @@ impl Viewer {
                 .show(ctx, |ui| self.inspector(ui, false));
         }
 
-        let mut canvas_frame = egui::Frame::new().fill(theme::canvas(ctx));
+        let mut canvas_frame = egui::Frame::new().fill(self.stage_color(ctx));
         if layout == Layout::FocusMode {
             canvas_frame = canvas_frame.inner_margin(egui::Margin {
                 bottom: if ctx.content_rect().width() < 654. {
@@ -3731,6 +3804,7 @@ impl Viewer {
         );
         let panel = egui::Window::new(tr("Folder browser"))
             .id(egui::Id::new("focus-folder"))
+            .fade_in(self.extras.appearance.smooth)
             .default_pos(placement.rect.min)
             .movable(true)
             .constrain_to(bounds)
@@ -4051,7 +4125,18 @@ impl Viewer {
                 view.center_top() + egui::vec2(0., 29.),
                 galley.size() + egui::vec2(if marked { 46. } else { 26. }, 12.),
             );
+            painter.rect_filled(
+                rect.translate(egui::vec2(0., 2.)).expand(1.),
+                15,
+                Color32::from_black_alpha(28),
+            );
             painter.rect_filled(rect, 14, ui.visuals().window_fill);
+            painter.rect_stroke(
+                rect,
+                14,
+                ui.visuals().window_stroke,
+                egui::StrokeKind::Inside,
+            );
             painter.galley(
                 rect.min + egui::vec2(if marked { 33. } else { 13. }, 6.),
                 galley,
@@ -4248,6 +4333,15 @@ impl Viewer {
                 self.reference_pane(left, input);
             }
         });
+        if input
+            && !overlay
+            && self.picture.is_some()
+            && ui.input(|i| i.focused && i.modifiers.is_none() && i.key_down(egui::Key::M))
+            && let Some(reference) = &self.reference
+        {
+            self.canvas.linked_lens(ui, &reference.canvas);
+            reference.canvas.linked_lens(ui, &self.canvas);
+        }
     }
 
     fn reference_pane(&mut self, ui: &mut egui::Ui, input: bool) {
@@ -4314,6 +4408,9 @@ impl Viewer {
                 .as_ref()
                 .and_then(light_color::Session::preview)
                 .unwrap_or_else(|| texture.id());
+            self.canvas.smooth = self.extras.appearance.smooth
+                && self.reference.is_none()
+                && self.tools.split.is_none();
             let (canvas, image_clicked, swipe) = self.canvas.paint(
                 ui,
                 display,
@@ -4546,6 +4643,7 @@ impl Viewer {
         match action {
             EditAction::LightColor => self.start_light_color(ctx),
             EditAction::Crop => self.start_crop(ctx),
+            EditAction::Blur => self.start_blur(ctx),
             EditAction::Resize => {
                 self.stop_slideshow(ctx);
                 self.open_export(ExportKind::Resize);
@@ -4592,8 +4690,34 @@ impl Viewer {
         ) {
             self.pick(PickKind::CollageOpen);
         }
+        if self.extras.draft.is_some()
+            && !self.browse.private
+            && menu_item(
+                ui,
+                Icon::Undo,
+                "Recover collage",
+                self.slideshow.is_none(),
+                "",
+            )
+        {
+            self.recover_collage(ui.ctx());
+        }
         let recent = submenu(ui, Icon::OpenImage, "Recent Images", |ui| {
             ui.set_width(228.);
+            ui.horizontal(|ui| {
+                for (forward, g, label) in [
+                    (false, Glyph::Previous, "Back"),
+                    (true, Glyph::Next, "Forward"),
+                ] {
+                    if ui
+                        .add_enabled(self.can_travel(forward), ActionButton::new(g, tr(label)))
+                        .clicked()
+                    {
+                        ui.close();
+                        self.travel(forward);
+                    }
+                }
+            });
             let mut available = self.recents.available().peekable();
             if available.peek().is_none() {
                 ui.weak(tr("No recent images available"));
@@ -4684,6 +4808,17 @@ impl Viewer {
             &save_as,
         ) {
             self.open_export(ExportKind::SaveAs);
+        }
+        if self.extras.export.is_some()
+            && menu_item(
+                ui,
+                Icon::SaveAs,
+                "Quick export…",
+                has_picture && !self.saving_image,
+                "",
+            )
+        {
+            self.quick_export();
         }
         if menu_item(
             ui,
@@ -5016,7 +5151,7 @@ mod tests {
         );
     }
     #[test]
-    fn two_workers_do_not_duplicate_requests_and_cache_successes_and_failures() {
+    fn thumbnail_workers_do_not_duplicate_requests_and_cache_successes_and_failures() {
         let ctx = egui::Context::default();
         let mut v = Viewer::new(
             &eframe::CreationContext::_new_kittest(ctx.clone()),
@@ -5028,7 +5163,10 @@ mod tests {
         image::RgbaImage::new(80, 64).save(&p).unwrap();
         std::fs::write(&bad, b"not a photo").unwrap();
         v.request_thumbnails(vec![p.clone(), p.clone(), bad.clone()]);
-        assert_eq!(v.thumbnails.pending, [Some(p.clone()), Some(bad.clone())]);
+        assert_eq!(
+            v.thumbnails.pending,
+            [Some(p.clone()), Some(bad.clone()), None]
+        );
         let start = Instant::now();
         while v.thumbnails.pending.iter().any(Option::is_some) {
             v.receive(&ctx);
@@ -5038,7 +5176,7 @@ mod tests {
         assert!(v.thumbnails.images[&p].is_some());
         assert!(v.thumbnails.images[&bad].is_none());
         v.request_thumbnails(vec![p, bad]);
-        assert_eq!(v.thumbnails.pending, [None, None]);
+        assert_eq!(v.thumbnails.pending, [None, None, None]);
     }
     #[test]
     fn strip_shows_only_images_and_rechecks_position_after_resort() {

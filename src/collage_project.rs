@@ -86,7 +86,7 @@ fn safe_name(name: &str) -> bool {
         && (name == "Photo.img" || decode::recognized_path(Path::new(name)))
 }
 
-fn valid(plan: &Plan) -> bool {
+pub(super) fn valid(plan: &Plan) -> bool {
     (1..=plan.limit()).contains(&plan.photos.len())
         && plan
             .design
@@ -96,7 +96,8 @@ fn valid(plan: &Plan) -> bool {
         && plan.margin <= 80
         && plan.corners <= 50
         && RATIOS.contains(&plan.ratio)
-        && plan.edges().contains(&plan.long_edge)
+        && (plan.edges().contains(&plan.long_edge)
+            || matches!(plan.long_edge, 1080 | 1350 | 1800 | 1920))
         && (0..=100).contains(&plan.strength)
         && plan.title.chars().count() <= 48
         && plan.photos.iter().all(|photo| {

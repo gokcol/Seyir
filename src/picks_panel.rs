@@ -239,6 +239,13 @@ impl Controls {
                     self.count
                 ));
                 ui.separator();
+                if ui
+                    .add(ActionButton::new(Glyph::Picks, "Collections"))
+                    .clicked()
+                {
+                    v.browse.sets.open = true;
+                    ui.close();
+                }
                 if !self.collage
                     && v.entries.len() >= 2
                     && ui

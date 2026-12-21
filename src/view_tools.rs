@@ -28,6 +28,7 @@ pub(super) struct Tools {
 pub(super) enum Tool {
     Grid,
     Review,
+    Resume,
     Rejected,
     Overlay,
     Split,
@@ -41,9 +42,10 @@ pub(super) enum Tool {
 
 impl Tool {
     pub(super) const LOCAL: [Self; 2] = [Self::SaveLocal, Self::RestoreLocal];
-    pub(super) const VIEW: [Self; 6] = [
+    pub(super) const VIEW: [Self; 7] = [
         Self::Grid,
         Self::Review,
+        Self::Resume,
         Self::Rejected,
         Self::Overlay,
         Self::Split,
@@ -60,6 +62,7 @@ impl Tool {
             Self::Grid => "Quick Grid",
             Self::Review if v.tools.review.active => "End Review",
             Self::Review => "Smart Review",
+            Self::Resume => "Resume Review",
             Self::Rejected => "Show Rejected",
             Self::Overlay if v.tools.info => "Hide Info Overlay",
             Self::Overlay => "Info Overlay",
@@ -97,6 +100,9 @@ impl Tool {
             Self::Review => {
                 v.tools.review.active || (v.picture.is_some() && v.current_index().is_some())
             }
+            Self::Resume => {
+                !v.browse.private && !v.tools.review.active && v.extras.resume.is_some()
+            }
             Self::Rejected => v.tools.review.rejected_count > 0,
             Self::Organize => v
                 .folder
@@ -124,6 +130,11 @@ impl Tool {
             }
             Self::Grid => v.toggle_grid(),
             Self::Review => v.toggle_review(),
+            Self::Resume => {
+                if !v.guard_edits(super::Destination::Resume) {
+                    v.resume_review();
+                }
+            }
             Self::Rejected => v.show_rejected(),
             Self::Overlay => {
                 v.tools.info = !v.tools.info;
@@ -156,6 +167,8 @@ impl Tool {
             Self::Split => (Icon::FlipHorizontal, "Shift+O"),
             Self::Grid => (Icon::FolderPane, "G"),
             Self::Review => (Icon::Play, "R"),
+            Self::Resume if !self.enabled(v) => return,
+            Self::Resume => (Icon::Play, ""),
             Self::Rejected => (Icon::OpenFolder, ""),
             Self::Overlay => (Icon::Info, "I"),
             Self::OnTop => (Icon::Fullscreen, ""),

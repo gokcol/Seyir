@@ -7,6 +7,8 @@ pub(super) enum Destination {
     Paste(std::sync::Arc<super::Decoded>),
     Image(PathBuf, TransitionStyle, bool),
     Folder(PathBuf),
+    Travel(bool),
+    Resume,
     Scope(super::browse::Scope, Option<PathBuf>),
     Grid(PathBuf, egui::Rect),
     Pair(PathBuf, PathBuf),
@@ -114,6 +116,10 @@ impl Viewer {
         self.light_color = None;
         self.crop = None;
         self.export = None;
+        if let Some(editor) = &mut self.collage {
+            editor.discard_draft();
+            self.extras.draft = super::collage::recovery::latest();
+        }
         self.collage = None;
         self.editing_image = false;
         if quit && !self.guard_edits(Destination::Close) {
@@ -204,6 +210,8 @@ impl Viewer {
         match self.pending_leave.take() {
             Some(Destination::Paste(image)) => self.show_paste(ctx, image),
             Some(Destination::Image(path, style, forward)) => self.load_file(path, style, forward),
+            Some(Destination::Resume) => self.resume_review(),
+            Some(Destination::Travel(forward)) => self.finish_travel(forward),
             Some(Destination::Folder(path)) => self.load_folder(path),
             Some(Destination::Scope(scope, first)) => {
                 // A filter may leave this file in view. Resolve the previous draft

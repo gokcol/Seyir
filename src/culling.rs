@@ -332,3 +332,111 @@ impl Viewer {
 fn picked_color(ui: &egui::Ui) -> egui::Color32 {
     ui.visuals().selection.stroke.color
 }
+
+const BOOKMARK: &str = "review-position.json";
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(super) struct Bookmark {
+    order: Vec<PathBuf>,
+    current: PathBuf,
+    rejects: HashSet<PathBuf>,
+}
+impl Viewer {
+    pub(super) fn bookmark(&self) -> Option<Bookmark> {
+        if self.browse.private || !self.tools.review.active || self.tools.review.done {
+            return None;
+        }
+        let current = self.file.clone()?;
+        let order: Vec<_> = self
+            .entries
+            .iter()
+            .filter(|e| !e.directory)
+            .map(|e| e.path.clone())
+            .collect();
+        if !order.contains(&current) {
+            return None;
+        }
+        let rejects = order
+            .iter()
+            .filter(|p| self.tools.review.rejects.contains(*p))
+            .cloned()
+            .collect();
+        Some(Bookmark {
+            order,
+            current,
+            rejects,
+        })
+    }
+    pub(super) fn save_review(&self) {
+        if let Some(bookmark) = self.bookmark()
+            && let Err(e) = super::remember::save(BOOKMARK, &bookmark)
+        {
+            eprintln!("Review: {e}");
+        }
+    }
+    pub(super) fn forget_review(&mut self) {
+        self.extras.resume = None;
+        if let Some(p) = crate::path_list::config_path(BOOKMARK) {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+    pub(super) fn resume_review(&mut self) {
+        let Some(bookmark) = self.extras.resume.as_ref() else {
+            return;
+        };
+        if self.browse.private || !bookmark.order.contains(&bookmark.current) {
+            return;
+        }
+        #[cfg(mac_app_store)]
+        for path in &bookmark.order {
+            self.store.access.restore(crate::archive::source(path));
+        }
+        let start = bookmark
+            .order
+            .iter()
+            .position(|p| p == &bookmark.current)
+            .unwrap();
+        let Some(first) = bookmark.order[start..]
+            .iter()
+            .chain(bookmark.order[..start].iter().rev())
+            .find(|p| crate::archive::source(p).is_file())
+            .cloned()
+        else {
+            self.report(Err(tr("No matching images").into()));
+            return;
+        };
+        let scope = super::browse::Scope {
+            selection: Some(Arc::new(bookmark.order.clone())),
+            ..Default::default()
+        };
+        let rejects = bookmark.rejects.clone();
+        self.apply_scope(scope, Some(first));
+        self.tools.review.rejects.extend(rejects);
+        self.tools.review.active = true;
+        self.review_counts();
+        self.forget_review();
+    }
+}
+
+#[test]
+fn saved_review_keeps_only_current_set_and_skips_private_browsing() {
+    let mut v = Viewer::new(
+        &eframe::CreationContext::_new_kittest(egui::Context::default()),
+        Default::default(),
+    );
+    let p = PathBuf::from("current.jpg");
+    v.entries = vec![crate::work::Entry::selected(p.clone())];
+    v.file = Some(p.clone());
+    v.tools.review.active = true;
+    v.tools
+        .review
+        .rejects
+        .extend([p.clone(), PathBuf::from("other.jpg")]);
+    let b = v.bookmark().unwrap();
+    assert_eq!(b.current, p);
+    assert_eq!(b.rejects, HashSet::from([p]));
+    v.browse.private = true;
+    assert!(v.bookmark().is_none());
+    v.browse.private = false;
+    v.tools.review.done = true;
+    assert!(v.bookmark().is_none());
+}

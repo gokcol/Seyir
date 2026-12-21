@@ -24,6 +24,7 @@ pub(crate) use grid_selection::Selection;
 
 #[derive(Default)]
 pub(crate) struct Outcome {
+    pub stack: Option<usize>,
     pub origin: Option<Rect>,
     pub hovered_image: Option<(PathBuf, Rect)>,
     pub selected: Option<(PathBuf, bool)>,
@@ -109,6 +110,8 @@ pub(crate) fn contact_sheet(
         ui,
         Sheet {
             entries,
+            rows: &[],
+            badges: None,
             indices: None,
             quick: None,
         },
@@ -122,7 +125,57 @@ pub(crate) fn contact_sheet(
 
 /// Indices map a temporary search result to the original folder order.
 /// Only visible cards borrow entries, even if the result has thousands of rows.
+pub(crate) struct Row {
+    pub row: usize,
+    pub first: usize,
+    pub end: usize,
+    pub heading: Option<String>,
+    pub section: usize,
+}
+const HEAD: f32 = 29.;
+pub(super) struct Rows<'a> {
+    rows: &'a [Row],
+    columns: usize,
+    len: usize,
+    stride: f32,
+}
+impl Rows<'_> {
+    fn start(&self, i: usize) -> f32 {
+        i as f32 * self.stride + self.rows.get(i).map_or(0., |r| r.section as f32 * HEAD)
+    }
+    fn range(&self, i: usize) -> Range<usize> {
+        self.rows.get(i).map_or(
+            i * self.columns..((i + 1) * self.columns).min(self.len),
+            |r| r.first..r.end,
+        )
+    }
+    fn height(&self) -> f32 {
+        if self.rows.is_empty() {
+            self.len.div_ceil(self.columns) as f32 * self.stride
+        } else {
+            self.start(self.rows.len() - 1) + self.stride
+        }
+    }
+    fn visible(&self, top: f32, bottom: f32) -> Range<usize> {
+        if self.rows.is_empty() {
+            return visible(top, bottom, self.stride, self.len.div_ceil(self.columns));
+        }
+        let start = self
+            .rows
+            .partition_point(|r| self.start_for(r) + self.stride < top);
+        let end = self
+            .rows
+            .partition_point(|r| self.start_for(r) - HEAD <= bottom);
+        start..end
+    }
+    fn start_for(&self, r: &Row) -> f32 {
+        // Each section starts a new row, even when the preceding row isn't full.
+        r.row as f32 * self.stride + r.section as f32 * HEAD
+    }
+}
 pub(crate) struct Sheet<'a> {
+    pub rows: &'a [Row],
+    pub badges: Option<&'a std::collections::HashMap<usize, (usize, bool)>>,
     pub entries: &'a [Entry],
     pub indices: Option<&'a [usize]>,
     pub quick: Option<&'a mut Selection>,
@@ -144,17 +197,35 @@ pub(crate) fn sheet(
     let preview_height = (card_width * 0.64).clamp(45.0, 112.0 * scale);
     let card_height = preview_height + 29.0;
     let row_stride = card_height + GAP;
-    let row_count = len.div_ceil(columns);
+    let rows = Rows {
+        rows: sheet.rows,
+        columns,
+        len,
+        stride: row_stride,
+    };
     let quick = sheet.quick.is_some();
     let mut scroll = vertical_list(
         ui,
         ("contact-sheet-thumbnails", quick),
-        focus.map(|index| index / columns),
+        focus
+            .filter(|_| sheet.rows.is_empty())
+            .map(|index| index / columns),
         card_height,
         GAP,
         ui.available_height(),
     )
     .auto_shrink([false, false]);
+    if let Some(index) = focus
+        && !sheet.rows.is_empty()
+    {
+        let y = rows.start(sheet.rows.partition_point(|r| r.end <= index));
+        scroll = scroll.vertical_scroll_offset(reveal_offset(
+            scroll_offset(ui, ("contact-sheet-thumbnails", quick)).y,
+            ui.available_height(),
+            (y - HEAD).max(0.),
+            card_height + HEAD,
+        ));
+    }
     if quick && !ui.input(|i| i.any_touches()) {
         scroll = scroll.scroll_source(egui::scroll_area::ScrollSource {
             drag: false,
@@ -168,25 +239,32 @@ pub(crate) fn sheet(
         } else {
             0.
         };
-        ui.set_min_height((row_count as f32 * row_stride - GAP).max(0.0) + bottom);
+        ui.set_min_height((rows.height() - GAP).max(0.0) + bottom);
         let origin = ui.min_rect().left_top();
-        let marquee = sheet.quick.as_mut().and_then(|s| {
-            s.marquee(
-                ui,
-                origin,
-                egui::vec2(card_width + GAP, row_stride),
-                columns,
-                len,
-            )
-        });
-        for row in visible(viewport.min.y, viewport.max.y, row_stride, row_count) {
-            let row_start = row * columns;
-            let row_end = (row_start + columns).min(len);
-            for (column, index) in (row_start..row_end).enumerate() {
+        let marquee = sheet
+            .quick
+            .as_mut()
+            .and_then(|s| s.marquee(ui, origin, egui::vec2(card_width + GAP, row_stride), &rows));
+        for row in rows.visible(viewport.min.y, viewport.max.y) {
+            let y = rows.start(row);
+            if let Some(label) = sheet.rows.get(row).and_then(|r| r.heading.as_ref()) {
+                ui.painter().text(
+                    origin + egui::vec2(4., y - 17.),
+                    egui::Align2::LEFT_CENTER,
+                    label,
+                    egui::FontId::proportional(14.),
+                    ui.visuals().strong_text_color(),
+                );
+                ui.painter().hline(
+                    origin.x + 110. ..=origin.x + width,
+                    origin.y + y - 17.,
+                    ui.visuals().window_stroke,
+                );
+            }
+            for (column, index) in rows.range(row).enumerate() {
                 let entry = &sheet.entries[sheet.indices.map_or(index, |indices| indices[index])];
                 let rect = Rect::from_min_size(
-                    origin
-                        + egui::vec2(column as f32 * (card_width + GAP), row as f32 * row_stride),
+                    origin + egui::vec2(column as f32 * (card_width + GAP), y),
                     egui::vec2(card_width, card_height),
                 );
                 // Keep the inset valid even while the parent pane is being collapsed.
@@ -217,6 +295,22 @@ pub(crate) fn sheet(
                         name,
                     },
                 );
+                if let Some(&(n, open)) = sheet.badges.and_then(|b| b.get(&index)) {
+                    let badge = Rect::from_min_size(
+                        preview.left_bottom() + egui::vec2(3., -25.),
+                        egui::vec2(54., 23.),
+                    );
+                    let text = format!("{} {n}", if open { "−" } else { "+" });
+                    if ui
+                        .put(badge, egui::Button::new(text).corner_radius(7))
+                        .on_hover_text(crate::i18n::tr("Photo Stacks"))
+                        .clicked()
+                    {
+                        outcome.stack = Some(index);
+                        outcome.clicked_index = None;
+                        outcome.selected = None;
+                    }
+                }
             }
         }
         if let Some(rect) = marquee {
@@ -362,7 +456,15 @@ impl Outcome {
             visuals.faint_bg_color
         };
         let painter = ui.painter();
-        painter.rect(rect, 9, fill, line, StrokeKind::Inside);
+        if marked || selected || response.hovered() {
+            let shade = if visuals.dark_mode { 46 } else { 18 };
+            painter.rect_filled(
+                rect.translate(egui::vec2(0., 2.)).expand(1.),
+                11,
+                Color32::from_black_alpha(shade),
+            );
+        }
+        painter.rect(rect, 10, fill, line, StrokeKind::Inside);
         let preview_fill = visuals
             .panel_fill
             .lerp_to_gamma(visuals.text_color(), 0.075);
@@ -383,6 +485,12 @@ impl Outcome {
             let area = preview.shrink2(egui::vec2(3.0_f32.min(preview.width() * 0.25), 3.0));
             let pixels = texture.size_vec2();
             let scale = (area.size() / pixels).min_elem();
+            let image_rect = Rect::from_center_size(area.center(), pixels * scale);
+            painter.rect_filled(
+                image_rect.translate(egui::vec2(0., 1.5)).expand(0.8),
+                6,
+                Color32::from_black_alpha(31),
+            );
             egui::Image::new(texture)
                 .corner_radius(5)
                 .paint_at(ui, Rect::from_center_size(area.center(), pixels * scale));

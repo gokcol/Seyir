@@ -349,7 +349,7 @@ impl Adjustments {
             } else {
                 saturation
             };
-            let falloff = if self.vignette > 0 {
+            let falloff = if self.vignette != 0 {
                 1. - self.vignette as f32 * 0.007 * tone::falloff(x, y, source.dimensions(), region)
             } else {
                 1.
@@ -1124,7 +1124,7 @@ mod tests {
                 })
                 .unwrap_or_else(|| panic!("missing {name} knob"));
             let min = match name {
-                "Sharpness" | "Noise reduction" | "Vignette" => 0.,
+                "Sharpness" | "Noise reduction" | "Film grain" => 0.,
                 _ => -100.,
             };
             let x = egui::remap(value as f32, min..=100., rail.x_range());

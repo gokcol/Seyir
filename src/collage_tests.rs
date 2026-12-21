@@ -256,7 +256,7 @@ fn quick_grid_opens_picks_swaps_and_reframes_without_disturbing_viewer() {
     assert!(!v.collage.as_ref().unwrap().reframing);
     let before = v.collage.as_ref().unwrap().plan.clone();
     let out = frame(&mut v, vec![]);
-    let all = label(&out, "All 23");
+    let all = label(&out, "All 24");
     let gallery = gesture(&mut v, all, all);
     for t in Template::ALL {
         assert!(ctx.content_rect().contains(label(&gallery, t.label())));
@@ -536,7 +536,7 @@ fn strip_accepts_horizontal_and_vertical_scrolling_and_dragging_over_cards() {
     frame(vec![]);
     frame(vec![]);
     let mut out = frame(vec![]);
-    let all = label(&out, "All 23");
+    let all = label(&out, "All 24");
     let mut card = label(&out, "Spotlight");
     for delta in [vec2(-6., 0.), vec2(0., -6.)] {
         frame(vec![
@@ -548,7 +548,7 @@ fn strip_accepts_horizontal_and_vertical_scrolling_and_dragging_over_cards() {
             },
         ]);
         out = frame(vec![]);
-        assert_eq!(label(&out, "All 23"), all);
+        assert_eq!(label(&out, "All 24"), all);
         let moved = label(&out, "Spotlight");
         assert!(moved.x < card.x, "{delta:?}");
         card = moved;
@@ -833,6 +833,7 @@ fn new_templates_keep_all_nine_photos_and_the_heart_notch_in_export() {
         Template::Diamond,
         Template::Scattered,
         Template::Clothesline,
+        Template::Magnets,
         Template::Puzzle,
         Template::PhotoStrips,
     ] {
@@ -1444,4 +1445,45 @@ fn caption_gestures_on_tilted_prints_preserve_photos_and_undo_once_per_drag() {
     );
     assert_eq!(editor.plan.photos[1].path, paths[1]);
     assert!(editor.plan.photos[0] == before.photos[0]);
+}
+
+#[test]
+fn fridge_magnets_round_trip_and_render_on_a_tinted_door() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut plan = Plan {
+        template: Template::Magnets,
+        long_edge: 1200,
+        ..Default::default()
+    };
+    plan.add(samples(dir.path()));
+    plan.photos[1].text.words = "Kitchen".into();
+    let scene = plan.scene(plan.template);
+    assert_eq!(scene.foreground.len(), 10);
+    assert_eq!(scene.slots.len(), 2);
+    let saved = dir.path().join("Fridge.seyir");
+    project::save(saved.clone(), plan.clone(), false, None).unwrap();
+    let reopened = project::open(saved).unwrap();
+    assert_eq!(reopened.plan.template, Template::Magnets);
+    assert_eq!(reopened.plan.render().unwrap(), plan.render().unwrap());
+}
+
+#[test]
+fn arrows_nudge_only_active_captions_and_undo_restores_the_frame() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let mut editor = Editor::new(&ctx, samples(dir.path()));
+    editor.plan.template = Template::Magnets;
+    editor.plan.photos[0].text.words = "Caption".into();
+    editor.text_open = true;
+    editor.sync();
+    wait_editor(&mut editor);
+    for _ in 0..3 {
+        editor_frame(&mut editor, &ctx, vec![]);
+    }
+    let before = editor.plan.clone();
+    press(&mut editor, &ctx, egui::Key::ArrowRight, Modifiers::SHIFT);
+    assert_eq!(editor.plan.template, Template::Magnets);
+    assert!(editor.plan.photos[0].text != before.photos[0].text);
+    assert!(editor.step_history(false));
+    assert!(editor.plan == before);
 }

@@ -15,6 +15,7 @@ enum Command {
     OpenFolder,
     OpenArchive,
     OpenProject,
+    Recover,
     PasteImage,
     FindInFolder,
     Pick,
@@ -26,6 +27,9 @@ enum Command {
     Filter,
     ShowAll,
     ClearRecent,
+    Back,
+    Forward,
+    QuickExport,
     Private,
     Save,
     SaveAs,
@@ -36,6 +40,7 @@ enum Command {
     Copy,
     CopyResized,
     Crop,
+    Blur,
     Resize,
     LightColor,
     Rotate(f32),
@@ -96,6 +101,9 @@ impl Command {
             Self::Batch => "Batch export…",
             Self::Filter => "Filter",
             Self::ShowAll => "Show All",
+            Self::Back => "Back",
+            Self::Forward => "Forward",
+            Self::QuickExport => "Quick export…",
             Self::ClearRecent => "Clear Recent Images",
             Self::Private => {
                 if viewer.browse.private {
@@ -109,6 +117,7 @@ impl Command {
             Self::OpenFolder => "Open Folder…",
             Self::OpenArchive => "Open ZIP…",
             Self::OpenProject => super::collage::OPEN_PROJECT,
+            Self::Recover => "Recover collage",
             Self::PasteImage => "Paste image",
             Self::Save => "Save Image",
             Self::SaveAs => "Save As…",
@@ -118,6 +127,7 @@ impl Command {
             Self::Redo => "Redo",
             Self::Copy => "Copy Image",
             Self::CopyResized => "Copy Resized…",
+            Self::Blur => "Selective blur…",
             Self::Crop => "Crop…",
             Self::Resize => "Resize Image…",
             Self::LightColor => "Light && Color…",
@@ -210,7 +220,11 @@ impl Command {
             Self::ShowAll => !show && v.browse.scope.active(),
             Self::Batch => !show && v.can_batch(),
             Self::Collage | Self::OpenProject => !show,
+            Self::Recover => !show && !v.browse.private && v.extras.draft.is_some(),
             Self::CopyPicks => !show && v.can_copy_picks(),
+            Self::Back => v.can_travel(false),
+            Self::Forward => v.can_travel(true),
+            Self::QuickExport => picture && !v.saving_image && v.extras.export.is_some(),
             Self::ClearRecent => !v.recents.paths().is_empty(),
             Self::Private => true,
             Self::FindInFolder => v.can_find_in_folder(),
@@ -223,9 +237,12 @@ impl Command {
             Self::Redo => !editing_text && v.can_transform_image() && v.edit_history.can_redo(),
             Self::Copy | Self::CopyResized => !editing_text && picture && !v.copying,
             Self::Revert => v.can_transform_image() && v.image_edit_tools().can_revert,
-            Self::Crop | Self::Resize | Self::LightColor | Self::Rotate(_) | Self::Flip(_) => {
-                v.can_transform_image()
-            }
+            Self::Blur
+            | Self::Crop
+            | Self::Resize
+            | Self::LightColor
+            | Self::Rotate(_)
+            | Self::Flip(_) => v.can_transform_image(),
             Self::Fit | Self::Actual | Self::Zoom(_) => picture,
             Self::Filmstrip => !show && ctx.input(|i| i.viewport().fullscreen != Some(true)),
             Self::FolderBrowser => {
@@ -249,6 +266,7 @@ impl Command {
             Self::OpenFolder => v.pick(PickKind::Folder),
             Self::OpenArchive => v.pick(PickKind::Archive),
             Self::OpenProject => v.pick(PickKind::CollageOpen),
+            Self::Recover => v.recover_collage(ctx),
             Self::PasteImage => v.paste_image(ctx),
             Self::Tool(tool) => tool.run(v, ctx),
             Self::Pick => v.toggle_pick(),
@@ -260,6 +278,9 @@ impl Command {
             Self::Filter => v.start_filter(),
             Self::ShowAll => v.clear_scope(),
             Self::Private => v.browse.private = !v.browse.private,
+            Self::Back => v.travel(false),
+            Self::Forward => v.travel(true),
+            Self::QuickExport => v.quick_export(),
             Self::ClearRecent => v.clear_recents(),
             Self::FindInFolder => v.start_folder_find(),
             Self::Save => v.confirm_save_image(),
@@ -271,6 +292,7 @@ impl Command {
             Self::Copy => v.copy(ctx, false),
             Self::CopyResized => v.open_export(ExportKind::Copy),
             Self::Crop => v.apply_image_edit(ctx, EditAction::Crop),
+            Self::Blur => v.apply_image_edit(ctx, EditAction::Blur),
             Self::Resize => v.apply_image_edit(ctx, EditAction::Resize),
             Self::LightColor => v.apply_image_edit(ctx, EditAction::LightColor),
             Self::Flip(true) => v.apply_image_edit(ctx, EditAction::FlipHorizontal),
@@ -390,7 +412,7 @@ impl MenuBar {
         let file = self.submenu("&File");
         self.add(
             &file,
-            &[OpenImage, OpenFolder, OpenArchive, OpenProject],
+            &[OpenImage, OpenFolder, OpenArchive, OpenProject, Recover],
             v,
             ctx,
         )?;
@@ -404,7 +426,7 @@ impl MenuBar {
         )?;
         file.append(&picks)?;
         let history = self.submenu("History");
-        self.add(&history, &[Private, ClearRecent], v, ctx)?;
+        self.add(&history, &[Back, Forward, Private, ClearRecent], v, ctx)?;
         file.append(&history)?;
         self.add(
             &file,
@@ -413,7 +435,7 @@ impl MenuBar {
             ctx,
         )?;
         file.append(&separator())?;
-        self.add(&file, &[Save, SaveAs, Batch], v, ctx)?;
+        self.add(&file, &[Save, SaveAs, QuickExport, Batch], v, ctx)?;
         let local = self.submenu("Local edits");
         self.add(&local, &super::view_tools::Tool::LOCAL.map(Tool), v, ctx)?;
         file.append(&local)?;
@@ -436,6 +458,7 @@ impl MenuBar {
             &edit,
             &[
                 Crop,
+                Blur,
                 Resize,
                 LightColor,
                 Rotate(-90.),

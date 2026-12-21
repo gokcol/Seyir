@@ -211,6 +211,11 @@ impl Editor {
             )),
             color,
         );
+        if let Some(t) = template
+            && self.template_star(ui, rect, t, resp.hovered())
+        {
+            return;
+        }
         if resp
             .on_hover_cursor(egui::CursorIcon::PointingHand)
             .on_hover_text(if template == Some(Template::Custom) {
@@ -247,7 +252,9 @@ impl Editor {
         // away from it must leave the large preview and the edit history alone.
         let view = (self.plan.template, viewport.width());
         let focus = if self.strip_view.replace(view) != Some(view) {
-            Template::ALL.iter().position(|&t| t == self.plan.template)
+            self.ordered_templates()
+                .iter()
+                .position(|&t| t == self.plan.template)
         } else {
             None
         };
@@ -260,7 +267,7 @@ impl Editor {
                 let length = Template::ALL.len() as f32 * stride - gap;
                 ui.set_min_size(vec2(length, bounds.height()));
                 let origin = ui.min_rect().min;
-                for (i, t) in Template::ALL.into_iter().enumerate() {
+                for (i, t) in self.ordered_templates().into_iter().enumerate() {
                     let cell = Rect::from_min_size(
                         origin + vec2(i as f32 * stride, 0.),
                         vec2(width, bounds.height()),
@@ -351,7 +358,7 @@ impl Editor {
                 step - Vec2::splat(gap),
             )
         };
-        for (i, t) in Template::ALL.into_iter().enumerate() {
+        for (i, t) in self.ordered_templates().into_iter().enumerate() {
             self.card(&mut ui, cell(i), Some(t));
         }
     }

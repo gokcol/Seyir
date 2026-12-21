@@ -2,6 +2,15 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
+## What’s new in Seyir 3.3.0 (build 43)
+
+- Use **Alt + Left / Right** (Option on Mac) for browsing history. Lock zoom with **Z** to keep the same part of the next photo in view. Hold **Q** to see the whole image, or **M** over a photo in Compare to inspect the same detail on both sides. Smooth motion and an image-tinted background are optional in Settings.
+- In **Quick Grid**, group by day, month or year. **Photo Stacks** collapses adjacent shots taken within two seconds of each other. Click a stack’s count to expand it. **Find similar photos** in Folder tools suggests matches for you to review.
+- Create named **Collections** in Picks. Quit with Smart Review active and use **View → Resume Review** next time to return to your place.
+- Draw a horizon in Crop to straighten a photo. Use **Selective blur…** for a soft focus effect, or try film grain and light or dark vignettes in **Light & Color**. **Quick export…** reuses the last successful export settings in this session and asks where to save.
+- Try **Fridge Magnets** in Collage. Star favourite layouts, save themes, copy a caption style and align text with guides or the arrow keys. Hold Shift for larger steps. Choose an output size for social posts, wallpaper or printing.
+- After an interruption, **File → Recover collage** can restore a draft when the original photos or saved project are still available. Save a portable **.seyir** project to keep copies of the photos with your design.
+
 ## What’s new in Seyir 3.2.1 (build 42)
 
 - Click a caption on a collage photo to reveal its handles. Drag the text to move it, a corner to resize it proportionally, or the circular arrow to rotate it.

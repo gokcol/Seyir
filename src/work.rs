@@ -169,7 +169,7 @@ pub struct Entry {
     pub name: String,
     pub directory: bool,
     pub(crate) archive_member: bool,
-    taken: Option<chrono::NaiveDateTime>,
+    pub(crate) taken: Option<chrono::NaiveDateTime>,
     pub(crate) modified: Option<SystemTime>,
 }
 

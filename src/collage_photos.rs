@@ -196,7 +196,7 @@ impl Editor {
             }
             _ if mods.alt => self.move_selected(key == Key::ArrowRight),
             _ => {
-                let all = Template::ALL;
+                let all = self.ordered_templates();
                 let index = all.iter().position(|t| *t == self.plan.template).unwrap();
                 let step = if key == Key::ArrowRight {
                     1

@@ -99,6 +99,7 @@ impl Filter {
 #[derive(Clone, Default, PartialEq, Eq)]
 pub(super) struct Scope {
     pub(super) all_picks: bool,
+    pub(super) collection: Option<String>,
     pub(super) selection: Option<Arc<Vec<PathBuf>>>,
     pub(super) filter: Filter,
 }
@@ -210,6 +211,7 @@ pub(super) type Scan = (u64, PathBuf, work::Sort, Scope, Arc<HashSet<PathBuf>>);
 
 #[derive(Default)]
 pub(super) struct Browse {
+    pub(super) sets: super::collections::Collections,
     pub(super) scope: Scope,
     pub(super) picks: Arc<HashSet<PathBuf>>,
     pub(super) panel_selection: crate::gallery::Selection,
@@ -236,6 +238,7 @@ impl Browse {
         Self {
             store,
             picks: Arc::new(picks.into_iter().collect()),
+            sets: super::collections::Collections::load(),
             ..Default::default()
         }
     }
@@ -254,6 +257,7 @@ impl Browse {
             })
         };
         self.scope.remap_selection(changes);
+        self.sets.relocate(changes);
         let mut paths = self.picks.iter().cloned().collect();
         remap(&mut paths);
         self.picks = Arc::new(paths.into_iter().collect());
@@ -285,6 +289,10 @@ impl Browse {
                 current.retain(|p| !selected.contains(p));
             }
         }
+        if !pick {
+            self.sets
+                .relocate(&paths.iter().map(|p| (p.clone(), None)).collect());
+        }
         Ok(())
     }
     pub(super) fn update_pick(&mut self, old: &Path, new: Option<&Path>) -> std::io::Result<()> {
@@ -302,6 +310,12 @@ impl Browse {
             if let Some(p) = new {
                 picks.insert(p.to_owned());
             }
+        }
+        if new != Some(old) {
+            self.sets.relocate(&std::collections::HashMap::from([(
+                old.to_owned(),
+                new.map(Path::to_owned),
+            )]));
         }
         Ok(())
     }
@@ -399,7 +413,9 @@ impl Viewer {
     pub(super) fn apply_scope(&mut self, scope: Scope, first: Option<PathBuf>) {
         self.end_review();
         self.tools.grid = None;
-        if self.browse.scope.all_picks != scope.all_picks {
+        if self.browse.scope.all_picks != scope.all_picks
+            || self.browse.scope.collection != scope.collection
+        {
             self.browse.panel_selection.clear();
             self.entries.clear();
             self.browse.has_picks = false;
@@ -720,6 +736,8 @@ impl Viewer {
         });
     }
     pub(super) fn clear_recents(&mut self) {
+        self.extras.trail = Default::default();
+        self.forget_review();
         if let Err(e) = self.recents.clear() {
             self.report(Err(e.to_string()));
         }
@@ -728,6 +746,9 @@ impl Viewer {
     }
     pub(super) fn record_history(&mut self, path: &Path) {
         if !self.browse.private {
+            if self.slideshow.is_none() {
+                self.extras.trail.record(path);
+            }
             self.folder_places.record(path);
             let path = crate::archive::source(path);
             if let Err(e) = self.recents.record(path) {

@@ -7,6 +7,11 @@ mod tiles;
 #[derive(Default)]
 pub struct Canvas {
     detail: tiles::Tiles,
+    pub(crate) smooth: bool,
+    last: Option<(Quad, Rect, egui::TextureId)>,
+    focus: Option<Vec2>,
+    restore: bool,
+    shown: Option<(f32, Vec2)>,
     entrance: Option<(Rect, Option<f64>)>,
     pub zoom: Option<f32>,
     pub angle: f32,
@@ -20,6 +25,11 @@ impl Clone for Canvas {
     fn clone(&self) -> Self {
         Self {
             detail: Default::default(),
+            smooth: self.smooth,
+            last: None,
+            focus: self.focus,
+            restore: self.restore,
+            shown: None,
             entrance: None,
             zoom: self.zoom,
             angle: self.angle,
@@ -214,6 +224,7 @@ impl ImageView {
     }
 }
 
+#[derive(Clone, Copy)]
 struct Quad {
     center: Pos2,
     half: Vec2,
@@ -301,6 +312,34 @@ impl Quad {
 }
 
 impl Canvas {
+    pub(crate) fn locked(&self) -> Self {
+        Self {
+            zoom: self.zoom,
+            focus: self.focus,
+            restore: self.zoom.is_some(),
+            ..Default::default()
+        }
+    }
+    pub(crate) fn linked_lens(&self, ui: &egui::Ui, other: &Self) {
+        if let (Some((src, from, _)), Some((to, view, texture)), Some(p)) =
+            (self.last, other.last, ui.input(|i| i.pointer.hover_pos()))
+            && from.contains(p)
+            && src.contains(p)
+        {
+            let d = p - src.center;
+            let uv =
+                egui::vec2(d.x * src.cos + d.y * src.sin, d.y * src.cos - d.x * src.sin) / src.half;
+            let off = uv * to.half;
+            let mapped = to.center
+                + egui::vec2(
+                    off.x * to.cos - off.y * to.sin,
+                    off.y * to.cos + off.x * to.sin,
+                );
+            if view.contains(mapped) {
+                to.magnify(ui, texture, view, mapped);
+            }
+        }
+    }
     pub(crate) fn sync_view(&mut self, source: &Self) {
         self.zoom = source.zoom;
         self.offset = source.offset;
@@ -371,6 +410,20 @@ impl Canvas {
         let ratio = ui.ctx().pixels_per_point();
         let image = ImageView::new(view, size, ratio, self.angle);
         self.display_zoom = image.fit_zoom();
+        self.last = None;
+        if touch_allowed
+            && ui.input(|i| i.focused && i.modifiers.is_none() && i.key_down(egui::Key::Q))
+        {
+            image
+                .quad(&Self::default(), Layer::new(view))
+                .draw(ui, texture, Layer::new(view));
+            return (response, false, None);
+        }
+        if std::mem::take(&mut self.restore)
+            && let Some(focus) = self.focus
+        {
+            self.offset = focus * image.rotated * self.zoom_ratio();
+        }
         // Window, DPI, zoom and rotation can change between input events.
         let limit = image.pan_limit(self.zoom_ratio());
         self.offset = self.offset.clamp(-limit, limit);
@@ -434,7 +487,27 @@ impl Canvas {
                 ui.ctx().request_repaint();
             }
         }
+        self.focus = Some(self.offset / (image.rotated * self.zoom_ratio()));
         let mut quad = image.quad(self, layer);
+        let mut zoom = self.zoom_ratio();
+        let mut offset = self.offset;
+        if self.smooth
+            && !native_touch
+            && !response.dragged()
+            && ui.style().animation_time > 0.
+            && let Some((previous, pan)) = self.shown
+            && (zoom - previous).abs() > 0.0005
+        {
+            let k = 1. - (-ui.input(|i| i.stable_dt).clamp(0.002, 0.05) * 34.).exp();
+            zoom = previous + (zoom - previous) * k;
+            offset = pan + (offset - pan) * k;
+            let limit = image.pan_limit(zoom);
+            quad.half = image.image * (zoom * 0.5 * layer.scale);
+            quad.center = view.center() + offset.clamp(-limit, limit) + layer.offset;
+            ui.ctx().request_repaint();
+        }
+        self.shown = Some((zoom, offset));
+        self.last = Some((quad, view, texture));
         if touch_allowed
             && !native_touch
             && response.hovered()
@@ -1145,4 +1218,43 @@ mod tests {
         assert!(tilted.pixels().any(|pixel| pixel[3] == 0));
         assert_eq!(image.dimensions(), (3, 2));
     }
+}
+
+#[test]
+fn locked_zoom_restores_relative_pan_and_peek_does_not_reset_it() {
+    let ctx = egui::Context::default();
+    let mut view = Canvas {
+        zoom: Some(2.),
+        focus: Some(Vec2::new(0.1, -0.125)),
+        ..Default::default()
+    }
+    .locked();
+    let paint = |canvas: &mut Canvas, peek| {
+        let _ = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(225., 180.))),
+                events: vec![egui::Event::Key {
+                    key: egui::Key::Q,
+                    physical_key: None,
+                    pressed: peek,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    canvas.paint(ui, egui::TextureId::User(7), [1000, 800], None, true, None);
+                });
+            },
+        );
+    };
+    paint(&mut view, false);
+    assert_eq!(view.offset, Vec2::new(200., -200.));
+    paint(&mut view, true);
+    assert!(view.last.is_none());
+    paint(&mut view, false);
+    assert!(view.last.is_some());
+    assert_eq!(view.offset, Vec2::new(200., -200.));
+    assert_eq!(view.zoom_ratio(), 2.);
 }

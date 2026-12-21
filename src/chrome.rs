@@ -48,6 +48,7 @@ pub(crate) enum Icon {
 }
 
 pub(crate) enum EditAction {
+    Blur,
     Resize,
     LightColor,
     Crop,
@@ -616,6 +617,9 @@ fn edit_panel(
     if crop.clicked() {
         ui.close();
         return Some(EditAction::Crop);
+    }
+    if menu_item(ui, Icon::ZoomIn, "Selective blur…", tools.enabled, "") {
+        return Some(EditAction::Blur);
     }
     if menu_item(ui, Icon::Fit, "Resize Image…", tools.enabled, "") {
         return Some(EditAction::Resize);

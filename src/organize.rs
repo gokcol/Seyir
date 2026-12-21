@@ -35,6 +35,8 @@ impl Progress {
     }
 }
 
+#[path = "similar.rs"]
+mod similar;
 type Groups = Vec<Vec<PathBuf>>;
 type Result = io::Result<Groups>;
 
@@ -178,6 +180,7 @@ fn scan(folder: &Path, recursive: bool, duplicates: bool, p: &Progress) -> Resul
 pub(super) struct Organizer {
     recursive: bool,
     duplicates: bool,
+    similar: bool,
     progress: Arc<Progress>,
     pending: Option<mpsc::Receiver<Result>>,
     results: Option<Result>,
@@ -188,9 +191,10 @@ impl Drop for Organizer {
     }
 }
 impl Organizer {
-    fn start(&mut self, ctx: &egui::Context, path: PathBuf, duplicates: bool) {
+    fn start(&mut self, ctx: &egui::Context, path: PathBuf, duplicates: bool, similar: bool) {
         let recursive = self.recursive;
         self.duplicates = duplicates;
+        self.similar = similar;
         self.results = None;
         self.progress = Arc::default();
         let p = self.progress.clone();
@@ -198,7 +202,11 @@ impl Organizer {
         self.pending = Some(rx);
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(scan(&path, recursive, duplicates, &p));
+            let _ = tx.send(if similar {
+                similar::scan_similar(&path, recursive, &p)
+            } else {
+                scan(&path, recursive, duplicates, &p)
+            });
             ctx.request_repaint()
         });
     }
@@ -246,13 +254,19 @@ impl Organizer {
                 }
                 ui.horizontal_wrapped(|ui| {
                     if ui.add(ActionButton::new(Glyph::Folder, "Browse")).clicked() {
-                        self.start(ctx, root.to_owned(), false)
+                        self.start(ctx, root.to_owned(), false, false)
                     }
                     if ui
                         .add(ActionButton::new(Glyph::Copy, "Find duplicates"))
                         .clicked()
                     {
-                        self.start(ctx, root.to_owned(), true)
+                        self.start(ctx, root.to_owned(), true, false)
+                    }
+                    if ui
+                        .add(ActionButton::new(Glyph::Image, "Find similar photos"))
+                        .clicked()
+                    {
+                        self.start(ctx, root.to_owned(), true, true)
                     }
                 });
                 let Some(result) = &self.results else { return };
@@ -266,7 +280,7 @@ impl Organizer {
                         ui.colored_label(ui.visuals().error_fg_color, e.to_string());
                     }
                     Ok(groups) if groups.is_empty() => {
-                        ui.weak(tr(if self.duplicates {
+                        ui.weak(tr(if self.duplicates && !self.similar {
                             "No exact duplicates"
                         } else {
                             "No matching images"
@@ -276,7 +290,15 @@ impl Organizer {
                         selection = Some(groups[0].clone());
                     }
                     Ok(groups) => {
-                        ui.strong(format!("{}  ·  {}", tr("Exact duplicates"), groups.len()));
+                        ui.strong(format!(
+                            "{}  ·  {}",
+                            tr(if self.similar {
+                                "Similar photos"
+                            } else {
+                                "Exact duplicates"
+                            }),
+                            groups.len()
+                        ));
                         egui::ScrollArea::vertical()
                             .max_height((ctx.content_rect().height() - 250.).clamp(75., 320.))
                             .show_rows(ui, 30., groups.len(), |ui, rows| {

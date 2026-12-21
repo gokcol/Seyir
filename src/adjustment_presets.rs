@@ -39,7 +39,7 @@ fn read(file: &Path) -> io::Result<Recipes> {
             || !(0..=100).contains(&a.split_tone)
             || !(0..=100).contains(&a.sharpness)
             || !(0..=100).contains(&a.denoise)
-            || !(0..=100).contains(&a.vignette)
+            || !(-100..=100).contains(&a.vignette)
         {
             return Err(io::Error::other("Invalid preset"));
         }

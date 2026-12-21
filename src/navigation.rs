@@ -1,0 +1,184 @@
+//! Session-only navigation. Only move the history cursor after the edit guard.
+use super::*;
+#[derive(Default)]
+pub(super) struct Trail {
+    entries: Vec<PathBuf>,
+    cursor: usize,
+}
+impl Trail {
+    pub(super) fn record(&mut self, path: &Path) {
+        if self.entries.get(self.cursor).is_some_and(|p| p == path) {
+            return;
+        }
+        self.entries.truncate(self.cursor + 1);
+        if self.entries.len() == 256 {
+            self.entries.remove(0);
+        }
+        self.entries.push(path.to_owned());
+        self.cursor = self.entries.len() - 1;
+    }
+    fn index(&self, forward: bool) -> Option<usize> {
+        if forward {
+            (self.cursor + 1 < self.entries.len()).then_some(self.cursor + 1)
+        } else {
+            self.cursor.checked_sub(1)
+        }
+    }
+}
+#[derive(Default, Clone, Copy, serde::Serialize, serde::Deserialize)]
+pub(super) struct Appearance {
+    pub smooth: bool,
+    pub ambient: bool,
+}
+#[derive(Default)]
+pub(super) struct Extras {
+    pub notice: Option<(u64, Instant)>,
+    pub draft: Option<PathBuf>,
+    pub resume: Option<culling::Bookmark>,
+    pub trail: Trail,
+    pub appearance: Appearance,
+    pub tint: Option<Color32>,
+    pub export: Option<(Size, output::Sharing, output::Format)>,
+    pub pending_export: Option<(Size, output::Sharing)>,
+}
+impl Extras {
+    pub(super) fn load() -> Self {
+        Self {
+            draft: collage::recovery::latest(),
+            resume: remember::load("review-position.json"),
+            appearance: remember::load("display.json").unwrap_or_default(),
+            ..Self::default()
+        }
+    }
+}
+pub(super) fn tint(pixels: &RgbaImage) -> Color32 {
+    let mut sums = [0u64; 3];
+    let mut n = 0;
+    for p in pixels.pixels().step_by((pixels.len() / 4096).max(1)) {
+        for (c, sum) in sums.iter_mut().enumerate() {
+            *sum += u64::from(p[c]) * u64::from(p[3]);
+        }
+        n += u64::from(p[3]);
+    }
+    let [r, g, b] = sums.map(|v| (v / n.max(1)) as u8);
+    Color32::from_rgb(r, g, b)
+}
+impl Viewer {
+    pub(super) fn can_travel(&self, forward: bool) -> bool {
+        !self.browse.private
+            && self.slideshow.is_none()
+            && self.tools.grid.is_none()
+            && !self.loading
+            && self.extras.trail.index(forward).is_some()
+    }
+    pub(super) fn travel(&mut self, forward: bool) {
+        if self.can_travel(forward) && !self.guard_edits(Destination::Travel(forward)) {
+            self.finish_travel(forward);
+        }
+    }
+    pub(super) fn finish_travel(&mut self, forward: bool) {
+        let t = &mut self.extras.trail;
+        let Some(index) = t.index(forward) else {
+            return;
+        };
+        let path = t.entries[index].clone();
+        t.cursor = index;
+        self.end_review();
+        if path.is_dir() || crate::archive::is_archive(&path) {
+            self.load_folder(path);
+        } else {
+            self.load_file(path, self.browse_transition, forward);
+        }
+    }
+    pub(super) fn quick_export(&mut self) {
+        if let Some((size, sharing, format)) = self.extras.export
+            && let Some(image) = self.output_image()
+        {
+            self.export_dialog(
+                image,
+                size,
+                sharing,
+                match format {
+                    output::Format::Png => "png",
+                    output::Format::Jpeg => "jpg",
+                    output::Format::WebP => "webp",
+                },
+            );
+        } else {
+            self.open_export(ExportKind::SaveAs);
+        }
+    }
+    pub(super) fn finish_recipe(&mut self, saved: Option<&PathBuf>) {
+        if let Some((size, sharing)) = self.extras.pending_export.take()
+            && let Some(format) = saved.and_then(|p| output::Format::from_path(p))
+        {
+            self.extras.export = Some((size, sharing, format));
+        }
+    }
+    pub(super) fn stage_color(&self, ctx: &egui::Context) -> Color32 {
+        let base = crate::theme::canvas(ctx);
+        if self.extras.appearance.ambient
+            && let Some(color) = self.extras.tint
+            && (self.picture.is_some() || self.transition.is_some())
+        {
+            return base.lerp_to_gamma(color, 0.16);
+        }
+        base
+    }
+}
+
+impl Viewer {
+    pub(super) fn edit_notice(&mut self, ctx: &egui::Context) {
+        use super::panel_ui::{ActionButton, Glyph};
+        let Some((request, start)) = self.extras.notice else {
+            return;
+        };
+        let life = Duration::from_secs(3);
+        if request != self.image_request
+            || self.status != "Image edit applied."
+            || self.image_dialog_open()
+            || !self.can_transform_image()
+            || !self.edit_history.can_undo()
+            || start.elapsed() >= life
+        {
+            self.extras.notice = None;
+            return;
+        }
+        ctx.request_repaint_after(life.saturating_sub(start.elapsed()));
+        egui::Area::new("edit-notice".into())
+            .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0., -80.))
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                crate::theme::floating(ctx).inner_margin(8).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(tr("Image edit applied."));
+                        if ui.add(ActionButton::new(Glyph::Undo, tr("Undo"))).clicked() {
+                            self.step_edit_history(false);
+                        }
+                    });
+                });
+            });
+    }
+}
+
+#[test]
+fn trail_discards_the_forward_branch_and_limits_memory() {
+    let mut trail = Trail::default();
+    for n in 0..300 {
+        trail.record(Path::new(&format!("{n}.png")));
+    }
+    assert_eq!(trail.entries.len(), 256);
+    assert_eq!(trail.entries[0], Path::new("44.png"));
+    trail.cursor = trail.index(false).unwrap();
+    assert_eq!(trail.index(true), Some(255));
+    trail.record(Path::new("different.png"));
+    trail.record(Path::new("different.png"));
+    assert_eq!(trail.index(true), None);
+    assert_eq!(trail.entries.len(), 256);
+}
+#[test]
+fn ambient_color_ignores_hidden_pixels() {
+    let mut img = RgbaImage::from_pixel(2, 1, image::Rgba([255, 22, 33, 0]));
+    img[(0, 0)] = image::Rgba([12, 90, 140, 180]);
+    assert_eq!(tint(&img), Color32::from_rgb(12, 90, 140));
+}

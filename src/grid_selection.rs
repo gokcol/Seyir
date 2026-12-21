@@ -52,9 +52,9 @@ impl Selection {
         ui: &egui::Ui,
         origin: Pos2,
         stride: Vec2,
-        cols: usize,
-        len: usize,
+        rows: &super::Rows<'_>,
     ) -> Option<Rect> {
+        let cols = rows.columns;
         let (pointer, pressed, down, mods, touch) = ui.input(|i| {
             (
                 i.pointer.interact_pos(),
@@ -66,10 +66,7 @@ impl Selection {
         });
         let view = ui.clip_rect().intersect(Rect::from_min_size(
             origin,
-            egui::vec2(
-                cols as f32 * stride.x - super::GAP,
-                len.div_ceil(cols) as f32 * stride.y,
-            ),
+            egui::vec2(cols as f32 * stride.x - super::GAP, rows.height()),
         ));
         let Some(point) = pointer.filter(|_| !touch && ui.is_enabled()) else {
             self.drag = None;
@@ -99,19 +96,19 @@ impl Selection {
         self.changed = true;
         let rect = Rect::from_two_pos(start, point);
         let local = rect.translate(-origin.to_vec2());
-        let row0 = (local.top() / stride.y) as usize;
-        let row1 = ((local.bottom() / stride.y) as usize + 1).min(len.div_ceil(cols));
+
         let col0 = (local.left() / stride.x) as usize;
         let col1 = ((local.right() / stride.x) as usize + 1).min(cols);
         self.indices.clone_from(&drag.base);
-        for row in row0..row1 {
+        for row in rows.visible(local.top(), local.bottom()) {
             for col in col0..col1 {
-                let i = row * cols + col;
+                let indices = rows.range(row);
+                let i = indices.start + col;
                 let cell = Rect::from_min_size(
-                    origin + egui::vec2(col as f32 * stride.x, row as f32 * stride.y),
+                    origin + egui::vec2(col as f32 * stride.x, rows.start(row)),
                     stride - Vec2::splat(super::GAP),
                 );
-                if i < len && cell.intersects(rect) {
+                if i < indices.end && cell.intersects(rect) {
                     self.indices.insert(i);
                 }
             }

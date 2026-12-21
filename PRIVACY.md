@@ -16,7 +16,7 @@ Seyir stores the paths of photos you mark as Picks in a local file named `picks`
 
 **Save local version** keeps a full-resolution PNG of the edited image in the application data folder under `local-edits`. It can contain personal content even if the source image is later deleted. The filename uses fingerprints of the source path and pixels. Named adjustment presets are stored in `presets.json`. These files persist until removed. Clearing recent images leaves saved versions and presets in place. The separate Mac previews use their own shared Seyir Preview profile.
 
-Smart Review rejections are held in memory for the session. Duplicate searches read candidate files on your device and keep results in memory. Subfolder scans run only when requested.
+When you quit with an unfinished Smart Review, Seyir can save its photo paths, position and rejections locally for you to resume. Named Picks collections store photo paths. Collage recovery saves a local draft with layout, captions and references to source photos or a saved project. Saving a project or deliberately discarding the draft clears the corresponding recovery file. Private browsing pauses review and collage recovery saves. Duplicate and similar photo searches read candidate files on your device and keep results in memory. Subfolder scans run only when requested.
 
 The history is held in the `recent-images` file. View it through **File → Recent Images** or clear it through **File → History → Clear Recent Images**. Clearing this list leaves folder positions, Picks and Favourites in place. **Private browsing** pauses recording recent images and folder positions for the current window. It ends when you turn it off or close the window. Explicit Picks and Favourites are still saved.
 

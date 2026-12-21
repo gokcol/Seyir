@@ -12,6 +12,29 @@ pub(super) struct CropSession {
     selection: CropSelection,
 }
 
+fn blur_region(image: &image::RgbaImage, x: u32, y: u32, w: u32, h: u32) -> image::RgbaImage {
+    // Work on a bounded proxy to avoid a full-resolution Gaussian kernel on large photos.
+    let mut result = image.clone();
+    let small = image::imageops::blur(&super::scaled(image, 384), 5.);
+    let ratio = egui::vec2(
+        small.width() as f32 / image.width() as f32,
+        small.height() as f32 / image.height() as f32,
+    );
+    for j in y..y + h {
+        for i in x..x + w {
+            let point = (egui::vec2(i as f32, j as f32) + egui::Vec2::splat(0.5)) * ratio
+                - egui::Vec2::splat(0.5);
+            let blurred = image::imageops::interpolate_bilinear(
+                &small,
+                point.x.clamp(0., (small.width() - 1) as f32),
+                point.y.clamp(0., (small.height() - 1) as f32),
+            )
+            .unwrap();
+            result[(i, j)] = image::Rgba([blurred[0], blurred[1], blurred[2], image[(i, j)][3]]);
+        }
+    }
+    result
+}
 type Picture = (Arc<Decoded>, egui::TextureHandle);
 
 enum EditStep {
@@ -185,16 +208,36 @@ impl Viewer {
         }
     }
 
+    pub(super) fn start_blur(&mut self, ctx: &egui::Context) {
+        self.start_crop(ctx);
+        if let Some(crop) = &mut self.crop {
+            let small = super::scaled(&crop.preview.pixels, 384);
+            if let Ok(image) = canvas::oriented_pixels(&small, crop.selection.angle()) {
+                let preview = image::imageops::blur(&image, 5.);
+                crop.selection.blur = Some(super::load_texture(ctx, "blur preview", &preview));
+            }
+        }
+    }
     pub(super) fn show_crop(&mut self, ctx: &egui::Context) {
         let confirming = self.confirming_preview();
         let Some(crop) = &mut self.crop else {
             return;
         };
         let size = [crop.preview.pixels.width(), crop.preview.pixels.height()];
+        let blur = crop.selection.blur.is_some();
         let mut action = crop.selection.show(ctx, crop.texture.id(), size);
         if confirming || matches!(action, Some(CropAction::Cancel)) {
             let (changed, bounds) = crop.selection.pending_crop(size);
-            if !self.confirm_preview_exit(ctx, "Crop Image", changed, bounds.is_some()) {
+            if !self.confirm_preview_exit(
+                ctx,
+                if blur {
+                    "Selective blur…"
+                } else {
+                    "Crop Image"
+                },
+                changed,
+                bounds.is_some(),
+            ) {
                 return;
             }
             action = bounds;
@@ -216,7 +259,11 @@ impl Viewer {
             let source = &crop.preview.pixels;
             let angle = crop.selection.angle();
             let crop_pixels = |image: &image::RgbaImage| {
-                image::imageops::crop_imm(image, x, y, width, height).to_image()
+                if blur {
+                    blur_region(image, x, y, width, height)
+                } else {
+                    image::imageops::crop_imm(image, x, y, width, height).to_image()
+                }
             };
             let pixels = if angle == 0. {
                 Ok(crop_pixels(source))
@@ -331,6 +378,7 @@ impl Viewer {
                 }
                 self.transition = None;
                 self.report(Ok("Image edit applied.".into()));
+                self.extras.notice = Some((self.image_request, std::time::Instant::now()));
                 if quit {
                     self.finish_preview_exit(ctx, true);
                 }
@@ -346,6 +394,7 @@ impl Viewer {
         action: Option<crate::chrome::EditAction>,
     ) {
         if self.canvas.angle != before {
+            self.extras.notice = None;
             self.edit_history.rotation_start.get_or_insert(before);
         }
         if action.is_some() || !ctx.input(|input| input.pointer.primary_down()) {
@@ -357,6 +406,7 @@ impl Viewer {
     }
 
     pub(super) fn step_edit_history(&mut self, redo: bool) {
+        self.extras.notice = None;
         if !self.can_transform_image() {
             return;
         }
@@ -1103,5 +1153,21 @@ mod tests {
         assert!(viewer.edit_history.can_undo());
         viewer.continue_leaving(&ctx);
         assert!(!viewer.edit_history.can_undo() && !viewer.edit_history.can_redo());
+    }
+}
+
+#[test]
+fn selective_blur_only_affects_selection_and_preserves_opacity() {
+    let img = image::RgbaImage::from_fn(300, 40, |x, y| {
+        image::Rgba([if x % 2 == 0 { 0 } else { 255 }, 0, 0, (100 + y) as u8])
+    });
+    let out = blur_region(&img, 50, 2, 60, 30);
+    for (x, y, p) in out.enumerate_pixels() {
+        if (50..110).contains(&x) && (2..32).contains(&y) {
+            assert!((80..180).contains(&p[0]));
+            assert_eq!(p[3], img[(x, y)][3]);
+        } else {
+            assert_eq!(*p, img[(x, y)]);
+        }
     }
 }

@@ -123,6 +123,7 @@ pub(super) struct Batch {
     choice: usize,
     strength: i32,
     preview: Preview,
+    pos: usize,
 }
 #[derive(Default)]
 struct Preview {
@@ -218,7 +219,30 @@ impl Batch {
         ui.weak(tr("Uses saved originals. Existing files are skipped."));
         ui.separator();
         ui.horizontal(|ui| {
-            self.preview.show(ui, &self.paths[0], self.plan.look);
+            ui.vertical(|ui| {
+                ui.set_width(90.);
+                self.preview.show(ui, &self.paths[self.pos], self.plan.look);
+                let n = self.paths.len();
+                if n > 1 {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 2.;
+                        let busy = self.preview.loading.is_some();
+                        let back = ui
+                            .add_enabled(!busy, egui::Button::new("‹"))
+                            .on_hover_text(tr("Previous image"))
+                            .clicked();
+                        ui.small(format!("{}/{}", self.pos + 1, n));
+                        let next = ui
+                            .add_enabled(!busy, egui::Button::new("›"))
+                            .on_hover_text(tr("Next image"))
+                            .clicked();
+                        if next || back {
+                            self.pos = (self.pos + if next { 1 } else { n - 1 }) % n;
+                            self.preview = Default::default();
+                        }
+                    });
+                }
+            });
             ui.vertical(|ui| {
                 ui.strong(tr("Batch filters"));
                 egui::ComboBox::from_id_salt("batch-look")
@@ -307,6 +331,7 @@ impl Viewer {
             strength: 100,
             choices: Adjustments::export_choices(),
             preview: Default::default(),
+            pos: 0,
             plan: Plan {
                 edge: 2048,
                 format: "jpg",

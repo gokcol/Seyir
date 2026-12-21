@@ -23,6 +23,7 @@ pub(super) enum Template {
     Scattered,
     Puzzle,
     Clothesline,
+    Magnets,
     PhotoStrips,
     Heart,
     Circle,
@@ -32,7 +33,7 @@ pub(super) enum Template {
     Arches,
 }
 impl Template {
-    pub(super) const ALL: [Self; 23] = [
+    pub(super) const ALL: [Self; 24] = [
         Self::Grid,
         Self::Spotlight,
         Self::Custom,
@@ -49,6 +50,7 @@ impl Template {
         Self::Galaxy,
         Self::Puzzle,
         Self::Clothesline,
+        Self::Magnets,
         Self::Scattered,
         Self::PhotoStrips,
         Self::Circle,
@@ -78,6 +80,7 @@ impl Template {
             Self::Galaxy => "Milky Way",
             Self::Puzzle => "Puzzle",
             Self::Clothesline => "Clothesline",
+            Self::Magnets => "Fridge Magnets",
             Self::Custom => "Custom",
             Self::Circle => "Circle",
             Self::Diamond => "Diamond",
@@ -86,7 +89,7 @@ impl Template {
     }
 
     pub(super) fn tilted(self) -> bool {
-        matches!(self, Self::Scattered | Self::Clothesline)
+        matches!(self, Self::Scattered | Self::Clothesline | Self::Magnets)
     }
 
     // Top and bottom corner radii in the same units as the supplied rectangle.
@@ -392,6 +395,14 @@ impl Plan {
         scene.slots = match template {
             Template::Grid => balanced(area, n, gap),
             Template::Puzzle => balanced(area, n, 0.),
+            Template::Magnets => art::fridge(
+                &mut scene.mats,
+                &mut scene.foreground,
+                area,
+                n,
+                gap,
+                self.background,
+            ),
             Template::Clothesline => {
                 art::clothesline(&mut scene.art, &mut scene.foreground, area, n, gap)
             }

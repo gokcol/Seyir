@@ -37,7 +37,8 @@ impl Tab {
             Self::Detail => v
                 .sharpness
                 .max(v.denoise)
-                .max(v.vignette)
+                .max(v.vignette.abs())
+                .max(v.grain)
                 .max(v.clarity.abs())
                 .max(v.dehaze.abs()),
         }
@@ -683,7 +684,8 @@ impl Session {
             Tab::Detail => {
                 slider(ui, "Clarity", &mut v.clarity, -100, None);
                 slider(ui, "Dehaze", &mut v.dehaze, -100, None);
-                slider(ui, "Vignette", &mut v.vignette, 0, None);
+                slider(ui, "Vignette", &mut v.vignette, -100, None);
+                slider(ui, "Film grain", &mut v.grain, 0, None);
                 slider(ui, "Sharpness", &mut v.sharpness, 0, None);
                 slider(ui, "Noise reduction", &mut v.denoise, 0, None);
                 ui.add_space(6.);

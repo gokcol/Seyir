@@ -15,13 +15,10 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const TITLE: &str = "What’s new";
 const LANGUAGES: &str = "Choose from 17 languages";
 const HIGHLIGHTS: [(Glyph, &str); 4] = [
-    (Glyph::Text, "Frame text"),
-    (
-        Glyph::Resize,
-        "Drag text to move. Drag a corner to resize or the round handle to rotate.",
-    ),
-    (Glyph::Save, "Save Collage Project…"),
-    (Glyph::Color, "Batch filters"),
+    (Glyph::Grid, "Photo Stacks"),
+    (Glyph::Picks, "Collections"),
+    (Glyph::Image, "Find similar photos"),
+    (Glyph::Collage, "Fridge Magnets"),
 ];
 
 #[derive(Default)]
