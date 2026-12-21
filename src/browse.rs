@@ -572,6 +572,7 @@ impl Viewer {
 mod tests {
     use super::*;
     use crate::{OpenQueue, i18n::Language};
+    use egui::{Key, Modifiers};
     use image::RgbaImage;
 
     fn photo(dir: &Path, name: &str, w: u32, h: u32) -> PathBuf {
@@ -579,6 +580,74 @@ mod tests {
         RgbaImage::new(w, h).save(&path).unwrap();
         path
     }
+
+    fn press(ctx: &egui::Context, v: &mut Viewer, key: Key, modifiers: Modifiers) {
+        let input = egui::RawInput {
+            modifiers,
+            events: [true, false]
+                .map(|pressed| egui::Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers,
+                })
+                .to_vec(),
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| v.shortcuts(ctx));
+    }
+
+    #[test]
+    fn vertical_arrows_follow_the_visible_file_list() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("subfolder")).unwrap();
+        let first = photo(dir.path(), "sea 2.png", 4, 3);
+        photo(dir.path(), "sea 3.png", 3, 4);
+        let last = photo(dir.path(), "sea 10.png", 4, 3);
+        v.folder = Some(dir.path().to_owned());
+        v.browser = true;
+        v.layout = crate::layout::Layout::FloatingControls;
+        v.browse.scope.filter.shape = Shape::Landscape;
+        v.entries = v
+            .browse
+            .scope
+            .scan(dir.path(), work::Sort::Name, &v.browse.picks, || false)
+            .unwrap();
+        assert!(v.entries[0].directory);
+        v.loop_browsing = false;
+        press(&ctx, &mut v, Key::ArrowDown, Modifiers::NONE);
+        assert_eq!(v.file.as_ref(), Some(&first));
+        v.focus_folder_file = false;
+        press(&ctx, &mut v, Key::ArrowDown, Modifiers::NONE);
+        assert_eq!(v.file.as_ref(), Some(&last));
+        assert!(v.focus_folder_file);
+        press(&ctx, &mut v, Key::ArrowDown, Modifiers::NONE);
+        assert_eq!(v.file.as_ref(), Some(&last));
+        press(&ctx, &mut v, Key::ArrowUp, Modifiers::NONE);
+        assert_eq!(v.file.as_ref(), Some(&first));
+        v.loop_browsing = true;
+        press(&ctx, &mut v, Key::ArrowUp, Modifiers::NONE);
+        assert_eq!(v.file.as_ref(), Some(&last));
+
+        let request = v.image_request;
+        press(&ctx, &mut v, Key::ArrowUp, Modifiers::SHIFT);
+        v.browser = false;
+        press(&ctx, &mut v, Key::ArrowUp, Modifiers::NONE);
+        v.browser = true;
+        v.favourites.showing_saved = true;
+        press(&ctx, &mut v, Key::ArrowUp, Modifiers::NONE);
+        v.favourites.showing_saved = false;
+        v.start_folder_find();
+        press(&ctx, &mut v, Key::ArrowUp, Modifiers::NONE);
+        assert_eq!(v.image_request, request);
+    }
+
     #[test]
     fn zip_is_a_read_only_gallery_and_respects_pending_edits() {
         use std::io::Write;
@@ -623,7 +692,7 @@ mod tests {
         assert_eq!(v.image_position(), Some((1, 2)));
         assert_eq!(v.file.as_deref(), Some(archive.join("A.png").as_path()));
         assert!(v.in_archive());
-        v.navigate(true);
+        press(&ctx, &mut v, Key::ArrowDown, Modifiers::NONE);
         wait(&mut v);
         assert_eq!(v.file.as_deref(), Some(archive.join("B.png").as_path()));
         v.toggle_grid();
@@ -635,7 +704,7 @@ mod tests {
         for action in super::super::files::FileAction::ALL {
             assert!(!v.can_manage_file(action));
         }
-        v.navigate(false);
+        press(&ctx, &mut v, Key::ArrowUp, Modifiers::NONE);
         assert!(v.pending_leave.is_some());
         v.cancel_leaving();
         assert_eq!(std::fs::read(&archive).unwrap(), original);
@@ -754,21 +823,8 @@ mod tests {
             }
             assert!(!v.error, "{}", v.status);
         };
-        let key = |v: &mut Viewer, k: egui::Key| {
-            let event = egui::Event::Key {
-                key: k,
-                physical_key: None,
-                pressed: true,
-                repeat: false,
-                modifiers: egui::Modifiers::NONE,
-            };
-            let _ = ctx.run(
-                egui::RawInput {
-                    events: vec![event],
-                    ..Default::default()
-                },
-                |ctx| v.shortcuts(ctx),
-            );
+        let key = |v: &mut Viewer, k: Key| {
+            press(&ctx, v, k, Modifiers::NONE);
             wait(v);
         };
         wait(&mut v);

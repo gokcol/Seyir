@@ -1999,20 +1999,45 @@ impl Viewer {
         }
     }
 
+    fn folder_list_visible(&self, ctx: &egui::Context) -> bool {
+        self.browser
+            && self.folder.is_some()
+            && (self.layout == Layout::Filmstrip || !self.favourites.showing_saved)
+            && self.tools.grid.is_none()
+            && !self.tools.review.active
+            && self.slideshow.is_none()
+            && !ctx.input(|i| i.viewport().fullscreen == Some(true))
+    }
+
     fn browse_with_arrows(&mut self, ctx: &egui::Context) {
+        if self.folder_list_visible(ctx)
+            && self.entries.last().is_some_and(|e| !e.directory)
+            && let Some(forward) = ctx.input(|i| {
+                i.events.iter().find_map(|event| match event {
+                    egui::Event::Key {
+                        key: key @ (egui::Key::ArrowUp | egui::Key::ArrowDown),
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } if modifiers.is_none() => Some(*key == egui::Key::ArrowDown),
+                    _ => None,
+                })
+            })
+        {
+            // Keep egui from also moving focus to an unrelated widget.
+            ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+            if self.current_index().is_some() {
+                self.navigate(forward);
+            } else {
+                self.browse_edge(!forward);
+            }
+            return;
+        }
         if ctx.input(|i| {
             i.modifiers.is_none()
                 && (i.key_pressed(egui::Key::Home) || i.key_pressed(egui::Key::End))
         }) {
-            let last = ctx.input(|i| i.key_pressed(egui::Key::End));
-            let mut images = self.entries.iter().filter(|e| !e.directory);
-            if let Some(e) = if last {
-                images.next_back()
-            } else {
-                images.next()
-            } {
-                self.navigate_to(e.path.clone(), last);
-            }
+            self.browse_edge(ctx.input(|i| i.key_pressed(egui::Key::End)));
         } else if ctx.input(|input| {
             input.key_pressed(egui::Key::ArrowLeft)
                 || input.pointer.button_pressed(egui::PointerButton::Extra1)
@@ -2023,6 +2048,17 @@ impl Viewer {
                 || input.pointer.button_pressed(egui::PointerButton::Extra2)
         }) {
             self.navigate(true);
+        }
+    }
+
+    fn browse_edge(&mut self, last: bool) {
+        let mut images = self.entries.iter().filter(|e| !e.directory);
+        if let Some(e) = if last {
+            images.next_back()
+        } else {
+            images.next()
+        } {
+            self.navigate_to(e.path.clone(), last);
         }
     }
 
@@ -2045,6 +2081,11 @@ impl Viewer {
     fn show_shortcuts(&mut self, ctx: &egui::Context) {
         let mac = cfg!(target_os = "macos");
         let command = if mac { "⌘" } else { "Ctrl+" };
+        let arrows = if self.folder_list_visible(ctx) {
+            "← / →    ↑ / ↓"
+        } else {
+            "← / →"
+        };
         let response = egui::Modal::new("shortcuts".into())
             .frame(crate::theme::floating(ctx).inner_margin(16))
             .show(ctx, |ui| {
@@ -2081,7 +2122,7 @@ impl Viewer {
                             &[
                                 ("Open image", "Cmd+O"),
                                 ("Find in this folder", "Cmd+F"),
-                                ("Previous / next", "← / →"),
+                                ("Previous / next", arrows),
                                 ("Toggle filmstrip", "T"),
                                 ("Pick", "P"),
                                 ("Quick Grid", "G"),
