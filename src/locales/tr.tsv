@@ -372,11 +372,16 @@ Reject	Ele
 Undo Review	İncelemeyi Geri Al
 Before & After	Önce ve Sonra
 Retry	Tekrar Dene
-Local edits	Yerel düzenlemeler
-Save local version	Yerel sürümü kaydet
-Restore local version	Yerel sürümü geri yükle
-No local version	Yerel sürüm yok
-Local version saved	Yerel sürüm kaydedildi
+Saved Edit	Kayıtlı düzenleme
+Save Edited Version	Düzenlenmiş sürümü kaydet
+Restore Edited Version	Düzenlenmiş sürümü geri yükle
+Delete Saved Version	Kayıtlı sürümü sil
+No saved edit	Kayıtlı düzenleme yok
+Edited version saved	Düzenlenmiş sürüm kaydedildi
+Saved edit deleted	Kayıtlı düzenleme silindi
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	Kayıtlı düzenleme kalıcı olarak silinecek. Özgün dosya ve ekrandaki görüntü değişmeyecek.
+The saved edit changed. Try again.	Kayıtlı düzenleme değişti. Tekrar deneyin.
+Could not delete saved edit	Kayıtlı düzenleme silinemedi
 My presets	Önayarlarım
 Preset name	Önayar adı
 Save preset	Önayarı kaydet
@@ -481,7 +486,7 @@ Create collages with 2–64 photos	2–64 fotoğrafla kolaj oluşturun
 Crop to 4:5 or 9:16	4:5 veya 9:16 oranında kırpın
 Open Picks	Seçilenleri aç
 No Picks yet	Henüz fotoğraf seçilmedi
-Paste image	Görüntü yapıştır
+From Clipboard	Panodan
 Clipboard image	Panodaki görüntü
 No image on the clipboard	Panoda görüntü yok
 Select	Seç
@@ -572,7 +577,15 @@ Forward	İleri
 Image-tinted background	Fotoğrafa uyumlu arka plan
 Smooth motion	Yumuşak geçişler
 Quick export…	Hızlı dışa aktar…
-Selective blur…	Seçili alanı bulanıklaştır…
+Edit Area	Alanı düzenle
+Blur && Pixelate…	Bulanıklaştır ve pikselleştir…
+Blur	Bulanıklaştır
+Pixelate	Pikselleştir
+Shadows && Highlights…	Gölgeler ve aydınlık alanlar…
+Shadows & Highlights	Gölgeler ve aydınlık alanlar
+Paste Image	Görüntü yapıştır
+Opacity	Opaklık
+Drag to move. Drag a corner to resize.	Taşımak için sürükleyin. Boyutunu değiştirmek için bir köşeyi sürükleyin.
 Draw horizon	Ufuk çizgisi çiz
 Film grain	Film greni
 Find similar photos	Benzer fotoğrafları bul

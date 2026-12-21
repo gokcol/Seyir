@@ -372,11 +372,16 @@ Reject	Scarta
 Undo Review	Annulla revisione
 Before & After	Prima e dopo
 Retry	Riprova
-Local edits	Modifiche locali
-Save local version	Salva versione locale
-Restore local version	Ripristina versione locale
-No local version	Nessuna versione locale
-Local version saved	Versione locale salvata
+Saved Edit	Modifica salvata
+Save Edited Version	Salva versione modificata
+Restore Edited Version	Ripristina versione modificata
+Delete Saved Version	Elimina versione salvata
+No saved edit	Nessuna modifica salvata
+Edited version saved	Versione modificata salvata
+Saved edit deleted	Modifica salvata eliminata
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	La modifica salvata verrà eliminata definitivamente. Il file originale e l’immagine sullo schermo rimarranno invariati.
+The saved edit changed. Try again.	La modifica salvata è cambiata. Riprova.
+Could not delete saved edit	Impossibile eliminare la modifica salvata
 My presets	I miei preset
 Preset name	Nome preset
 Save preset	Salva preset
@@ -481,7 +486,7 @@ Create collages with 2–64 photos	Crea collage con 2–64 foto
 Crop to 4:5 or 9:16	Ritaglia in 4:5 o 9:16
 Open Picks	Apri preferite
 No Picks yet	Nessuna foto preferita
-Paste image	Incolla immagine
+From Clipboard	Dagli appunti
 Clipboard image	Immagine dagli appunti
 No image on the clipboard	Nessuna immagine negli appunti
 Select	Seleziona
@@ -572,7 +577,15 @@ Forward	Avanti
 Image-tinted background	Sfondo nei colori della foto
 Smooth motion	Transizioni fluide
 Quick export…	Esportazione rapida…
-Selective blur…	Sfocatura selettiva…
+Edit Area	Modifica area
+Blur && Pixelate…	Sfocatura e mosaico…
+Blur	Sfoca
+Pixelate	Mosaico
+Shadows && Highlights…	Ombre e luci…
+Shadows & Highlights	Ombre e luci
+Paste Image	Incolla immagine
+Opacity	Opacità
+Drag to move. Drag a corner to resize.	Trascina per spostare. Trascina un angolo per ridimensionare.
 Draw horizon	Traccia orizzonte
 Film grain	Grana pellicola
 Find similar photos	Trova foto simili

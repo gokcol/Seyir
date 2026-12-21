@@ -38,6 +38,8 @@ enum Command {
     CopyResized,
     Crop,
     Blur,
+    LocalLight,
+    PasteArea,
     Resize,
     LightColor,
     Rotate(f32),
@@ -73,6 +75,7 @@ impl Command {
             return true;
         }
         v.native_commands_available()
+            || (matches!(self, Self::PasteImage) && v.can_paste_into_area())
     }
 
     fn label(self, viewer: &Viewer, ctx: &egui::Context) -> &'static str {
@@ -112,7 +115,9 @@ impl Command {
             }
             Self::Open(target) => target.label(),
             Self::Recover => "Recover collage",
-            Self::PasteImage => "Paste image",
+            Self::PasteImage if viewer.region_editor_open() => "Paste Image",
+            Self::PasteImage => "From Clipboard",
+            Self::PasteArea => "Paste Image",
             Self::Save => "Save Image",
             Self::SaveAs => "Save As…",
             Self::Print => "Print…",
@@ -121,7 +126,8 @@ impl Command {
             Self::Redo => "Redo",
             Self::Copy => "Copy Image",
             Self::CopyResized => "Copy Resized…",
-            Self::Blur => "Selective blur…",
+            Self::Blur => "Blur && Pixelate…",
+            Self::LocalLight => "Shadows && Highlights…",
             Self::Crop => "Crop…",
             Self::Resize => "Resize Image…",
             Self::LightColor => "Light && Color…",
@@ -217,7 +223,8 @@ impl Command {
             Self::ClearRecent => !v.recents.paths().is_empty(),
             Self::Private => true,
             Self::Save => v.can_save_image() || v.pasted(),
-            Self::PasteImage => !editing_text && v.can_paste(),
+            Self::PasteImage => !editing_text && (v.can_paste() || v.can_paste_into_area()),
+            Self::PasteArea => !editing_text && v.can_transform_image() && !v.copying,
             Self::SaveAs => picture && !v.saving_image,
             Self::Print => picture && !v.printing,
             Self::Manage(action) => v.can_manage_file(action),
@@ -226,6 +233,7 @@ impl Command {
             Self::Copy | Self::CopyResized => !editing_text && picture && !v.copying,
             Self::Revert => v.can_transform_image() && v.image_edit_tools().can_revert,
             Self::Blur
+            | Self::LocalLight
             | Self::Crop
             | Self::Resize
             | Self::LightColor
@@ -278,6 +286,8 @@ impl Command {
             Self::CopyResized => v.open_export(ExportKind::Copy),
             Self::Crop => v.apply_image_edit(ctx, EditAction::Crop),
             Self::Blur => v.apply_image_edit(ctx, EditAction::Blur),
+            Self::LocalLight => v.apply_image_edit(ctx, EditAction::LocalLight),
+            Self::PasteArea => v.apply_image_edit(ctx, EditAction::PasteArea),
             Self::Resize => v.apply_image_edit(ctx, EditAction::Resize),
             Self::LightColor => v.apply_image_edit(ctx, EditAction::LightColor),
             Self::Flip(true) => v.apply_image_edit(ctx, EditAction::FlipHorizontal),
@@ -327,12 +337,48 @@ struct Entry {
     enabled: bool,
 }
 
+// Keep stable command IDs while attaching only the relevant items to File.
+struct SavedEditMenu {
+    file: Submenu,
+    position: usize,
+    menu: Submenu,
+    items: [(MenuItem, bool); 3],
+    attached: bool,
+}
+
+impl SavedEditMenu {
+    fn sync(&mut self, v: &Viewer) -> muda::Result<()> {
+        let mut position = 0;
+        for ((item, shown), action) in self.items.iter_mut().zip(v.saved_edit_actions()) {
+            if *shown != action.is_some() {
+                if *shown {
+                    self.menu.remove(item)?;
+                } else {
+                    self.menu.insert(item, position)?;
+                }
+                *shown = action.is_some();
+            }
+            position += usize::from(*shown);
+        }
+        if self.attached != (position > 0) {
+            if self.attached {
+                self.file.remove(&self.menu)?;
+            } else {
+                self.file.insert(&self.menu, self.position)?;
+            }
+            self.attached = position > 0;
+        }
+        Ok(())
+    }
+}
+
 pub(super) struct MenuBar {
     root: Menu,
     system_titles: Vec<(SystemItem, &'static str)>,
     titles: Vec<(Submenu, &'static str)>,
     language: crate::i18n::Language,
     entries: Vec<Entry>,
+    saved_edit: Option<SavedEditMenu>,
     recent_menu: Submenu,
     recent_paths: Vec<PathBuf>,
     recent_items: Vec<(MenuItem, PathBuf)>,
@@ -343,6 +389,18 @@ pub(super) struct MenuBar {
 }
 
 impl MenuBar {
+    fn register(&mut self, command: Command, v: &Viewer, ctx: &egui::Context) -> MenuItem {
+        let label = command.label(v, ctx);
+        let item = MenuItem::new(label, false, command.shortcut());
+        self.entries.push(Entry {
+            item: item.clone(),
+            command,
+            label,
+            enabled: false,
+        });
+        item
+    }
+
     fn add(
         &mut self,
         menu: &Submenu,
@@ -351,15 +409,7 @@ impl MenuBar {
         ctx: &egui::Context,
     ) -> muda::Result<()> {
         for &command in commands {
-            let label = command.label(v, ctx);
-            let item = MenuItem::new(label, false, command.shortcut());
-            menu.append(&item)?;
-            self.entries.push(Entry {
-                item,
-                command,
-                label,
-                enabled: false,
-            });
+            menu.append(&self.register(command, v, ctx))?;
         }
         Ok(())
     }
@@ -397,6 +447,7 @@ impl MenuBar {
         let file = self.submenu("&File");
         let open = self.submenu("Open");
         self.add(&open, &OpenTarget::ALL.map(Open), v, ctx)?;
+        self.add(&open, &[PasteImage], v, ctx)?;
         open.append_items(&[&separator(), &self.recent_menu])?;
         file.append(&open)?;
         self.add(&file, &[Recover], v, ctx)?;
@@ -411,9 +462,14 @@ impl MenuBar {
         file.append(&history)?;
         file.append(&separator())?;
         self.add(&file, &[Save, SaveAs, QuickExport, Batch], v, ctx)?;
-        let local = self.submenu("Local edits");
-        self.add(&local, &super::view_tools::Tool::LOCAL.map(Tool), v, ctx)?;
-        file.append(&local)?;
+        self.saved_edit = Some(SavedEditMenu {
+            file: file.clone(),
+            position: file.items().len(),
+            menu: self.submenu("Saved Edit"),
+            items: super::view_tools::Tool::LOCAL
+                .map(|tool| (self.register(Tool(tool), v, ctx), false)),
+            attached: false,
+        });
         file.append(&separator())?;
         self.add(&file, &super::view_tools::Tool::FILE.map(Tool), v, ctx)?;
         self.add(&file, &FileAction::ALL.map(Manage), v, ctx)?;
@@ -427,13 +483,15 @@ impl MenuBar {
         let edit = self.submenu("&Edit");
         self.add(&edit, &[Undo, Redo], v, ctx)?;
         edit.append(&separator())?;
-        self.add(&edit, &[Copy, CopyResized, PasteImage], v, ctx)?;
+        self.add(&edit, &[Copy, CopyResized], v, ctx)?;
         edit.append(&separator())?;
+        self.add(&edit, &[Crop], v, ctx)?;
+        let area = self.submenu("Edit Area");
+        self.add(&area, &[Blur, LocalLight, PasteArea], v, ctx)?;
+        edit.append(&area)?;
         self.add(
             &edit,
             &[
-                Crop,
-                Blur,
                 Resize,
                 LightColor,
                 Rotate(-90.),
@@ -545,6 +603,7 @@ impl Viewer {
             system_titles: Vec::new(),
             language: crate::i18n::current(),
             entries: Vec::new(),
+            saved_edit: None,
             recent_menu: Submenu::new(crate::i18n::native("Recent Images"), false),
             recent_paths: Vec::new(),
             recent_items: Vec::new(),
@@ -605,6 +664,9 @@ impl Viewer {
                 entry.item.set_enabled(enabled);
                 entry.enabled = enabled;
             }
+        }
+        if let Some(saved_edit) = &mut menu.saved_edit {
+            let _ = saved_edit.sync(self);
         }
         menu.sync_recents(self, available);
         #[cfg(windows)]
@@ -762,6 +824,11 @@ mod tests {
             &eframe::CreationContext::_new_kittest(ctx.clone()),
             OpenQueue::default(),
         );
+        assert_eq!(Command::PasteImage.label(&v, &ctx), "From Clipboard");
+        assert_eq!(
+            Command::PasteImage.shortcut(),
+            Some(Accelerator::new(CMD_OR_CTRL, Code::KeyV))
+        );
         assert!(Command::PasteImage.enabled(&v, &ctx, false));
         assert!(!Command::PasteImage.enabled(&v, &ctx, true));
         v.settings_open = true;
@@ -770,6 +837,32 @@ mod tests {
         v.toggle_grid();
         assert!(!Command::PasteImage.enabled(&v, &ctx, false));
         assert!(!Command::PasteImage.available(&v));
+    }
+
+    #[test]
+    fn native_paste_targets_edit_area_only_when_the_preview_can_accept_an_image() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        let pixels = image::RgbaImage::new(12, 6);
+        let texture = super::super::load_texture(&ctx, "test", &pixels);
+        v.picture = Some((
+            Arc::new(Decoded {
+                pixels,
+                format: "PNG".into(),
+            }),
+            texture,
+        ));
+        Command::Blur.run(&mut v, &ctx);
+        assert_eq!(Command::PasteImage.label(&v, &ctx), "Paste Image");
+        assert!(Command::PasteImage.available(&v) && Command::PasteImage.enabled(&v, &ctx, false));
+        assert!(!Command::PasteImage.enabled(&v, &ctx, true));
+        v.preview_exit = Some(super::super::PreviewExit::Confirm { quit: false });
+        assert!(!Command::PasteImage.available(&v));
+        v.finish_preview_exit(&ctx, false);
+        assert_eq!(Command::PasteImage.label(&v, &ctx), "From Clipboard");
     }
 
     #[test]

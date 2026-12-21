@@ -372,11 +372,16 @@ Reject	Descartar
 Undo Review	Deshacer revisión
 Before & After	Antes y después
 Retry	Reintentar
-Local edits	Ediciones locales
-Save local version	Guardar versión local
-Restore local version	Restaurar versión local
-No local version	Sin versión local
-Local version saved	Versión local guardada
+Saved Edit	Edición guardada
+Save Edited Version	Guardar versión editada
+Restore Edited Version	Restaurar versión editada
+Delete Saved Version	Eliminar versión guardada
+No saved edit	No hay ninguna edición guardada
+Edited version saved	Versión editada guardada
+Saved edit deleted	Edición guardada eliminada
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	Se eliminará definitivamente la edición guardada. El archivo original y la imagen en pantalla permanecerán sin cambios.
+The saved edit changed. Try again.	La edición guardada ha cambiado. Vuelve a intentarlo.
+Could not delete saved edit	No se pudo eliminar la edición guardada
 My presets	Mis ajustes
 Preset name	Nombre del ajuste
 Save preset	Guardar ajuste
@@ -481,7 +486,7 @@ Create collages with 2–64 photos	Crea collages con 2 a 64 fotos
 Crop to 4:5 or 9:16	Recorta a 4:5 o 9:16
 Open Picks	Abrir selección
 No Picks yet	Aún no hay fotos seleccionadas
-Paste image	Pegar imagen
+From Clipboard	Desde el portapapeles
 Clipboard image	Imagen del portapapeles
 No image on the clipboard	No hay imágenes en el portapapeles
 Select	Seleccionar
@@ -572,7 +577,15 @@ Forward	Adelante
 Image-tinted background	Fondo con tonos de la imagen
 Smooth motion	Transiciones suaves
 Quick export…	Exportación rápida…
-Selective blur…	Desenfoque selectivo…
+Edit Area	Editar área
+Blur && Pixelate…	Desenfocar y pixelar…
+Blur	Desenfocar
+Pixelate	Pixelar
+Shadows && Highlights…	Sombras y luces…
+Shadows & Highlights	Sombras y luces
+Paste Image	Pegar imagen
+Opacity	Opacidad
+Drag to move. Drag a corner to resize.	Arrastra para mover. Arrastra una esquina para cambiar el tamaño.
 Draw horizon	Trazar horizonte
 Film grain	Grano de película
 Find similar photos	Buscar fotos similares

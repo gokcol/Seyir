@@ -372,11 +372,16 @@ Reject	Отклонить
 Undo Review	Отменить оценку
 Before & After	До и после
 Retry	Повторить
-Local edits	Локальные правки
-Save local version	Сохранить локальную версию
-Restore local version	Восстановить локальную версию
-No local version	Нет локальной версии
-Local version saved	Локальная версия сохранена
+Saved Edit	Сохранённая правка
+Save Edited Version	Сохранить изменённую версию
+Restore Edited Version	Восстановить изменённую версию
+Delete Saved Version	Удалить сохранённую версию
+No saved edit	Нет сохранённой правки
+Edited version saved	Изменённая версия сохранена
+Saved edit deleted	Сохранённая правка удалена
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	Сохранённая правка будет удалена безвозвратно. Исходный файл и изображение на экране останутся без изменений.
+The saved edit changed. Try again.	Сохранённая правка изменилась. Повторите попытку.
+Could not delete saved edit	Не удалось удалить сохранённую правку
 My presets	Мои настройки
 Preset name	Имя настройки
 Save preset	Сохранить настройку
@@ -481,7 +486,7 @@ Create collages with 2–64 photos	Создавайте коллажи из 2–
 Crop to 4:5 or 9:16	Кадрирование в формате 4:5 или 9:16
 Open Picks	Открыть отобранные
 No Picks yet	Пока нет отобранных фото
-Paste image	Вставить изображение
+From Clipboard	Из буфера обмена
 Clipboard image	Изображение из буфера обмена
 No image on the clipboard	В буфере обмена нет изображения
 Select	Выбрать
@@ -572,7 +577,15 @@ Forward	Вперёд
 Image-tinted background	Фон в тонах снимка
 Smooth motion	Плавные переходы
 Quick export…	Быстрый экспорт…
-Selective blur…	Выборочное размытие…
+Edit Area	Изменить область
+Blur && Pixelate…	Размытие и пикселизация…
+Blur	Размытие
+Pixelate	Пикселизация
+Shadows && Highlights…	Тени и света…
+Shadows & Highlights	Тени и света
+Paste Image	Вставить изображение
+Opacity	Непрозрачность
+Drag to move. Drag a corner to resize.	Перетащите область, чтобы переместить её. Потяните за угол, чтобы изменить размер.
 Draw horizon	Провести горизонт
 Film grain	Зерно плёнки
 Find similar photos	Найти похожие фото

@@ -41,7 +41,19 @@ pub(super) struct Adjustments {
     split_tone: i32,
 }
 
-fn luminance([r, g, b]: [f32; 3]) -> f32 {
+// Both whole-image and selected-area adjustments taper to zero at black,
+// middle grey and white.
+pub(super) fn shadow_highlight_shift(tone: f32, shadows: i32, highlights: i32) -> f32 {
+    let (strength, center) = if tone < 0.5 {
+        (shadows, 0.25)
+    } else {
+        (highlights, 0.75)
+    };
+    let distance = 4. * (tone - center);
+    strength as f32 * 0.30 * (1. - distance * distance)
+}
+
+pub(super) fn luminance([r, g, b]: [f32; 3]) -> f32 {
     0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
@@ -319,15 +331,8 @@ impl Adjustments {
                 rgb
             };
             let luma = luminance(rgb);
-            // Taper each adjustment to zero at black, middle grey, and white.
             let tone = luma.clamp(0., 255.) / 255.;
-            let (strength, center) = if tone < 0.5 {
-                (self.shadows, 0.25)
-            } else {
-                (self.highlights, 0.75)
-            };
-            let distance = 4. * (tone - center);
-            let mut shift = strength as f32 * 0.30 * (1. - distance * distance);
+            let mut shift = shadow_highlight_shift(tone, self.shadows, self.highlights);
             // End-point controls retain influence at pure black and white,
             // where Shadows and Highlights taper to zero.
             let endpoint = (2. * tone - 1.).abs().powi(3);

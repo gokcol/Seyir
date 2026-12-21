@@ -372,11 +372,16 @@ Reject	Rejeter
 Undo Review	Annuler le tri
 Before & After	Avant et après
 Retry	Réessayer
-Local edits	Retouches locales
-Save local version	Enregistrer en local
-Restore local version	Restaurer la version locale
-No local version	Aucune version locale
-Local version saved	Version locale enregistrée
+Saved Edit	Retouche enregistrée
+Save Edited Version	Enregistrer la version retouchée
+Restore Edited Version	Restaurer la version retouchée
+Delete Saved Version	Supprimer la version enregistrée
+No saved edit	Aucune retouche enregistrée
+Edited version saved	Version retouchée enregistrée
+Saved edit deleted	Retouche enregistrée supprimée
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	La retouche enregistrée sera définitivement supprimée. Le fichier d’origine et l’image à l’écran resteront inchangés.
+The saved edit changed. Try again.	La retouche enregistrée a changé. Réessayez.
+Could not delete saved edit	Impossible de supprimer la retouche enregistrée
 My presets	Mes préréglages
 Preset name	Nom du préréglage
 Save preset	Enregistrer le préréglage
@@ -481,7 +486,7 @@ Create collages with 2–64 photos	Créez des collages de 2 à 64 photos
 Crop to 4:5 or 9:16	Recadrez en 4:5 ou 9:16
 Open Picks	Ouvrir la sélection
 No Picks yet	Aucune photo retenue
-Paste image	Coller une image
+From Clipboard	Depuis le presse-papiers
 Clipboard image	Image du presse-papiers
 No image on the clipboard	Aucune image dans le presse-papiers
 Select	Sélectionner
@@ -572,7 +577,15 @@ Forward	Suivant
 Image-tinted background	Fond teinté selon l’image
 Smooth motion	Transitions douces
 Quick export…	Export rapide…
-Selective blur…	Flou sélectif…
+Edit Area	Modifier une zone
+Blur && Pixelate…	Flou et pixellisation…
+Blur	Flou
+Pixelate	Pixelliser
+Shadows && Highlights…	Ombres et hautes lumières…
+Shadows & Highlights	Ombres et hautes lumières
+Paste Image	Coller une image
+Opacity	Opacité
+Drag to move. Drag a corner to resize.	Faites glisser pour déplacer la zone ou tirez un coin pour la redimensionner.
 Draw horizon	Tracer l’horizon
 Film grain	Grain argentique
 Find similar photos	Rechercher des photos similaires

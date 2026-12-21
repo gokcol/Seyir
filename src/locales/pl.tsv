@@ -372,11 +372,16 @@ Reject	Odrzuć
 Undo Review	Cofnij ocenę
 Before & After	Przed i po
 Retry	Ponów
-Local edits	Edycje lokalne
-Save local version	Zapisz wersję lokalną
-Restore local version	Przywróć wersję lokalną
-No local version	Brak wersji lokalnej
-Local version saved	Zapisano lokalnie
+Saved Edit	Zapisana edycja
+Save Edited Version	Zapisz edytowaną wersję
+Restore Edited Version	Przywróć edytowaną wersję
+Delete Saved Version	Usuń zapisaną wersję
+No saved edit	Brak zapisanej edycji
+Edited version saved	Zapisano edytowaną wersję
+Saved edit deleted	Usunięto zapisaną edycję
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	Zapisana edycja zostanie trwale usunięta. Oryginalny plik i obraz na ekranie pozostaną bez zmian.
+The saved edit changed. Try again.	Zapisana edycja uległa zmianie. Spróbuj ponownie.
+Could not delete saved edit	Nie udało się usunąć zapisanej edycji
 My presets	Moje ustawienia
 Preset name	Nazwa ustawienia
 Save preset	Zapisz ustawienie
@@ -481,7 +486,7 @@ Create collages with 2–64 photos	Twórz kolaże z 2–64 zdjęć
 Crop to 4:5 or 9:16	Kadruj do proporcji 4:5 lub 9:16
 Open Picks	Otwórz wybrane
 No Picks yet	Nie wybrano jeszcze zdjęć
-Paste image	Wklej obraz
+From Clipboard	Ze schowka
 Clipboard image	Obraz ze schowka
 No image on the clipboard	W schowku nie ma obrazu
 Select	Zaznacz
@@ -572,7 +577,15 @@ Forward	Dalej
 Image-tinted background	Tło w kolorach zdjęcia
 Smooth motion	Płynne przejścia
 Quick export…	Szybki eksport…
-Selective blur…	Rozmyj obszar…
+Edit Area	Edytuj obszar
+Blur && Pixelate…	Rozmycie i pikselizacja…
+Blur	Rozmycie
+Pixelate	Pikselizacja
+Shadows && Highlights…	Cienie i światła…
+Shadows & Highlights	Cienie i światła
+Paste Image	Wklej obraz
+Opacity	Krycie
+Drag to move. Drag a corner to resize.	Przeciągnij, aby przesunąć. Przeciągnij róg, aby zmienić rozmiar.
 Draw horizon	Narysuj horyzont
 Film grain	Ziarno filmu
 Find similar photos	Znajdź podobne zdjęcia

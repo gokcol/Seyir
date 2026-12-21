@@ -372,11 +372,16 @@ Reject	Ablehnen
 Undo Review	Bewertung zurücknehmen
 Before & After	Vorher und nachher
 Retry	Erneut versuchen
-Local edits	Lokale Änderungen
-Save local version	Lokal speichern
-Restore local version	Lokale Version laden
-No local version	Keine lokale Version
-Local version saved	Lokal gespeichert
+Saved Edit	Gespeicherte Bearbeitung
+Save Edited Version	Bearbeitete Version speichern
+Restore Edited Version	Bearbeitete Version wiederherstellen
+Delete Saved Version	Gespeicherte Version löschen
+No saved edit	Keine gespeicherte Bearbeitung
+Edited version saved	Bearbeitete Version gespeichert
+Saved edit deleted	Gespeicherte Bearbeitung gelöscht
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	Die gespeicherte Bearbeitung wird endgültig gelöscht. Die Originaldatei und das angezeigte Bild bleiben unverändert.
+The saved edit changed. Try again.	Die gespeicherte Bearbeitung wurde geändert. Versuche es erneut.
+Could not delete saved edit	Gespeicherte Bearbeitung konnte nicht gelöscht werden
 My presets	Meine Vorgaben
 Preset name	Name der Vorgabe
 Save preset	Vorgabe speichern
@@ -481,7 +486,7 @@ Create collages with 2–64 photos	Collagen aus 2–64 Fotos erstellen
 Crop to 4:5 or 9:16	Auf 4:5 oder 9:16 zuschneiden
 Open Picks	Auswahl öffnen
 No Picks yet	Noch keine Fotos markiert
-Paste image	Bild einfügen
+From Clipboard	Aus der Zwischenablage
 Clipboard image	Bild aus der Zwischenablage
 No image on the clipboard	Kein Bild in der Zwischenablage
 Select	Auswählen
@@ -572,7 +577,15 @@ Forward	Vorwärts
 Image-tinted background	Hintergrund in Bildfarben
 Smooth motion	Sanfte Übergänge
 Quick export…	Schnellexport…
-Selective blur…	Bereich weichzeichnen…
+Edit Area	Bereich bearbeiten
+Blur && Pixelate…	Weichzeichnen und Verpixeln…
+Blur	Weichzeichnen
+Pixelate	Verpixeln
+Shadows && Highlights…	Tiefen und Lichter…
+Shadows & Highlights	Tiefen und Lichter
+Paste Image	Bild einfügen
+Opacity	Deckkraft
+Drag to move. Drag a corner to resize.	Zum Verschieben ziehen. Zum Anpassen der Größe an einer Ecke ziehen.
 Draw horizon	Horizont zeichnen
 Film grain	Filmkorn
 Find similar photos	Ähnliche Fotos suchen

@@ -372,11 +372,16 @@ Reject	คัดออก
 Undo Review	เลิกทำการคัดภาพ
 Before & After	ก่อนและหลัง
 Retry	ลองอีกครั้ง
-Local edits	การแก้ไขในเครื่อง
-Save local version	บันทึกเวอร์ชันในเครื่อง
-Restore local version	คืนค่าเวอร์ชันในเครื่อง
-No local version	ไม่มีเวอร์ชันในเครื่อง
-Local version saved	บันทึกเวอร์ชันในเครื่องแล้ว
+Saved Edit	การแก้ไขที่บันทึกไว้
+Save Edited Version	บันทึกเวอร์ชันที่แก้ไข
+Restore Edited Version	กู้คืนเวอร์ชันที่แก้ไข
+Delete Saved Version	ลบเวอร์ชันที่บันทึกไว้
+No saved edit	ไม่มีการแก้ไขที่บันทึกไว้
+Edited version saved	บันทึกเวอร์ชันที่แก้ไขแล้ว
+Saved edit deleted	ลบการแก้ไขที่บันทึกไว้แล้ว
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	การแก้ไขที่บันทึกไว้จะถูกลบอย่างถาวร ไฟล์ต้นฉบับและภาพบนหน้าจอจะไม่เปลี่ยนแปลง
+The saved edit changed. Try again.	การแก้ไขที่บันทึกไว้มีการเปลี่ยนแปลง โปรดลองอีกครั้ง
+Could not delete saved edit	ไม่สามารถลบการแก้ไขที่บันทึกไว้ได้
 My presets	ค่าปรับแต่งของฉัน
 Preset name	ชื่อค่าปรับแต่ง
 Save preset	บันทึกค่าปรับแต่ง
@@ -481,7 +486,7 @@ Create collages with 2–64 photos	สร้างภาพตัดปะจา
 Crop to 4:5 or 9:16	ครอบตัดเป็น 4:5 หรือ 9:16
 Open Picks	เปิดรูปที่เลือก
 No Picks yet	ยังไม่มีรูปที่เลือก
-Paste image	วางรูปภาพ
+From Clipboard	จากคลิปบอร์ด
 Clipboard image	รูปภาพจากคลิปบอร์ด
 No image on the clipboard	ไม่มีรูปภาพในคลิปบอร์ด
 Select	เลือก
@@ -572,7 +577,15 @@ Forward	ไปข้างหน้า
 Image-tinted background	พื้นหลังตามโทนภาพ
 Smooth motion	การเปลี่ยนภาพที่นุ่มนวล
 Quick export…	ส่งออกด่วน…
-Selective blur…	เบลอเฉพาะส่วน…
+Edit Area	แก้ไขพื้นที่
+Blur && Pixelate…	เบลอและทำเป็นพิกเซล…
+Blur	เบลอ
+Pixelate	ทำเป็นพิกเซล
+Shadows && Highlights…	เงาและไฮไลต์…
+Shadows & Highlights	เงาและไฮไลต์
+Paste Image	วางรูปภาพ
+Opacity	ความทึบ
+Drag to move. Drag a corner to resize.	ลากเพื่อย้าย ลากมุมเพื่อปรับขนาด
 Draw horizon	ลากเส้นขอบฟ้า
 Film grain	เกรนฟิล์ม
 Find similar photos	ค้นหารูปที่คล้ายกัน

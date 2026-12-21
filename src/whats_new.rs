@@ -15,10 +15,10 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const TITLE: &str = "What’s new";
 const LANGUAGES: &str = "Choose from 17 languages";
 const HIGHLIGHTS: [(Glyph, &str); 4] = [
-    (Glyph::Image, "File → Open → Recent Images"),
-    (Glyph::Collage, "File → Collage → Create Collage…"),
-    (Glyph::Grid, "Right-click → Collage"),
-    (Glyph::Folder, "Folder tools in the sort menu"),
+    (Glyph::Blur, "Blur & Pixelate…"),
+    (Glyph::Light, "Shadows & Highlights"),
+    (Glyph::Paste, "Paste Image"),
+    (Glyph::Save, "Saved Edit"),
 ];
 
 #[derive(Default)]

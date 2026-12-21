@@ -372,11 +372,16 @@ Reject	Loại
 Undo Review	Hoàn tác duyệt
 Before & After	Trước và sau
 Retry	Thử lại
-Local edits	Chỉnh sửa cục bộ
-Save local version	Lưu bản cục bộ
-Restore local version	Khôi phục bản cục bộ
-No local version	Không có bản cục bộ
-Local version saved	Đã lưu bản cục bộ
+Saved Edit	Bản chỉnh sửa đã lưu
+Save Edited Version	Lưu bản đã chỉnh sửa
+Restore Edited Version	Khôi phục bản đã chỉnh sửa
+Delete Saved Version	Xóa phiên bản đã lưu
+No saved edit	Không có bản chỉnh sửa đã lưu
+Edited version saved	Đã lưu bản chỉnh sửa
+Saved edit deleted	Đã xóa bản chỉnh sửa đã lưu
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	Bản chỉnh sửa đã lưu sẽ bị xóa vĩnh viễn. Tệp gốc và ảnh trên màn hình sẽ giữ nguyên.
+The saved edit changed. Try again.	Bản chỉnh sửa đã lưu đã thay đổi. Hãy thử lại.
+Could not delete saved edit	Không thể xóa bản chỉnh sửa đã lưu
 My presets	Thiết lập của tôi
 Preset name	Tên thiết lập
 Save preset	Lưu thiết lập
@@ -481,7 +486,7 @@ Create collages with 2–64 photos	Ghép từ 2 đến 64 ảnh
 Crop to 4:5 or 9:16	Cắt theo tỷ lệ 4:5 hoặc 9:16
 Open Picks	Mở ảnh đã chọn
 No Picks yet	Chưa chọn ảnh nào
-Paste image	Dán ảnh
+From Clipboard	Từ bộ nhớ tạm
 Clipboard image	Ảnh từ bộ nhớ tạm
 No image on the clipboard	Không có ảnh trong bộ nhớ tạm
 Select	Chọn
@@ -572,7 +577,15 @@ Forward	Tiến tới
 Image-tinted background	Nền theo màu ảnh
 Smooth motion	Chuyển động mượt
 Quick export…	Xuất nhanh…
-Selective blur…	Làm mờ vùng chọn…
+Edit Area	Chỉnh sửa vùng
+Blur && Pixelate…	Làm mờ và tạo hiệu ứng điểm ảnh…
+Blur	Làm mờ
+Pixelate	Tạo hiệu ứng điểm ảnh
+Shadows && Highlights…	Vùng tối và vùng sáng…
+Shadows & Highlights	Vùng tối và vùng sáng
+Paste Image	Dán ảnh
+Opacity	Độ mờ đục
+Drag to move. Drag a corner to resize.	Kéo để di chuyển. Kéo một góc để đổi kích thước.
 Draw horizon	Vẽ đường chân trời
 Film grain	Hạt phim
 Find similar photos	Tìm ảnh tương tự

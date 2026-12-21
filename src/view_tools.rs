@@ -37,11 +37,12 @@ pub(super) enum Tool {
     Wallpaper,
     SaveLocal,
     RestoreLocal,
+    DeleteLocal,
     Organize,
 }
 
 impl Tool {
-    pub(super) const LOCAL: [Self; 2] = [Self::SaveLocal, Self::RestoreLocal];
+    pub(super) const LOCAL: [Self; 3] = [Self::SaveLocal, Self::RestoreLocal, Self::DeleteLocal];
     pub(super) const VIEW: [Self; 7] = [
         Self::Grid,
         Self::Review,
@@ -55,8 +56,9 @@ impl Tool {
     pub(super) fn label(self, v: &Viewer) -> &'static str {
         match self {
             Self::Organize => "Folder tools",
-            Self::SaveLocal => "Save local version",
-            Self::RestoreLocal => "Restore local version",
+            Self::SaveLocal => "Save Edited Version",
+            Self::RestoreLocal => "Restore Edited Version",
+            Self::DeleteLocal => "Delete Saved Version",
             Self::Split if v.tools.split.is_some() => "End Compare",
             Self::Split => "Split comparison",
             Self::Grid => "Quick Grid",
@@ -77,14 +79,11 @@ impl Tool {
             return false;
         }
         match self {
-            Self::SaveLocal => {
-                v.file.is_some()
-                    && v.can_transform_image()
-                    && !v.local_is_current()
-                    && (v.has_pixel_edits() || v.canvas.angle != 0.)
-            }
-            Self::RestoreLocal => {
-                v.can_transform_image() && !v.local_is_current() && v.local.available.is_some()
+            Self::SaveLocal => v.can_save_local(),
+            Self::RestoreLocal | Self::DeleteLocal => {
+                v.can_transform_image()
+                    && v.local.available.is_some()
+                    && (matches!(self, Self::DeleteLocal) || !v.local_is_current())
             }
             Self::Split => {
                 v.tools.split.is_some()
@@ -122,6 +121,7 @@ impl Tool {
             Self::SaveLocal | Self::RestoreLocal => {
                 v.local_version(ctx, matches!(self, Self::SaveLocal))
             }
+            Self::DeleteLocal => v.local.pending_delete = v.local.available.clone(),
             Self::Organize => v.organizer = Some(Default::default()),
             Self::Split => {
                 if v.tools.split.take().is_none() {
@@ -164,6 +164,7 @@ impl Tool {
             Self::Organize => (Icon::OpenFolder, ""),
             Self::SaveLocal => (Icon::Save, ""),
             Self::RestoreLocal => (Icon::Undo, ""),
+            Self::DeleteLocal => (Icon::Trash, ""),
             Self::Split => (Icon::FlipHorizontal, "Shift+O"),
             Self::Grid => (Icon::FolderPane, "G"),
             Self::Review => (Icon::Play, "R"),

@@ -785,7 +785,7 @@ pub fn oriented_pixels(source: &RgbaImage, angle: f32) -> Result<RgbaImage, Stri
     }
 }
 
-fn sample(image: &RgbaImage, x: f64, y: f64) -> Rgba<u8> {
+pub(crate) fn sample(image: &RgbaImage, x: f64, y: f64) -> Rgba<u8> {
     let (left, top) = (x.floor(), y.floor());
     let mut channels = [0.; 4];
     for (row, weight_y) in [(top, 1. - (y - top)), (top + 1., y - top)] {

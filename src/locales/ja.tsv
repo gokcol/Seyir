@@ -372,11 +372,16 @@ Reject	除外
 Undo Review	選別を取り消す
 Before & After	編集前と編集後
 Retry	再試行
-Local edits	ローカル編集
-Save local version	ローカル版を保存
-Restore local version	ローカル版を復元
-No local version	ローカル版はありません
-Local version saved	ローカル版を保存しました
+Saved Edit	保存済みの編集
+Save Edited Version	編集版を保存
+Restore Edited Version	編集版を復元
+Delete Saved Version	保存したバージョンを削除
+No saved edit	保存済みの編集はありません
+Edited version saved	編集版を保存しました
+Saved edit deleted	保存済みの編集を削除しました
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	保存済みの編集を完全に削除します。元のファイルと画面に表示中の画像は変わりません。
+The saved edit changed. Try again.	保存済みの編集が変更されました。もう一度お試しください。
+Could not delete saved edit	保存済みの編集を削除できませんでした
 My presets	マイプリセット
 Preset name	プリセット名
 Save preset	プリセットを保存
@@ -481,7 +486,7 @@ Create collages with 2–64 photos	2～64枚の写真でコラージュを作成
 Crop to 4:5 or 9:16	4:5 または 9:16 に切り抜き
 Open Picks	選別した写真を開く
 No Picks yet	選別した写真はまだありません
-Paste image	画像を貼り付け
+From Clipboard	クリップボードから
 Clipboard image	クリップボードの画像
 No image on the clipboard	クリップボードに画像がありません
 Select	選択
@@ -572,7 +577,15 @@ Forward	進む
 Image-tinted background	写真に合わせた背景色
 Smooth motion	滑らかな動き
 Quick export…	クイック書き出し…
-Selective blur…	部分ぼかし…
+Edit Area	範囲を編集
+Blur && Pixelate…	ぼかしとモザイク…
+Blur	ぼかし
+Pixelate	モザイク
+Shadows && Highlights…	シャドウとハイライト…
+Shadows & Highlights	シャドウとハイライト
+Paste Image	画像を貼り付け
+Opacity	不透明度
+Drag to move. Drag a corner to resize.	ドラッグで移動し、角をドラッグしてサイズを変更します。
 Draw horizon	水平線を引く
 Film grain	フィルム粒子
 Find similar photos	似た写真を検索

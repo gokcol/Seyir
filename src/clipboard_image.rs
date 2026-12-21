@@ -31,8 +31,24 @@ impl Viewer {
             && self.slideshow.is_none()
     }
 
+    pub(super) fn paste_requested(ctx: &egui::Context) -> bool {
+        ctx.input_mut(|input| {
+            input.consume_shortcut(&egui::KeyboardShortcut::new(
+                egui::Modifiers::COMMAND,
+                egui::Key::V,
+            )) || input
+                .events
+                .iter()
+                .any(|e| matches!(e, egui::Event::Paste(_)))
+        })
+    }
+
+    pub(super) fn can_paste_into_area(&self) -> bool {
+        self.region_editor_open() && self.preview_exit.is_none() && !self.copying
+    }
+
     pub(super) fn paste_image(&mut self, ctx: &egui::Context) {
-        if !self.can_paste() {
+        if !self.can_paste() && !self.can_paste_into_area() {
             return;
         }
         let mut read = || -> Result<_, String> {
@@ -47,7 +63,12 @@ impl Viewer {
                 .map_err(|_| tr("No image on the clipboard").to_owned())?;
             pixels(data)
         };
-        match read() {
+        let result = read();
+        if self.can_paste_into_area() {
+            self.paste_into_area(ctx, result);
+            return;
+        }
+        match result {
             Ok(image) => self.accept_paste(ctx, image),
             Err(e) => self.report(Err(e)),
         }

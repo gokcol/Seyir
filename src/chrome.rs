@@ -32,6 +32,8 @@ pub(crate) enum Icon {
     Rotate,
     RotateLeft,
     LightColor,
+    Area,
+    Blur,
     Crop,
     FlipHorizontal,
     FlipVertical,
@@ -50,6 +52,8 @@ pub(crate) enum Icon {
 
 pub(crate) enum EditAction {
     Blur,
+    LocalLight,
+    PasteArea,
     Resize,
     LightColor,
     Crop,
@@ -619,8 +623,23 @@ fn edit_panel(
         ui.close();
         return Some(EditAction::Crop);
     }
-    if menu_item(ui, Icon::ZoomIn, "Selective blur…", tools.enabled, "") {
-        return Some(EditAction::Blur);
+    if let Some(Some(action)) = submenu(ui, Icon::Area, "Edit Area", |ui| {
+        ui.set_width(220.);
+        if menu_item(ui, Icon::Blur, "Blur & Pixelate…", tools.enabled, "") {
+            return Some(EditAction::Blur);
+        }
+        if menu_item(
+            ui,
+            Icon::LightColor,
+            "Shadows & Highlights…",
+            tools.enabled,
+            "",
+        ) {
+            return Some(EditAction::LocalLight);
+        }
+        menu_item(ui, Icon::Copy, "Paste Image", tools.enabled, "").then_some(EditAction::PasteArea)
+    }) {
+        return Some(action);
     }
     if menu_item(ui, Icon::Fit, "Resize Image…", tools.enabled, "") {
         return Some(EditAction::Resize);
@@ -760,6 +779,21 @@ pub(crate) fn paint_picks(painter: &Painter, rect: Rect, ink: Color32) {
     );
 }
 
+pub(crate) fn blur_icon(painter: &Painter, center: Pos2, scale: f32, ink: Color32) {
+    for y in -2..=2_i32 {
+        for x in -2..=2_i32 {
+            let distance = x * x + y * y;
+            if distance <= 5 {
+                painter.circle_filled(
+                    center + vec2(x as f32, y as f32) * (3.6 * scale),
+                    (1.65 - 0.2 * distance as f32) * scale,
+                    ink.gamma_multiply(1. - 0.1 * distance as f32),
+                );
+            }
+        }
+    }
+}
+
 impl Icon {
     fn ink(self, ui: &Ui) -> Color32 {
         let (light, dark) = match self {
@@ -786,6 +820,8 @@ impl Icon {
             | Self::Rotate
             | Self::RotateLeft
             | Self::LightColor
+            | Self::Area
+            | Self::Blur
             | Self::Crop
             | Self::FlipHorizontal
             | Self::FlipVertical
@@ -977,6 +1013,11 @@ impl Icon {
                 let (x, y) = arc[32];
                 line(&[(x - 5.7, y + 0.8), (x, y), (x + 0.8, y - 5.7)]);
             }
+            Self::Area => {
+                corners(9., 5.);
+                painter.circle_filled(center, 3., ink);
+            }
+            Self::Blur => blur_icon(painter, center, 1., ink),
             Self::LightColor => {
                 circle(12., 12., 4.);
                 for (dx, dy) in [(0., 1.), (1., 0.), (0.707, 0.707), (0.707, -0.707)] {

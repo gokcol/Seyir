@@ -323,9 +323,9 @@ impl Viewer {
                             )
                             .clicked();
                     } else {
-                        if !trash && !self.pasted() {
+                        if !trash && self.can_save_local() {
                             local = ui
-                                .add(ActionButton::new(Glyph::Save, "Save local version"))
+                                .add(ActionButton::new(Glyph::Save, "Save Edited Version"))
                                 .clicked();
                         }
                         let replace = !trash && self.can_save_image();

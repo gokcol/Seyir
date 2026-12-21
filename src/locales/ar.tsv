@@ -372,11 +372,16 @@ Reject	رفض
 Undo Review	تراجع عن التقييم
 Before & After	قبل وبعد
 Retry	إعادة المحاولة
-Local edits	تعديلات محلية
-Save local version	حفظ نسخة محلية
-Restore local version	استعادة نسخة محلية
-No local version	لا توجد نسخة محلية
-Local version saved	تم حفظ نسخة محلية
+Saved Edit	التعديل المحفوظ
+Save Edited Version	حفظ النسخة المعدّلة
+Restore Edited Version	استعادة النسخة المعدّلة
+Delete Saved Version	حذف النسخة المحفوظة
+No saved edit	لا يوجد تعديل محفوظ
+Edited version saved	تم حفظ النسخة المعدّلة
+Saved edit deleted	تم حذف التعديل المحفوظ
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	سيُحذف التعديل المحفوظ نهائيًا. سيبقى الملف الأصلي والصورة المعروضة على الشاشة دون تغيير.
+The saved edit changed. Try again.	تغيّر التعديل المحفوظ. حاول مرة أخرى.
+Could not delete saved edit	تعذّر حذف التعديل المحفوظ
 My presets	إعداداتي المسبقة
 Preset name	اسم الإعداد
 Save preset	حفظ الإعداد
@@ -481,7 +486,7 @@ Create collages with 2–64 photos	أنشئ كولاجًا من صورتين إ�
 Crop to 4:5 or 9:16	اقتصاص بنسبة 4:5 أو 9:16
 Open Picks	فتح المختارات
 No Picks yet	لا توجد مختارات بعد
-Paste image	لصق صورة
+From Clipboard	من الحافظة
 Clipboard image	صورة الحافظة
 No image on the clipboard	لا توجد صورة في الحافظة
 Select	تحديد
@@ -572,7 +577,15 @@ Forward	تقدّم
 Image-tinted background	خلفية بألوان الصورة
 Smooth motion	حركة سلسة
 Quick export…	تصدير سريع…
-Selective blur…	تمويه انتقائي…
+Edit Area	تعديل منطقة
+Blur && Pixelate…	تمويه وبكسلة…
+Blur	تمويه
+Pixelate	بكسلة
+Shadows && Highlights…	الظلال والإضاءات…
+Shadows & Highlights	الظلال والإضاءات
+Paste Image	لصق صورة
+Opacity	العتامة
+Drag to move. Drag a corner to resize.	اسحب للتحريك. اسحب إحدى الزوايا لتغيير الحجم.
 Draw horizon	رسم خط الأفق
 Film grain	تحبّب الفيلم
 Find similar photos	العثور على صور متشابهة

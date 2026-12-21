@@ -372,11 +372,16 @@ Reject	Rejeitar
 Undo Review	Desfazer avaliação
 Before & After	Antes e depois
 Retry	Tentar novamente
-Local edits	Edições locais
-Save local version	Salvar versão local
-Restore local version	Restaurar versão local
-No local version	Sem versão local
-Local version saved	Versão local salva
+Saved Edit	Edição salva
+Save Edited Version	Salvar versão editada
+Restore Edited Version	Restaurar versão editada
+Delete Saved Version	Excluir versão salva
+No saved edit	Nenhuma edição salva
+Edited version saved	Versão editada salva
+Saved edit deleted	Edição salva excluída
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	A edição salva será excluída permanentemente. O arquivo original e a imagem na tela permanecerão inalterados.
+The saved edit changed. Try again.	A edição salva mudou. Tente novamente.
+Could not delete saved edit	Não foi possível excluir a edição salva
 My presets	Minhas predefinições
 Preset name	Nome da predefinição
 Save preset	Salvar predefinição
@@ -481,7 +486,7 @@ Create collages with 2–64 photos	Crie colagens com 2 a 64 fotos
 Crop to 4:5 or 9:16	Recorte em 4:5 ou 9:16
 Open Picks	Abrir escolhidas
 No Picks yet	Nenhuma foto escolhida ainda
-Paste image	Colar imagem
+From Clipboard	Da área de transferência
 Clipboard image	Imagem da área de transferência
 No image on the clipboard	Não há imagem na área de transferência
 Select	Selecionar
@@ -572,7 +577,15 @@ Forward	Avançar
 Image-tinted background	Fundo nos tons da imagem
 Smooth motion	Transições suaves
 Quick export…	Exportação rápida…
-Selective blur…	Desfoque seletivo…
+Edit Area	Editar área
+Blur && Pixelate…	Desfocar e pixelizar…
+Blur	Desfocar
+Pixelate	Pixelizar
+Shadows && Highlights…	Sombras e realces…
+Shadows & Highlights	Sombras e realces
+Paste Image	Colar imagem
+Opacity	Opacidade
+Drag to move. Drag a corner to resize.	Arraste para mover. Arraste um canto para redimensionar.
 Draw horizon	Traçar horizonte
 Film grain	Granulação
 Find similar photos	Buscar fotos semelhantes

@@ -372,11 +372,16 @@ Reject	拒绝
 Undo Review	撤销筛选
 Before & After	编辑前后
 Retry	重试
-Local edits	本地编辑
-Save local version	保存本地版本
-Restore local version	恢复本地版本
-No local version	没有本地版本
-Local version saved	本地版本已保存
+Saved Edit	已保存的编辑
+Save Edited Version	保存编辑版本
+Restore Edited Version	恢复编辑版本
+Delete Saved Version	删除已保存的版本
+No saved edit	没有已保存的编辑
+Edited version saved	已保存编辑版本
+Saved edit deleted	已删除保存的编辑
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	这将永久删除已保存的编辑。原始文件和屏幕上的图像将保持不变。
+The saved edit changed. Try again.	已保存的编辑已更改。请重试。
+Could not delete saved edit	无法删除已保存的编辑
 My presets	我的预设
 Preset name	预设名称
 Save preset	保存预设
@@ -481,7 +486,7 @@ Create collages with 2–64 photos	用 2 至 64 张照片制作拼图
 Crop to 4:5 or 9:16	裁剪为 4:5 或 9:16
 Open Picks	打开精选
 No Picks yet	暂无精选照片
-Paste image	粘贴图像
+From Clipboard	从剪贴板
 Clipboard image	剪贴板图像
 No image on the clipboard	剪贴板中没有图像
 Select	选择
@@ -572,7 +577,15 @@ Forward	前进
 Image-tinted background	背景跟随图片色调
 Smooth motion	平滑过渡
 Quick export…	快速导出…
-Selective blur…	局部模糊…
+Edit Area	编辑区域
+Blur && Pixelate…	模糊和像素化…
+Blur	模糊
+Pixelate	像素化
+Shadows && Highlights…	阴影和高光…
+Shadows & Highlights	阴影和高光
+Paste Image	粘贴图像
+Opacity	不透明度
+Drag to move. Drag a corner to resize.	拖动可移动区域，拖动边角可调整大小。
 Draw horizon	绘制水平线
 Film grain	胶片颗粒
 Find similar photos	查找相似照片

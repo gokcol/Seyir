@@ -2,6 +2,13 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
+## What’s new in Seyir 3.3.2 (build 45)
+
+- Under **Edit → Edit Area**, choose **Blur & Pixelate…**, **Shadows & Highlights…** or **Paste Image**. Drag the rectangle to move it, drag a corner to resize it, or draw a new one. Preview the selected effect with the sliders. **Apply** changes the working image in one undo step.
+- While **Edit Area** is open, **⌘V / Ctrl+V** fits a clipboard image inside the rectangle, preserving its proportions and transparency. Adjust **Opacity** to blend it with the photo. Outside the editor, the same shortcut opens a clipboard image on its own.
+- **File → Saved Edit** shows the commands that apply to the current photo. Save an edited copy, restore it later or delete the saved version without changing the original file.
+- **File → Open → From Clipboard** opens a clipboard image in its own right with **⌘V / Ctrl+V**.
+
 ## What’s new in Seyir 3.3.1 (build 44)
 
 - **File → Open** brings images, folders, ZIP archives, collage projects and recent images together. Use **⌘O / Ctrl+O** to go straight to the image picker.
@@ -13,7 +20,7 @@ Seyir is a native image viewer for macOS and Windows. Open one image and use the
 - Use **Alt + Left / Right** (Option on Mac) for browsing history. Lock zoom with **Z** to keep the same part of the next photo in view. Hold **Q** to see the whole image, or **M** over a photo in Compare to inspect the same detail on both sides. Smooth motion and an image-tinted background are optional in Settings.
 - In **Quick Grid**, group by day, month or year. **Photo Stacks** collapses adjacent shots taken within two seconds of each other. Click a stack’s count to expand it. **Find similar photos** in Folder tools suggests matches for you to review.
 - Create named **Collections** in Picks. Quit with Smart Review active and use **View → Resume Review** next time to return to your place.
-- Draw a horizon in Crop to straighten a photo. Use **Selective blur…** for a soft focus effect, or try film grain and light or dark vignettes in **Light & Color**. **Quick export…** reuses the last successful export settings in this session and asks where to save.
+- Draw a horizon in Crop to straighten a photo. Try film grain and light or dark vignettes in **Light & Color**. **Quick export…** reuses the last successful export settings in this session and asks where to save.
 - Try **Fridge Magnets** in Collage. Star favourite layouts, save themes, copy a caption style and align text with guides or the arrow keys. Hold Shift for larger steps. Choose an output size for social posts, wallpaper or printing.
 - After an interruption, **File → Recover collage** can restore a draft when the original photos or saved project are still available. Save a portable **.seyir** project to keep copies of the photos with your design.
 
@@ -28,7 +35,7 @@ Seyir is a native image viewer for macOS and Windows. Open one image and use the
 - In **Quick Grid** (**G**), **⌘-click** on Mac or **Ctrl-click** on Windows to toggle photos. **Shift-click** selects a range. Drag a rectangle, use **Select** on touch screens, or press **⌘A / Ctrl+A** to select all visible results. **Esc** clears the selection first.
 - The selection bar offers **Compare** for two photos, **Collage** for 2–64 photos, **Photo Wall** for 65–400 photos, and **Batch export…**, **Pick**, **Copy**, **Move**, **Rename** and **Move to Trash** for the group. Renaming previews the numbered names before you confirm. Archive members can be copied out. The archive stays read-only.
 - In the folder browser, **Picks** brings together marked photos from different folders and archives. Browse, play a slideshow, or use Quick Grid to work on a subset. Offline photos keep their marks and reappear after reconnecting and refreshing.
-- **Edit → Paste image** (**⌘V / Ctrl+V**) opens a clipboard image for editing. It stays in memory until you save a copy. Changing images or quitting prompts you to save.
+- **File → Open → From Clipboard** (**⌘V / Ctrl+V**) opens a clipboard image for editing. It stays in memory until you save a copy. Changing images or quitting prompts you to save.
 - **Batch export…** previews filters, Light & Color presets and your saved looks on the first image. Choose the strength, output size and format. Export reads saved originals and skips existing output files.
 - In **Picks**, tick the photos you want to use, or use **⌘-click / Ctrl-click** and **Shift-click**. **Compare** appears for two photos. **Collage** opens up to nine Picks by default. For larger albums, **Quick Grid** starts with the first nine selected. Select up to 64 photos for a collage. All 23 templates adapt to the photo count. Use the arrows above the thumbnails in **Photo order** to browse ten at a time.
 - For a larger collection, select 65–400 photos in **Quick Grid** and choose **Photo Wall**. You can also switch from **Collage** to **Photo Wall** in the editor heading before adding photos. Start with a regular grid, change the template or framing, then export at up to 6000 pixels on the long edge. A square wall with 400 photos uses 20 rows of 20. The **…** menu offers copying, batch export and **Remove from Picks**. Removing a Pick keeps the file on disk.
@@ -57,13 +64,13 @@ The standard 3.0 app uses your existing Seyir settings. It includes all the feat
 | 2.7 | Press **G** for Quick Grid. Use the size slider, filter, sort or move with the arrow keys. Enter opens the selection. Escape returns to the original view. |
 | 2.7 | **R** starts Smart Review. **P** picks, **X** rejects, and both advance. Use **→** to skip, **←** to revisit, and **Backspace** to undo the last decision. Escape ends the review. Picks persist. Rejections last for the session and are available under **View → Show Rejected**. Neither modifies an image. |
 | 2.7 | Hold **O** after an edit to see the original. **I** toggles image and camera information. See **View** for Always on Top and **File** for Copy File Path and Set as Desktop Wallpaper. The wallpaper confirmation shows the saved file. |
-| 2.8 | **File → Local edits → Save local version** keeps one full-resolution PNG of your edited image. Reopen the source and choose **Restore local version** to load that result in one undo step. The saved version is tied to the original path and pixels. Renaming or changing the source can make it unavailable. |
+| 2.8 | **File → Saved Edit → Save Edited Version** keeps one full-resolution PNG of your edited image. Reopen the source and choose **Restore Edited Version** to load that result in one undo step. **Delete Saved Version** asks for confirmation and removes only that PNG. The submenu appears when at least one command applies. The saved version is tied to the original path and pixels. Renaming or changing the source can make it unavailable. |
 | 2.8 | Use **Light & Color → … → My presets** to save, apply and remove named settings. In **Detail**, try Noise reduction and Restore faded photo. |
 | 2.9 | Choose **Folder tools** from the folder browser’s sort menu to browse a collection or find exact duplicates. Include subfolders is optional. Select a duplicate group to browse it. Nothing is deleted. Open **View → Filter → Advanced search** for camera, year, minimum megapixels and file size. Right-click a favourite to move it to the top. |
 | 3.0 | The new start screen offers image and folder shortcuts. Private browsing hides history and favourite shortcuts there. The grid loads visible thumbnails on two background workers. |
 | 3.0 Preview 2 | Press **G** and **⌘F** to search filenames. Press **↓** to move from search to the results. Hold **Space** for a larger preview and press **P** or click the checkmark to toggle a Pick. |
 | 3.0 Preview 2 | After an edit, press **Shift+O** and drag the divider. Double-click it to center it. The original follows zoom and pan when the dimensions match and the view is unrotated. Otherwise it fits the window. Press **Esc** to finish. |
-| 3.0 Preview 2 | Image Properties shows the saved local version’s size and offers to reveal or restore it. Restore is available when there is a matching local version to load. |
+| 3.0 Preview 2 | Image Properties shows the saved edit’s size, can reveal it in its folder, and offers the same commands as **File → Saved Edit**. |
 | 3.0 Preview 3 | Open **About Seyir** from the Mac app menu or Settings. Click the version to copy the build details, or jump to What’s New and Keyboard Shortcuts. |
 | 3.0 Preview 5 | Hover over a photo in the folder browser, contact sheet or filmstrip and hold **Space** for Quick Look. Move the pointer between images to preview more photos. Release Space to return to your current view with all edits intact. |
 
@@ -76,7 +83,7 @@ To build a standalone local Mac preview, run `sh scripts/preview-macos.sh`. The 
 ## Using Seyir
 
 - The native menu bar groups commands under **File**, **Edit**, **View**, **Slideshow**, and **Help**. Press **F1** or choose **Help → Keyboard Shortcuts…** for the shortcut reference. On macOS, use the system menu bar. On Windows, press **Alt** or choose **More Tools → Show Menu Bar** to reveal it. Choose **View → Hide Menu Bar** to hide it again.
-- Choose **File → Open** in the native menu bar or **More Tools → File → Open** in the viewer. Select **Image…**, **Folder…**, **ZIP…**, **Collage Project…** or **Recent Images**. You can also drop an image into the window or open it from Finder or Explorer. The folder browser starts at your home folder and follows the parent of the image you open.
+- Choose **File → Open** in the native menu bar or **More Tools → File → Open** in the viewer. Select **Image…**, **Folder…**, **ZIP…**, **Collage Project…**, **From Clipboard** or **Recent Images**. You can also drop an image into the window or open it from Finder or Explorer. The folder browser starts at your home folder and follows the parent of the image you open.
 - Under **File → Collage**, choose **Create Collage…** or **Open Collage Project…**. You can also right-click a photo and choose **Collage**.
 - In **Browse**, click the star beside the current folder name to save it. **Favourites** appears above the folder contents once you save a folder. Click the heading to collapse it. Seyir remembers that choice across launches.
 - Up to three favourites appear here, with pinned folders first. Use **…** on a folder to pin, unpin or remove it. **Undo** restores the last removed favourite. For a larger collection, choose **See all** to search and sort the full library, then **Done** to return. Filmstrip has a compact Favourites menu.

@@ -188,6 +188,8 @@ fn lookup(key: &str) -> Option<&'static Label> {
         "Save image" => "Save Image",
         "Copy image" => "Copy Image",
         "Light & Color…" => "Light && Color…",
+        "Blur & Pixelate…" => "Blur && Pixelate…",
+        "Shadows & Highlights…" => "Shadows && Highlights…",
         "Rotate right 90°" => "Rotate Right 90°",
         "Compare side by side" => "Compare Side by Side",
         "Lock zoom while browsing" => "Lock Zoom While Browsing",

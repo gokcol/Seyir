@@ -372,11 +372,16 @@ Reject	דחייה
 Undo Review	ביטול דירוג
 Before & After	לפני ואחרי
 Retry	ניסיון חוזר
-Local edits	עריכות מקומיות
-Save local version	שמירת גרסה מקומית
-Restore local version	שחזור גרסה מקומית
-No local version	אין גרסה מקומית
-Local version saved	הגרסה המקומית נשמרה
+Saved Edit	עריכה שמורה
+Save Edited Version	שמירת הגרסה הערוכה
+Restore Edited Version	שחזור הגרסה הערוכה
+Delete Saved Version	מחיקת הגרסה השמורה
+No saved edit	אין עריכה שמורה
+Edited version saved	הגרסה הערוכה נשמרה
+Saved edit deleted	העריכה השמורה נמחקה
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	העריכה השמורה תימחק לצמיתות. הקובץ המקורי והתמונה שעל המסך יישארו ללא שינוי.
+The saved edit changed. Try again.	העריכה השמורה השתנתה. יש לנסות שוב.
+Could not delete saved edit	לא ניתן למחוק את העריכה השמורה
 My presets	ההגדרות שלי
 Preset name	שם ההגדרה
 Save preset	שמירת הגדרה
@@ -481,7 +486,7 @@ Create collages with 2–64 photos	יצירת קולאז׳ מ־2 עד 64 תמו�
 Crop to 4:5 or 9:16	חיתוך ליחס 4:5 או 9:16
 Open Picks	פתיחת הנבחרות
 No Picks yet	עדיין אין תמונות נבחרות
-Paste image	הדבקת תמונה
+From Clipboard	מהלוח
 Clipboard image	תמונה מהלוח
 No image on the clipboard	אין תמונה בלוח
 Select	בחירה
@@ -572,7 +577,15 @@ Forward	קדימה
 Image-tinted background	רקע בגוני התמונה
 Smooth motion	מעברים חלקים
 Quick export…	ייצוא מהיר…
-Selective blur…	טשטוש אזור…
+Edit Area	עריכת אזור
+Blur && Pixelate…	טשטוש ופיקסול…
+Blur	טשטוש
+Pixelate	פיקסול
+Shadows && Highlights…	צללים ואזורים בהירים…
+Shadows & Highlights	צללים ואזורים בהירים
+Paste Image	הדבקת תמונה
+Opacity	אטימות
+Drag to move. Drag a corner to resize.	גררו כדי להזיז. גררו פינה כדי לשנות את הגודל.
 Draw horizon	שרטוט קו האופק
 Film grain	גרעיניות פילם
 Find similar photos	חיפוש תמונות דומות

@@ -1,10 +1,10 @@
 //! A manually saved working version. Opening the source always starts on the original.
 use super::panel_ui::{ActionButton, Glyph};
 use super::{
-    Decoded, ExportImage, Loaded, Reply, Viewer, bytes_label, panel_ui, post, reveal, reveal_label,
-    work::Latest,
+    Decoded, ExportImage, Loaded, Reply, Viewer, bytes_label, panel_ui, path_name, post, reveal,
+    reveal_label, view_tools::Tool, work::Latest,
 };
-use crate::{canvas, decode, i18n::tr, path_list};
+use crate::{canvas, decode, i18n::tr, metadata::Revision, path_list};
 use eframe::egui;
 use std::{
     fs,
@@ -12,9 +12,30 @@ use std::{
     sync::{Arc, Weak},
 };
 
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct Version {
     path: PathBuf,
     size: u64,
+    revision: Revision,
+}
+
+impl Version {
+    fn read(path: PathBuf) -> std::io::Result<Self> {
+        let meta = path.symlink_metadata()?;
+        if !meta.is_file() {
+            return Err(std::io::Error::from(std::io::ErrorKind::NotFound));
+        }
+        Ok(Self {
+            path,
+            size: meta.len(),
+            revision: Revision::from(&meta),
+        })
+    }
+}
+
+pub(super) struct Update {
+    version: Version,
+    restored: Option<Loaded>,
 }
 
 struct Probe {
@@ -28,7 +49,8 @@ pub(super) struct LocalEdits {
     worker: Latest<Probe>,
     pub available: Option<Version>,
     pub request: u64,
-    pub saved: Option<(Weak<Decoded>, f32)>,
+    saved: Option<(Weak<Decoded>, f32)>,
+    pub pending_delete: Option<Version>,
     root: Option<PathBuf>,
 }
 
@@ -40,13 +62,7 @@ impl LocalEdits {
                 .root
                 .is_dir()
                 .then(|| location(&job.root, &job.path, &job.source))
-                .and_then(|path| {
-                    let meta = fs::metadata(&path).ok()?;
-                    meta.is_file().then_some(Version {
-                        path,
-                        size: meta.len(),
-                    })
-                });
+                .and_then(|path| Version::read(path).ok());
             send(Reply::LocalAvailable(job.id, version));
         });
         Self {
@@ -55,11 +71,18 @@ impl LocalEdits {
             available: None,
             request: 0,
             saved: None,
+            pending_delete: None,
+        }
+    }
+    pub(super) fn update(&mut self, version: Option<Version>) {
+        if self.available != version {
+            self.saved = None;
+            self.pending_delete = None;
+            self.available = version;
         }
     }
     pub(super) fn reset(&mut self) {
-        self.saved = None;
-        self.available = None;
+        self.update(None);
         self.request = self.request.wrapping_add(1);
     }
 }
@@ -78,7 +101,7 @@ fn location(root: &Path, file: &Path, original: &Decoded) -> PathBuf {
     let content = crc32fast::hash(original.as_raw());
     root.join(format!("{path:016x}-{w}x{h}-{content:08x}.png"))
 }
-fn store(root: &Path, image: &ExportImage) -> Result<(), String> {
+fn store(root: &Path, image: &ExportImage) -> Result<Version, String> {
     fs::create_dir_all(root).map_err(|e| e.to_string())?;
     let mut temp = tempfile::NamedTempFile::new_in(root).map_err(|e| e.to_string())?;
     let rendered;
@@ -94,9 +117,9 @@ fn store(root: &Path, image: &ExportImage) -> Result<(), String> {
     temp.as_file().sync_all().map_err(|e| e.to_string())?;
     // Do not replace a known good version with a file our decoder cannot reopen.
     decode::decode(temp.path())?;
-    temp.persist(location(root, &image.path, &image.original))
-        .map_err(|e| e.to_string())?;
-    Ok(())
+    let path = location(root, &image.path, &image.original);
+    temp.persist(&path).map_err(|e| e.to_string())?;
+    Version::read(path).map_err(|e| e.to_string())
 }
 impl Viewer {
     pub(super) fn discover_local(&mut self) {
@@ -116,12 +139,24 @@ impl Viewer {
         });
     }
 
+    pub(super) fn can_save_local(&self) -> bool {
+        self.local.root.is_some()
+            && self.file.is_some()
+            && self.original.is_some()
+            && self.can_transform_image()
+            && !self.local_is_current()
+            && (self.has_pixel_edits() || self.canvas.angle != 0.)
+    }
+
+    pub(super) fn saved_edit_actions(&self) -> [Option<Tool>; 3] {
+        Tool::LOCAL.map(|tool| tool.enabled(self).then_some(tool))
+    }
+
     pub(super) fn local_info(&mut self, ui: &mut egui::Ui) {
-        let Some(version) = self.local.available.as_ref() else {
+        let actions = self.saved_edit_actions();
+        if self.local.available.is_none() && actions.iter().all(Option::is_none) {
             return;
-        };
-        let path = version.path.clone();
-        let size = bytes_label(version.size);
+        }
         ui.add_space(7.);
         egui::Frame::new()
             .inner_margin(8)
@@ -129,27 +164,106 @@ impl Viewer {
             .fill(ui.visuals().selection.bg_fill.gamma_multiply(0.32))
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.strong(tr("Local edits"));
-                    ui.weak(size);
-                    if panel_ui::action(ui, panel_ui::Glyph::Reveal, reveal_label(), None, false)
-                        .clicked()
-                        && let Err(e) = reveal(&path)
+                    ui.strong(tr("Saved Edit"));
+                    let Some(version) = &self.local.available else {
+                        return;
+                    };
+                    ui.weak(bytes_label(version.size));
+                    if panel_ui::action(ui, Glyph::Reveal, reveal_label(), None, false).clicked()
+                        && let Err(e) = reveal(&version.path)
                     {
                         self.report(Err(e));
                     }
                 });
                 if self.local_is_current() {
-                    ui.small(tr("Local version saved"));
-                } else if ui
-                    .add_enabled(
-                        self.can_transform_image(),
-                        ActionButton::new(Glyph::Undo, "Restore local version"),
-                    )
-                    .clicked()
+                    ui.small(tr("Edited version saved"));
+                }
+                for (action, glyph) in
+                    actions
+                        .into_iter()
+                        .zip([Glyph::Save, Glyph::Undo, Glyph::Trash])
                 {
-                    self.local_version(ui.ctx(), false)
+                    if let Some(action) = action
+                        && ui
+                            .add(ActionButton::new(glyph, action.label(self)))
+                            .clicked()
+                    {
+                        action.run(self, ui.ctx());
+                    }
                 }
             });
+    }
+
+    pub(super) fn show_delete_saved_edit(&mut self, ctx: &egui::Context) {
+        if self.local.pending_delete.is_none() {
+            return;
+        }
+        let response = egui::Modal::new("delete-saved-edit".into())
+            .frame(crate::theme::floating(ctx).inner_margin(16))
+            .show(ctx, |ui| {
+                ui.set_width((ctx.content_rect().width() - 56.).clamp(260., 380.));
+                panel_ui::dialog_title(
+                    ui, Glyph::Trash, "Delete Saved Version",
+                    self.file.as_deref().map(path_name).as_deref(),
+                );
+                ui.add_space(10.);
+                crate::i18n::paragraph(ui,
+                    "This permanently deletes the saved edit. The original file and the image on screen stay unchanged.",
+                    false,
+                );
+                ui.add_space(12.);
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked() {
+                        ui.close();
+                    }
+                    ui.add(ActionButton::new(Glyph::Trash, "Delete Saved Version")).clicked()
+                }).inner
+            });
+        if response.inner {
+            self.delete_saved_edit();
+        } else if response.should_close() {
+            self.local.pending_delete = None;
+        }
+    }
+
+    fn delete_saved_edit(&mut self) {
+        let Some(version) = self.local.pending_delete.take() else {
+            return;
+        };
+        if !Tool::DeleteLocal.enabled(self)
+            || self.local.available.as_ref() != Some(&version)
+            || version.path.parent() != self.local.root.as_deref()
+            || self.file.as_ref() == Some(&version.path)
+        {
+            return;
+        }
+        // A saved PNG can also be reached through Reveal. Never delete a replacement.
+        match Version::read(version.path.clone()) {
+            Ok(current) if current != version => {
+                self.local.update(Some(current));
+                self.report(Err(tr("The saved edit changed. Try again.").into()));
+            }
+            Ok(_) => match fs::remove_file(&version.path) {
+                Ok(()) => {
+                    self.local.reset();
+                    self.report(Ok(tr("Saved edit deleted").into()));
+                }
+                Err(error) => self.delete_saved_edit_error(error),
+            },
+            Err(error) => self.delete_saved_edit_error(error),
+        }
+    }
+
+    fn delete_saved_edit_error(&mut self, error: std::io::Error) {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            self.local.reset();
+            self.report(Err(tr("No saved edit").into()));
+        } else {
+            self.report(Err(format!(
+                "{}: {error}",
+                tr("Could not delete saved edit")
+            )));
+        }
     }
 
     pub(super) fn local_is_current(&self) -> bool {
@@ -186,17 +300,22 @@ impl Viewer {
         let send = post(self.sender.clone(), ctx.clone());
         std::thread::spawn(move || {
             let result = if save {
-                store(&root, &image).map(|_| None)
+                store(&root, &image).map(|version| Update {
+                    version,
+                    restored: None,
+                })
             } else {
                 let path = location(&root, &image.path, &image.original);
-                if !path.is_file() {
-                    Err("No local version".into())
-                } else {
-                    decode::decode(&path).map(|mut data| {
+                Version::read(path)
+                    .map_err(|_| "No saved edit".to_owned())
+                    .and_then(|version| {
+                        let mut data = decode::decode(&version.path)?;
                         data.format = image.original.format.clone();
-                        Some(Loaded::new(Arc::new(data), max_side))
+                        Ok(Update {
+                            version,
+                            restored: Some(Loaded::new(Arc::new(data), max_side)),
+                        })
                     })
-                }
             };
             send(Reply::Local(token, result))
         });
@@ -205,7 +324,7 @@ impl Viewer {
         &mut self,
         ctx: &egui::Context,
         token: u64,
-        result: Result<Option<Loaded>, String>,
+        result: Result<Update, String>,
     ) {
         self.saving_image = false;
         if self.image_request != token {
@@ -213,16 +332,19 @@ impl Viewer {
         }
         self.editing_image = false;
         match result {
-            Ok(Some(loaded)) => {
-                self.receive_image_edit(ctx, Ok(loaded), false);
-                self.mark_local();
-            }
-            Ok(None) => {
-                self.mark_local();
-                self.discover_local();
-                self.report(Ok(tr("Local version saved").to_string()));
-                if self.pending_leave.is_some() {
-                    self.continue_leaving(ctx)
+            Ok(update) => {
+                // An older background probe must not hide the just-written copy.
+                self.local.reset();
+                self.local.available = Some(update.version);
+                if let Some(loaded) = update.restored {
+                    self.receive_image_edit(ctx, Ok(loaded), false);
+                    self.mark_local();
+                } else {
+                    self.mark_local();
+                    self.report(Ok(tr("Edited version saved").to_string()));
+                    if self.pending_leave.is_some() {
+                        self.continue_leaving(ctx)
+                    }
                 }
             }
             Err(e) => {
@@ -235,6 +357,34 @@ impl Viewer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn actions(v: &Viewer) -> Vec<&'static str> {
+        v.saved_edit_actions()
+            .into_iter()
+            .flatten()
+            .map(|tool| tool.label(v))
+            .collect()
+    }
+
+    fn wait(v: &mut Viewer, ctx: &egui::Context) {
+        let start = std::time::Instant::now();
+        while v.loading || v.editing_image || v.saving_image {
+            v.receive(ctx);
+            assert!(start.elapsed().as_secs() < 6);
+            std::thread::sleep(std::time::Duration::from_millis(2))
+        }
+    }
+
+    fn open(ctx: &egui::Context, path: &Path) -> Viewer {
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        v.local.root = Some(path.parent().unwrap().join("versions"));
+        v.open_paths(vec![path.to_owned()]);
+        wait(&mut v, ctx);
+        v
+    }
+
     #[test]
     fn local_edits_survive_reopen_are_undoable_and_never_replace_originals() {
         let root = tempfile::tempdir().unwrap();
@@ -244,47 +394,34 @@ mod tests {
             .unwrap();
         let bytes = fs::read(&path).unwrap();
         let ctx = egui::Context::default();
-        let wait = |v: &mut Viewer| {
-            let start = std::time::Instant::now();
-            while v.loading || v.editing_image || v.saving_image {
-                v.receive(&ctx);
-                assert!(start.elapsed().as_secs() < 6);
-                std::thread::sleep(std::time::Duration::from_millis(2))
-            }
-        };
-        let open = || {
-            let mut v = Viewer::new(
-                &eframe::CreationContext::_new_kittest(ctx.clone()),
-                Default::default(),
-            );
-            v.local.root = Some(root.path().join("versions"));
-            v.open_paths(vec![path.clone()]);
-            wait(&mut v);
-            v
-        };
-        let restore = super::super::view_tools::Tool::RestoreLocal;
-        let mut v = open();
-        assert!(!restore.enabled(&v));
+        let restore = Tool::RestoreLocal;
+        let mut v = open(&ctx, &path);
+        assert!(actions(&v).is_empty());
         v.canvas.angle = 90.;
-        v.local_version(&ctx, true);
-        wait(&mut v);
+        assert_eq!(actions(&v), ["Save Edited Version"]);
+        Tool::SaveLocal.run(&mut v, &ctx);
+        wait(&mut v, &ctx);
         assert!(v.local_is_current(), "{}", v.status);
+        assert_eq!(actions(&v), ["Delete Saved Version"]);
         assert!(!v.guard_edits(super::super::Destination::Close));
         drop(v);
-        let mut v = open();
+        let mut v = open(&ctx, &path);
         let start = std::time::Instant::now();
         while v.local.available.is_none() {
             v.receive(&ctx);
             assert!(start.elapsed().as_secs() < 5);
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
-        assert!(restore.enabled(&v));
+        assert_eq!(
+            actions(&v),
+            ["Restore Edited Version", "Delete Saved Version"]
+        );
         assert!(v.local.available.as_ref().unwrap().size > 0);
-        v.local_version(&ctx, false);
-        wait(&mut v);
+        restore.run(&mut v, &ctx);
+        wait(&mut v, &ctx);
         assert!(v.local_is_current(), "{}", v.status);
         assert_eq!(v.picture.as_ref().unwrap().0.pixels.dimensions(), (7, 13));
-        assert!(!restore.enabled(&v));
+        assert_eq!(actions(&v), ["Delete Saved Version"]);
         v.step_edit_history(false);
         assert_eq!(v.picture.as_ref().unwrap().0.pixels.dimensions(), (13, 7));
         assert!(!v.local_is_current());
@@ -293,17 +430,76 @@ mod tests {
         assert!(v.local_is_current());
         assert_eq!(fs::read(&path).unwrap(), bytes);
         let stale_id = v.local.request;
-        let stale = v.local.available.take();
-        v.local.reset();
+        let stale = v.local.available.clone();
+        let saved_path = stale.as_ref().unwrap().path.clone();
+        Tool::DeleteLocal.run(&mut v, &ctx);
+        assert!(v.image_dialog_open() && saved_path.exists());
+        v.delete_saved_edit();
+        assert!(!saved_path.exists() && !v.image_dialog_open());
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        assert_eq!(v.picture.as_ref().unwrap().0.pixels.dimensions(), (7, 13));
+        assert_eq!(actions(&v), ["Save Edited Version"]);
+        v.step_edit_history(false);
+        assert!(actions(&v).is_empty());
+        v.step_edit_history(true);
+        assert!(v.guard_edits(super::super::Destination::Close));
         v.sender
             .send(Reply::LocalAvailable(stale_id, stale))
             .unwrap();
         v.receive(&ctx);
         assert!(v.local.available.is_none());
         image::RgbaImage::new(13, 7).save(&path).unwrap();
-        let mut v = open();
+        let mut v = open(&ctx, &path);
         v.local_version(&ctx, false);
-        wait(&mut v);
+        wait(&mut v, &ctx);
         assert!(v.error && !v.has_pixel_edits());
+    }
+
+    #[test]
+    fn saved_edit_deletion_can_be_cancelled_and_rejects_changed_or_missing_files() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("photo.png");
+        image::RgbaImage::new(13, 7).save(&path).unwrap();
+        let ctx = egui::Context::default();
+        let mut v = open(&ctx, &path);
+        v.canvas.angle = 90.;
+        Tool::SaveLocal.run(&mut v, &ctx);
+        wait(&mut v, &ctx);
+        let saved = v.local.available.as_ref().unwrap().path.clone();
+        v.canvas.angle = 180.;
+        assert_eq!(
+            actions(&v),
+            [
+                "Save Edited Version",
+                "Restore Edited Version",
+                "Delete Saved Version"
+            ]
+        );
+        Tool::DeleteLocal.run(&mut v, &ctx);
+        let _ = ctx.run(Default::default(), |ctx| v.show_delete_saved_edit(ctx));
+        let input = egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| v.show_delete_saved_edit(ctx));
+        assert!(v.local.pending_delete.is_none() && saved.exists());
+        Tool::DeleteLocal.run(&mut v, &ctx);
+        fs::write(&saved, b"replacement").unwrap();
+        v.delete_saved_edit();
+        assert!(v.error);
+        assert_eq!(fs::read(&saved).unwrap(), b"replacement");
+        Tool::DeleteLocal.run(&mut v, &ctx);
+        fs::remove_file(&saved).unwrap();
+        v.delete_saved_edit();
+        assert!(v.error);
+        assert_eq!(actions(&v), ["Save Edited Version"]);
+        assert_eq!(v.canvas.angle, 180.);
+        assert!(path.exists());
     }
 }

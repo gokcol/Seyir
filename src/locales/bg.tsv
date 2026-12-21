@@ -372,11 +372,16 @@ Reject	Отхвърли
 Undo Review	Отмени оценката
 Before & After	Преди и след
 Retry	Повтори
-Local edits	Локални редакции
-Save local version	Запази локална версия
-Restore local version	Възстанови локална версия
-No local version	Няма локална версия
-Local version saved	Локалната версия е запазена
+Saved Edit	Запазена редакция
+Save Edited Version	Запази редактираната версия
+Restore Edited Version	Възстанови редактираната версия
+Delete Saved Version	Изтрий запазената версия
+No saved edit	Няма запазена редакция
+Edited version saved	Редактираната версия е запазена
+Saved edit deleted	Запазената редакция е изтрита
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	Запазената редакция ще бъде изтрита завинаги. Оригиналният файл и изображението на екрана ще останат непроменени.
+The saved edit changed. Try again.	Запазената редакция е променена. Опитайте отново.
+Could not delete saved edit	Запазената редакция не може да се изтрие
 My presets	Мои настройки
 Preset name	Име на настройка
 Save preset	Запази настройка
@@ -481,7 +486,7 @@ Create collages with 2–64 photos	Създайте колаж от 2 до 64 с
 Crop to 4:5 or 9:16	Изрязване във формат 4:5 или 9:16
 Open Picks	Отвори избраните
 No Picks yet	Още няма избрани снимки
-Paste image	Поставяне на изображение
+From Clipboard	От клипборда
 Clipboard image	Изображение от клипборда
 No image on the clipboard	Няма изображение в клипборда
 Select	Избор
@@ -572,7 +577,15 @@ Forward	Напред
 Image-tinted background	Фон в цветовете на снимката
 Smooth motion	Плавни преходи
 Quick export…	Бърз експорт…
-Selective blur…	Избирателно замъгляване…
+Edit Area	Редактиране на област
+Blur && Pixelate…	Замъгляване и пикселизиране…
+Blur	Замъгляване
+Pixelate	Пикселизиране
+Shadows && Highlights…	Сенки и светли тонове…
+Shadows & Highlights	Сенки и светли тонове
+Paste Image	Поставяне на изображение
+Opacity	Непрозрачност
+Drag to move. Drag a corner to resize.	Плъзнете за преместване. Плъзнете ъгъл за преоразмеряване.
 Draw horizon	Начертай хоризонт
 Film grain	Зърнистост
 Find similar photos	Намери подобни снимки

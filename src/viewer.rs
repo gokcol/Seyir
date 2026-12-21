@@ -48,6 +48,8 @@ mod panel_memory;
 pub(crate) mod panel_ui;
 #[path = "recents.rs"]
 mod recents;
+#[path = "region_effect.rs"]
+pub(crate) mod region_effect;
 #[path = "remember.rs"]
 mod remember;
 #[path = "resize_panel.rs"]
@@ -93,7 +95,7 @@ mod browse;
 mod sharing;
 enum Reply {
     Menu(muda::MenuId),
-    Local(u64, Result<Option<Loaded>, String>),
+    Local(u64, Result<local_edits::Update, String>),
     LocalAvailable(u64, Option<local_edits::Version>),
     Image(u64, Result<Loaded, String>),
     Folder(u64, Result<Vec<Entry>, String>),
@@ -832,7 +834,7 @@ impl Viewer {
                     self.report(result.map(|_| "Metadata saved.".into()));
                 }
                 Reply::LocalAvailable(id, version) if id == self.local.request => {
-                    self.local.available = version
+                    self.local.update(version)
                 }
                 Reply::Local(token, result) => self.finish_local(ctx, token, result),
                 Reply::Menu(id) => self.native_menu_event(ctx, &id),
@@ -2054,6 +2056,7 @@ impl Viewer {
 
     fn image_dialog_open(&self) -> bool {
         self.pending_leave.is_some()
+            || self.local.pending_delete.is_some()
             || self.organizer.is_some()
             || self.browse.sets.open
             || self.tool_dialog()
@@ -2072,6 +2075,14 @@ impl Viewer {
     }
 
     fn shortcuts(&mut self, ctx: &egui::Context) {
+        if self.can_paste_into_area()
+            && !native_menu::text_focused(ctx)
+            && !egui::Popup::is_any_open(ctx)
+            && Self::paste_requested(ctx)
+        {
+            self.paste_image(ctx);
+            return;
+        }
         if self.image_dialog_open() {
             return;
         }
@@ -2244,10 +2255,7 @@ impl Viewer {
                 input.consume_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, key))
             })
         };
-        if self.can_paste()
-            && (command(egui::Key::V)
-                || ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Paste(_)))))
-        {
+        if self.can_paste() && Self::paste_requested(ctx) {
             self.paste_image(ctx);
             return;
         }
@@ -2412,6 +2420,7 @@ impl Viewer {
                             "Browse",
                             &[
                                 ("Open image", "Cmd+O"),
+                                ("From Clipboard", "Cmd+V"),
                                 ("Find in this folder", "Cmd+F"),
                                 ("Previous / next", arrows),
                                 ("Toggle filmstrip", "T"),
@@ -2456,7 +2465,6 @@ impl Viewer {
                                 ("Undo", "Cmd+Z"),
                                 ("Redo", if mac { "⌘⇧Z" } else { "Ctrl+Y" }),
                                 ("Copy image", "Cmd+C"),
-                                ("Paste image", "Cmd+V"),
                                 ("Save image", "Cmd+S"),
                                 ("Save as", "Cmd+Shift+S"),
                                 ("Print", "Cmd+P"),
@@ -3552,9 +3560,7 @@ impl eframe::App for Viewer {
             && !native_menu::text_focused(ctx)
             && !egui::Popup::is_any_open(ctx)
         {
-            if self.can_paste() {
-                self.paste_image(ctx);
-            }
+            self.paste_image(ctx);
         } else {
             self.shortcuts(ctx);
         }
@@ -3568,8 +3574,12 @@ impl eframe::App for Viewer {
             self.show_light_color(ctx);
         }
         self.tools.hover_photo = None;
-        self.workspace(ctx);
-        self.folder_peek(ctx);
+        if self.region_editor_open() {
+            self.show_crop(ctx);
+        } else {
+            self.workspace(ctx);
+            self.folder_peek(ctx);
+        }
         if !ctx.input(|input| input.pointer.primary_down()) {
             self.edit_history.finish_rotation(self.canvas.angle);
         }
@@ -3585,7 +3595,7 @@ impl eframe::App for Viewer {
             self.export_options(ctx);
         } else if self.save_confirmation.is_some() {
             self.save_original_prompt(ctx);
-        } else if self.crop.is_some() {
+        } else if self.crop.is_some() && !self.region_editor_open() {
             self.show_crop(ctx);
         }
         self.show_tool_dialog(ctx);
@@ -3596,6 +3606,7 @@ impl eframe::App for Viewer {
         self.show_filter(ctx);
         self.show_folder_find(ctx);
         self.show_file_controls(ctx);
+        self.show_delete_saved_edit(ctx);
         self.edit_notice(ctx);
         self.sync_native_menu(ctx);
         if self.image_request != previous_image_request {
@@ -4693,7 +4704,14 @@ impl Viewer {
         match action {
             EditAction::LightColor => self.start_light_color(ctx),
             EditAction::Crop => self.start_crop(ctx),
-            EditAction::Blur => self.start_blur(ctx),
+            EditAction::Blur => self.start_region_effect(ctx, region_effect::Mode::Blur),
+            EditAction::LocalLight => self.start_region_effect(ctx, region_effect::Mode::Light),
+            EditAction::PasteArea => {
+                self.start_region_effect(ctx, region_effect::Mode::Paste);
+                if self.can_paste_into_area() {
+                    self.paste_image(ctx);
+                }
+            }
             EditAction::Resize => {
                 self.stop_slideshow(ctx);
                 self.open_export(ExportKind::Resize);
@@ -4727,16 +4745,16 @@ impl Viewer {
                     self.pick(target.picker());
                 }
             }
+            let paste = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
+                egui::Modifiers::COMMAND,
+                egui::Key::V,
+            ));
+            if menu_item(ui, Icon::Copy, "From Clipboard", self.can_paste(), &paste) {
+                self.paste_image(ui.ctx());
+            }
             ui.separator();
             self.recent_actions(ui);
         });
-        let paste = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
-            egui::Modifiers::COMMAND,
-            egui::Key::V,
-        ));
-        if menu_item(ui, Icon::Copy, "Paste image", self.can_paste(), &paste) {
-            self.paste_image(ui.ctx());
-        }
         if self.extras.draft.is_some()
             && !self.browse.private
             && menu_item(
@@ -4843,11 +4861,14 @@ impl Viewer {
         self.open_actions(ui);
         self.picks_menu(ui);
         self.collage_menu(ui);
-        crate::chrome::submenu(ui, Icon::Save, "Local edits", |ui| {
-            for t in view_tools::Tool::LOCAL {
-                t.item(self, ui);
-            }
-        });
+        let actions = self.saved_edit_actions();
+        if actions.iter().any(Option::is_some) {
+            crate::chrome::submenu(ui, Icon::Save, "Saved Edit", |ui| {
+                for action in actions.into_iter().flatten() {
+                    action.item(self, ui);
+                }
+            });
+        }
         ui.separator();
         self.file_management_actions(ui);
         ui.separator();
@@ -6044,6 +6065,9 @@ mod tests {
         for name in [
             "Folder tools",
             "Find in This Folder…",
+            "Paste image",
+            "From Clipboard",
+            "Saved Edit",
             "Image…",
             "Folder…",
             "ZIP…",
@@ -6055,7 +6079,6 @@ mod tests {
                 "{name} must not be in the File menu"
             );
         }
-        assert!(label(&output, "Paste image").is_some());
         let picks = label(&output, "Picks").unwrap();
         let collage = label(&output, "Collage").unwrap();
         frame(vec![egui::Event::PointerMoved(picks)]);
@@ -6078,21 +6101,21 @@ mod tests {
             "Folder…",
             "ZIP…",
             "Collage Project…",
+            "From Clipboard",
             "Recent Images",
         ] {
             let at = label(&output, name).unwrap_or_else(|| panic!("missing Open → {name}"));
             assert!(stage.contains(at) && at.y > last, "{name} at {at:?}");
             last = at.y;
         }
-        let hint = ctx
-            .format_shortcut(&egui::KeyboardShortcut::new(
-                egui::Modifiers::COMMAND,
-                egui::Key::O,
-            ))
-            .replace("Cmd+", "⌘");
-        let key = label(&output, &hint).expect("Open Image shortcut");
-        let image = label(&output, "Image…").unwrap();
-        assert!(key.x > image.x && (key.y - image.y).abs() <= 1.);
+        for (name, key) in [("Image…", egui::Key::O), ("From Clipboard", egui::Key::V)] {
+            let hint = ctx
+                .format_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, key))
+                .replace("Cmd+", "⌘");
+            let badge = label(&output, &hint).expect("Open menu shortcut");
+            let command = label(&output, name).unwrap();
+            assert!(badge.x > command.x && (badge.y - command.y).abs() <= 1.);
+        }
         let recent_images = label(&output, "Recent Images").unwrap();
         frame(vec![egui::Event::PointerMoved(recent_images)]);
         let output = frame(vec![]);

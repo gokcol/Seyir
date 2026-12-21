@@ -30,6 +30,7 @@ pub(crate) enum Glyph {
     Play,
     Pause,
     Light,
+    Blur,
     Color,
     Detail,
     Enhance,
@@ -253,6 +254,7 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
                 line(&[(x, -2.), (x, 5.)]);
             }
         }
+        Glyph::Blur => crate::chrome::blur_icon(painter, rect.center(), scale, ink),
         Glyph::Light => {
             painter.circle_stroke(rect.center(), 4. * scale, stroke);
             for i in 0..8 {

@@ -12,29 +12,6 @@ pub(super) struct CropSession {
     selection: CropSelection,
 }
 
-fn blur_region(image: &image::RgbaImage, x: u32, y: u32, w: u32, h: u32) -> image::RgbaImage {
-    // Work on a bounded proxy to avoid a full-resolution Gaussian kernel on large photos.
-    let mut result = image.clone();
-    let small = image::imageops::blur(&super::scaled(image, 384), 5.);
-    let ratio = egui::vec2(
-        small.width() as f32 / image.width() as f32,
-        small.height() as f32 / image.height() as f32,
-    );
-    for j in y..y + h {
-        for i in x..x + w {
-            let point = (egui::vec2(i as f32, j as f32) + egui::Vec2::splat(0.5)) * ratio
-                - egui::Vec2::splat(0.5);
-            let blurred = image::imageops::interpolate_bilinear(
-                &small,
-                point.x.clamp(0., (small.width() - 1) as f32),
-                point.y.clamp(0., (small.height() - 1) as f32),
-            )
-            .unwrap();
-            result[(i, j)] = image::Rgba([blurred[0], blurred[1], blurred[2], image[(i, j)][3]]);
-        }
-    }
-    result
-}
 type Picture = (Arc<Decoded>, egui::TextureHandle);
 
 enum EditStep {
@@ -208,33 +185,63 @@ impl Viewer {
         }
     }
 
-    pub(super) fn start_blur(&mut self, ctx: &egui::Context) {
+    pub(super) fn start_region_effect(
+        &mut self,
+        ctx: &egui::Context,
+        mode: super::region_effect::Mode,
+    ) {
         self.start_crop(ctx);
-        if let Some(crop) = &mut self.crop {
-            let small = super::scaled(&crop.preview.pixels, 384);
-            if let Ok(image) = canvas::oriented_pixels(&small, crop.selection.angle()) {
-                let preview = image::imageops::blur(&image, 5.);
-                crop.selection.blur = Some(super::load_texture(ctx, "blur preview", &preview));
+        let Some(crop) = &mut self.crop else { return };
+        match super::region_effect::RegionEffect::new(
+            ctx,
+            &crop.preview.pixels,
+            crop.selection.angle(),
+            mode,
+        ) {
+            Ok(effect) => crop.selection.set_effect(effect),
+            Err(error) => {
+                self.crop = None;
+                self.editing_image = false;
+                self.report(Err(error));
             }
         }
     }
+
+    pub(super) fn paste_into_area(
+        &mut self,
+        ctx: &egui::Context,
+        image: Result<image::RgbaImage, String>,
+    ) {
+        if self.can_paste_into_area()
+            && let Some(crop) = self.crop.as_mut()
+        {
+            crop.selection.paste(ctx, image);
+        }
+    }
+
+    pub(super) fn region_editor_open(&self) -> bool {
+        self.crop
+            .as_ref()
+            .is_some_and(|crop| crop.selection.effect.is_some())
+    }
+
     pub(super) fn show_crop(&mut self, ctx: &egui::Context) {
         let confirming = self.confirming_preview();
         let Some(crop) = &mut self.crop else {
             return;
         };
         let size = [crop.preview.pixels.width(), crop.preview.pixels.height()];
-        let blur = crop.selection.blur.is_some();
+        let area = crop.selection.effect.is_some();
         let mut action = crop.selection.show(ctx, crop.texture.id(), size);
+        if !confirming && matches!(action, Some(CropAction::Paste)) {
+            self.paste_image(ctx);
+            return;
+        }
         if confirming || matches!(action, Some(CropAction::Cancel)) {
             let (changed, bounds) = crop.selection.pending_crop(size);
             if !self.confirm_preview_exit(
                 ctx,
-                if blur {
-                    "Selective blur…"
-                } else {
-                    "Crop Image"
-                },
+                if area { "Edit Area" } else { "Crop Image" },
                 changed,
                 bounds.is_some(),
             ) {
@@ -258,17 +265,20 @@ impl Viewer {
         std::thread::spawn(move || {
             let source = &crop.preview.pixels;
             let angle = crop.selection.angle();
-            let crop_pixels = |image: &image::RgbaImage| {
-                if blur {
-                    blur_region(image, x, y, width, height)
-                } else {
-                    image::imageops::crop_imm(image, x, y, width, height).to_image()
-                }
-            };
-            let pixels = if angle == 0. {
-                Ok(crop_pixels(source))
+            let pixels = if let Some(effect) = &crop.selection.effect {
+                canvas::oriented_pixels(source, angle).map(|mut pixels| {
+                    effect.apply(&mut pixels, x, y, width, height);
+                    pixels
+                })
             } else {
-                canvas::oriented_pixels(source, angle).map(|image| crop_pixels(&image))
+                let crop_pixels = |image: &image::RgbaImage| {
+                    image::imageops::crop_imm(image, x, y, width, height).to_image()
+                };
+                if angle == 0. {
+                    Ok(crop_pixels(source))
+                } else {
+                    canvas::oriented_pixels(source, angle).map(|image| crop_pixels(&image))
+                }
             };
             let result = pixels.map(|pixels| {
                 Loaded::new(
@@ -1044,6 +1054,120 @@ mod tests {
     }
 
     #[test]
+    fn edit_area_paste_fits_inside_the_selection_and_leaves_the_open_photo_in_place() {
+        use crate::chrome::EditAction;
+        use image::{Rgba, RgbaImage};
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let source = Arc::new(Decoded {
+            pixels: RgbaImage::from_pixel(200, 100, Rgba([0, 0, 200, 255])),
+            format: "PNG".into(),
+        });
+        v.file = Some("original.png".into());
+        v.original = Some(source.clone());
+        v.picture = Some((
+            source.clone(),
+            super::super::load_texture(&ctx, "base", &source.pixels),
+        ));
+        v.apply_image_edit(&ctx, EditAction::Blur);
+        assert!(v.can_paste_into_area() && !v.can_paste());
+        let pending = |v: &Viewer| v.crop.as_ref().unwrap().selection.pending_crop([200, 100]);
+        let before = pending(&v);
+        v.paste_into_area(&ctx, Err("No image on the clipboard".into()));
+        assert_eq!(pending(&v), before);
+        v.paste_into_area(
+            &ctx,
+            Ok(RgbaImage::from_pixel(20, 20, Rgba([200, 0, 0, 128]))),
+        );
+        assert_eq!(
+            pending(&v).1,
+            Some(CropAction::Apply {
+                x: 80,
+                y: 30,
+                width: 40,
+                height: 40
+            })
+        );
+        assert!(Arc::ptr_eq(&v.picture.as_ref().unwrap().0, &source));
+        click_dialog(&mut v, &ctx, Viewer::show_crop, "Apply");
+        assert!(!v.region_editor_open());
+        settle(&mut v, &ctx);
+        assert!(v.can_paste() && !v.can_paste_into_area());
+        assert_eq!(
+            v.file.as_deref(),
+            Some(std::path::Path::new("original.png"))
+        );
+        let result = &v.picture.as_ref().unwrap().0.pixels;
+        assert_eq!(result[(79, 50)], source.pixels[(79, 50)]);
+        assert!((99..=101).contains(&result[(100, 50)][0]));
+        assert!((98..=101).contains(&result[(100, 50)][2]));
+        assert_eq!(result[(100, 50)][3], 255);
+        v.step_edit_history(false);
+        assert!(Arc::ptr_eq(&v.picture.as_ref().unwrap().0, &source));
+        assert!(!v.edit_history.can_undo());
+    }
+
+    #[test]
+    fn edit_area_switches_effects_without_applying_until_confirmed_and_undoes_once() {
+        use crate::chrome::EditAction;
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let source = Arc::new(Decoded {
+            pixels: image::RgbaImage::from_fn(120, 80, |x, y| {
+                image::Rgba([(x * 2) as u8, (y * 3) as u8, (x % 2 * 255) as u8, 170])
+            }),
+            format: "PNG".into(),
+        });
+        v.original = Some(source.clone());
+        v.picture = Some((
+            source.clone(),
+            super::super::load_texture(&ctx, "source", &source.pixels),
+        ));
+        v.canvas.rotate_by(90.);
+        v.apply_image_edit(&ctx, EditAction::LocalLight);
+        let size = [120, 80];
+        let pending = |v: &Viewer| v.crop.as_ref().unwrap().selection.pending_crop(size);
+        assert_eq!(pending(&v), (false, None));
+        click_dialog(&mut v, &ctx, Viewer::show_crop, "Blur");
+        let before = pending(&v);
+        assert!(before.0);
+        click_dialog(&mut v, &ctx, Viewer::show_crop, "Pixelate");
+        assert_eq!(pending(&v), before);
+        assert!(Arc::ptr_eq(&v.picture.as_ref().unwrap().0, &source));
+        click_dialog(&mut v, &ctx, Viewer::show_crop, "Cancel");
+        assert!(v.confirming_preview());
+        click_dialog(&mut v, &ctx, Viewer::show_crop, "Discard");
+        assert!(!v.region_editor_open() && !v.edit_history.can_undo());
+        v.apply_image_edit(&ctx, EditAction::Blur);
+        click_dialog(&mut v, &ctx, Viewer::show_crop, "Pixelate");
+        click_dialog(&mut v, &ctx, Viewer::show_crop, "Apply");
+        assert!(!v.region_editor_open());
+        settle(&mut v, &ctx);
+        let original = canvas::oriented_pixels(&source.pixels, 90.).unwrap();
+        let edited = &v.picture.as_ref().unwrap().0.pixels;
+        assert_eq!(edited.dimensions(), (80, 120));
+        assert_ne!(edited, &original);
+        for (x, y, pixel) in edited.enumerate_pixels() {
+            if !(24..56).contains(&x) || !(36..84).contains(&y) {
+                assert_eq!(pixel, &original[(x, y)]);
+            }
+            assert_eq!(pixel[3], 170);
+        }
+        v.step_edit_history(false);
+        assert!(Arc::ptr_eq(&v.picture.as_ref().unwrap().0, &source));
+        assert_eq!(v.canvas.angle, 90.);
+        assert!(!v.edit_history.can_undo());
+        v.step_edit_history(true);
+        assert_eq!(v.picture.as_ref().unwrap().0.pixels.dimensions(), (80, 120));
+    }
+
+    #[test]
     fn crop_dialog_trims_an_existing_rotation_as_one_undoable_edit() {
         let ctx = egui::Context::default();
         let mut viewer = Viewer::new(
@@ -1161,7 +1285,12 @@ fn selective_blur_only_affects_selection_and_preserves_opacity() {
     let img = image::RgbaImage::from_fn(300, 40, |x, y| {
         image::Rgba([if x % 2 == 0 { 0 } else { 255 }, 0, 0, (100 + y) as u8])
     });
-    let out = blur_region(&img, 50, 2, 60, 30);
+    let mut out = img.clone();
+    let ctx = egui::Context::default();
+    use super::region_effect::{Mode, RegionEffect};
+    RegionEffect::new(&ctx, &img, 0., Mode::Blur)
+        .unwrap()
+        .apply(&mut out, 50, 2, 60, 30);
     for (x, y, p) in out.enumerate_pixels() {
         if (50..110).contains(&x) && (2..32).contains(&y) {
             assert!((80..180).contains(&p[0]));

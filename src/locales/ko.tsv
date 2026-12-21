@@ -372,11 +372,16 @@ Reject	제외
 Undo Review	선별 실행 취소
 Before & After	편집 전후
 Retry	다시 시도
-Local edits	로컬 편집
-Save local version	로컬 버전 저장
-Restore local version	로컬 버전 복원
-No local version	로컬 버전 없음
-Local version saved	로컬 버전 저장됨
+Saved Edit	저장된 편집본
+Save Edited Version	편집본 저장
+Restore Edited Version	편집본 복원
+Delete Saved Version	저장된 버전 삭제
+No saved edit	저장된 편집본 없음
+Edited version saved	편집본을 저장했습니다
+Saved edit deleted	저장된 편집본을 삭제했습니다
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	저장된 편집본이 영구적으로 삭제됩니다. 원본 파일과 화면에 표시된 이미지는 그대로 유지됩니다.
+The saved edit changed. Try again.	저장된 편집본이 변경되었습니다. 다시 시도하세요.
+Could not delete saved edit	저장된 편집본을 삭제할 수 없습니다
 My presets	내 사전 설정
 Preset name	사전 설정 이름
 Save preset	사전 설정 저장
@@ -481,7 +486,7 @@ Create collages with 2–64 photos	사진 2~64장으로 콜라주 만들기
 Crop to 4:5 or 9:16	4:5 또는 9:16 비율로 자르기
 Open Picks	선택한 사진 열기
 No Picks yet	아직 선택한 사진이 없습니다
-Paste image	이미지 붙여넣기
+From Clipboard	클립보드에서
 Clipboard image	클립보드 이미지
 No image on the clipboard	클립보드에 이미지가 없습니다
 Select	선택
@@ -572,7 +577,15 @@ Forward	앞으로
 Image-tinted background	사진 색상에 맞춘 배경
 Smooth motion	부드러운 전환
 Quick export…	빠른 내보내기…
-Selective blur…	선택 영역 흐리기…
+Edit Area	영역 편집
+Blur && Pixelate…	흐림 및 모자이크…
+Blur	흐림
+Pixelate	모자이크
+Shadows && Highlights…	어두운 영역 및 밝은 영역…
+Shadows & Highlights	어두운 영역 및 밝은 영역
+Paste Image	이미지 붙여넣기
+Opacity	불투명도
+Drag to move. Drag a corner to resize.	드래그하여 이동하세요. 모서리를 드래그하여 크기를 변경하세요.
 Draw horizon	수평선 그리기
 Film grain	필름 입자
 Find similar photos	비슷한 사진 찾기
