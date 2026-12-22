@@ -2112,6 +2112,7 @@ impl Viewer {
             || self.export.is_some()
             || self.save_confirmation.is_some()
             || self.crop.is_some()
+            || self.applying_areas()
             || self.light_color.is_some()
     }
 
@@ -3639,7 +3640,7 @@ impl eframe::App for Viewer {
             self.show_light_color(ctx);
         }
         self.tools.hover_photo = None;
-        if self.region_editor_open() {
+        if self.region_editor_open() || self.applying_areas() {
             self.show_crop(ctx);
         } else {
             self.workspace(ctx);

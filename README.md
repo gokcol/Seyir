@@ -2,7 +2,9 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
-## What’s new in Seyir 3.4.0 (build 53)
+## What’s new in Seyir 3.4.0 (build 54)
+
+- **Edit Area** keeps the photo steady as you switch adjustments. The preview stays visible until Apply finishes, and the viewer restores your zoom and position for edits that keep the image dimensions.
 
 - **Find a command** with **⌘K / Ctrl+K** or use the Help menu. Type a tool name such as Blur, choose a result with the arrow keys and press Enter. The list follows what you can do with the current image.
 - In **Quick Grid → Group by date → Photo Stacks**, slide the pointer across the middle of a collapsed stack to preview the burst. Click the count to expand it. The star at the lower right sets the cover. The checkmark at the upper right still marks a Pick. Bulk actions on a collapsed stack affect only the cover.

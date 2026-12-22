@@ -284,7 +284,23 @@ impl Viewer {
             .is_some_and(|crop| crop.selection.is_area_editor())
     }
 
+    pub(super) fn applying_areas(&self) -> bool {
+        self.edit_history.applying.is_some()
+    }
+
     pub(super) fn show_crop(&mut self, ctx: &egui::Context) {
+        // The worker owns the full-resolution edit. Keep the existing preview
+        // on screen until its replacement is available, without accepting input.
+        if let Some(pending) = self.edit_history.applying.as_mut() {
+            let pixels = &pending.preview.pixels;
+            pending.selection.region_editor(
+                ctx,
+                pending.texture.id(),
+                [pixels.width(), pixels.height()],
+                true,
+            );
+            return;
+        }
         let confirming = self.confirming_preview();
         let Some(crop) = &mut self.crop else {
             return;
@@ -459,6 +475,11 @@ impl Viewer {
         let areas = self.edit_history.applying.take();
         match result {
             Ok(loaded) => {
+                let same_frame = areas.is_some()
+                    && self.picture.as_ref().is_some_and(|(old, _)| {
+                        canvas::oriented_size(old.pixels.dimensions(), self.canvas.angle)
+                            == loaded.image.pixels.dimensions()
+                    });
                 self.edit_history.editable =
                     areas.map(|session| (Arc::downgrade(&loaded.image), session));
                 if let Some(player) = &mut self.animation {
@@ -471,6 +492,11 @@ impl Viewer {
                 } else {
                     std::mem::take(&mut self.canvas)
                 };
+                if same_frame {
+                    // Rotation is now in the pixels. Keep the screen-space zoom
+                    // and pan, and leave the old angle intact in the undo step.
+                    self.canvas.sync_view(&canvas);
+                }
                 if let Some(picture) = previous {
                     self.edit_history.finish_rotation(canvas.angle);
                     self.edit_history.record(EditStep::Pixels {
@@ -1351,6 +1377,115 @@ mod tests {
         assert!(!v.edit_history.can_undo());
         v.step_edit_history(true);
         assert_eq!(v.picture.as_ref().unwrap().0.pixels[(65, 65)][0], 200);
+    }
+
+    #[test]
+    fn edit_area_keeps_preview_steady_until_apply_and_restores_zoom_and_pan() {
+        use egui::{Event, Pos2, Rect, vec2};
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let source = Arc::new(Decoded {
+            pixels: image::RgbaImage::from_fn(400, 340, |x, y| {
+                image::Rgba([(x % 2 * 255) as u8, (y % 2 * 255) as u8, 100, 255])
+            }),
+            format: "PNG".into(),
+        });
+        let texture = super::super::load_texture(&ctx, "original", &source.pixels);
+        let id = texture.id();
+        v.original = Some(source.clone());
+        v.picture = Some((source, texture));
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(680., 420.));
+        let frame = |v: &mut Viewer, events| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    if v.region_editor_open() || v.applying_areas() {
+                        v.show_crop(ctx);
+                    } else {
+                        let (photo, texture) = v.picture.as_ref().unwrap();
+                        egui::CentralPanel::default().show(ctx, |ui| {
+                            v.canvas.paint(
+                                ui,
+                                texture.id(),
+                                [photo.pixels.width(), photo.pixels.height()],
+                                None,
+                                true,
+                                None,
+                            );
+                        });
+                    }
+                },
+            )
+        };
+        let photo_rect = |out: &egui::FullOutput, texture| {
+            out.shapes
+                .iter()
+                .filter_map(|s| {
+                    if let egui::Shape::Mesh(m) = &s.shape
+                        && m.texture_id == texture
+                    {
+                        assert!(
+                            m.vertices.iter().all(|v| v.color.a() == 255),
+                            "the photo faded"
+                        );
+                        Some(m.calc_bounds())
+                    } else {
+                        None
+                    }
+                })
+                .max_by(|a, b| a.area().total_cmp(&b.area()))
+                .unwrap()
+        };
+        v.canvas.set_zoom(3.);
+        v.canvas.rotate_by(90.);
+        frame(&mut v, vec![]);
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        let start = screen.center();
+        let end = start + vec2(66., -39.);
+        frame(
+            &mut v,
+            vec![Event::PointerMoved(start), button(start, true)],
+        );
+        frame(&mut v, vec![Event::PointerMoved(end)]);
+        frame(&mut v, vec![button(end, false)]);
+        let before = photo_rect(&frame(&mut v, vec![]), id);
+        assert!(before.center().distance(start) > 30.);
+        v.apply_image_edit(&ctx, crate::chrome::EditAction::EditArea);
+        frame(&mut v, vec![]);
+        let selected = photo_rect(&frame(&mut v, vec![]), id);
+        for label in ["Blur", "Shadows & Highlights", "Pixelate"] {
+            click_dialog(&mut v, &ctx, Viewer::show_crop, label);
+            assert_eq!(photo_rect(&frame(&mut v, vec![]), id), selected, "{label}");
+        }
+        click_dialog(&mut v, &ctx, Viewer::show_crop, "Apply");
+        // Withhold the worker reply, even if processing has already finished.
+        assert!(v.applying_areas() && v.image_dialog_open() && !v.can_paste_into_area());
+        let pending = frame(&mut v, vec![]);
+        assert_eq!(photo_rect(&pending, id), selected);
+        assert!(pending.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Mesh(m) if m.texture_id != id && m.texture_id != egui::TextureId::default() && m.calc_bounds().center().distance(selected.center()) < 1.)), "missing live effect");
+        settle(&mut v, &ctx);
+        assert!(!v.applying_areas());
+        assert_eq!(v.canvas.angle, 0.);
+        assert_eq!(v.canvas.zoom, Some(3.));
+        for redo in [None, Some(false), Some(true)] {
+            if let Some(redo) = redo {
+                v.step_edit_history(redo);
+            }
+            let texture = v.picture.as_ref().unwrap().1.id();
+            assert_eq!(photo_rect(&frame(&mut v, vec![]), texture), before);
+        }
     }
 
     #[test]

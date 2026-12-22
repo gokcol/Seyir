@@ -479,7 +479,7 @@ impl CropSelection {
             return Some(CropAction::Cancel);
         }
         if self.is_area_editor() {
-            return self.region_editor(ctx, texture, size);
+            return self.region_editor(ctx, texture, size, false);
         }
         let available = ctx.content_rect().size();
         let preview = vec2(
@@ -683,16 +683,25 @@ impl CropSelection {
             });
     }
 
-    fn region_editor(
+    pub(crate) fn region_editor(
         &mut self,
         ctx: &egui::Context,
         texture: egui::TextureId,
         size: [u32; 2],
+        applying: bool,
     ) -> Option<CropAction> {
         let popup = egui::Popup::is_any_open(ctx);
         let size_oriented = self.frame(size).size;
         let was_drawing = self.drawing.is_some();
         let was_inking = self.ink.is_some();
+        let freeze = |ui: &mut egui::Ui| {
+            if applying {
+                // Keep the current frame at full opacity while blocking input.
+                let opacity = ui.opacity();
+                ui.disable();
+                ui.set_opacity(opacity);
+            }
+        };
         let mut action = egui::TopBottomPanel::top("area-settings")
             .frame(theme::bar(
                 ctx,
@@ -703,6 +712,7 @@ impl CropSelection {
                 },
             ))
             .show(ctx, |ui| {
+                freeze(ui);
                 ui.spacing_mut().item_spacing = vec2(4., 4.);
                 if was_inking {
                     self.pen_controls(ui, size_oriented);
@@ -712,10 +722,20 @@ impl CropSelection {
                     self.polygon_controls(ui, size_oriented);
                     return None;
                 }
+                // Reserve the same space for the selection hint, sliders and color
+                // controls. Taller insertion tools can use a larger scrolling panel.
+                let insert = self.areas[self.active].effect.insert_controls();
+                let height = if insert {
+                    (ctx.content_rect().height() * 0.44).max(144.)
+                } else if ctx.content_rect().height() < 500. {
+                    98.
+                } else {
+                    138.
+                };
                 egui::ScrollArea::vertical()
-                    .id_salt(("area-tools", self.active))
-                    .auto_shrink([false, true])
-                    .max_height((ctx.content_rect().height() * 0.44).max(144.))
+                    .id_salt(("area-tools", self.active, insert))
+                    .auto_shrink([false, insert])
+                    .max_height(height)
                     .show(ui, |ui| {
                         ui.push_id(self.active, |ui| {
                             if !self.areas[self.active].visible {
@@ -759,11 +779,10 @@ impl CropSelection {
                 if self.drawing.is_some() || self.ink.is_some() {
                     return;
                 }
-                if (self.photo_crop.is_some()
-                    || self.areas.len() > 1
-                    || self.areas[self.active].effect.active())
-                    && self.actions(ui, size_oriented)
-                {
+                freeze(ui);
+                // The first area already has a selection. Showing its thumbnail
+                // from the start avoids resizing the photo on the first effect.
+                if self.actions(ui, size_oriented) {
                     action = Some(CropAction::CropPhoto);
                 }
                 let compact = ui.available_width() < 940.;
@@ -839,8 +858,17 @@ impl CropSelection {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::canvas(ctx)))
             .show(ctx, |ui| {
+                freeze(ui);
+                if applying {
+                    self.clean = true;
+                    self.compare = false;
+                    ctx.set_cursor_icon(CursorIcon::Wait);
+                }
                 self.preview(ui, texture, size, ui.available_size(), &self.frame(size));
             });
+        if applying {
+            return None;
+        }
         if matches!(action, Some(CropAction::CropPaste | CropAction::CropPhoto)) {
             let pasted = action == Some(CropAction::CropPaste);
             let mut editor = Box::new(Self::new(if pasted { 0. } else { self.angle() }));

@@ -99,7 +99,7 @@ impl Viewer {
             } else {
                 PreviewExit::Confirm { quit: true }
             });
-        } else if self.editing_image && !self.image_dialog_open() {
+        } else if self.editing_image && (!self.image_dialog_open() || self.applying_areas()) {
             self.preview_exit = Some(PreviewExit::Applying);
         }
     }

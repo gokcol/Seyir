@@ -435,6 +435,10 @@ impl RegionEffect {
         })
     }
 
+    pub(crate) fn insert_controls(&self) -> bool {
+        self.insert
+    }
+
     pub(crate) fn active(&self) -> bool {
         match self.settings.mode {
             Mode::Select => false,
