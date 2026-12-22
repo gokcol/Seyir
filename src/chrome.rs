@@ -697,13 +697,17 @@ fn edit_panel(
         ui.spacing_mut().slider_width =
             ui.available_width() - value_size.x - ui.spacing().item_spacing.x;
         ui.visuals_mut().selection.bg_fill = ui.visuals().window_fill().lerp_to_gamma(accent, 0.43);
-        ui.add(
-            egui::Slider::new(&mut canvas.angle, -180.0..=180.0)
-                .fixed_decimals(1)
-                .show_value(false)
-                .trailing_fill(true),
-        )
-        .labelled_by(rotation_label);
+        let slider = ui
+            .add(
+                egui::Slider::new(&mut canvas.angle, -180.0..=180.0)
+                    .fixed_decimals(1)
+                    .show_value(false)
+                    .trailing_fill(true),
+            )
+            .labelled_by(rotation_label);
+        if crate::theme::repeat_click(ui, &slider) {
+            canvas.angle = 0.;
+        }
         ui.add_sized(
             value_size,
             egui::DragValue::new(&mut canvas.angle)

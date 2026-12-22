@@ -7,9 +7,25 @@ use crate::crop::{CropAction, CropSelection};
 use std::{collections::VecDeque, sync::Arc};
 
 pub(super) struct CropSession {
+    import: Option<std::sync::mpsc::Receiver<Result<image::RgbaImage, String>>>,
     preview: Arc<Decoded>,
     texture: egui::TextureHandle,
     pub(super) selection: CropSelection,
+}
+
+impl CropSession {
+    pub(super) fn accepts_paste(&self) -> bool {
+        self.import.is_none() && self.selection.accepts_paste()
+    }
+
+    fn snapshot(&self) -> Self {
+        Self {
+            import: None,
+            preview: self.preview.clone(),
+            texture: self.texture.clone(),
+            selection: self.selection.editable_copy(),
+        }
+    }
 }
 
 type Picture = (Arc<Decoded>, egui::TextureHandle);
@@ -49,6 +65,8 @@ pub(super) struct EditHistory {
     undo: VecDeque<EditStep>,
     redo: VecDeque<EditStep>,
     rotation_start: Option<f32>,
+    applying: Option<Box<CropSession>>,
+    editable: Option<(std::sync::Weak<Decoded>, Box<CropSession>)>,
 }
 
 impl EditHistory {
@@ -178,6 +196,7 @@ impl Viewer {
         if let Some((image, texture)) = &self.picture {
             self.editing_image = true;
             self.crop = Some(CropSession {
+                import: None,
                 preview: image.clone(),
                 texture: texture.clone(),
                 selection: CropSelection::new(self.canvas.angle),
@@ -207,6 +226,46 @@ impl Viewer {
         }
     }
 
+    pub(super) fn insert_file(&mut self, ctx: &egui::Context, path: std::path::PathBuf) {
+        if !self.can_paste_into_area() {
+            return;
+        }
+        let Some(crop) = &mut self.crop else { return };
+        let (send, receive) = std::sync::mpsc::channel();
+        crop.import = Some(receive);
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let result = crate::decode::decode(&path).map(|decoded| decoded.pixels);
+            let _ = send.send(result);
+            ctx.request_repaint();
+        });
+    }
+    pub(super) fn can_reedit(&self) -> bool {
+        self.can_transform_image()
+            && self.canvas.angle == 0.
+            && self
+                .edit_history
+                .editable
+                .as_ref()
+                .is_some_and(|(result, _)| {
+                    self.picture
+                        .as_ref()
+                        .is_some_and(|(image, _)| result.ptr_eq(&Arc::downgrade(image)))
+                })
+    }
+
+    pub(super) fn reedit(&mut self, ctx: &egui::Context) {
+        if self.can_reedit() {
+            self.stop_slideshow(ctx);
+            self.crop = self
+                .edit_history
+                .editable
+                .as_ref()
+                .map(|(_, original)| original.snapshot());
+            self.editing_image = true;
+        }
+    }
+
     pub(super) fn paste_into_area(
         &mut self,
         ctx: &egui::Context,
@@ -232,8 +291,38 @@ impl Viewer {
         };
         let size = [crop.preview.pixels.width(), crop.preview.pixels.height()];
         let area = crop.selection.is_area_editor();
+        if let Some(rx) = &crop.import {
+            use std::sync::mpsc::TryRecvError;
+            match rx.try_recv() {
+                Err(TryRecvError::Empty) if !confirming => {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        self.canvas.paint_still(ui, crop.texture.id(), size);
+                    });
+                    let modal = egui::Modal::new("area-import".into()).show(ctx, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label(crate::i18n::tr("Opening image…"));
+                            if ui.button(crate::i18n::tr("Cancel")).clicked() {
+                                ui.close();
+                            }
+                        });
+                    });
+                    if modal.should_close() {
+                        crop.import = None;
+                    }
+                    return;
+                }
+                Ok(result) => crop.selection.paste(ctx, result),
+                Err(_) => {}
+            }
+            crop.import = None;
+        }
         let mut action = crop.selection.show(ctx, crop.texture.id(), size);
         crop.selection.pick_color(ctx, &crop.preview.pixels);
+        if !confirming && action == Some(CropAction::InsertFile) {
+            self.pick(super::PickKind::InsertFile);
+            return;
+        }
         if !confirming && matches!(action, Some(CropAction::Paste)) {
             self.paste_image(ctx);
             return;
@@ -260,6 +349,7 @@ impl Viewer {
             return;
         };
         let crop = self.crop.take().expect("active crop");
+        self.edit_history.applying = area.then(|| Box::new(crop.snapshot()));
         let max_side = self.max_texture_side;
         let token = self.image_request;
         let post = post(self.sender.clone(), ctx.clone());
@@ -366,8 +456,11 @@ impl Viewer {
         if quit {
             self.preview_exit = None;
         }
+        let areas = self.edit_history.applying.take();
         match result {
             Ok(loaded) => {
+                self.edit_history.editable =
+                    areas.map(|session| (Arc::downgrade(&loaded.image), session));
                 if let Some(player) = &mut self.animation {
                     player.paused = true;
                 }
@@ -403,7 +496,8 @@ impl Viewer {
         action: Option<crate::chrome::EditAction>,
     ) {
         if self.canvas.angle != before {
-            self.extras.notice = None;
+            self.extras.notice = Some((self.image_request, std::time::Instant::now()));
+            self.status = "Image edit applied.".into();
             self.edit_history.rotation_start.get_or_insert(before);
         }
         if action.is_some() || !ctx.input(|input| input.pointer.primary_down()) {
@@ -845,6 +939,54 @@ mod tests {
     }
 
     #[test]
+    fn compact_export_options_in_every_language_and_theme() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let source = Arc::new(Decoded {
+            pixels: image::RgbaImage::new(240, 120),
+            format: "PNG".into(),
+        });
+        let tex = super::super::load_texture(&ctx, "preview", &source.pixels);
+        v.file = Some("test.png".into());
+        v.picture = Some((source.clone(), tex));
+        v.original = Some(source);
+        v.open_export(ExportKind::SaveAs);
+        v.export.as_mut().unwrap().sharing.target_kb = Some(500);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(680., 420.));
+        for &language in crate::i18n::Language::ALL {
+            language.activate();
+            for dark in [false, true] {
+                ctx.set_visuals(if dark {
+                    egui::Visuals::dark()
+                } else {
+                    egui::Visuals::light()
+                });
+                for _ in 0..3 {
+                    let _ = ctx.run(
+                        egui::RawInput {
+                            screen_rect: Some(screen),
+                            ..Default::default()
+                        },
+                        |ctx| v.export_options(ctx),
+                    );
+                }
+                let rect = ctx
+                    .read_response(egui::Id::new("seyir-export-options"))
+                    .unwrap()
+                    .rect;
+                assert!(
+                    screen.expand(1.).contains_rect(rect),
+                    "{language:?} {rect:?}"
+                );
+            }
+        }
+        crate::i18n::Language::English.activate();
+    }
+
+    #[test]
     fn resize_previews_share_the_rotated_scale_and_fit_the_minimum_window() {
         use egui::{Pos2, Rect, Shape, vec2};
         let ctx = egui::Context::default();
@@ -1107,6 +1249,60 @@ mod tests {
         v.step_edit_history(false);
         assert!(Arc::ptr_eq(&v.picture.as_ref().unwrap().0, &source));
         assert!(!v.edit_history.can_undo());
+    }
+
+    #[test]
+    fn reediting_translucent_art_uses_original_pixels_and_undo_recovers_previous_result() {
+        use image::{Rgba, RgbaImage};
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let source = Arc::new(Decoded {
+            pixels: RgbaImage::from_pixel(100, 100, Rgba([0, 0, 255, 255])),
+            format: "PNG".into(),
+        });
+        v.original = Some(source.clone());
+        v.picture = Some((
+            source.clone(),
+            super::super::load_texture(&ctx, "origin", &source.pixels),
+        ));
+        v.apply_image_edit(&ctx, crate::chrome::EditAction::EditArea);
+        v.paste_into_area(
+            &ctx,
+            Ok(RgbaImage::from_pixel(20, 20, Rgba([255, 0, 0, 128]))),
+        );
+        click_dialog(&mut v, &ctx, Viewer::show_crop, "Apply");
+        settle(&mut v, &ctx);
+        assert!(v.can_reedit());
+        let first = v.picture.as_ref().unwrap().0.clone();
+        v.reedit(&ctx);
+        assert!(Arc::ptr_eq(&source, &v.crop.as_ref().unwrap().preview));
+        assert_eq!(
+            v.crop
+                .as_ref()
+                .unwrap()
+                .selection
+                .apply_areas(source.pixels.clone()),
+            first.pixels
+        );
+        v.paste_into_area(
+            &ctx,
+            Ok(RgbaImage::from_pixel(20, 20, Rgba([0, 255, 0, 128]))),
+        );
+        click_dialog(&mut v, &ctx, Viewer::show_crop, "Apply");
+        settle(&mut v, &ctx);
+        assert_eq!(
+            v.picture.as_ref().unwrap().0.pixels[(50, 50)],
+            Rgba([0, 128, 127, 255])
+        );
+        v.step_edit_history(false);
+        assert!(Arc::ptr_eq(&first, &v.picture.as_ref().unwrap().0));
+        v.step_edit_history(true);
+        assert!(v.can_reedit());
+        v.clear_image_edits();
+        assert!(!v.can_reedit());
     }
 
     #[test]

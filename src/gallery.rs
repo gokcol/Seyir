@@ -25,6 +25,7 @@ pub(crate) use grid_selection::Selection;
 #[derive(Default)]
 pub(crate) struct Outcome {
     pub stack: Option<usize>,
+    pub best: Option<usize>,
     pub origin: Option<Rect>,
     pub hovered_image: Option<(PathBuf, Rect)>,
     pub selected: Option<(PathBuf, bool)>,
@@ -112,6 +113,7 @@ pub(crate) fn contact_sheet(
             entries,
             rows: &[],
             badges: None,
+            stacks: None,
             indices: None,
             quick: None,
         },
@@ -173,7 +175,12 @@ impl Rows<'_> {
         r.row as f32 * self.stride + r.section as f32 * HEAD
     }
 }
+type Stacks<'a> = (
+    &'a std::collections::HashMap<usize, Vec<usize>>,
+    &'a std::collections::HashMap<usize, bool>,
+);
 pub(crate) struct Sheet<'a> {
+    pub stacks: Option<Stacks<'a>>,
     pub rows: &'a [Row],
     pub badges: Option<&'a std::collections::HashMap<usize, (usize, bool)>>,
     pub entries: &'a [Entry],
@@ -295,6 +302,97 @@ pub(crate) fn sheet(
                         name,
                     },
                 );
+                if let Some((bursts, members)) = sheet.stacks
+                    && let Some(&best) = members.get(&index)
+                {
+                    let region = Rect::from_min_size(
+                        preview.right_bottom() - egui::vec2(30., 30.),
+                        Vec2::splat(29.),
+                    );
+                    let hover = ui.rect_contains_pointer(preview);
+                    if best
+                        || hover
+                        || !members.is_empty()
+                            && sheet.badges.is_some_and(|b| !b.contains_key(&index))
+                    {
+                        let star =
+                            ui.interact(region, ui.id().with(("best", index)), Sense::click());
+                        ui.painter().circle_filled(
+                            region.center(),
+                            12.,
+                            Color32::from_black_alpha(155),
+                        );
+                        panel_ui::glyph(
+                            ui,
+                            region.shrink(4.),
+                            Glyph::Star(best),
+                            if best {
+                                Color32::from_rgb(255, 203, 71)
+                            } else {
+                                Color32::WHITE
+                            },
+                        );
+                        if star.on_hover_text(crate::i18n::tr("Best shot")).clicked() {
+                            outcome.best = Some(index);
+                            outcome.clicked_index = None;
+                            outcome.selected = None;
+                        }
+                    }
+                    if hover
+                        && let Some(group) = bursts.get(&index)
+                        && sheet.badges.is_some_and(|b| !b[&index].1)
+                        && sheet
+                            .quick
+                            .as_ref()
+                            .is_none_or(|s| s.indices.is_empty() && !s.mode)
+                        && let Some(pos) = ui.input(|i| {
+                            i.modifiers
+                                .is_none()
+                                .then(|| i.pointer.hover_pos())
+                                .flatten()
+                        })
+                        && pos.y > preview.top() + 24.
+                        && pos.y < preview.bottom() - 30.
+                    {
+                        let frac = ((pos.x - preview.left()) / preview.width()).clamp(0., 1.);
+                        let n = ((frac * group.len() as f32) as usize).min(group.len() - 1);
+                        let photo = &sheet.entries[group[n]];
+                        if let Some(tex) = images.texture(&photo.path) {
+                            let area = preview;
+                            let scale = (area.size() / tex.size_vec2()).min_elem();
+                            let painter = ui.painter();
+                            painter.rect_filled(area, 6, ui.visuals().panel_fill);
+                            egui::Image::new(tex).corner_radius(5).paint_at(
+                                ui,
+                                Rect::from_center_size(area.center(), tex.size_vec2() * scale),
+                            );
+                            painter.rect_filled(name, 2, ui.visuals().panel_fill);
+                            panel_ui::clipped_text(
+                                ui,
+                                name,
+                                &photo.name,
+                                11.5,
+                                ui.visuals().text_color(),
+                            );
+                            let step = area.width() / group.len() as f32;
+                            painter.rect_filled(
+                                Rect::from_min_size(
+                                    area.min + egui::vec2(step * n as f32, 0.),
+                                    egui::vec2(step, 3.),
+                                ),
+                                1,
+                                ui.visuals().selection.stroke.color,
+                            );
+                            if outcome.clicked_index == Some(index) {
+                                outcome.selected = Some((photo.path.clone(), false));
+                            }
+                        } else if images.needs(&photo.path, preview.width())
+                            && outcome.missing.len() < THUMBNAIL_BATCH
+                        {
+                            outcome.missing.push(photo.path.clone());
+                        }
+                    }
+                }
                 if let Some(&(n, open)) = sheet.badges.and_then(|b| b.get(&index)) {
                     let badge = Rect::from_min_size(
                         preview.left_bottom() + egui::vec2(3., -25.),

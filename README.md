@@ -2,6 +2,18 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
+## What’s new in Seyir 3.4.0 (build 53)
+
+- **Find a command** with **⌘K / Ctrl+K** or use the Help menu. Type a tool name such as Blur, choose a result with the arrow keys and press Enter. The list follows what you can do with the current image.
+- In **Quick Grid → Group by date → Photo Stacks**, slide the pointer across the middle of a collapsed stack to preview the burst. Click the count to expand it. The star at the lower right sets the cover. The checkmark at the upper right still marks a Pick. Bulk actions on a collapsed stack affect only the cover.
+- Press **H** for **Focus check**. Pink highlights indicate high-contrast edges on a reduced preview. Use them as a visual aid and check the original at actual pixels for fine details. Press H again to hide the overlay. Exports never include it.
+- **File → Open → Recently viewed** shows a visual history. Seyir remembers folder sorting, thumbnail size, covers and grid grouping. Private browsing pauses folder memory and hides recent photos.
+- **Edit image → Re-edit Areas…** reopens the last applied group while its result is current. Correct a caption or move a logo, then Apply again. Undo restores the previous result. Switching photos, reloading the file or applying another pixel edit ends that editing session.
+- In **Edit Area → Insert**, choose a file, drop a picture onto the canvas, or paste. **My Stickers → Save sticker** keeps a reusable transparent copy of the insert. Right-click a saved sticker to remove it. **Select Area → Feather** softens mask edges. Hold **Clean preview** to hide handles and guides. Hold Compare to see the original.
+- **Save As → Export presets** remembers named size, format, target file size and metadata choices across launches. In **Batch export**, use **Watermark** to add a saved sticker or **Contact sheet** for A4-proportioned PNG pages with up to 20 thumbnails and optional file names. Existing files are skipped.
+- In **Collage**, drop a photo on a frame to replace it. **Frame style** adds a border and soft shadow to selected photos in layouts other than Puzzle. **Watermark** places a sticker on the design. **Duplicate design…** takes a replacement set of the same size, retains captions and styling, and resets photo framing. Under **Custom**, saved layouts are available directly in **My templates**.
+- Drag the titles of Resize, Copy Resized, Save As and Batch export to remember their positions separately. Double-click adjustment sliders to reset them. Recently chosen colors are shared between the drawing, text, fill and collage tools.
+
 ## What’s new in Seyir 3.3.2 (build 52)
 
 - **What’s new** now walks you through real edits in your language. For example, try changing a shirt’s color while preserving the folds, or blur a face and pixelate a license plate in one pass. Find the guide in **Settings → Updates**.

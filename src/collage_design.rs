@@ -274,6 +274,46 @@ impl Editor {
                 self.designer.editing = true;
                 self.reframing = false;
             }
+            let path = crate::path_list::config_path(STORE);
+            let saved = self
+                .designer
+                .saved
+                .get_or_insert_with(|| path.and_then(|p| library(&p).ok()).unwrap_or_default());
+            if !saved.is_empty() {
+                ui.menu_button(tr("My templates"), |ui| {
+                    egui::ScrollArea::vertical()
+                        .max_height(200.)
+                        .show(ui, |ui| {
+                            for item in saved.iter() {
+                                let (r, response) =
+                                    ui.allocate_exact_size(vec2(96., 64.), Sense::click());
+                                for frame in item.slots(r, 2.) {
+                                    ui.painter().rect_filled(
+                                        frame,
+                                        2,
+                                        ui.visuals().selection.stroke.color,
+                                    );
+                                }
+                                if response
+                                    .on_hover_text(format!(
+                                        "{} · {}",
+                                        tr("Frames"),
+                                        item.frames.len()
+                                    ))
+                                    .clicked()
+                                {
+                                    if !item.fits_collage() {
+                                        self.plan.set_wall(true);
+                                        self.plan.template = Template::Custom;
+                                    }
+                                    self.plan.design = Some(item.clone());
+                                    self.designer.selected = None;
+                                    ui.close();
+                                }
+                            }
+                        });
+                });
+            }
             return;
         }
         ui.horizontal(|ui| {

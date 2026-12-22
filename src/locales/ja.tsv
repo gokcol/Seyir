@@ -674,3 +674,29 @@ Browse 3,944 emoji offline. Choose a category to narrow the results. For people 
 Paste a copied screenshot in the viewer to open it as a new image. In Edit Area, the same shortcut fits it into the selection. You can crop the screenshot separately.	コピーしたスクリーンショットをビューアに貼り付けると、新しい画像として開きます。「範囲を編集」では同じショートカットで選択範囲に収まります。スクリーンショットだけを切り抜くこともできます。
 Choose File → Saved Edit to keep a local copy of your changes. When you reopen the photo, use the same menu to restore or delete that copy. The original file stays intact.	「ファイル → 保存済みの編集」から編集後のコピーを端末に保存できます。写真を開き直すと、同じメニューからコピーを復元または削除できます。元のファイルはそのまま残ります。
 Choose Draw under Select Area to trace a freehand selection. To draw on the photo, choose Draw under Insert. You can move, resize and rotate the finished drawing.	「範囲を選択」の「描画」で選択範囲を自由になぞれます。写真に絵を描くには「挿入 → 描画」を選びます。描き終わった絵は移動、サイズ変更、回転ができます。
+Best shot	ベストショット
+Focus check	ピント確認
+Hide focus check	ピント確認を隠す
+Recently viewed	最近見た写真
+Re-edit Areas…	領域を再編集…
+Insert from file…	ファイルから挿入…
+My Stickers	マイステッカー
+Save sticker	ステッカーを保存
+Feather	境界をぼかす
+Clean preview	ガイドなしでプレビュー
+Export presets	書き出しプリセット
+Images	画像
+Contact sheet	コンタクトシート
+File names	ファイル名
+Find a command…	コマンドを検索…
+No results	結果なし
+Frame style	フレームのスタイル
+Border	枠線
+Duplicate design…	デザインを複製…
+Choose photos	写真を選択
+Size	サイズ
+In Quick Grid, move across a stack to preview a burst. Expand it and star the shot you want on the cover. Press H while viewing a photo to highlight crisp edges.	クイックグリッドでスタックの上を横になぞると連写を確認できます。展開して表紙にする写真に星を付けましょう。写真の表示中に H を押すと鮮明な輪郭が強調されます。
+Spotted a typo after Apply? Reopen the last group on the same photo before making another edit. Hold Clean preview to see the result without handles.	適用後に誤字を発見したら、同じ写真で次の編集を行う前に直前の領域グループを開き直せます。ガイドなしのプレビューを長押しするとハンドルが消えます。
+Insert your logo from a file and save it in My Stickers. Reuse it as a watermark on a collage or a whole batch of photos.	ファイルからロゴを挿入してマイステッカーに保存しましょう。コラージュや複数の写真に透かしとして再利用できます。
+Select photos in Quick Grid, then choose Batch export and Contact sheet. Print a page of thumbnails with file names so others can tell you which shots they like.	クイックグリッドで写真を選び、一括書き出しでコンタクトシートを選択します。ファイル名付きのサムネイルを印刷すると、お気に入りの写真を伝えやすくなります。
+Type a tool name such as Blur or Resize to open it directly. Use the arrow keys to move through the results and Enter to choose.	ぼかしやサイズ変更などのツール名を入力します。矢印キーで結果を移動し、Enter キーで選択できます。

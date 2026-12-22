@@ -4,10 +4,13 @@ use super::*;
 use chrono::{Datelike, NaiveDateTime};
 use std::collections::{BTreeMap, HashMap, HashSet};
 #[derive(Default)]
-pub(super) struct Groups {
+pub(in crate::viewer) struct Groups {
     pub period: u8,
     pub stacks: bool,
     pub expanded: HashSet<PathBuf>,
+    pub best: HashSet<PathBuf>,
+    pub bursts: HashMap<usize, Vec<usize>>,
+    pub members: HashMap<usize, bool>,
     pub badges: HashMap<usize, (usize, bool)>,
     starts: BTreeMap<usize, String>,
     pub rows: Vec<gallery::Row>,
@@ -37,6 +40,8 @@ impl Groups {
     pub fn filter(&mut self, entries: &[Entry], matches: &mut Option<Vec<usize>>) {
         self.cols = 0;
         self.badges.clear();
+        self.bursts.clear();
+        self.members.clear();
         self.rows.clear();
         self.starts.clear();
         self.reverse.clear();
@@ -78,15 +83,49 @@ impl Groups {
                     previous = Some(key);
                 }
             }
-            let expanded = self.expanded.contains(&first.path);
+            let expanded = indices[start..i]
+                .iter()
+                .any(|&j| self.expanded.contains(&entries[j].path));
             if i - start > 1 {
-                self.badges.insert(visible.len(), (i - start, expanded));
+                let span = &mut indices[start..i];
+                if let Some(pos) = span
+                    .iter()
+                    .position(|&j| self.best.contains(&entries[j].path))
+                {
+                    span[..=pos].rotate_right(1);
+                }
+                let pos = visible.len();
+                self.bursts.insert(pos, span.to_vec());
+                for (offset, &item) in span
+                    .iter()
+                    .take(if expanded { span.len() } else { 1 })
+                    .enumerate()
+                {
+                    self.members
+                        .insert(pos + offset, self.best.contains(&entries[item].path));
+                }
+                self.badges.insert(pos, (i - start, expanded));
             }
             visible.extend_from_slice(&indices[start..if expanded { i } else { start + 1 }]);
         }
         self.reverse
             .extend(visible.iter().enumerate().map(|(j, &i)| (i, j)));
         *matches = Some(visible);
+    }
+    pub fn choose(&mut self, entries: &[Entry], index: usize) {
+        let Some((&first, group)) = self.bursts.iter().find(|&(&pos, indices)| {
+            pos <= index && index < pos + indices.len() && (pos == index || self.badges[&pos].1)
+        }) else {
+            return;
+        };
+        let chosen = &entries[group[index - first]].path;
+        let unset = self.best.contains(chosen);
+        for &entry in group {
+            self.best.remove(&entries[entry].path);
+        }
+        if !unset {
+            self.best.insert(chosen.clone());
+        }
     }
     pub fn vertical(&self, index: usize, down: bool) -> usize {
         if self.rows.is_empty() {
@@ -166,4 +205,39 @@ fn stacked_rows_follow_dates_and_exclude_collapsed_shots() {
     assert_eq!(g.rows.len(), 3);
     assert_eq!(g.vertical(2, true), 3);
     assert_eq!(g.vertical(3, true), 4);
+}
+
+#[test]
+fn choosing_and_removing_a_stack_cover_keeps_the_collapsed_members_out_of_selection() {
+    let entries = (0..4)
+        .map(|n| {
+            let mut e = Entry::selected(PathBuf::from(format!("camera/{n}.jpg")));
+            e.taken = chrono::NaiveDate::from_ymd_opt(2026, 6, 1)
+                .unwrap()
+                .and_hms_opt(8, 0, if n == 3 { 0 } else { 20 - n });
+            e
+        })
+        .collect::<Vec<_>>();
+    let mut g = Groups {
+        stacks: true,
+        ..Default::default()
+    };
+    g.expanded.insert(entries[0].path.clone());
+    let mut view = None;
+    g.filter(&entries, &mut view);
+    g.choose(&entries, 2);
+    view = None;
+    g.filter(&entries, &mut view);
+    assert_eq!(view.unwrap(), [2, 0, 1, 3]);
+    g.expanded.clear();
+    view = None;
+    g.filter(&entries, &mut view);
+    assert_eq!(view.unwrap(), [2, 3]);
+    assert_eq!(g.bursts[&0], [2, 0, 1]);
+    assert!(g.members[&0]);
+    assert_eq!(g.index(&[2, 3], 1), None);
+    g.choose(&entries, 0);
+    view = None;
+    g.filter(&entries, &mut view);
+    assert_eq!(view.unwrap(), [0, 3]);
 }

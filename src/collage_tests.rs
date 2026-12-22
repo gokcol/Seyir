@@ -1487,3 +1487,40 @@ fn arrows_nudge_only_active_captions_and_undo_restores_the_frame() {
     assert!(editor.step_history(false));
     assert!(editor.plan == before);
 }
+
+#[test]
+fn reuse_design_keeps_styles_and_stamp_inside_the_portable_project() {
+    let ctx = egui::Context::default();
+    let old = tempfile::tempdir().unwrap();
+    let new = tempfile::tempdir().unwrap();
+    let paths = samples(old.path());
+    let mut e = Editor::new(&ctx, paths.clone());
+    e.plan.long_edge = 1200;
+    e.plan.title = "Trip".into();
+    e.plan.photos[0].style =
+        serde_json::from_str(r#"{"shadow":70,"border":6,"rgb":[38,199,47]}"#).unwrap();
+    let logo = RgbaImage::from_pixel(48, 22, Rgba([12, 76, 242, 190]));
+    e.plan.stamp = Some(super::super::stickers::Stamp::new(&logo));
+    let first = e.plan.clone();
+    let next = samples(new.path());
+    e.duplicate_design(vec![next[0].clone()]);
+    assert!(e.plan == first);
+    e.duplicate_design(next.clone());
+    assert_eq!(e.plan.photos[1].path, next[1]);
+    assert_eq!(e.plan.title, first.title);
+    assert!(e.plan.photos[0].style == first.photos[0].style);
+    assert!(e.step_history(false));
+    assert!(e.plan == first);
+    assert!(e.step_history(true));
+    e.select_one(0);
+    e.replace_photo(paths[0].clone());
+    assert_eq!(e.plan.photos[0].path, paths[0]);
+    assert!(e.plan.photos[0].style == first.photos[0].style);
+    let rendered = e.plan.render().unwrap();
+    assert!(rendered.pixels().any(|p| p.0 == [38, 199, 47, 255]));
+    let path = old.path().join("trip.seyir");
+    project::save(path.clone(), e.plan.clone(), false, None).unwrap();
+    let loaded = project::open(path).unwrap();
+    assert!(loaded.plan.stamp == first.stamp);
+    assert_eq!(rendered, loaded.plan.render().unwrap());
+}

@@ -24,6 +24,7 @@ pub(crate) enum CropAction {
     },
     Cancel,
     Paste,
+    InsertFile,
     CropPaste,
     CropPhoto,
     Polygon,
@@ -107,6 +108,7 @@ pub(crate) struct CropSelection {
     trim_editor: Option<Trim>,
     photo_crop: Option<Rect>,
     compare: bool,
+    clean: bool,
     sample: Option<Pos2>,
 }
 
@@ -175,7 +177,19 @@ impl CropSelection {
             trim_editor: None,
             photo_crop: None,
             compare: false,
+            clean: false,
             sample: None,
+        }
+    }
+
+    pub(crate) fn editable_copy(&self) -> Self {
+        // Only capture the composition, never an unfinished pointer gesture or modal.
+        Self {
+            areas: self.areas.clone(),
+            active: self.active,
+            reveal: Some(self.active),
+            photo_crop: self.photo_crop,
+            ..Self::new(self.angle())
         }
     }
 
@@ -514,7 +528,7 @@ impl CropSelection {
                 ui.horizontal_wrapped(|ui| {
                     let label = ui.label(tr("Straighten"));
                     let width = (ui.available_width() - 64.).clamp(72., 240.);
-                    theme::adjustment_slider(
+                    let slider = theme::adjustment_slider(
                         ui,
                         egui::Slider::new(&mut self.straighten, -45.0..=45.0)
                             .step_by(0.1)
@@ -522,6 +536,9 @@ impl CropSelection {
                         width,
                     )
                     .labelled_by(label.id);
+                    if theme::repeat_click(ui, &slider) {
+                        self.straighten = 0.;
+                    }
                     ui.toggle_value(&mut self.horizon, tr("Draw horizon"));
                 });
                 let frame = self.frame(size);
@@ -695,21 +712,28 @@ impl CropSelection {
                     self.polygon_controls(ui, size_oriented);
                     return None;
                 }
-                ui.push_id(self.active, |ui| {
-                    if !self.areas[self.active].visible {
-                        if ui.add(ActionButton::new(Glyph::Eye, "Show Area")).clicked() {
-                            self.areas[self.active].visible = true;
-                        }
-                        None
-                    } else {
-                        let canvas = self
-                            .photo_crop
-                            .unwrap_or_else(|| Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)));
-                        let area = &mut self.areas[self.active];
-                        area.effect.controls(ui, &mut area.rect, canvas)
-                    }
-                })
-                .inner
+                egui::ScrollArea::vertical()
+                    .id_salt(("area-tools", self.active))
+                    .auto_shrink([false, true])
+                    .max_height((ctx.content_rect().height() * 0.44).max(144.))
+                    .show(ui, |ui| {
+                        ui.push_id(self.active, |ui| {
+                            if !self.areas[self.active].visible {
+                                if ui.add(ActionButton::new(Glyph::Eye, "Show Area")).clicked() {
+                                    self.areas[self.active].visible = true;
+                                }
+                                None
+                            } else {
+                                let canvas = self.photo_crop.unwrap_or_else(|| {
+                                    Rect::from_min_max(Pos2::ZERO, pos2(1., 1.))
+                                });
+                                let area = &mut self.areas[self.active];
+                                area.effect.controls(ui, &mut area.rect, canvas)
+                            }
+                        })
+                        .inner
+                    })
+                    .inner
             })
             .inner;
         if matches!(action, Some(CropAction::Polygon | CropAction::Trace)) {
@@ -781,6 +805,10 @@ impl CropSelection {
                     {
                         self.activate((self.active + 1) % count);
                     }
+                    self.clean = ui
+                        .add(ActionButton::new(Glyph::Image, "Clean preview").compact(true))
+                        .on_hover_text(tr("Clean preview"))
+                        .is_pointer_button_down_on();
                     self.compare = ui
                         .add(ActionButton::new(Glyph::Eye, "Hold to compare").compact(compact))
                         .is_pointer_button_down_on();
@@ -937,7 +965,9 @@ impl CropSelection {
                 self.areas
                     .iter()
                     .enumerate()
-                    .filter(|(idx, _)| *idx != self.active)
+                    .filter(|(idx, area)| {
+                        *idx != self.active && area.visible && !area.effect.healing()
+                    })
                     .map(|(_, area)| area.world_bounds(frame.size)),
             );
             for other in refs {
@@ -1206,6 +1236,20 @@ impl CropSelection {
                 continue;
             }
             area.effect.paint(painter, image, rect);
+        }
+        if self.clean && self.drawing.is_none() && self.ink.is_none() {
+            if let Some(trim) = self.photo_crop {
+                let inner = from_image(image, trim);
+                for edge in [
+                    Rect::from_min_max(image.min, inner.left_bottom()),
+                    Rect::from_min_max(inner.right_top(), image.max),
+                    Rect::from_min_max(image.min, inner.right_top()),
+                    Rect::from_min_max(inner.left_bottom(), image.max),
+                ] {
+                    painter.rect_filled(edge, 0, theme::canvas(ui.ctx()));
+                }
+            }
+            return;
         }
         if let Some(ink) = &self.ink {
             ink.paint(ui, image);
@@ -1637,6 +1681,60 @@ mod tests {
         assert_eq!(guides, [None, None]);
     }
 
+    #[test]
+    fn area_insert_controls_leave_a_visible_canvas_in_compact_windows() {
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(Pos2::ZERO, vec2(680., 420.));
+        let image = image::RgbaImage::new(64, 64);
+        let texture = ctx.load_texture(
+            "photo",
+            egui::ColorImage::filled([64, 64], Color32::WHITE),
+            Default::default(),
+        );
+        for &language in crate::i18n::Language::ALL {
+            language.activate();
+            for mode in [
+                crate::viewer::region_effect::Mode::Text,
+                crate::viewer::region_effect::Mode::Paste,
+                crate::viewer::region_effect::Mode::Emoji,
+            ] {
+                let mut selection = CropSelection::new(0.);
+                selection.set_effect(RegionEffect::new(&ctx, &image, 0., mode).unwrap());
+                if mode == crate::viewer::region_effect::Mode::Paste {
+                    selection.paste(&ctx, Ok(image.clone()));
+                }
+                let run = |sel: &mut CropSelection| {
+                    ctx.run(
+                        egui::RawInput {
+                            screen_rect: Some(screen),
+                            ..Default::default()
+                        },
+                        |ctx| {
+                            sel.show(ctx, texture.id(), [64, 64]);
+                        },
+                    )
+                };
+                run(&mut selection);
+                let out = run(&mut selection);
+                let height = out
+                    .shapes
+                    .iter()
+                    .filter_map(|s| match &s.shape {
+                        egui::Shape::Mesh(m) if m.texture_id == texture.id() => {
+                            Some(m.calc_bounds().height())
+                        }
+                        _ => None,
+                    })
+                    .fold(0., f32::max);
+                assert!(
+                    height >= 75.,
+                    "{language:?} {} preview {height}",
+                    mode as u8
+                );
+            }
+        }
+        crate::i18n::Language::English.activate();
+    }
     #[test]
     fn edit_area_moves_resizes_and_redraws_at_minimum_window_size() {
         use crate::viewer::region_effect::Mode;

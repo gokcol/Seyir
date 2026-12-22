@@ -145,10 +145,8 @@ impl Lettering {
                     *active = !*active;
                 }
             }
-            ui.color_edit_button_srgb(&mut self.color)
-                .on_hover_text(tr("Text color"));
-            ui.color_edit_button_srgb(&mut self.accent)
-                .on_hover_text(tr("Effect color"));
+            crate::theme::color_picker(ui, &mut self.color).on_hover_text(tr("Text color"));
+            crate::theme::color_picker(ui, &mut self.accent).on_hover_text(tr("Effect color"));
         });
     }
 

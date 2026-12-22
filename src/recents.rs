@@ -108,6 +108,109 @@ fn move_to_front(paths: &mut Vec<PathBuf>, path: &Path) {
     paths.truncate(MAX_RECENT_IMAGES);
 }
 
+impl super::Viewer {
+    pub(super) fn visual_recents(&mut self, ctx: &eframe::egui::Context) {
+        use super::{
+            egui,
+            panel_ui::{ActionButton, Glyph},
+            path_name, tr,
+        };
+        if !self.tools.recents {
+            return;
+        }
+        if self.browse.private {
+            self.tools.recents = false;
+            return;
+        }
+        let mut selected = None;
+        let mut missing = vec![];
+        let modal = egui::Modal::new("recent-photos".into())
+            .frame(crate::theme::floating(ctx).inner_margin(14))
+            .show(ctx, |ui| {
+                let width = (ctx.content_rect().width() - 56.).clamp(220., 640.);
+                ui.set_width(width);
+                ui.horizontal(|ui| {
+                    ui.heading(tr("Recently viewed"));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .add(ActionButton::new(Glyph::Close, "Close").compact(true))
+                            .clicked()
+                        {
+                            ui.close();
+                        }
+                    });
+                });
+                ui.separator();
+                let cols = (width / 145.).floor().max(1.) as usize;
+                let side = (width + ui.spacing().item_spacing.x) / cols as f32
+                    - ui.spacing().item_spacing.x;
+                egui::ScrollArea::vertical()
+                    .max_height((ctx.content_rect().height() - 148.).max(100.))
+                    .show(ui, |ui| {
+                        let paths: Vec<_> = self.recents.available().collect();
+                        if paths.is_empty() {
+                            ui.label(tr("No recent images available"));
+                        }
+                        for row in paths.chunks(cols) {
+                            ui.horizontal(|ui| {
+                                for &path in row {
+                                    let (rect, resp) = ui.allocate_exact_size(
+                                        egui::vec2(side, 122.),
+                                        egui::Sense::click(),
+                                    );
+                                    let mut preview = rect.shrink(5.);
+                                    preview.max.y -= 24.;
+                                    ui.painter().rect_filled(
+                                        rect,
+                                        8,
+                                        if resp.hovered() {
+                                            ui.visuals().selection.bg_fill
+                                        } else {
+                                            ui.visuals().faint_bg_color
+                                        },
+                                    );
+                                    if let Some(tex) = self.thumbnails.texture(path) {
+                                        let size = tex.size_vec2();
+                                        egui::Image::new(tex).corner_radius(5).paint_at(
+                                            ui,
+                                            egui::Rect::from_center_size(
+                                                preview.center(),
+                                                size * (preview.size() / size).min_elem(),
+                                            ),
+                                        );
+                                    } else if self.thumbnails.needs(path, side) {
+                                        missing.push(path.to_owned());
+                                    }
+                                    super::panel_ui::clipped_text(
+                                        ui,
+                                        egui::Rect::from_min_max(
+                                            preview.left_bottom(),
+                                            rect.right_bottom(),
+                                        ),
+                                        &path_name(path),
+                                        12.,
+                                        ui.visuals().text_color(),
+                                    );
+                                    if resp.on_hover_text(path.display().to_string()).clicked() {
+                                        selected = Some(path.to_owned());
+                                    }
+                                }
+                            });
+                        }
+                    });
+            });
+        if modal.should_close() || selected.is_some() {
+            self.tools.recents = false;
+        }
+        if let Some(path) = selected {
+            self.stop_slideshow(ctx);
+            self.open_paths(vec![path]);
+        } else {
+            self.request_thumbnails(missing);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

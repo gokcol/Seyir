@@ -37,7 +37,7 @@ pub(crate) enum Mode {
     Fill,
 }
 
-const TOOLS: [(Mode, Glyph, &str); 13] = [
+pub(super) const TOOLS: [(Mode, Glyph, &str); 13] = [
     (Mode::Blur, Glyph::Blur, "Blur"),
     (Mode::Pixelate, Glyph::Grid, "Pixelate"),
     (Mode::Light, Glyph::Light, "Shadows & Highlights"),
@@ -361,6 +361,7 @@ impl PastedImage {
 
 #[derive(Clone, PartialEq)]
 struct Input {
+    feather: u8,
     rotation: f32,
     shape: Shape,
     tiled: bool,
@@ -371,6 +372,7 @@ struct Input {
 
 #[derive(Clone)]
 pub(crate) struct RegionEffect {
+    feather: u8,
     pub(crate) rotation: f32,
     item_only: bool,
     pub(crate) shape: Shape,
@@ -409,6 +411,7 @@ impl RegionEffect {
         let filtered = settings.render(&source);
         let texture = settings.texture(ctx, &filtered);
         Ok(Self {
+            feather: 0,
             shape: Shape::Rectangle,
             rotation: 0.,
             item_only: false,
@@ -554,6 +557,7 @@ impl RegionEffect {
     fn input(&self, rect: Rect) -> Input {
         let overlay = self.overlay();
         Input {
+            feather: self.feather,
             shape: self.shape.clone(),
             rotation: self.rotation,
             tiled: self.tiled(),
@@ -564,7 +568,7 @@ impl RegionEffect {
     }
 
     pub(crate) fn prepare_shape(&mut self, ctx: &egui::Context, rect: Rect) {
-        if (self.rotation == 0. && self.shape == Shape::Rectangle)
+        if (self.feather == 0 && self.rotation == 0. && self.shape == Shape::Rectangle)
             || self.healing()
             || !self.active()
         {
@@ -591,7 +595,7 @@ impl RegionEffect {
         };
         let frame = Placement::new([x, y, w, h], self.rotation, size);
         let [x, y, w, h] = frame.bounds;
-        let mask = self.shape.coverage(&frame);
+        let mask = self.shape.coverage(&frame).soften(&frame, self.feather);
         let mut pixels = RgbaImage::new(w, h);
         if let Some(paste) = self.overlay() {
             paste.composite(&mut pixels, [0, 0], &frame, &mask, self.tiled());
@@ -698,6 +702,7 @@ impl RegionEffect {
             ..Default::default()
         };
         fresh.brush = healing::Brush::default();
+        fresh.feather = 0;
         fresh.shape = Shape::Rectangle;
         fresh.rotation = 0.;
         fresh.item_only = false;
@@ -740,6 +745,20 @@ impl RegionEffect {
                 ..self.settings
             },
         );
+    }
+
+    // Save only visible parts of the insert. A crop may be hiding private
+    // material elsewhere in a pasted screenshot. Never copy the base photo.
+    fn sticker_pixels(&self) -> RgbaImage {
+        let overlay = self.overlay().expect("visible sticker");
+        let size = overlay.crop.size() * overlay.dimensions();
+        let scale = (384. / size.max_elem()).min(1.);
+        let [w, h] = [size.x, size.y].map(|v| (v * scale).round().max(1.) as u32);
+        let mut pixels = RgbaImage::new(w, h);
+        let frame = Placement::new([0, 0, w, h], 0., [w, h]);
+        let mask = self.shape.coverage(&frame).soften(&frame, self.feather);
+        overlay.composite(&mut pixels, [0, 0], &frame, &mask, false);
+        pixels
     }
 
     fn tiled(&self) -> bool {
@@ -791,6 +810,7 @@ impl RegionEffect {
     }
 
     pub(crate) fn reset(&mut self, ctx: &egui::Context) {
+        self.feather = 0;
         self.rotation = 0.;
         self.item_only = false;
         if self.healing() {
@@ -828,7 +848,17 @@ impl RegionEffect {
         egui::Popup::menu(&button)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
-                ui.set_width(180.);
+                ui.set_width(194.);
+                ui.label(tr("Feather"));
+                let feather = theme::adjustment_slider(
+                    ui,
+                    egui::Slider::new(&mut self.feather, 0..=100).suffix("%"),
+                    125.,
+                );
+                if theme::repeat_click(ui, &feather) {
+                    self.feather = 0;
+                }
+                ui.separator();
                 for (icon, name) in [
                     (Glyph::Rectangle, "Rectangle"),
                     (Glyph::Ellipse, "Ellipse"),
@@ -901,7 +931,32 @@ impl RegionEffect {
         });
         ui.horizontal_wrapped(|ui| {
             let compact = ui.available_width() < 940. && !self.insert;
-            if self.insert && ui.add(ActionButton::new(Glyph::Rename, "Draw")).clicked() {
+            let short = ui.ctx().content_rect().height() < 500. && self.insert;
+            if self.insert {
+                if ui
+                    .add(ActionButton::new(Glyph::Image, "Insert from file…").compact(short))
+                    .clicked()
+                {
+                    self.stop_picking();
+                    action = Some(CropAction::InsertFile);
+                }
+                let sticker = || self.sticker_pixels();
+                let source = self.overlay().map(|_| &sticker as &dyn Fn() -> RgbaImage);
+                let mut error = None;
+                let selected = super::stickers::picker(ui, source, &mut error);
+                if error.is_some() {
+                    self.paste_error = error;
+                }
+                if let Some(pixels) = selected {
+                    self.paste(ui.ctx(), Ok(pixels));
+                    next = self.settings;
+                }
+            }
+            if self.insert
+                && ui
+                    .add(ActionButton::new(Glyph::Rename, "Draw").compact(short))
+                    .clicked()
+            {
                 self.stop_picking();
                 action = Some(CropAction::Draw);
             }
@@ -914,8 +969,12 @@ impl RegionEffect {
                     .add(
                         ActionButton::new(icon, title)
                             .compact(
-                                compact
-                                    && !matches!(mode, Mode::Blur | Mode::Pixelate | Mode::Light),
+                                (short && mode != next.mode && mode != Mode::Svg)
+                                    || compact
+                                        && !matches!(
+                                            mode,
+                                            Mode::Blur | Mode::Pixelate | Mode::Light
+                                        ),
                             )
                             .toggle(next.mode == mode),
                     )
@@ -937,12 +996,20 @@ impl RegionEffect {
             ui.horizontal(|ui| {
                 let name = ui.label(tr(label));
                 let width = (ui.available_width() - 68.).clamp(74., 340.);
-                theme::adjustment_slider(
+                let track = theme::adjustment_slider(
                     ui,
                     egui::Slider::new(value, min..=100).suffix("%"),
                     width,
                 )
                 .labelled_by(name.id);
+                if theme::repeat_click(ui, &track) {
+                    *value = match label {
+                        "Opacity" => 100,
+                        "Strength" => 50,
+                        "Tolerance" => 15,
+                        _ => 0,
+                    };
+                }
             });
         };
         if next.mode == Mode::Select || self.insert != next.mode.insert() {
@@ -950,11 +1017,14 @@ impl RegionEffect {
         } else if next.mode == Mode::Heal {
             ui.horizontal_wrapped(|ui| {
                 ui.label(tr("Brush size"));
-                theme::adjustment_slider(
+                let brush = theme::adjustment_slider(
                     ui,
                     egui::Slider::new(&mut self.brush.size, 3..=100),
                     180.,
                 );
+                if theme::repeat_click(ui, &brush) {
+                    self.brush.size = 24;
+                }
                 if ui
                     .add_enabled(
                         self.brush.active(),
@@ -979,17 +1049,17 @@ impl RegionEffect {
                     self.picking = !self.picking;
                 }
                 if let Some(source) = &mut next.from {
-                    ui.color_edit_button_srgb(source);
+                    crate::theme::color_picker(ui, source);
                 }
                 ui.label("→");
                 ui.label(tr("Color"));
-                ui.color_edit_button_srgb(&mut next.target);
+                crate::theme::color_picker(ui, &mut next.target);
                 slider(ui, "Tolerance", &mut next.tolerance, 0);
             });
         } else if next.mode == Mode::Fill {
             ui.horizontal(|ui| {
                 ui.label(tr("Color"));
-                ui.color_edit_button_srgb(&mut next.fill);
+                crate::theme::color_picker(ui, &mut next.fill);
             });
         } else if matches!(
             next.mode,
@@ -1218,7 +1288,7 @@ impl RegionEffect {
         }
         let frame = Placement::new([x, y, w, h], self.rotation, [image.width(), image.height()]);
         let [x, y, w, h] = frame.bounds;
-        let mask = self.shape.coverage(&frame);
+        let mask = self.shape.coverage(&frame).soften(&frame, self.feather);
         if self.settings.mode.insert() {
             if let Some(paste) = self.overlay() {
                 paste.composite(image, [x, y], &frame, &mask, self.tiled());
@@ -1292,6 +1362,29 @@ impl RegionEffect {
 mod tests {
     use super::*;
 
+    #[test]
+    fn saved_sticker_omits_the_hidden_crop_and_mask() {
+        let ctx = egui::Context::default();
+        let mut effect =
+            RegionEffect::new(&ctx, &RgbaImage::new(40, 40), 0., Mode::Select).unwrap();
+        effect.paste(
+            &ctx,
+            Ok(RgbaImage::from_fn(32, 16, |x, _| {
+                if x < 16 {
+                    Rgba([210, 0, 0, 255])
+                } else {
+                    Rgba([0, 0, 220, 255])
+                }
+            })),
+        );
+        effect.set_crop(Rect::from_min_max(egui::pos2(0.5, 0.), egui::pos2(1., 1.)));
+        effect.shape = Shape::Ellipse;
+        let sticker = effect.sticker_pixels();
+        assert_eq!(sticker.dimensions(), (16, 16));
+        assert_eq!(sticker[(0, 0)][3], 0);
+        assert_eq!(sticker[(8, 8)][2], 220);
+        assert!(sticker.pixels().all(|p| p[0] == 0));
+    }
     #[test]
     fn edit_area_masks_crop_concave_polygons_and_ellipses_without_touching_background() {
         use egui::pos2;

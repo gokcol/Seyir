@@ -17,6 +17,8 @@ mod art;
 mod design;
 #[path = "collage_extras.rs"]
 mod extras;
+#[path = "collage_finish.rs"]
+mod finish;
 #[path = "collage_gallery.rs"]
 mod gallery;
 #[path = "collage_text_handles.rs"]
@@ -30,7 +32,7 @@ mod puzzle;
 #[path = "collage_recovery.rs"]
 pub(super) mod recovery;
 #[path = "collage_render.rs"]
-mod render;
+pub(super) mod render;
 #[path = "collage_shapes.rs"]
 mod shapes;
 #[path = "collage_text.rs"]
@@ -60,6 +62,8 @@ pub(super) const CHOOSE_WALL: &str = "Choose 2–400 photos";
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Photo {
+    #[serde(default)]
+    style: finish::FrameStyle,
     #[serde(serialize_with = "project::photo_name")]
     path: PathBuf,
     focus: Vec2,
@@ -71,6 +75,7 @@ impl Photo {
     fn new(path: PathBuf) -> Self {
         Self {
             path,
+            style: Default::default(),
             focus: Vec2::splat(0.5),
             zoom: 1.,
             text: Default::default(),
@@ -83,6 +88,8 @@ type FilterName = &'static str;
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Plan {
+    #[serde(default)]
+    stamp: Option<super::stickers::Stamp>,
     #[serde(default)]
     wall: bool,
     #[serde(default)]
@@ -105,6 +112,7 @@ impl Default for Plan {
     fn default() -> Self {
         let theme = Theme::White;
         Self {
+            stamp: None,
             wall: false,
             design: None,
             photos: vec![],
@@ -426,6 +434,7 @@ enum Action {
     None,
     Add,
     Replace,
+    DuplicateDesign,
     Save,
     Project,
     Update,
@@ -667,6 +676,9 @@ impl Editor {
                 piece.paint(ui.painter(), texture, shade, Color32::from_rgb(r, g, b));
                 continue;
             }
+            let style = self.plan.photos.get(i).map(|p| p.style).unwrap_or_default();
+            let painter = ui.painter().with_clip_rect(paper);
+            style.paint_shadow(&painter, rect, corners, template.tilted().then_some(i));
             if template.tilted() {
                 shapes::paint_print(ui.painter(), rect, i);
                 let angle = shapes::tilt(i);
@@ -682,6 +694,7 @@ impl Editor {
                         egui::Stroke::NONE,
                     ));
                 }
+                style.paint_border(&painter, rect, corners, Some(i));
                 continue;
             }
             if let Some(texture) = self.texture(i) {
@@ -712,6 +725,7 @@ impl Editor {
                     );
                 }
             }
+            style.paint_border(&painter, rect, corners, None);
         }
         let cutout = scene.cutout.map(|c| shapes::Cutout {
             area: map(c.area),
@@ -750,6 +764,9 @@ impl Editor {
             let size = texture.size_vec2();
             let r = Rect::from_center_size(area.center(), size * (area.size() / size).min_elem());
             egui::Image::new(texture).paint_at(ui, r);
+        }
+        if let Some(stamp) = &self.plan.stamp {
+            stamp.paint(ui, paper);
         }
         CanvasLayout {
             slots,
@@ -818,6 +835,22 @@ impl Editor {
                 r.contains(local)
             })
         };
+        if ui.is_enabled()
+            && ui.ctx().current_pass_index() == 0
+            && let Some(slot) = ui
+                .input(|i| i.pointer.hover_pos().or(i.pointer.latest_pos()))
+                .and_then(photo_at)
+            && slot < self.plan.photos.len()
+            && let Some(path) = ui.input(|i| i.raw.dropped_files.first()?.path.clone())
+        {
+            if decode::recognized_path(&path) {
+                self.select_one(slot);
+                self.substitute(path);
+            } else {
+                self.message = Some(Err(tr("Open image").into()));
+            }
+            return;
+        }
         let selected = self.selected;
         let edit_text = self.text_open && !self.reframing && !self.multiple();
         let can_hit_text =
@@ -1015,6 +1048,10 @@ impl Editor {
                     egui::Slider::new(&mut photo.zoom, 1.0..=4.0).show_value(false),
                     width,
                 );
+                if theme::repeat_click(ui, &slider) {
+                    photo.zoom = 1.;
+                    photo.focus = Vec2::splat(0.5);
+                }
                 if slider.has_focus() {
                     self.focused_slider = Some(slider.id);
                 }
@@ -1033,6 +1070,12 @@ impl Editor {
         }
         if !self.plan.photos.is_empty() {
             self.text_controls(ui);
+            if self.plan.template != Template::Puzzle && self.selected < self.plan.photos.len() {
+                ui.collapsing(tr("Frame style"), |ui| self.frame_controls(ui));
+            }
+            ui.collapsing(tr("Watermark"), |ui| {
+                super::stickers::controls(ui, &mut self.plan.stamp)
+            });
             ui.separator();
         }
         ui.horizontal(|ui| {
@@ -1119,7 +1162,7 @@ impl Editor {
             });
         }
         ui.horizontal(|ui| {
-            let color = ui.color_edit_button_srgb(&mut self.plan.background);
+            let color = crate::theme::color_picker(ui, &mut self.plan.background);
             ui.painter().rect_stroke(
                 color.rect,
                 3,
@@ -1160,6 +1203,13 @@ impl Editor {
                     width,
                 )
                 .labelled_by(label.id);
+                if theme::repeat_click(ui, &slider) {
+                    *value = if max == 50 {
+                        0
+                    } else {
+                        self.plan.theme.palette().2
+                    };
+                }
                 if slider.has_focus() {
                     self.focused_slider = Some(slider.id);
                 }
@@ -1194,9 +1244,22 @@ impl Editor {
                 egui::Slider::new(&mut self.plan.strength, 0..=100).suffix("%"),
                 ui.available_width() - 62.,
             );
+            if theme::repeat_click(ui, &slider) {
+                self.plan.strength = 100;
+            }
             if slider.has_focus() {
                 self.focused_slider = Some(slider.id);
             }
+        }
+        ui.separator();
+        if ui
+            .add_enabled(
+                !self.plan.photos.is_empty(),
+                ActionButton::row(Glyph::Copy, tr("Duplicate design…")),
+            )
+            .clicked()
+        {
+            *action = Action::DuplicateDesign;
         }
     }
 
@@ -1546,6 +1609,7 @@ impl Viewer {
         match action {
             Action::Add => self.pick(PickKind::CollagePhotos),
             Action::Replace => self.pick(PickKind::CollageReplace),
+            Action::DuplicateDesign => self.pick(PickKind::DesignPhotos),
             Action::Open => self.pick(PickKind::CollageOpen),
             Action::Save | Action::Project | Action::Update => {
                 let Some(editor) = &mut self.collage else {

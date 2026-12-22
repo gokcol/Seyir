@@ -8,6 +8,10 @@ use muda::{
 };
 use std::{path::PathBuf, sync::Arc};
 
+#[path = "command_search.rs"]
+mod command_search;
+pub(super) use command_search::Search;
+
 #[derive(Clone, Copy)]
 enum Command {
     Tool(super::view_tools::Tool),
@@ -37,6 +41,7 @@ enum Command {
     Copy,
     CopyResized,
     Crop,
+    Reedit,
     EditArea,
     Resize,
     LightColor,
@@ -49,6 +54,9 @@ enum Command {
     ZoomLock,
     Compare,
     Animation,
+    Search,
+    Recents,
+    Area(super::region_effect::Mode, &'static str),
     Shortcuts,
     About,
     #[cfg(target_os = "macos")]
@@ -123,6 +131,7 @@ impl Command {
             Self::Redo => "Redo",
             Self::Copy => "Copy Image",
             Self::CopyResized => "Copy Resized…",
+            Self::Reedit => "Re-edit Areas…",
             Self::EditArea => "Edit Area…",
             Self::Crop => "Crop…",
             Self::Resize => "Resize Image…",
@@ -142,6 +151,9 @@ impl Command {
             Self::ZoomLock => "Lock Zoom While Browsing",
             #[cfg(target_os = "macos")]
             Self::Quit => "Quit Seyir",
+            Self::Search => "Find a command…",
+            Self::Recents => "Recently viewed",
+            Self::Area(_, label) => label,
             Self::Shortcuts => "Keyboard Shortcuts…",
             Self::About => "About Seyir",
             Self::Fit => "Fit Image",
@@ -185,6 +197,7 @@ impl Command {
             Self::Settings => (CMD_OR_CTRL, Code::Comma),
             #[cfg(target_os = "macos")]
             Self::Quit => (CMD_OR_CTRL, Code::KeyQ),
+            Self::Search => (CMD_OR_CTRL, Code::KeyK),
             Self::Shortcuts => (Modifiers::empty(), Code::F1),
             Self::Fullscreen => (Modifiers::empty(), Code::F11),
             _ => return None,
@@ -227,6 +240,10 @@ impl Command {
             Self::Redo => !editing_text && v.can_transform_image() && v.edit_history.can_redo(),
             Self::Copy | Self::CopyResized => !editing_text && picture && !v.copying,
             Self::Revert => v.can_transform_image() && v.image_edit_tools().can_revert,
+            Self::Search => !editing_text,
+            Self::Recents => !v.browse.private && !v.recents.paths().is_empty(),
+            Self::Area(..) => v.can_transform_image(),
+            Self::Reedit => v.can_reedit(),
             Self::EditArea
             | Self::Crop
             | Self::Resize
@@ -279,6 +296,7 @@ impl Command {
             Self::Copy => v.copy(ctx, false),
             Self::CopyResized => v.open_export(ExportKind::Copy),
             Self::Crop => v.apply_image_edit(ctx, EditAction::Crop),
+            Self::Reedit => v.reedit(ctx),
             Self::EditArea => v.apply_image_edit(ctx, EditAction::EditArea),
             Self::Resize => v.apply_image_edit(ctx, EditAction::Resize),
             Self::LightColor => v.apply_image_edit(ctx, EditAction::LightColor),
@@ -295,6 +313,14 @@ impl Command {
             Self::Compare => v.toggle_comparison(),
             Self::Animation => v.toggle_animation(),
             Self::ZoomLock => v.toggle_zoom_lock(),
+            Self::Search => v.tools.search = Some(Default::default()),
+            Self::Recents => v.tools.recents = true,
+            Self::Area(mode, _) => {
+                v.start_region_effect(ctx, mode);
+                if mode == super::region_effect::Mode::Paste && v.can_paste_into_area() {
+                    v.paste_image(ctx);
+                }
+            }
             Self::Shortcuts => v.shortcuts_open = true,
             Self::About => v.about_open = true,
             Self::Fit => v.canvas.fit(),
@@ -439,7 +465,7 @@ impl MenuBar {
         let file = self.submenu("&File");
         let open = self.submenu("Open");
         self.add(&open, &OpenTarget::ALL.map(Open), v, ctx)?;
-        self.add(&open, &[PasteImage], v, ctx)?;
+        self.add(&open, &[PasteImage, Recents], v, ctx)?;
         open.append_items(&[&separator(), &self.recent_menu])?;
         file.append(&open)?;
         self.add(&file, &[Recover], v, ctx)?;
@@ -477,7 +503,7 @@ impl MenuBar {
         edit.append(&separator())?;
         self.add(&edit, &[Copy, CopyResized], v, ctx)?;
         edit.append(&separator())?;
-        self.add(&edit, &[Crop, EditArea], v, ctx)?;
+        self.add(&edit, &[Crop, EditArea, Reedit], v, ctx)?;
         self.add(
             &edit,
             &[
@@ -521,7 +547,7 @@ impl MenuBar {
         slideshow.append(&separator())?;
         self.add(&slideshow, &[Playback], v, ctx)?;
         let help = self.submenu("&Help");
-        self.add(&help, &[Shortcuts], v, ctx)?;
+        self.add(&help, &[Search, Shortcuts], v, ctx)?;
         #[cfg(windows)]
         {
             help.append(&separator())?;
@@ -545,7 +571,7 @@ impl MenuBar {
                 }
             }
         }
-        let enabled = available && !self.recent_items.is_empty();
+        let enabled = available && !v.browse.private && !self.recent_items.is_empty();
         if self.recent_menu.is_enabled() != enabled {
             self.recent_menu.set_enabled(enabled);
         }

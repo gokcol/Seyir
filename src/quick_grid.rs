@@ -24,7 +24,7 @@ pub(super) struct Grid {
     cursor: Option<usize>,
     query: String,
     matches: Option<Vec<usize>>,
-    groups: groups::Groups,
+    pub(super) groups: groups::Groups,
     preview: Option<preview::Preview>,
     error: Option<String>,
 }
@@ -133,7 +133,7 @@ impl Viewer {
             return;
         }
         self.end_review();
-        self.tools.grid = Some(Grid {
+        let mut grid = Grid {
             selection: Default::default(),
             choosing_collage: false,
             selection_state: None,
@@ -147,7 +147,26 @@ impl Viewer {
             groups: Default::default(),
             preview: None,
             error: None,
-        });
+        };
+        if !self.browse.private
+            && !self.browse.scope.active()
+            && let Some(view) = self.extras.folders.grid(self.folder.as_deref())
+        {
+            grid.scale = view.scale;
+            grid.groups.period = view.period;
+            grid.groups.stacks = view.stacks;
+            if (view.stacks || view.period != 0) && self.sort != Sort::Taken {
+                self.sort = Sort::Taken;
+                self.refresh_folder();
+            }
+        }
+        if !self.browse.private {
+            grid.groups.best = self.extras.folders.best.clone();
+        }
+        if grid.groups.period != 0 || grid.groups.stacks {
+            grid.filter(&self.entries[self.entries.partition_point(|e| e.directory)..]);
+        }
+        self.tools.grid = Some(grid);
     }
     pub(super) fn select_grid(&mut self, path: PathBuf, rect: Rect) {
         self.tools.grid = None;
@@ -265,7 +284,7 @@ impl Viewer {
                         };
                         refresh = true;
                     }
-                    if ui
+                    let thumb = ui
                         .scope(|ui| {
                             ui.spacing_mut().interact_size.y = 18.;
                             crate::theme::adjustment_slider(
@@ -275,9 +294,12 @@ impl Viewer {
                             )
                         })
                         .inner
-                        .on_hover_text(tr("Thumbnail size"))
-                        .changed()
-                    {
+                        .on_hover_text(tr("Thumbnail size"));
+                    let reset = crate::theme::repeat_click(ui, &thumb);
+                    if reset {
+                        grid.scale = (self.thumbnail_size.scale() * 1.35).clamp(1., 2.3);
+                    }
+                    if thumb.changed() || reset {
                         grid.focus = true;
                     }
                     close = ui
@@ -412,6 +434,7 @@ impl Viewer {
                         entries,
                         rows: &grid.groups.rows,
                         badges: Some(&grid.groups.badges),
+                        stacks: Some((&grid.groups.bursts, &grid.groups.members)),
                         indices: grid.matches.as_deref(),
                         quick: Some(&mut grid.selection),
                     },
@@ -465,12 +488,31 @@ impl Viewer {
                         .get_or_insert_with(|| preview::Preview::new(ctx))
                         .show(ui.painter(), area, file, cached);
                 }
+                if let Some(pos) = out.best
+                    && !peek
+                    && enabled
+                {
+                    grid.groups.choose(entries, pos);
+                    if !self.browse.private {
+                        self.extras.folders.best = grid.groups.best.clone();
+                        if let Err(e) = super::remember::save("best-shots.json", &grid.groups.best)
+                        {
+                            grid.error = Some(e.to_string());
+                        }
+                    }
+                    grid.update_entries(entries, entries);
+                    ctx.request_repaint();
+                }
                 if let Some(pos) = out.stack
                     && !peek
                     && enabled
                 {
                     let key = entries[grid.index(pos)].path.clone();
-                    if !grid.groups.expanded.remove(&key) {
+                    if grid.groups.badges[&pos].1 {
+                        for &item in &grid.groups.bursts[&pos] {
+                            grid.groups.expanded.remove(&entries[item].path);
+                        }
+                    } else {
                         grid.groups.expanded.insert(key);
                     }
                     grid.update_entries(entries, entries);
@@ -571,6 +613,64 @@ impl Grid {
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
+    #[test]
+    fn pointer_scrub_previews_another_photo_without_changing_bulk_selection() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let paths = ["a.png", "b.png", "c.png"].map(|name| dir.path().join(name));
+        v.entries = paths
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let mut e = Entry::selected(p.clone());
+                e.taken = chrono::NaiveDate::from_ymd_opt(2026, 1, 1)
+                    .unwrap()
+                    .and_hms_opt(10, 0, 10 - i as u32);
+                e
+            })
+            .collect();
+        let ids = paths
+            .iter()
+            .map(|p| {
+                let tex =
+                    super::super::load_texture(&ctx, "scrub-test", &image::RgbaImage::new(40, 40));
+                let id = tex.id();
+                v.thumbnails.insert(p.clone(), 250, Some(tex));
+                id
+            })
+            .collect::<Vec<_>>();
+        v.toggle_grid();
+        let g = v.tools.grid.as_mut().unwrap();
+        g.groups.stacks = true;
+        g.filter(&v.entries);
+        frame(&ctx, &mut v, vec![]);
+        let view = frame(&ctx, &mut v, vec![]);
+        let image_rect = |out: &egui::FullOutput, id| {
+            out.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Rect(r)
+                    if r.brush.as_ref().is_some_and(|b| b.fill_texture_id == id) =>
+                {
+                    Some(r.rect)
+                }
+                _ => None,
+            })
+        };
+        let photo = image_rect(&view, ids[0]).expect("the stack cover should be visible");
+        let pos = photo.center() + egui::vec2(photo.width() * 0.41, 0.);
+        let preview = frame(&ctx, &mut v, vec![egui::Event::PointerMoved(pos)]);
+        assert!(image_rect(&preview, ids[2]).is_some());
+        frame(&ctx, &mut v, key(Key::A, egui::Modifiers::COMMAND));
+        assert_eq!(
+            v.tools.grid.as_ref().unwrap().paths(&v.entries),
+            &paths[..1]
+        );
+        assert!(v.file.is_none());
+    }
+
     fn key(k: Key, modifiers: egui::Modifiers) -> Vec<egui::Event> {
         [false, true]
             .map(|pressed| egui::Event::Key {

@@ -122,7 +122,9 @@ impl ExportOptions {
             ExportKind::SaveAs => ("Save Image As", "Choose File…", Glyph::Export),
         };
         ui.set_width(360.);
-        ui.spacing_mut().item_spacing = vec2(6., 9.);
+        let compact =
+            ui.ctx().content_rect().height() < 520. && matches!(self.kind, ExportKind::SaveAs);
+        ui.spacing_mut().item_spacing = vec2(6., if compact { 5. } else { 9. });
         let path = &self.image.path;
         let name = if path.as_os_str().is_empty() {
             tr("Clipboard image").to_owned()
@@ -136,6 +138,10 @@ impl ExportOptions {
         let resize = matches!(self.kind, ExportKind::Resize);
         let save = matches!(self.kind, ExportKind::SaveAs);
         if save {
+            super::sharing::recipes(ui, &mut self.size, &mut self.ext, &mut self.sharing);
+            if path.as_os_str().is_empty() {
+                self.sharing.keep_metadata = false;
+            }
             ui.horizontal_wrapped(|ui| {
                 for (label, edge, icon) in [
                     ("Email", 1280, Glyph::Mail),
@@ -148,7 +154,11 @@ impl ExportOptions {
                         self.size = output::Sharing::preset(edge, current);
                     }
                 }
-                let sharing = ui.add(ActionButton::new(Glyph::Settings, "Sharing"));
+                let sharing = ui.add(
+                    ActionButton::new(Glyph::Settings, "Sharing")
+                        .compact(compact)
+                        .toggle(self.sharing.keep_metadata || self.sharing.target_kb.is_some()),
+                );
                 egui::Popup::menu(&sharing)
                     .frame(theme::floating(ui.ctx()))
                     .show(|ui| {
@@ -165,7 +175,7 @@ impl ExportOptions {
         }
         let height = if resize {
             146.
-        } else if save && ui.ctx().content_rect().height() < 520. {
+        } else if compact {
             80.
         } else {
             128.
@@ -379,12 +389,15 @@ fn size_controls(ui: &mut Ui, size: &mut Size) {
             };
             let label = ui.label(tr("Scale"));
             let width = ui.available_width() - 72.;
-            theme::adjustment_slider(
+            let slider = theme::adjustment_slider(
                 ui,
                 egui::Slider::new(&mut percent, 1..=200).show_value(false),
                 width,
             )
             .labelled_by(label.id);
+            if theme::repeat_click(ui, &slider) {
+                percent = 100;
+            }
             ui.add_sized(
                 [66., 28.],
                 egui::DragValue::new(&mut percent)

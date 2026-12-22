@@ -17,51 +17,31 @@ const LANGUAGES: &str = "Choose from 17 languages";
 const WELCOME_WIDTH: f32 = 536.;
 
 // Keep the heading identical to the command, then show how it helps on a real photo.
-const HIGHLIGHTS: [(Glyph, &str, &str); 9] = [
+const HIGHLIGHTS: [(Glyph, &str, &str); 5] = [
     (
-        Glyph::Polygon,
-        "Edit Area",
-        "Right-click a photo or press and hold it. Choose Edit image → Edit Area. Under Select Area, use an ellipse to brighten a face or trace a roof with a polygon. Changes stay inside the shape.",
+        Glyph::Winner,
+        "Best shot",
+        "In Quick Grid, move across a stack to preview a burst. Expand it and star the shot you want on the cover. Press H while viewing a photo to highlight crisp edges.",
     ),
     (
-        Glyph::Plus,
-        "Add Area",
-        "Blur a face, then choose Add Area to pixelate a license plate. Select either thumbnail to refine the effect before you apply both edits. One Undo reverses both.",
-    ),
-    (
-        Glyph::Color,
-        "Replace Color",
-        "To recolor a shirt, pick a color from the fabric and choose a replacement. Raise the tolerance to include darker folds while keeping the shading.",
-    ),
-    (
-        Glyph::Enhance,
-        "Healing Brush",
-        "Brush over a dust spot in the sky. Seyir blends in texture from nearby pixels. For a larger mark, try a few short strokes and undo just the last one if needed.",
-    ),
-    (
-        Glyph::TurnRight,
-        "Insert",
-        "Add a caption, a logo or an SVG graphic. Drag the round handle to rotate it with the frame. Turn on Item only to tilt the insert while keeping the frame in place.",
-    ),
-    (
-        Glyph::Rename,
-        "Draw",
-        "Choose Draw under Select Area to trace a freehand selection. To draw on the photo, choose Draw under Insert. You can move, resize and rotate the finished drawing.",
+        Glyph::Crop,
+        "Re-edit Areas…",
+        "Spotted a typo after Apply? Reopen the last group on the same photo before making another edit. Hold Clean preview to see the result without handles.",
     ),
     (
         Glyph::Smile,
-        "Choose Emoji",
-        "Browse 3,944 emoji offline. Choose a category to narrow the results. For people and gestures, use the hand icons to filter by skin tone without leaving the picker.",
+        "My Stickers",
+        "Insert your logo from a file and save it in My Stickers. Reuse it as a watermark on a collage or a whole batch of photos.",
     ),
     (
-        Glyph::Paste,
-        "From Clipboard",
-        "Paste a copied screenshot in the viewer to open it as a new image. In Edit Area, the same shortcut fits it into the selection. You can crop the screenshot separately.",
+        Glyph::Grid,
+        "Contact sheet",
+        "Select photos in Quick Grid, then choose Batch export and Contact sheet. Print a page of thumbnails with file names so others can tell you which shots they like.",
     ),
     (
-        Glyph::Save,
-        "Saved Edit",
-        "Choose File → Saved Edit to keep a local copy of your changes. When you reopen the photo, use the same menu to restore or delete that copy. The original file stays intact.",
+        Glyph::Keyboard,
+        "Find a command…",
+        "Type a tool name such as Blur or Resize to open it directly. Use the arrow keys to move through the results and Enter to choose.",
     ),
 ];
 
@@ -257,11 +237,11 @@ pub(super) fn card(ui: &mut Ui, dismissible: bool) -> Action {
                         ui.allocate_ui_with_layout(vec2(ui.available_width(), 0.), column, |ui| {
                             ui.spacing_mut().item_spacing.y = 3.;
                             let mut label = tr(title).to_owned();
-                            if matches!(icon, Glyph::Paste) {
+                            if matches!(icon, Glyph::Keyboard) {
                                 let shortcut = if cfg!(target_os = "macos") {
-                                    "⌘V"
+                                    "⌘K"
                                 } else {
-                                    "Ctrl+V"
+                                    "Ctrl+K"
                                 };
                                 label = if rtl {
                                     format!("{shortcut}  ·  {label}")
@@ -375,9 +355,13 @@ mod tests {
             }
             draw(viewer, vec![])
         };
-        assert!(top.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text().starts_with("Right-click a photo"))));
+        assert!(
+            top.shapes.iter().any(
+                |s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text()==HIGHLIGHTS[0].2)
+            )
+        );
         let out = scroll(&mut viewer, -1200.);
-        assert!(out.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text().starts_with("Choose File → Saved Edit"))));
+        assert!(out.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text()==HIGHLIGHTS.last().unwrap().2)));
         let pos = out
             .shapes
             .iter()

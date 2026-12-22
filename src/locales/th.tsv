@@ -674,3 +674,29 @@ Browse 3,944 emoji offline. Choose a category to narrow the results. For people 
 Paste a copied screenshot in the viewer to open it as a new image. In Edit Area, the same shortcut fits it into the selection. You can crop the screenshot separately.	วางภาพหน้าจอที่คัดลอกไว้ในตัวดูภาพเพื่อเปิดเป็นภาพใหม่ เมื่อใช้ แก้ไขพื้นที่ คีย์ลัดเดียวกันจะปรับภาพให้พอดีกับพื้นที่ที่เลือก คุณสามารถครอบตัดภาพหน้าจอแยกได้
 Choose File → Saved Edit to keep a local copy of your changes. When you reopen the photo, use the same menu to restore or delete that copy. The original file stays intact.	เลือก ไฟล์ → การแก้ไขที่บันทึกไว้ เพื่อเก็บสำเนาภาพที่แก้ไขไว้ในเครื่อง เมื่อเปิดภาพอีกครั้ง คุณกู้คืนหรือลบสำเนาจากเมนูเดิมได้ ไฟล์ต้นฉบับยังคงเดิม
 Choose Draw under Select Area to trace a freehand selection. To draw on the photo, choose Draw under Insert. You can move, resize and rotate the finished drawing.	เลือก วาด ในเมนูเลือกพื้นที่เพื่อลากเส้นรอบพื้นที่อย่างอิสระ หากต้องการวาดลงบนภาพ ให้เลือก แทรก → วาด เมื่อวาดเสร็จแล้ว คุณย้าย ปรับขนาด และหมุนรูปวาดได้
+Best shot	ภาพที่ดีที่สุด
+Focus check	ตรวจสอบโฟกัส
+Hide focus check	ซ่อนการตรวจสอบโฟกัส
+Recently viewed	ดูล่าสุด
+Re-edit Areas…	แก้ไขพื้นที่อีกครั้ง…
+Insert from file…	แทรกจากไฟล์…
+My Stickers	สติกเกอร์ของฉัน
+Save sticker	บันทึกสติกเกอร์
+Feather	ขอบฟุ้ง
+Clean preview	ดูแบบไม่มีเส้นช่วย
+Export presets	ค่าการส่งออก
+Images	รูปภาพ
+Contact sheet	แผ่นรวมภาพ
+File names	ชื่อไฟล์
+Find a command…	ค้นหาคำสั่ง…
+No results	ไม่พบผลลัพธ์
+Frame style	รูปแบบกรอบ
+Border	เส้นขอบ
+Duplicate design…	ทำสำเนาดีไซน์…
+Choose photos	เลือกรูปภาพ
+Size	ขนาด
+In Quick Grid, move across a stack to preview a burst. Expand it and star the shot you want on the cover. Press H while viewing a photo to highlight crisp edges.	เลื่อนตัวชี้ผ่านกองภาพในตารางด่วนเพื่อดูภาพที่ถ่ายต่อเนื่อง ขยายกองแล้วติดดาวภาพที่ต้องการใช้เป็นปก กด H ขณะดูภาพเพื่อเน้นขอบที่คมชัด
+Spotted a typo after Apply? Reopen the last group on the same photo before making another edit. Hold Clean preview to see the result without handles.	พบคำผิดหลังใช้การแก้ไขหรือไม่ เปิดกลุ่มล่าสุดอีกครั้งก่อนแก้ไขภาพเดิมต่อ กดปุ่มดูแบบไม่มีเส้นช่วยค้างไว้เพื่อซ่อนจุดจับ
+Insert your logo from a file and save it in My Stickers. Reuse it as a watermark on a collage or a whole batch of photos.	แทรกโลโก้จากไฟล์แล้วบันทึกในสติกเกอร์ของฉัน ใช้โลโก้เป็นลายน้ำในภาพตัดปะหรือรูปภาพทั้งชุดได้
+Select photos in Quick Grid, then choose Batch export and Contact sheet. Print a page of thumbnails with file names so others can tell you which shots they like.	เลือกรูปภาพในตารางด่วน แล้วเลือกแผ่นรวมภาพในการส่งออกเป็นชุด พิมพ์ภาพย่อพร้อมชื่อไฟล์เพื่อให้ผู้อื่นระบุภาพที่ชอบได้ง่าย
+Type a tool name such as Blur or Resize to open it directly. Use the arrow keys to move through the results and Enter to choose.	พิมพ์ชื่อเครื่องมือ เช่น เบลอ หรือปรับขนาด ใช้ปุ่มลูกศรเพื่อเลื่อนดูผลลัพธ์แล้วกด Enter เพื่อเลือก

@@ -821,33 +821,7 @@ pub(in crate::viewer) fn preset_label(name: &str) -> &str {
     }
 }
 
-// A fast click on a preset followed by a click on a slider is not a
-// double-click. Match the control, position and time of both releases.
-fn repeat_click(ui: &Ui, response: &egui::Response) -> bool {
-    if !response.enabled() || !response.contains_pointer() {
-        return false;
-    }
-    let Some((time, pos)) = ui.input(|i| {
-        i.pointer
-            .button_clicked(egui::PointerButton::Primary)
-            .then(|| i.pointer.interact_pos().map(|p| (i.time, p)))
-            .flatten()
-    }) else {
-        return false;
-    };
-    let delay = ui.ctx().options(|o| o.input_options.max_double_click_delay);
-    let id = response.id.with("last-click");
-    ui.data_mut(|data| {
-        let last = data.get_temp::<(f64, egui::Pos2)>(id);
-        if last.is_some_and(|(t, p)| time - t < delay && p.distance(pos) < 6.) {
-            data.remove::<(f64, egui::Pos2)>(id);
-            true
-        } else {
-            data.insert_temp(id, (time, pos));
-            false
-        }
-    })
-}
+use crate::theme::repeat_click;
 
 type Spectrum = Option<[Color32; 3]>;
 

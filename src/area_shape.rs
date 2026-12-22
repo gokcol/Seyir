@@ -176,6 +176,56 @@ pub(super) enum Coverage {
 }
 
 impl Coverage {
+    // Two-pass chamfer distance from the exterior, including the implicit
+    // one-pixel border outside the allocation. Never bleed beyond the mask.
+    pub(super) fn soften(self, frame: &Placement, amount: u8) -> Self {
+        if amount == 0 {
+            return self;
+        }
+        let [_, _, w, h] = frame.bounds;
+        let radius = frame.size.min_elem() * f32::from(amount) / 400.;
+        if w == 0 || h == 0 || radius < 0.5 {
+            return self;
+        }
+        let mut mask = match self {
+            Self::Full => {
+                let Some(mut m) = Mask::new(w, h) else {
+                    return Self::Empty;
+                };
+                m.data_mut().fill(255);
+                m
+            }
+            Self::Path { mask, .. } => mask,
+            Self::Empty => return Self::Empty,
+        };
+        let stride = w as usize;
+        let n = mask.data().len();
+        let mut d = vec![u16::MAX; n];
+        for (i, &a) in mask.data().iter().enumerate() {
+            let x = i % stride;
+            d[i] = if a == 0 {
+                0
+            } else if a < 255 || i < stride || x == 0 || x + 1 == stride || i + stride >= n {
+                3
+            } else {
+                d[i - 1]
+                    .min(d[i - stride])
+                    .saturating_add(3)
+                    .min(d[i - stride - 1].min(d[i - stride + 1]).saturating_add(4))
+            };
+        }
+        for i in (0..n).rev() {
+            if d[i] > 3 {
+                d[i] = d[i]
+                    .min(d[i + 1].min(d[i + stride]).saturating_add(3))
+                    .min(d[i + stride - 1].min(d[i + stride + 1]).saturating_add(4));
+            }
+            let t = ((f32::from(d[i]) / 3. - 0.5) / radius).clamp(0., 1.);
+            let a = &mut mask.data_mut()[i];
+            *a = (f32::from(*a) * t * t * (3. - 2. * t)).round() as u8;
+        }
+        Self::Path { w, mask }
+    }
     pub(super) fn at(&self, i: u32, j: u32) -> u8 {
         match self {
             Self::Empty => 0,
@@ -210,4 +260,32 @@ pub(super) fn blend(
     }
     out[3] = ((total + 127) / 255) as u8;
     out
+}
+
+#[test]
+fn feather_fades_inwards_on_curves_rectangles_and_rotated_polygons() {
+    for shape in [
+        Shape::Rectangle,
+        Shape::Ellipse,
+        Shape::Polygon(vec![pos2(0., 0.), pos2(1., 0.), pos2(0.5, 1.)]),
+    ] {
+        for rotation in [0., 27.] {
+            let frame = Placement::new([40, 40, 80, 80], rotation, [160, 160]);
+            let hard = shape.coverage(&frame);
+            let mask = shape.coverage(&frame).soften(&frame, 60);
+            let [_, _, w, h] = frame.bounds;
+            assert_eq!(mask.at(w / 2, h / 2), 255);
+            let mut softened = 0;
+            for x in 0..w {
+                for y in 0..h {
+                    let value = mask.at(x, y);
+                    assert!(value <= hard.at(x, y));
+                    if value > 0 && value < hard.at(x, y) {
+                        softened += 1;
+                    }
+                }
+            }
+            assert!(softened > 100);
+        }
+    }
 }

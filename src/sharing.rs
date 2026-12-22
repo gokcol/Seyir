@@ -58,8 +58,13 @@ pub(super) fn settings(ui: &mut egui::Ui, options: &mut Sharing, metadata: bool)
     }
 }
 
-#[derive(Clone, Copy)]
+#[path = "export_presets.rs"]
+mod presets;
+pub(super) use presets::recipes;
+
+#[derive(Clone)]
 struct Plan {
+    stamp: Option<super::stickers::Stamp>,
     edge: u32,
     format: &'static str,
     sharing: Sharing,
@@ -68,7 +73,7 @@ struct Plan {
 
 impl Plan {
     fn single(
-        self,
+        &self,
         path: &Path,
         folder: &Path,
         names: &mut std::collections::HashMap<std::ffi::OsString, usize>,
@@ -95,6 +100,10 @@ impl Plan {
         };
         let adjusted =
             (self.look != Adjustments::default()).then(|| self.look.render(&image.pixels));
+        let mut adjusted = adjusted;
+        if let Some(stamp) = &self.stamp {
+            stamp.apply(adjusted.get_or_insert_with(|| image.pixels.clone()));
+        }
         self.sharing.export(
             &target,
             adjusted.as_ref().unwrap_or(&image.pixels),
@@ -124,6 +133,8 @@ pub(super) struct Batch {
     strength: i32,
     preview: Preview,
     pos: usize,
+    sheet: bool,
+    filenames: bool,
 }
 #[derive(Default)]
 struct Preview {
@@ -133,7 +144,13 @@ struct Preview {
     texture: Option<(Adjustments, egui::TextureHandle)>,
 }
 impl Preview {
-    fn show(&mut self, ui: &mut egui::Ui, path: &Path, look: Adjustments) {
+    fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        path: &Path,
+        look: Adjustments,
+        stamp: Option<&super::stickers::Stamp>,
+    ) {
         if self.loading.is_none() && self.pixels.is_none() && self.error.is_none() {
             let (tx, rx) = mpsc::channel();
             self.loading = Some(rx);
@@ -168,6 +185,9 @@ impl Preview {
                 egui::Image::new(texture)
                     .corner_radius(8)
                     .paint_at(ui, rect);
+                if let Some(stamp) = stamp {
+                    stamp.paint(ui, rect);
+                }
                 response.on_hover_text(path_name(path));
             }
         } else if let Some(error) = &self.error {
@@ -188,10 +208,27 @@ impl Batch {
         let ctx = ctx.clone();
         let (tx, rx) = mpsc::channel();
         self.events = Some(rx);
-        let plan = self.plan;
+        let plan = self.plan.clone();
+        let sheet = self.sheet;
+        let filenames = self.filenames;
         let paths = self.paths.clone();
         let cancel = self.cancel.clone();
         std::thread::spawn(move || {
+            if sheet {
+                for (page, group) in paths.chunks(presets::PER_PAGE).enumerate() {
+                    if cancel.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    let result = presets::sheet(group, &folder, page + 1, filenames, &cancel);
+                    if tx.send(Progress::File(result)).is_err() {
+                        return;
+                    }
+                    ctx.request_repaint();
+                }
+                let _ = tx.send(Progress::Done);
+                ctx.request_repaint();
+                return;
+            }
             let mut names = std::collections::HashMap::new();
             for path in paths {
                 if cancel.load(Ordering::Relaxed) {
@@ -217,11 +254,28 @@ impl Batch {
             self.paths.len()
         ));
         ui.weak(tr("Uses saved originals. Existing files are skipped."));
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(&mut self.sheet, false, tr("Images"));
+            ui.selectable_value(&mut self.sheet, true, tr("Contact sheet"));
+        });
         ui.separator();
+        if self.sheet {
+            ui.checkbox(&mut self.filenames, tr("File names"));
+            ui.label(format!(
+                "A4 · 2480 × 3508 · {} × PNG",
+                self.paths.len().div_ceil(presets::PER_PAGE)
+            ));
+            return;
+        }
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(90.);
-                self.preview.show(ui, &self.paths[self.pos], self.plan.look);
+                self.preview.show(
+                    ui,
+                    &self.paths[self.pos],
+                    self.plan.look,
+                    self.plan.stamp.as_ref(),
+                );
                 let n = self.paths.len();
                 if n > 1 {
                     ui.horizontal(|ui| {
@@ -257,11 +311,14 @@ impl Batch {
                 ui.add_enabled_ui(self.choice != 0, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(tr("Strength"));
-                        crate::theme::adjustment_slider(
+                        let slider = crate::theme::adjustment_slider(
                             ui,
                             egui::Slider::new(&mut self.strength, 0..=100).suffix("%"),
                             104.,
                         );
+                        if crate::theme::repeat_click(ui, &slider) {
+                            self.strength = 100;
+                        }
                     });
                 });
             });
@@ -302,6 +359,9 @@ impl Batch {
             }
         });
         settings(ui, &mut self.plan.sharing, true);
+        ui.collapsing(tr("Watermark"), |ui| {
+            super::stickers::controls(ui, &mut self.plan.stamp)
+        });
     }
 }
 
@@ -332,7 +392,10 @@ impl Viewer {
             choices: Adjustments::export_choices(),
             preview: Default::default(),
             pos: 0,
+            sheet: false,
+            filenames: true,
             plan: Plan {
+                stamp: None,
                 edge: 2048,
                 format: "jpg",
                 sharing: Sharing::default(),
@@ -351,11 +414,14 @@ impl Viewer {
             return;
         };
         let mut choose = false;
+        let anchor = super::panel_memory::Movable::new(ctx, "floating-batch.json");
         let modal = egui::Modal::new("batch".into())
+            .area(anchor.area("batch"))
             .frame(crate::theme::floating(ctx).inner_margin(16))
             .show(ctx, |ui| {
                 ui.set_width(354.);
                 ui.heading(tr("Batch export…"));
+                anchor.handle(ui);
                 if self.picker.is_some() {
                     ui.disable();
                 }
@@ -371,16 +437,13 @@ impl Viewer {
                         }
                     }
                     let count = batch.saved + batch.errors.len();
-                    ui.add(
-                        egui::ProgressBar::new(count as f32 / batch.paths.len() as f32)
-                            .show_percentage(),
-                    );
-                    ui.label(format!(
-                        "{} · {} / {}",
-                        tr("Saved"),
-                        batch.saved,
+                    let total = if batch.sheet {
+                        batch.paths.len().div_ceil(presets::PER_PAGE)
+                    } else {
                         batch.paths.len()
-                    ));
+                    };
+                    ui.add(egui::ProgressBar::new(count as f32 / total as f32).show_percentage());
+                    ui.label(format!("{} · {} / {}", tr("Saved"), batch.saved, total));
                     if !batch.errors.is_empty() {
                         egui::ScrollArea::vertical()
                             .max_height(160.)
@@ -421,6 +484,7 @@ impl Viewer {
                     });
                 }
             });
+        anchor.remember(ctx, modal.response.rect);
         if self.picker.is_some() {
             return;
         }
@@ -552,6 +616,7 @@ mod tests {
         let look = Adjustments::filters()[6].1.at_strength(63);
         assert!(choices.iter().any(|(_, a)| a.at_strength(63) == look));
         let plan = Plan {
+            stamp: None,
             edge: 0,
             format: "png",
             sharing: Sharing::default(),
@@ -574,11 +639,36 @@ mod tests {
     }
 
     #[test]
+    fn batch_stamp_preserves_the_source_and_marks_only_the_selected_corner() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("input.png");
+        let pixels = RgbaImage::from_pixel(120, 80, Rgba([255, 255, 255, 255]));
+        pixels.save(&src).unwrap();
+        let logo = RgbaImage::from_pixel(8, 8, Rgba([0, 0, 0, 255]));
+        let plan = Plan {
+            edge: 0,
+            format: "png",
+            sharing: Sharing::default(),
+            look: Default::default(),
+            stamp: Some(super::super::stickers::Stamp::new(&logo)),
+        };
+        plan.single(&src, dir.path(), &mut Default::default())
+            .unwrap();
+        let marked = decode::decode(&dir.path().join("input copy.png"))
+            .unwrap()
+            .pixels;
+        assert_eq!(marked[(1, 1)], pixels[(1, 1)]);
+        assert!(marked[(105, 66)][0] < 100);
+        assert_eq!(decode::decode(&src).unwrap().pixels, pixels);
+    }
+
+    #[test]
     fn batch_downsizes_and_never_overwrites() {
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("a.png");
         RgbaImage::new(140, 280).save(&src).unwrap();
         let plan = Plan {
+            stamp: None,
             edge: 120,
             format: "webp",
             sharing: Sharing::default(),

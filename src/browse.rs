@@ -905,6 +905,7 @@ mod tests {
                 keep_metadata: true,
             },
             copy.clone(),
+            "jpg",
         );
         let start = Instant::now();
         while v.saving_image {

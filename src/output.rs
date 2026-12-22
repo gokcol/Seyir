@@ -18,7 +18,7 @@ use std::{
 const MAX_SIDE: u32 = 32_768;
 const MAX_PIXELS: u64 = 64 * 1024 * 1024;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Size {
     #[default]
     Original,
@@ -135,7 +135,7 @@ pub(crate) fn encoded_len(image: &RgbaImage, format: Format) -> Result<u64, Stri
     Ok(count.0)
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Sharing {
     /// Decimal KB, applied to the complete JPEG including embedded metadata.
     pub target_kb: Option<u32>,

@@ -14,7 +14,7 @@ const INVALID: &str = "This collage project is damaged or unsupported.";
 const CHANGED: &str = "The project changed on disk. Save a copy with a new name.";
 const MANIFEST: &str = "collage.json";
 // Each wall slot carries a portable filename and its framing.
-const MAX_MANIFEST: u64 = 1024 * 1024;
+const MAX_MANIFEST: u64 = 4 * 1024 * 1024;
 const VERSION: u32 = 1;
 
 #[derive(Serialize, Deserialize)]
@@ -92,6 +92,7 @@ pub(super) fn valid(plan: &Plan) -> bool {
             .design
             .as_ref()
             .is_none_or(|d| d.valid() && (plan.wall || d.fits_collage()))
+        && plan.stamp.as_ref().is_none_or(|s| s.valid())
         && plan.spacing <= 42
         && plan.margin <= 80
         && plan.corners <= 50
@@ -102,6 +103,7 @@ pub(super) fn valid(plan: &Plan) -> bool {
         && plan.title.chars().count() <= 48
         && plan.photos.iter().all(|photo| {
             photo.text.valid()
+                && photo.style.valid()
                 && (1.0..=4.0).contains(&photo.zoom)
                 && (0.0..=1.0).contains(&photo.focus.x)
                 && (0.0..=1.0).contains(&photo.focus.y)

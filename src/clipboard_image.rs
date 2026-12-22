@@ -44,9 +44,7 @@ impl Viewer {
     }
 
     pub(super) fn can_paste_into_area(&self) -> bool {
-        self.crop
-            .as_ref()
-            .is_some_and(|crop| crop.selection.accepts_paste())
+        self.crop.as_ref().is_some_and(|crop| crop.accepts_paste())
             && self.preview_exit.is_none()
             && !self.copying
     }
@@ -168,7 +166,7 @@ mod tests {
         v.cancel_leaving();
         v.flip_image(&ctx, true);
         settle(&mut v);
-        let target = dir.path().join("paste.png");
+        let target = dir.path().join("paste.webp");
         let result = v.output_image().unwrap();
         assert!(result.path.as_os_str().is_empty());
         v.save_as(
@@ -176,7 +174,8 @@ mod tests {
             result,
             Size::Original,
             Default::default(),
-            target.clone(),
+            target.with_extension(""),
+            "webp",
         );
         settle(&mut v);
         assert_eq!(v.file, Some(target.clone()));

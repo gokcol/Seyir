@@ -299,6 +299,91 @@ fn rgb(hex: u32) -> Color32 {
     Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
 
+/// Share the last eight chosen colours across editors in this window.
+pub(crate) fn color_picker(ui: &mut egui::Ui, rgb: &mut [u8; 3]) -> egui::Response {
+    use egui::color_picker::{Alpha, color_picker_color32};
+    let before = *rgb;
+    let mut color = Color32::from_rgb(rgb[0], rgb[1], rgb[2]);
+    let mut button = ui.add(
+        egui::Button::new("")
+            .min_size(egui::vec2(26., 22.))
+            .fill(color)
+            .stroke(ui.visuals().window_stroke),
+    );
+    let key = egui::Id::new("editor recent colors");
+    let dirty = button.id.with("color changed");
+    let remember = |ui: &egui::Ui, value: [u8; 3]| {
+        ui.data_mut(|d| {
+            let colors = d.get_temp_mut_or_default::<Vec<[u8; 3]>>(key);
+            colors.retain(|c| c != &value);
+            colors.insert(0, value);
+            colors.truncate(8);
+        })
+    };
+    let popup = egui::Popup::menu(&button)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            if let Some(recent) = ui.data(|d| d.get_temp::<Vec<[u8; 3]>>(key)) {
+                ui.horizontal_wrapped(|ui| {
+                    for [r, g, b] in recent {
+                        if ui
+                            .add(
+                                egui::Button::new("")
+                                    .fill(Color32::from_rgb(r, g, b))
+                                    .min_size(egui::Vec2::splat(20.)),
+                            )
+                            .clicked()
+                        {
+                            color = Color32::from_rgb(r, g, b);
+                            ui.close();
+                        }
+                    }
+                });
+                ui.separator();
+            }
+            color_picker_color32(ui, &mut color, Alpha::Opaque);
+        });
+    *rgb = [color.r(), color.g(), color.b()];
+    if before != *rgb {
+        button.mark_changed();
+        ui.data_mut(|d| d.insert_temp(dirty, *rgb));
+    }
+    if (popup.is_none() || !ui.input(|i| i.pointer.primary_down()))
+        && let Some(value) = ui.data_mut(|d| d.remove_temp::<[u8; 3]>(dirty))
+    {
+        remember(ui, value);
+    }
+    button
+}
+
+// A fast click on a preset followed by a click on a slider is not a
+// double-click. Match the control, position and time of both releases.
+pub(crate) fn repeat_click(ui: &egui::Ui, response: &egui::Response) -> bool {
+    if !response.enabled() || !response.contains_pointer() {
+        return false;
+    }
+    let Some((time, pos)) = ui.input(|i| {
+        i.pointer
+            .button_clicked(egui::PointerButton::Primary)
+            .then(|| i.pointer.interact_pos().map(|p| (i.time, p)))
+            .flatten()
+    }) else {
+        return false;
+    };
+    let delay = ui.ctx().options(|o| o.input_options.max_double_click_delay);
+    let id = response.id.with("last-click");
+    ui.data_mut(|data| {
+        let last = data.get_temp::<(f64, egui::Pos2)>(id);
+        if last.is_some_and(|(t, p)| time - t < delay && p.distance(pos) < 6.) {
+            data.remove::<(f64, egui::Pos2)>(id);
+            true
+        } else {
+            data.insert_temp(id, (time, pos));
+            false
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

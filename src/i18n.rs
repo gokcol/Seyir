@@ -215,6 +215,19 @@ pub(crate) fn native(text: &str) -> &str {
     lookup(text).map_or(text, |label| label.native)
 }
 
+pub(crate) fn paint_command(text: &str) -> String {
+    if current().rtl()
+        && let Some((title, context)) = text.split_once("   ·   ")
+    {
+        return format!("{}   ·   {}", paint_command(context), paint_command(title));
+    }
+    match current() {
+        Language::Arabic => visual_order(text, Some(arabic_shaper())),
+        Language::Hebrew => visual_order(text, None),
+        _ => text.to_owned(),
+    }
+}
+
 pub(crate) fn tr(text: &str) -> &str {
     lookup(text).map_or(text, |label| label.painted.as_ref())
 }

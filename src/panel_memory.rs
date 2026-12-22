@@ -110,3 +110,102 @@ fn geometry_roundtrips_and_follows_a_smaller_window() {
     assert!(small.contains_rect(saved.restore(small)));
     assert_eq!(saved.restore(small).right(), small.right());
 }
+
+/// Keep each dialog modal, but make the title a handle. Store a centre offset
+/// during the gesture and normalise the actual clamped frame on release.
+pub(super) struct Movable {
+    placement: Panel,
+    offset: Vec2,
+    key: egui::Id,
+}
+impl Movable {
+    pub(super) fn new(ctx: &egui::Context, name: &'static str) -> Self {
+        let bounds = ctx.content_rect();
+        let placement = Panel::new(ctx, name, bounds, bounds.center(), Vec2::ZERO);
+        let key = egui::Id::new(("drag-panel", name));
+        let offset = ctx
+            .data(|d| d.get_temp::<Vec2>(key))
+            .unwrap_or(placement.rect.center() - bounds.center());
+        Self {
+            placement,
+            offset,
+            key,
+        }
+    }
+    pub(super) fn area(&self, id: &'static str) -> egui::Area {
+        egui::Modal::default_area(id.into())
+            .anchor(egui::Align2::CENTER_CENTER, self.offset)
+            .constrain_to(self.placement.bounds)
+    }
+    pub(super) fn handle(&self, ui: &mut egui::Ui) {
+        // Register after title labels so dragging text also moves the panel.
+        let header = ui.min_rect();
+        let rect = Rect::from_min_size(header.min, Vec2::new(header.width(), 26.));
+        let drag = ui
+            .interact(rect, self.key, egui::Sense::drag())
+            .on_hover_cursor(egui::CursorIcon::Grab);
+        if drag.dragged() {
+            let new = self.offset + drag.drag_delta();
+            ui.data_mut(|d| d.insert_temp(self.key, new));
+            ui.ctx().request_repaint();
+        }
+    }
+    pub(super) fn remember(&self, ctx: &egui::Context, rect: Rect) {
+        if !ctx.input(|i| i.pointer.primary_down()) {
+            ctx.data_mut(|d| d.remove::<Vec2>(self.key));
+        }
+        self.placement.remember(ctx, rect);
+    }
+}
+
+#[test]
+fn dragging_one_dialog_leaves_the_other_centered_and_restores_on_reopen() {
+    let ctx = egui::Context::default();
+    let bounds = Rect::from_min_size(Pos2::ZERO, egui::vec2(910., 640.));
+    let frame = |name: &'static str, events| {
+        let mut rect = Rect::NOTHING;
+        let input = egui::RawInput {
+            screen_rect: Some(bounds),
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            let panel = Movable::new(ctx, name);
+            let response = egui::Modal::new("test-export".into())
+                .area(panel.area("test-export"))
+                .show(ctx, |ui| {
+                    ui.set_width(280.);
+                    ui.heading("Resize Image");
+                    ui.add_space(90.);
+                    panel.handle(ui);
+                });
+            rect = response.response.rect;
+            panel.remember(ctx, rect);
+        });
+        rect
+    };
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        pressed,
+        button: egui::PointerButton::Primary,
+        modifiers: Default::default(),
+    };
+    let resize = "test-resize";
+    frame(resize, vec![]);
+    let start = frame(resize, vec![]);
+    let origin = start.center_top() + egui::vec2(-74., 20.);
+    let delta = egui::vec2(-106., 45.);
+    frame(
+        resize,
+        vec![egui::Event::PointerMoved(origin), button(origin, true)],
+    );
+    frame(resize, vec![egui::Event::PointerMoved(origin + delta)]);
+    frame(resize, vec![button(origin + delta, false)]);
+    let moved = frame(resize, vec![]);
+    assert!(
+        (moved.center() - start.center() - delta).length() < 2.,
+        "{start:?} -> {moved:?}"
+    );
+    assert_eq!(frame("test-copy", vec![]), start);
+    assert_eq!(frame(resize, vec![]), moved);
+}

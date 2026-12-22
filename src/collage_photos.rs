@@ -119,18 +119,23 @@ impl Editor {
             return;
         }
         self.history.push(self.plan.clone());
+        self.substitute(path);
+        self.sync();
+    }
+
+    pub(super) fn substitute(&mut self, path: PathBuf) {
         if let Some(other) = self.plan.photos.iter().position(|p| p.path == path) {
             self.plan.photos.swap(self.selected, other);
         } else {
             let text = std::mem::take(&mut self.plan.photos[self.selected].text);
             self.plan.photos[self.selected] = Photo {
+                style: self.plan.photos[self.selected].style,
                 text,
                 ..Photo::new(path)
             };
         }
         self.select_one(self.selected);
         self.message = None;
-        self.sync();
     }
 
     pub(super) fn photo_keys(&mut self, ctx: &egui::Context) {

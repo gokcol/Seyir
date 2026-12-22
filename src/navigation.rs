@@ -32,6 +32,7 @@ pub(super) struct Appearance {
 }
 #[derive(Default)]
 pub(super) struct Extras {
+    pub folders: folder_memory::Memory,
     pub notice: Option<(u64, Instant)>,
     pub draft: Option<PathBuf>,
     pub resume: Option<culling::Bookmark>,
@@ -44,6 +45,7 @@ pub(super) struct Extras {
 impl Extras {
     pub(super) fn load() -> Self {
         Self {
+            folders: folder_memory::Memory::load(),
             draft: collage::recovery::latest(),
             resume: remember::load("review-position.json"),
             appearance: remember::load("display.json").unwrap_or_default(),
@@ -152,6 +154,13 @@ impl Viewer {
                 crate::theme::floating(ctx).inner_margin(8).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(tr("Image edit applied."));
+                        if self.can_reedit()
+                            && ui
+                                .add(ActionButton::new(Glyph::Crop, "Re-edit Areas…"))
+                                .clicked()
+                        {
+                            self.reedit(ctx);
+                        }
                         if ui.add(ActionButton::new(Glyph::Undo, tr("Undo"))).clicked() {
                             self.step_edit_history(false);
                         }

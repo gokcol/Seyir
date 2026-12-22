@@ -32,8 +32,12 @@ mod collections;
 mod favourites;
 #[path = "viewer_files.rs"]
 mod files;
+#[path = "focus_check.rs"]
+mod focus_check;
 #[path = "folder_find.rs"]
 mod folder_find;
+#[path = "folder_memory.rs"]
+mod folder_memory;
 #[path = "viewer_edit.rs"]
 mod image_edit;
 #[path = "light_color.rs"]
@@ -54,6 +58,8 @@ pub(crate) mod region_effect;
 mod remember;
 #[path = "resize_panel.rs"]
 mod resize_panel;
+#[path = "stickers.rs"]
+mod stickers;
 #[path = "unsaved.rs"]
 mod unsaved;
 use unsaved::{Destination, PreviewExit};
@@ -178,11 +184,13 @@ enum PickKind {
     Archive,
     Folder,
     Destination,
-    SaveAs(ExportImage, Size, output::Sharing),
+    SaveAs(ExportImage, Size, output::Sharing, &'static str),
     Batch,
     CollageOpen,
     CollageProject,
     CollagePhotos,
+    DesignPhotos,
+    InsertFile,
     CollageReplace,
     CollageSave,
 }
@@ -214,6 +222,7 @@ struct ExportImage {
 }
 
 struct ExportOptions {
+    ext: &'static str,
     kind: ExportKind,
     texture: egui::TextureHandle,
     file_sizes: Option<resize_panel::FileSizes>,
@@ -1048,6 +1057,7 @@ impl Viewer {
     }
 
     fn index_folder(&mut self, path: PathBuf) {
+        self.restore_folder_view(&path);
         self.favourites.return_to_browse();
         self.end_review();
         self.tools.grid = None;
@@ -1306,8 +1316,12 @@ impl Viewer {
         }
         let project = matches!(kind, PickKind::CollageOpen);
         let archive = matches!(kind, PickKind::Archive);
+        let insert = matches!(kind, PickKind::InsertFile);
         let replace = matches!(kind, PickKind::CollageReplace);
-        let image = matches!(kind, PickKind::Image | PickKind::CollagePhotos);
+        let image = matches!(
+            kind,
+            PickKind::Image | PickKind::CollagePhotos | PickKind::DesignPhotos
+        );
         let folder_title = if matches!(kind, PickKind::Destination | PickKind::Batch) {
             "Choose destination folder"
         } else {
@@ -1332,6 +1346,12 @@ impl Viewer {
                 dialog
                     .set_title(crate::i18n::native("Open ZIP…"))
                     .add_filter("ZIP / CBZ", &["zip", "cbz"])
+                    .pick_file()
+                    .await
+                    .map(|f| vec![f])
+            } else if insert {
+                dialog
+                    .set_title(crate::i18n::native("Insert from file…"))
                     .pick_file()
                     .await
                     .map(|f| vec![f])
@@ -1385,8 +1405,8 @@ impl Viewer {
                         self.open_folder(path);
                     }
                     PickKind::Destination => self.transfer_to_folder(ctx, path),
-                    PickKind::SaveAs(image, size, sharing) => {
-                        self.save_as(ctx, image, size, sharing, path)
+                    PickKind::SaveAs(image, size, sharing, ext) => {
+                        self.save_as(ctx, image, size, sharing, path, ext)
                     }
                     PickKind::CollageOpen => self.open_project(ctx, path),
                     PickKind::CollageProject => {
@@ -1394,10 +1414,18 @@ impl Viewer {
                             editor.save_project(ctx, path);
                         }
                     }
+                    PickKind::DesignPhotos => {
+                        if let Some(editor) = &mut self.collage {
+                            editor.duplicate_design(paths);
+                        }
+                    }
                     PickKind::CollagePhotos => {
                         if let Some(editor) = &mut self.collage {
                             editor.add(paths);
                         }
+                    }
+                    PickKind::InsertFile => {
+                        self.insert_file(ctx, path);
                     }
                     PickKind::CollageReplace => {
                         if let Some(editor) = &mut self.collage {
@@ -1821,6 +1849,7 @@ impl Viewer {
         };
         if !busy && let (Some(image), Some((_, texture))) = (self.output_image(), &self.picture) {
             self.export = Some(ExportOptions {
+                ext: "png",
                 kind,
                 texture: texture.clone(),
                 file_sizes: None,
@@ -1839,22 +1868,20 @@ impl Viewer {
         image: ExportImage,
         size: Size,
         sharing: output::Sharing,
-        ext: &str,
+        ext: &'static str,
     ) {
+        let ext = if sharing.target_kb.is_some() {
+            "jpg"
+        } else {
+            ext
+        };
         let stem = image.path.file_stem().map_or_else(
             || crate::i18n::native("Clipboard image").to_owned(),
             |s| format!("{} copy", s.to_string_lossy()),
         );
         let mut dialog = rfd::AsyncFileDialog::new()
             .set_title(crate::i18n::native("Save image as"))
-            .set_file_name(format!(
-                "{stem}.{}",
-                if sharing.target_kb.is_some() {
-                    "jpg"
-                } else {
-                    ext
-                }
-            ));
+            .set_file_name(format!("{stem}.{ext}"));
         dialog = if sharing.target_kb.is_some() {
             dialog.add_filter("JPEG", &["jpg", "jpeg"])
         } else {
@@ -1870,7 +1897,7 @@ impl Viewer {
                 .map(|file| vec![file.path().to_owned()])
         });
         self.picker = Some(Picker {
-            kind: PickKind::SaveAs(image, size, sharing),
+            kind: PickKind::SaveAs(image, size, sharing, ext),
             file,
         });
     }
@@ -1882,14 +1909,12 @@ impl Viewer {
         size: Size,
         sharing: output::Sharing,
         mut target: PathBuf,
+        ext: &'static str,
     ) {
+        // A path with an inferred extension was never confirmed for overwrite.
         let replace = target.extension().is_some() && target.exists();
         if target.extension().is_none() {
-            target.set_extension(if sharing.target_kb.is_some() {
-                "jpg"
-            } else {
-                "png"
-            });
+            target.set_extension(ext);
         }
         let original = crate::archive::source(&image.path);
         let token = self.image_request;
@@ -1935,13 +1960,25 @@ impl Viewer {
         let Some(options) = &mut self.export else {
             return;
         };
+        let key = match options.kind {
+            ExportKind::Resize => "floating-resize.json",
+            ExportKind::Copy => "floating-copy.json",
+            ExportKind::SaveAs => "floating-export.json",
+        };
+        let anchor = panel_memory::Movable::new(ctx, key);
         let response = egui::Modal::new(egui::Id::new("seyir-export-options"))
+            .area(anchor.area("seyir-export-options"))
             .frame(
                 crate::theme::floating(ctx)
                     .corner_radius(16)
                     .inner_margin(16),
             )
-            .show(ctx, |ui| options.show(ui));
+            .show(ctx, |ui| {
+                let submit = options.show(ui);
+                anchor.handle(ui);
+                submit
+            });
+        anchor.remember(ctx, response.response.rect);
         if confirming || (!response.inner && response.should_close()) {
             if !matches!(options.kind, ExportKind::Resize) {
                 self.export = None;
@@ -1966,7 +2003,7 @@ impl Viewer {
             ExportKind::Resize => self.resize_image(ctx, options.image, options.size),
             ExportKind::Copy => self.copy_image(ctx, options.image, options.size, false),
             ExportKind::SaveAs => {
-                self.pick_export_path(options.image, options.size, options.sharing)
+                self.export_dialog(options.image, options.size, options.sharing, options.ext)
             }
         }
     }
@@ -2057,7 +2094,9 @@ impl Viewer {
     }
 
     fn image_dialog_open(&self) -> bool {
-        self.pending_leave.is_some()
+        self.tools.search.is_some()
+            || self.tools.recents
+            || self.pending_leave.is_some()
             || self.local.pending_delete.is_some()
             || self.organizer.is_some()
             || self.browse.sets.open
@@ -2096,6 +2135,15 @@ impl Viewer {
         }
         let focused = ctx.memory(|memory| memory.focused());
         let text_focused = native_menu::text_focused(ctx);
+        if !self.settings_open
+            && !text_focused
+            && self.tools.grid.is_none()
+            && !egui::Popup::is_any_open(ctx)
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K))
+        {
+            self.tools.search = Some(Default::default());
+            return;
+        }
         if self.tools.grid.is_some() && text_focused {
             return;
         }
@@ -2421,6 +2469,8 @@ impl Viewer {
                             ui,
                             "Browse",
                             &[
+                                ("Find a command…", "Cmd+K"),
+                                ("Focus check", "H"),
                                 ("Open image", "Cmd+O"),
                                 ("From Clipboard", "Cmd+V"),
                                 ("Find in this folder", "Cmd+F"),
@@ -3266,6 +3316,7 @@ impl Viewer {
                 gallery::Sheet {
                     rows: &[],
                     badges: None,
+                    stacks: None,
                     entries: &self.entries,
                     indices: None,
                     quick: Some(&mut self.browse.panel_selection),
@@ -3502,6 +3553,7 @@ impl Viewer {
 impl eframe::App for Viewer {
     fn on_exit(&mut self) {
         self.save_review();
+        self.remember_folder_view();
     }
     fn persist_egui_memory(&self) -> bool {
         false
@@ -3543,6 +3595,9 @@ impl eframe::App for Viewer {
         let mut next = Vec::new();
         if let Ok(mut files) = self.incoming.lock() {
             ctx.input(|i| {
+                if self.collage.is_some() || self.region_editor_open() {
+                    return;
+                }
                 files.extend(
                     i.raw
                         .dropped_files
@@ -3556,6 +3611,13 @@ impl eframe::App for Viewer {
         }
         if !next.is_empty() {
             self.open_input(ctx, next);
+        }
+        if self.can_paste_into_area()
+            && self.picker.is_none()
+            && ctx.current_pass_index() == 0
+            && let Some(path) = ctx.input(|i| i.raw.dropped_files.first()?.path.clone())
+        {
+            self.insert_file(ctx, path);
         }
         self.check_close(ctx);
         #[cfg(windows)]
@@ -3602,6 +3664,8 @@ impl eframe::App for Viewer {
             self.show_crop(ctx);
         }
         self.show_tool_dialog(ctx);
+        self.commands(ctx);
+        self.visual_recents(ctx);
         self.show_organizer(ctx);
         self.show_collections(ctx);
         self.show_batch(ctx);
@@ -3611,6 +3675,9 @@ impl eframe::App for Viewer {
         self.show_file_controls(ctx);
         self.show_delete_saved_edit(ctx);
         self.edit_notice(ctx);
+        if !ctx.input(|i| i.pointer.primary_down()) {
+            self.remember_folder_view();
+        }
         self.sync_native_menu(ctx);
         if self.image_request != previous_image_request {
             let title = self.file.as_deref().map_or_else(
@@ -4157,6 +4224,13 @@ impl Viewer {
             egui::Modifiers::COMMAND,
             egui::Key::Comma,
         ));
+        let search_key = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
+            egui::Modifiers::COMMAND,
+            egui::Key::K,
+        ));
+        if menu_item(ui, Icon::Menu, "Find a command…", true, &search_key) {
+            self.tools.search = Some(Default::default());
+        }
         if menu_item(ui, Icon::Settings, "Settings…", true, &shortcut) {
             self.settings_open = true;
         }
@@ -4164,6 +4238,12 @@ impl Viewer {
 
     fn edit_menu_commands(&mut self, ui: &mut egui::Ui) {
         let tools = self.image_edit_tools();
+        if self.can_reedit()
+            && crate::chrome::menu_item(ui, crate::chrome::Icon::Crop, "Re-edit Areas…", true, "")
+        {
+            self.reedit(ui.ctx());
+            return;
+        }
         let before = self.canvas.angle;
         let action =
             crate::chrome::edit_menu_commands(ui, &mut self.canvas, self.picture.is_some(), tools)
@@ -4511,6 +4591,14 @@ impl Viewer {
                 );
                 return;
             }
+            if let Some(focus) = &mut self.tools.focus
+                && self.animation.is_none()
+                && self.transition.is_none()
+                && self.tools.split.is_none()
+                && self.slideshow.is_none()
+            {
+                focus.show(ui, &self.canvas, canvas.rect, image);
+            }
             self.paint_split(ui, canvas.rect, canvas_input_allowed);
             let has_status_bar =
                 self.slideshow.is_none() && !quiet && self.layout != Layout::FloatingControls;
@@ -4753,6 +4841,12 @@ impl Viewer {
                 self.paste_image(ui.ctx());
             }
             ui.separator();
+            if !self.browse.private
+                && !self.recents.paths().is_empty()
+                && menu_item(ui, Icon::OpenImage, "Recently viewed", true, "")
+            {
+                self.tools.recents = true;
+            }
             self.recent_actions(ui);
         });
         if self.extras.draft.is_some()
@@ -4792,7 +4886,11 @@ impl Viewer {
             let chosen = egui::ScrollArea::vertical()
                 .max_height((ui.ctx().content_rect().height() - 140.).max(64.))
                 .show(ui, |ui| {
-                    let mut available = self.recents.available().peekable();
+                    let mut available = self
+                        .recents
+                        .available()
+                        .filter(|_| !self.browse.private)
+                        .peekable();
                     if available.peek().is_none() {
                         ui.weak(tr("No recent images available"));
                     }

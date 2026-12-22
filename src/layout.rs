@@ -122,7 +122,7 @@ impl Default for Preferences {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum ThumbnailSize {
     Small,
     Medium,

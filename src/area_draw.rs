@@ -186,13 +186,16 @@ impl CropSelection {
         ui.horizontal_wrapped(|ui| {
             ui.strong(tr("Draw"));
             ui.label(tr("Color"));
-            ui.color_edit_button_srgb(&mut ink.rgb);
+            crate::theme::color_picker(ui, &mut ink.rgb);
             ui.label(tr("Brush size"));
-            theme::adjustment_slider(
+            let pen = theme::adjustment_slider(
                 ui,
                 egui::Slider::new(&mut ink.width, 1.0..=48.0).step_by(1.),
                 142.,
             );
+            if theme::repeat_click(ui, &pen) {
+                ink.width = 6.;
+            }
             if ui
                 .add_enabled(ink.pending(), ActionButton::new(Glyph::Undo, "Undo stroke"))
                 .clicked()

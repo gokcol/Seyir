@@ -10,6 +10,9 @@ use std::time::{Duration, Instant};
 
 #[derive(Default)]
 pub(super) struct Tools {
+    pub focus: Option<super::focus_check::Peaking>,
+    pub recents: bool,
+    pub search: Option<super::native_menu::Search>,
     pub grid: Option<Grid>,
     pub hover_photo: Option<(std::path::PathBuf, Rect)>,
     pub peek: Option<super::preview::Preview>,
@@ -31,6 +34,7 @@ pub(super) enum Tool {
     Resume,
     Rejected,
     Overlay,
+    Focus,
     Split,
     OnTop,
     CopyPath,
@@ -43,12 +47,13 @@ pub(super) enum Tool {
 
 impl Tool {
     pub(super) const LOCAL: [Self; 3] = [Self::SaveLocal, Self::RestoreLocal, Self::DeleteLocal];
-    pub(super) const VIEW: [Self; 7] = [
+    pub(super) const VIEW: [Self; 8] = [
         Self::Grid,
         Self::Review,
         Self::Resume,
         Self::Rejected,
         Self::Overlay,
+        Self::Focus,
         Self::Split,
         Self::OnTop,
     ];
@@ -68,6 +73,8 @@ impl Tool {
             Self::Rejected => "Show Rejected",
             Self::Overlay if v.tools.info => "Hide Info Overlay",
             Self::Overlay => "Info Overlay",
+            Self::Focus if v.tools.focus.is_some() => "Hide focus check",
+            Self::Focus => "Focus check",
             Self::OnTop if v.tools.top => "Normal Window Level",
             Self::OnTop => "Always on Top",
             Self::CopyPath => "Copy File Path",
@@ -109,6 +116,10 @@ impl Tool {
                 .is_some_and(|p| !crate::archive::is_archive(p)),
             Self::OnTop => true,
             Self::CopyPath => v.file.is_some(),
+            Self::Focus => {
+                v.tools.focus.is_some()
+                    || v.picture.is_some() && v.animation.is_none() && v.tools.split.is_none()
+            }
             Self::Overlay => v.file.is_some() || v.tools.info,
             Self::Wallpaper => v.file.is_some() && v.picture.is_some(),
         }
@@ -136,6 +147,11 @@ impl Tool {
                 }
             }
             Self::Rejected => v.show_rejected(),
+            Self::Focus => {
+                if v.tools.focus.take().is_none() {
+                    v.tools.focus = Some(super::focus_check::Peaking::new(ctx));
+                }
+            }
             Self::Overlay => {
                 v.tools.info = !v.tools.info;
                 if v.tools.info && v.info.loaded.is_none() && v.info.overlay.is_none() {
@@ -172,6 +188,7 @@ impl Tool {
             Self::Resume => (Icon::Play, ""),
             Self::Rejected => (Icon::OpenFolder, ""),
             Self::Overlay => (Icon::Info, "I"),
+            Self::Focus => (Icon::Fit, "H"),
             Self::OnTop => (Icon::Fullscreen, ""),
             Self::CopyPath => (Icon::Copy, ""),
             Self::Wallpaper => (Icon::OpenImage, ""),
@@ -221,6 +238,10 @@ impl Viewer {
             }
             return true;
         }
+        if self.tools.focus.is_some() && tapped(ctx, Key::Escape) {
+            self.tools.focus = None;
+            return true;
+        }
         if self.tools.split.is_some() && tapped(ctx, Key::Escape) {
             self.tools.split = None;
             return true;
@@ -233,6 +254,7 @@ impl Viewer {
             (Key::G, Tool::Grid),
             (Key::R, Tool::Review),
             (Key::I, Tool::Overlay),
+            (Key::H, Tool::Focus),
         ] {
             if tapped(ctx, key) {
                 tool.run(self, ctx);

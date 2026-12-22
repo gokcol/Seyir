@@ -105,7 +105,7 @@ impl Template {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(super) enum Theme {
+pub(in crate::viewer) enum Theme {
     White,
     Midnight,
     Paper,
@@ -642,6 +642,17 @@ impl Plan {
             } else {
                 look.render_region(&pixels, crop)
             };
+            if piece.is_none() {
+                let tilted = self.template.tilted().then_some(i);
+                let radii = if tilted.is_some() {
+                    [0.; 2]
+                } else {
+                    self.template.radii(slot, self.corners)
+                };
+                photo
+                    .style
+                    .draw(&mut output, &mut pixels, slot, radii, tilted);
+            }
             if photo.text.visible() {
                 let key = photo.text.raster_key();
                 if cached_text.as_ref().is_none_or(|(k, _)| k != &key) {
@@ -697,6 +708,9 @@ impl Plan {
                 (rect.center().x - text.width() as f32 * 0.5).round() as i64,
                 (rect.center().y - text.height() as f32 * 0.5).round() as i64,
             );
+        }
+        if let Some(stamp) = &self.stamp {
+            stamp.apply(&mut output);
         }
         Ok(output)
     }
@@ -760,7 +774,11 @@ impl Photo {
     }
 }
 
-pub(super) fn title_image(title: &str, theme: Theme, color: [u8; 3]) -> Result<RgbaImage, String> {
+pub(in crate::viewer) fn title_image(
+    title: &str,
+    theme: Theme,
+    color: [u8; 3],
+) -> Result<RgbaImage, String> {
     let safe = title
         .trim()
         .replace('&', "&amp;")
