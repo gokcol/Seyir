@@ -22,6 +22,8 @@ Seyir saves display preferences for up to 128 folders in `folder-views.json` and
 
 When you quit with an unfinished Smart Review, Seyir can save its photo paths, position and rejections locally for you to resume. Named Picks collections store photo paths. Collage recovery saves a local draft with layout, captions and references to source photos or a saved project. Saving a project or deliberately discarding the draft clears the corresponding recovery file. Private browsing pauses review and collage recovery saves. Duplicate and similar photo searches read candidate files on your device and keep results in memory. Subfolder scans run only when requested.
 
+When you choose **Add to Collage** on an edited, rotated, animated or pasted image, Seyir keeps a temporary PNG of the displayed pixels on your device so the collage can use them through undo and redo. Closing the editor normally removes this copy. An unexpected exit can leave it in the temporary folder. A saved collage project includes its own copy.
+
 Browse keeps a separate Back and Forward list of visited folders in memory for the current window. Private browsing pauses that list. Clearing recent images also clears this navigation list.
 
 Image history is held in the `recent-images` file. View it through **File → Open → Recent Images** or clear it through **File → History → Clear Recent Images**. Clearing this list leaves folder positions, Picks and Favourites in place. **Private browsing** pauses recording recent images and folder positions for the current window. It ends when you turn it off or close the window. Explicit Picks and Favourites are still saved.

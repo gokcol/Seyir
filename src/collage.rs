@@ -397,6 +397,7 @@ struct CanvasLayout {
 
 enum Completed {
     Image(PathBuf),
+    Snapshot(tempfile::TempDir, PathBuf),
     Saved(project::Document),
     Opened(project::Opened),
     Recovered(Box<recovery::Restored>),
@@ -507,6 +508,11 @@ impl Editor {
             };
             self.task = None;
             let saved = match result {
+                Ok(Completed::Snapshot(sources, path)) => {
+                    self.sources = Some(sources);
+                    self.add(vec![path], Some(0));
+                    return;
+                }
                 Ok(Completed::Recovered(r)) => {
                     self.restored(*r);
                     return;
@@ -1931,8 +1937,15 @@ impl Viewer {
                     editor
                         .plan
                         .photos
-                        .first()
+                        .iter()
+                        .find(|p| {
+                            editor
+                                .sources
+                                .as_ref()
+                                .is_none_or(|dir| !p.path.starts_with(dir.path()))
+                        })
                         .map(|p| crate::archive::source(&p.path))
+                        .or_else(|| self.file.as_deref().map(crate::archive::source))
                 });
                 if let Some(parent) = source.and_then(|p| p.parent()) {
                     dialog = dialog.set_directory(parent);

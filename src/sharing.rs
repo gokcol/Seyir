@@ -133,6 +133,7 @@ pub(super) struct Batch {
     saved: usize,
     errors: Vec<String>,
     selection: bool,
+    filtering: bool,
     choices: Vec<(String, Adjustments)>,
     choice: usize,
     strength: i32,
@@ -264,8 +265,10 @@ impl Batch {
         ));
         ui.weak(tr("Uses saved originals. Existing files are skipped."));
         ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut self.sheet, false, tr("Images"));
-            ui.selectable_value(&mut self.sheet, true, tr("Contact sheet"));
+            if !self.filtering {
+                ui.selectable_value(&mut self.sheet, false, tr("Images"));
+                ui.selectable_value(&mut self.sheet, true, tr("Contact sheet"));
+            }
             if !self.sheet
                 && ui
                     .add(ActionButton::new(Glyph::Eye, "Export Preview"))
@@ -318,7 +321,11 @@ impl Batch {
                 }
             });
             ui.vertical(|ui| {
-                ui.strong(tr("Batch filters"));
+                ui.strong(tr(if self.filtering {
+                    "Filter"
+                } else {
+                    "Batch filters"
+                }));
                 egui::ComboBox::from_id_salt("batch-look")
                     .width(226.)
                     .selected_text(&self.choices[self.choice].0)
@@ -407,6 +414,7 @@ impl Viewer {
         self.batch = Some(Batch {
             paths,
             selection,
+            filtering: false,
             choice: 0,
             strength: 100,
             choices: Adjustments::export_choices(),
@@ -430,6 +438,16 @@ impl Viewer {
         });
     }
 
+    pub(super) fn filter_photos(&mut self, paths: Vec<PathBuf>) {
+        self.batch_from(paths, true);
+        if let Some(batch) = &mut self.batch {
+            batch.filtering = true;
+            // Keep the original resolution and alpha unless the user chooses otherwise.
+            batch.plan.edge = 0;
+            batch.plan.format = "png";
+        }
+    }
+
     pub(super) fn show_batch(&mut self, ctx: &egui::Context) {
         let Some(batch) = self.batch.as_mut() else {
             return;
@@ -441,7 +459,11 @@ impl Viewer {
             .frame(crate::theme::floating(ctx).inner_margin(16))
             .show(ctx, |ui| {
                 ui.set_width(354.);
-                ui.heading(tr("Batch export…"));
+                ui.heading(tr(if batch.filtering {
+                    "Batch filters"
+                } else {
+                    "Batch export…"
+                }));
                 anchor.handle(ui);
                 if self.picker.is_some() {
                     ui.disable();
@@ -530,7 +552,8 @@ impl Viewer {
                     ui.separator();
                     ui.horizontal_wrapped(|ui| {
                         choose = ui
-                            .add(
+                            .add_enabled(
+                                !batch.filtering || batch.choice != 0,
                                 ActionButton::new(Glyph::Folder, "Choose destination folder")
                                     .active(true),
                             )
@@ -665,6 +688,43 @@ mod tests {
         );
         assert_eq!(Sharing::preset(1280, (150, 440)), Size::Original);
     }
+    #[test]
+    fn thumbnail_filter_keeps_original_resolution_and_exports_separate_copies() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let paths = ["one.png", "two.png"].map(|name| dir.path().join(name));
+        let pixels = RgbaImage::from_pixel(2080, 23, Rgba([17, 162, 235, 125]));
+        for path in &paths {
+            pixels.save(path).unwrap();
+        }
+        v.filter_photos(paths.to_vec());
+        let batch = v.batch.as_mut().unwrap();
+        assert!(batch.filtering && batch.selection && !batch.sheet);
+        assert_eq!(batch.paths, paths);
+        batch.choice = 1;
+        let _ = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| batch.options(ui));
+        });
+        assert_ne!(batch.plan.look, Adjustments::default());
+        let mut names = Default::default();
+        for path in &paths {
+            batch.plan.single(path, dir.path(), &mut names).unwrap();
+            let target = path.with_file_name(format!(
+                "{} copy.png",
+                path.file_stem().unwrap().to_string_lossy()
+            ));
+            assert_eq!(
+                decode::decode(&target).unwrap().pixels,
+                batch.plan.look.render(&pixels)
+            );
+            assert_eq!(decode::decode(path).unwrap().pixels, pixels);
+        }
+    }
+
     #[test]
     fn batch_uses_the_same_recipe_preserves_alpha_and_handles_matching_names() {
         let first = tempfile::tempdir().unwrap();

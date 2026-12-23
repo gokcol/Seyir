@@ -184,7 +184,7 @@ impl Viewer {
         let mut pick = None;
         let mut filter = false;
         let mut collage = false;
-        let mut from_browser = None;
+        let mut context = None;
         let mut action = None;
         let mut missing = Vec::new();
         let enabled =
@@ -522,14 +522,17 @@ impl Viewer {
                     grid.focus = true;
                     ctx.request_repaint();
                 }
-                if let Some(i) = out.add_to_collage
+                if let Some((i, response)) = out.context
                     && !peek
                 {
-                    from_browser = Some(if grid.selection.indices.contains(&i) {
-                        grid.paths(entries)
-                    } else {
-                        vec![entries[grid.index(i)].path.clone()]
+                    let targets = response.secondary_clicked().then(|| {
+                        if grid.selection.indices.contains(&i) {
+                            grid.paths(entries)
+                        } else {
+                            vec![entries[grid.index(i)].path.clone()]
+                        }
                     });
+                    context = Some((response, targets));
                 }
                 missing = out.missing;
             });
@@ -565,8 +568,8 @@ impl Viewer {
         self.tools.grid = Some(grid);
         if let (Some(action), Some(paths)) = (action, paths) {
             self.selection_action(ctx, action, paths);
-        } else if let Some(paths) = from_browser {
-            self.add_from_browser(ctx, paths);
+        } else if let Some((response, paths)) = context {
+            self.thumbnail_menu(&response, paths);
         } else if collage {
             self.collage_from_picks(ctx);
         } else if close {
@@ -810,6 +813,52 @@ mod tests {
         frame(&ctx, &mut v, key(Key::Escape, egui::Modifiers::NONE));
         assert!(v.tools.grid.is_none());
         assert_eq!(v.picked_files().len(), 2);
+    }
+
+    #[test]
+    fn context_menu_compares_filtered_photos_in_visible_order() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let paths = ["one.png", "two.png", "three.png", "four.png"].map(PathBuf::from);
+        v.entries = paths.iter().cloned().map(Entry::selected).collect();
+        v.accept_paste(&ctx, image::RgbaImage::new(48, 36));
+        v.toggle_grid();
+        let grid = v.tools.grid.as_mut().unwrap();
+        grid.matches = Some(vec![3, 1]);
+        grid.selection.indices.extend([0, 1]);
+        frame(&ctx, &mut v, vec![]);
+        let view = frame(&ctx, &mut v, vec![]);
+        let pos = position(&view, "two.png");
+        for pressed in [true, false] {
+            frame(
+                &ctx,
+                &mut v,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Secondary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+            );
+        }
+        frame(&ctx, &mut v, vec![]);
+        let menu = frame(&ctx, &mut v, vec![]);
+        click(
+            &ctx,
+            &mut v,
+            position(&menu, "Compare Selected"),
+            egui::Modifiers::NONE,
+        );
+        assert!(
+            matches!(&v.pending_leave,Some(Destination::Pair(a,b)) if a==&paths[3] && b==&paths[1])
+        );
+        assert!(v.tools.grid.is_some());
     }
 
     #[test]

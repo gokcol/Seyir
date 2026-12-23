@@ -2,6 +2,7 @@ use crate::i18n::tr;
 use crate::{
     OpenQueue, bediz,
     canvas::{self, Canvas, TransitionStyle},
+    chrome::MenuScope,
     decode::{self, Decoded},
     gallery,
     layout::{self, Layout, Preferences, SlideshowDefaults},
@@ -42,6 +43,8 @@ mod folder_find;
 mod folder_memory;
 #[path = "folder_nav.rs"]
 mod folder_nav;
+#[path = "thumbnail_menu.rs"]
+mod thumbnail_menu;
 use folder_nav::Visit;
 #[path = "viewer_edit.rs"]
 mod image_edit;
@@ -266,7 +269,21 @@ struct Slideshow {
     paused: bool,
     advance_at: Option<f64>,
     restore_window: bool,
+    selection: Vec<PathBuf>,
     order: Vec<PathBuf>,
+}
+
+impl Slideshow {
+    // In the ordinary, unshuffled case the folder itself supplies the order.
+    fn playlist(&self) -> Option<&[PathBuf]> {
+        if self.current.shuffle {
+            Some(&self.order)
+        } else if !self.selection.is_empty() {
+            Some(&self.selection)
+        } else {
+            None
+        }
+    }
 }
 
 struct Reference {
@@ -815,10 +832,15 @@ impl Viewer {
                         }
                         self.update_pick_state();
                         let shuffle = self.slideshow.as_ref().is_some_and(|s| s.current.shuffle);
-                        if images_changed && shuffle {
+                        let selection_show = self
+                            .slideshow
+                            .as_ref()
+                            .is_some_and(|s| !s.selection.is_empty());
+                        if images_changed && shuffle && !selection_show {
                             self.reset_shuffle();
                         }
-                        if self.current_index().is_none()
+                        if !selection_show
+                            && self.current_index().is_none()
                             && self.file.is_some()
                             && self.tools.grid.is_none()
                             && (old_index.is_some() || self.browse.scope.active())
@@ -1322,13 +1344,8 @@ impl Viewer {
             self.thumbnail_size.scale(),
         );
         self.request_thumbnails(result.missing);
-        if let Some(index) = result.add_to_collage {
-            let paths = browser_rows::photos(
-                &self.entries,
-                &self.browse.panel_selection,
-                Some(first + index),
-            );
-            self.add_from_browser(ui.ctx(), paths);
+        if let Some((index, response)) = result.context {
+            self.panel_thumbnail_menu(&response, first + index);
             return;
         }
         if let Some(hover) = result.hovered_image {
@@ -1573,6 +1590,10 @@ impl Viewer {
     }
 
     fn image_position(&self) -> Option<(usize, usize)> {
+        if let Some(order) = self.slideshow.as_ref().and_then(Slideshow::playlist) {
+            let index = order.iter().position(|p| Some(p) == self.file.as_ref())?;
+            return Some((index + 1, order.len()));
+        }
         let index = self.current_index()?;
         // Both folder sort orders group directories before images.
         let first = self.entries.partition_point(|entry| entry.directory);
@@ -1597,12 +1618,16 @@ impl Viewer {
         };
         show.order.clear();
         if show.current.shuffle {
-            show.order.extend(
-                self.entries
-                    .iter()
-                    .filter(|entry| !entry.directory)
-                    .map(|entry| entry.path.clone()),
-            );
+            if show.selection.is_empty() {
+                show.order.extend(
+                    self.entries
+                        .iter()
+                        .filter(|entry| !entry.directory)
+                        .map(|entry| entry.path.clone()),
+                );
+            } else {
+                show.order.clone_from(&show.selection);
+            }
             if let Some(index) = show
                 .order
                 .iter()
@@ -1616,24 +1641,16 @@ impl Viewer {
     }
 
     fn neighbor(&self, forward: bool) -> Option<PathBuf> {
-        if let Some(show) = &self.slideshow
-            && show.current.shuffle
-        {
-            let count = show.order.len();
-            let index = show
-                .order
-                .iter()
-                .position(|p| Some(p) == self.file.as_ref())?;
-            let next = neighbor_index(index, count, forward, show.current.repeat)?;
-            return Some(show.order[next].clone());
-        }
         let (position, count) = self.image_position()?;
         let repeat = self
             .slideshow
             .as_ref()
             .map_or(self.loop_browsing, |show| show.current.repeat);
-        let first = self.entries.len() - count;
         let next = neighbor_index(position - 1, count, forward, repeat)?;
+        if let Some(order) = self.slideshow.as_ref().and_then(Slideshow::playlist) {
+            return Some(order[next].clone());
+        }
+        let first = self.entries.len() - count;
         Some(self.entries[first + next].path.clone())
     }
 
@@ -1719,6 +1736,22 @@ impl Viewer {
         if self.slideshow.is_some() || !self.has_slideshow_images() {
             return;
         }
+        self.begin_slideshow(ctx, Vec::new());
+    }
+
+    fn play_selection(&mut self, ctx: &egui::Context, paths: Vec<PathBuf>) {
+        if paths.len() < 2 {
+            return;
+        }
+        self.tools.grid = None;
+        self.tools.split = None;
+        self.end_review();
+        self.reference = None;
+        self.load_file(paths[0].clone(), TransitionStyle::Instant, true);
+        self.begin_slideshow(ctx, paths);
+    }
+
+    fn begin_slideshow(&mut self, ctx: &egui::Context, selection: Vec<PathBuf>) {
         let restore_window = ctx.input(|input| input.viewport().fullscreen != Some(true));
         self.reference = None;
         self.slideshow = Some(Slideshow {
@@ -1726,6 +1759,7 @@ impl Viewer {
             paused: false,
             advance_at: None,
             restore_window,
+            selection,
             order: Vec::new(),
         });
         self.reset_shuffle();
@@ -1860,14 +1894,7 @@ impl Viewer {
         let replay = show.paused && !show.current.repeat && !can_next;
         show.paused = !show.paused;
         show.advance_at = None;
-        if replay
-            && let Some(path) = show.order.first().cloned().or_else(|| {
-                self.entries
-                    .iter()
-                    .find(|entry| !entry.directory)
-                    .map(|entry| entry.path.clone())
-            })
-        {
+        if replay && let Some(path) = self.edge_path(false) {
             self.navigate_to(path, true);
         }
     }
@@ -2213,6 +2240,7 @@ impl Viewer {
 
     fn image_dialog_open(&self) -> bool {
         self.tools.search.is_some()
+            || self.tools.inspection.is_some()
             || self.tools.recents
             || self.pending_leave.is_some()
             || self.local.pending_delete.is_some()
@@ -2531,14 +2559,22 @@ impl Viewer {
         }
     }
 
-    fn browse_edge(&mut self, last: bool) {
+    fn edge_path(&self, last: bool) -> Option<PathBuf> {
+        if let Some(order) = self.slideshow.as_ref().and_then(Slideshow::playlist) {
+            return if last { order.last() } else { order.first() }.cloned();
+        }
         let mut images = self.entries.iter().filter(|e| !e.directory);
-        if let Some(e) = if last {
+        let entry = if last {
             images.next_back()
         } else {
             images.next()
-        } {
-            self.navigate_to(e.path.clone(), last);
+        }?;
+        Some(entry.path.clone())
+    }
+
+    fn browse_edge(&mut self, last: bool) {
+        if let Some(path) = self.edge_path(last) {
+            self.navigate_to(path, last);
         }
     }
 
@@ -3253,7 +3289,7 @@ impl Viewer {
             scroll = scroll.auto_shrink([false, false]);
         }
         let peek = self.can_peek(ui.ctx());
-        let mut add = None;
+        let mut context = None;
         let list = browser_rows::Rows {
             thumbnails: &self.thumbnails,
             marks: gallery::Marks {
@@ -3284,8 +3320,11 @@ impl Viewer {
                             chosen = Some((index, true));
                         }
                         let rect = response.rect;
-                        if !entry.directory && !peek && panel_ui::collage_menu(&response) {
-                            add = Some(index);
+                        if !entry.directory
+                            && !peek
+                            && (response.secondary_clicked() || response.context_menu_opened())
+                        {
+                            context = Some((index, response.clone()));
                         }
                         let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
                         if !entry.directory && response.hovered() {
@@ -3315,10 +3354,8 @@ impl Viewer {
             chosen
         });
         self.request_thumbnails(missing);
-        if let Some(index) = add {
-            let paths =
-                browser_rows::photos(&self.entries, &self.browse.panel_selection, Some(index));
-            self.add_from_browser(ui.ctx(), paths);
+        if let Some((index, response)) = context {
+            self.panel_thumbnail_menu(&response, index);
         } else if let Some((i, checkbox)) = clicked.inner {
             if !self.entries[i].directory && self.pick_row(i, checkbox, ui.input(|i| i.modifiers)) {
                 return;
@@ -3447,10 +3484,8 @@ impl Viewer {
             self.tools.hover_photo = Some(hover);
         }
         if !self.can_peek(ui.ctx()) {
-            if let Some(index) = outcome.add_to_collage {
-                let paths =
-                    browser_rows::photos(&self.entries, &self.browse.panel_selection, Some(index));
-                self.add_from_browser(ui.ctx(), paths);
+            if let Some((index, response)) = outcome.context {
+                self.panel_thumbnail_menu(&response, index);
                 return;
             }
             if let Some((path, _)) = outcome.toggle_pick {
@@ -3554,23 +3589,7 @@ impl Viewer {
                     .picture
                     .as_ref()
                     .map_or(info.format.as_str(), |(image, _)| &image.format);
-                let bytes = bytes_label(info.byte_len);
-                ui.columns(2, |columns| {
-                    panel_ui::stat(&mut columns[0], "Format", format);
-                    panel_ui::stat(&mut columns[1], "File size", &bytes);
-                });
-                ui.add_space(5.);
-                if let Some([width, height]) = dimensions {
-                    panel_ui::detail(ui, "Dimensions", &format!("{width} × {height} px"));
-                }
-                if let Some(modified) = info.modified {
-                    let date: chrono::DateTime<chrono::Local> = modified.into();
-                    panel_ui::detail(ui, "Modified", &date.format("%Y-%m-%d %H:%M").to_string());
-                }
-                for (label, value) in &info.details {
-                    panel_ui::detail(ui, label, value);
-                }
-
+                image_details(ui, info, dimensions, format);
                 ui.add_space(7.);
                 ui.separator();
                 ui.add_space(5.);
@@ -3771,6 +3790,7 @@ impl eframe::App for Viewer {
         } else if self.crop.is_some() && !self.region_editor_open() {
             self.show_crop(ctx);
         }
+        self.show_inspection(ctx);
         self.show_tool_dialog(ctx);
         self.commands(ctx);
         self.visual_recents(ctx);
@@ -3808,6 +3828,9 @@ impl eframe::App for Viewer {
 
 impl Viewer {
     fn workspace(&mut self, ctx: &egui::Context) {
+        if !egui::Popup::is_any_open(ctx) {
+            self.tools.thumbnail_target = None;
+        }
         let scale = self
             .tools
             .grid
@@ -4332,7 +4355,7 @@ impl Viewer {
 
         ui.set_width(192.);
         submenu(ui, Icon::File, "File", |ui| self.file_actions(ui));
-        self.view_menu(ui);
+        self.view_menu(ui, MenuScope::Main);
         #[cfg(windows)]
         if let Some(menu) = &self.menu_bar {
             let label = if menu.visible() {
@@ -4351,9 +4374,11 @@ impl Viewer {
             }
         }
         ui.separator();
-        self.image_action_groups(ui);
+        self.edit_image_menu(ui, MenuScope::Main);
+        self.collage_menu(ui);
+        self.manage_images_menu(ui);
         ui.separator();
-        self.history_actions(ui);
+        self.history_actions(ui, MenuScope::Main);
         ui.separator();
         self.picks_menu(ui);
         let strip = if self.strip_visible() {
@@ -4394,23 +4419,25 @@ impl Viewer {
         }
     }
 
-    fn history_actions(&mut self, ui: &mut egui::Ui) {
-        if let Some(action) = self.image_edit_tools().history_menu(ui) {
+    fn history_actions(&mut self, ui: &mut egui::Ui, scope: MenuScope) {
+        if let Some(action) = self.image_edit_tools().history_menu(ui, scope) {
             self.apply_image_edit(ui.ctx(), action);
         }
     }
 
-    // Both entry points use exactly the same group order, availability and actions.
-    fn image_action_groups(&mut self, ui: &mut egui::Ui) {
-        use crate::chrome::{self, Icon};
+    fn edit_image_menu(&mut self, ui: &mut egui::Ui, scope: MenuScope) {
+        use crate::chrome;
         chrome::edit_menu(ui, self.picture.is_some(), |ui, focus| {
             let tools = self.image_edit_tools();
             let before = self.canvas.angle;
-            let action = chrome::edit_panel(ui, &mut self.canvas, tools, focus);
+            let action = chrome::edit_panel(ui, &mut self.canvas, tools, focus, scope);
             self.finish_edit_controls(ui.ctx(), before, action);
             self.saved_edit_menu(ui);
         });
-        self.collage_menu(ui);
+    }
+
+    fn manage_images_menu(&mut self, ui: &mut egui::Ui) {
+        use crate::chrome::{self, Icon};
         let manage = self.picture.is_some() || self.can_manage_file(files::FileAction::Restore);
         chrome::submenu_enabled(ui, Icon::ManageImages, "Manage Images", manage, |ui| {
             ui.set_min_width(202.);
@@ -5229,100 +5256,84 @@ impl Viewer {
         use crate::chrome::{Icon, menu_item};
 
         ui.set_min_width(204.);
-        self.image_menu_navigation(ui);
-        ui.separator();
-        self.image_action_groups(ui);
-        ui.separator();
-        if self.slideshow.is_none() {
-            let compare = if self.reference.is_some() {
-                "End Compare"
-            } else {
-                "Compare Side by Side"
-            };
-            if menu_item(ui, Icon::Actual, compare, !self.pasted(), "C") {
-                self.toggle_comparison();
+        let editable = self.can_transform_image() && self.slideshow.is_none();
+        if editable {
+            self.edit_image_menu(ui, MenuScope::Image);
+            if !self.image_dialog_open() && menu_item(ui, Icon::Collage, "Add to Collage", true, "")
+            {
+                self.add_current_to_collage(ui.ctx());
+                return;
             }
-            self.picks_menu(ui);
-            if let Some(animation) = &self.animation {
+        }
+        if !self.copying {
+            self.copy_image_action(ui);
+        }
+        if self.slideshow.is_some() {
+            if menu_item(ui, Icon::Stop, "End Slideshow", true, "Esc") {
+                self.stop_slideshow(ui.ctx());
+            }
+        } else {
+            if self.file.is_some() {
+                self.pick_action(ui);
+                if self.reference.is_some()
+                    || self.image_position().is_some_and(|(_, count)| count > 1)
+                {
+                    let compare = if self.reference.is_some() {
+                        "End Compare"
+                    } else {
+                        "Compare Side by Side"
+                    };
+                    if menu_item(ui, Icon::Actual, compare, true, "C") {
+                        self.toggle_comparison();
+                    }
+                }
+            }
+            if let Some(animation) = &self.animation
+                && !self.has_pixel_edits()
+            {
                 let label = if animation.paused {
                     "Play Animation"
                 } else {
                     "Pause Animation"
                 };
-                if menu_item(ui, Icon::Play, label, !self.has_pixel_edits(), "Space") {
+                if menu_item(ui, Icon::Play, label, true, "Space") {
                     self.toggle_animation();
                 }
             }
         }
-        self.view_menu(ui);
         ui.separator();
-        self.copy_image_action(ui);
-        self.properties_action(ui);
-        if self.edit_history.can_undo() || self.edit_history.can_redo() {
+        self.view_menu(ui, MenuScope::Image);
+        if self.file.is_some() {
+            self.properties_action(ui);
+        }
+        if editable && (self.edit_history.can_undo() || self.edit_history.can_redo()) {
             ui.separator();
-            self.history_actions(ui);
+            self.history_actions(ui, MenuScope::Image);
         }
     }
+}
 
-    fn image_menu_navigation(&mut self, ui: &mut egui::Ui) {
-        use crate::chrome::{Icon, Tile};
-
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.;
-            for (forward, icon, label, hint) in [
-                (
-                    false,
-                    Icon::Previous,
-                    "Previous Image",
-                    "Previous Image · Left arrow",
-                ),
-                (true, Icon::Next, "Next Image", "Next Image · Right arrow"),
-            ] {
-                if Tile::new(icon, label)
-                    .hint(hint)
-                    .enabled(self.can_navigate(forward))
-                    .show(ui)
-                    .clicked()
-                {
-                    ui.close();
-                    self.navigate(forward);
-                }
-            }
-            ui.separator();
-            if self.slideshow.is_some() {
-                if Tile::new(Icon::Stop, "End Slideshow")
-                    .hint("End Slideshow · Esc")
-                    .show(ui)
-                    .clicked()
-                {
-                    ui.close();
-                    self.stop_slideshow(ui.ctx());
-                }
-            } else {
-                if Tile::new(Icon::Play, "Start Slideshow")
-                    .enabled(self.has_slideshow_images())
-                    .show(ui)
-                    .clicked()
-                {
-                    ui.close();
-                    self.start_slideshow(ui.ctx());
-                }
-                let full = ui.input(|input| input.viewport().fullscreen == Some(true));
-                let (label, hint) = if full {
-                    ("Exit Full Screen", "Exit Full Screen · Esc")
-                } else {
-                    ("Full Screen", "Full Screen · F11")
-                };
-                if Tile::new(Icon::Fullscreen, label)
-                    .hint(hint)
-                    .show(ui)
-                    .clicked()
-                {
-                    ui.close();
-                    self.toggle_fullscreen(ui.ctx());
-                }
-            }
-        });
+fn image_details(
+    ui: &mut egui::Ui,
+    info: &ImageMetadata,
+    dimensions: Option<[u32; 2]>,
+    format: &str,
+) {
+    let bytes = bytes_label(info.byte_len);
+    ui.columns(2, |columns| {
+        panel_ui::stat(&mut columns[0], "Format", format);
+        panel_ui::stat(&mut columns[1], "File size", &bytes);
+    });
+    ui.add_space(5.);
+    if let Some([width, height]) = dimensions {
+        panel_ui::detail(ui, "Dimensions", &format!("{width} × {height} px"));
+    }
+    if let Some(modified) = info.modified {
+        let date: chrono::DateTime<chrono::Local> = modified.into();
+        panel_ui::detail(ui, "Modified", &date.format("%Y-%m-%d %H:%M").to_string());
+    }
+    for (label, value) in &info.details {
+        panel_ui::detail(ui, label, value);
     }
 }
 
@@ -5788,6 +5799,7 @@ mod tests {
             paused: false,
             advance_at: None,
             restore_window: false,
+            selection: Vec::new(),
             order: Vec::new(),
         });
         viewer.reset_shuffle();
@@ -5851,6 +5863,7 @@ mod tests {
             paused: false,
             advance_at: None,
             restore_window: false,
+            selection: Vec::new(),
             order: Vec::new(),
         });
         assert!(viewer.neighbor(true).is_none());
@@ -6435,7 +6448,7 @@ mod tests {
     }
 
     #[test]
-    fn hamburger_and_context_menu_share_image_groups_and_keep_direct_copy() {
+    fn hamburger_keeps_management_and_image_menu_only_offers_applicable_actions() {
         let ctx = egui::Context::default();
         let creation = eframe::CreationContext::_new_kittest(ctx.clone());
         let mut viewer = Viewer::new(&creation, OpenQueue::default());
@@ -6449,6 +6462,7 @@ mod tests {
             texture,
         ));
         viewer.original = viewer.picture.as_ref().map(|(image, _)| image.clone());
+        viewer.bediz = Some(true);
         viewer.browser = false;
         let stage = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1024., 760.));
         let button = |pos, button, pressed| egui::Event::PointerButton {
@@ -6563,6 +6577,7 @@ mod tests {
             for name in ["Copy for Sharing", "Copy Image", "Copy Resized…"] {
                 assert!(label(&output, name).is_none());
             }
+            assert!(label(&output, "Picks").is_some());
             let [edit, collage, manage] = ["Edit Image", "Collage", "Manage Images"]
                 .map(|name| label(&output, name).unwrap());
             assert!(edit.y < collage.y && collage.y < manage.y);
@@ -6626,8 +6641,17 @@ mod tests {
             vec![button(pos, egui::PointerButton::Secondary, false)],
         );
         let output = frame(&mut viewer, vec![]);
+        // A pasted photo has no file, folder neighbours or Pick state.
         for removed in [
             "File",
+            "Manage Images",
+            "Collage",
+            "Picks",
+            "Pick",
+            "Unpick",
+            "Show Image Properties",
+            "Compare Side by Side",
+            "Undo",
             "Rotate right 90°",
             "Edit in Bediz",
             "Transition",
@@ -6635,41 +6659,34 @@ mod tests {
             "Copy Resized…",
             "Copy for Sharing",
             "Move to Trash",
+            collage::CREATE,
+            collage::OPEN_PROJECT,
         ] {
             assert!(label(&output, removed).is_none(), "{removed}");
         }
-        for name in ["Copy Image", "Edit Image", "Picks", "View", "Manage Images"] {
-            assert!(label(&output, name).is_some(), "{name}");
-        }
-        let manage = label(&output, "Manage Images").unwrap();
-        frame(&mut viewer, vec![egui::Event::PointerMoved(manage)]);
-        frame(&mut viewer, vec![]);
-        let managed = frame(&mut viewer, vec![]);
-        for name in [
-            "Rename…",
-            "Copy File to Folder…",
-            "Move to…",
-            "Duplicate",
-            "Move to Trash",
-            "Copy Resized…",
-            "Copy for Sharing",
-        ] {
+        for name in ["Copy Image", "Edit Image", "Add to Collage", "View", "Redo"] {
             assert!(
-                stage.contains(label(&managed, name).unwrap_or_else(|| panic!("missing {name}")))
+                stage.contains(label(&output, name).unwrap_or_else(|| panic!("missing {name}")))
             );
         }
-        let collage = label(&output, "Collage").expect("image context menu has Collage");
-        frame(&mut viewer, vec![egui::Event::PointerMoved(collage)]);
-        for _ in 0..5 {
-            frame(&mut viewer, vec![]);
+        let view = label(&output, "View").unwrap();
+        frame(&mut viewer, vec![egui::Event::PointerMoved(view)]);
+        frame(&mut viewer, vec![]);
+        let viewed = frame(&mut viewer, vec![]);
+        for name in ["Zoom In", "Fit Image", "Color Picker"] {
+            assert!(label(&viewed, name).is_some(), "{name}");
         }
-        let submenu = frame(&mut viewer, vec![]);
-        for name in [collage::CREATE, collage::OPEN_PROJECT] {
-            assert!(stage.contains(label(&submenu, name).unwrap()));
+        for name in [
+            "Quick Grid",
+            "Smart Review",
+            "Always on Top",
+            "Info Overlay",
+            "Split comparison",
+        ] {
+            assert!(label(&viewed, name).is_none(), "{name}");
         }
-        let edit = label(&output, "Edit Image").expect("image context menu has Edit Image");
-        assert!(edit.y < label(&output, "Undo").unwrap().y);
-        assert!(label(&output, "Undo").unwrap().y < label(&output, "Redo").unwrap().y);
+        let edit = label(&output, "Edit Image").unwrap();
+        assert!(edit.y < label(&output, "Add to Collage").unwrap().y);
         frame(&mut viewer, vec![egui::Event::PointerMoved(edit)]);
         frame(&mut viewer, vec![]);
         frame(
@@ -6680,7 +6697,10 @@ mod tests {
             &mut viewer,
             vec![button(edit, egui::PointerButton::Primary, false)],
         );
-        check_menu(&frame(&mut viewer, vec![]));
+        let editing = frame(&mut viewer, vec![]);
+        check_menu(&editing);
+        assert!(label(&editing, "Revert to Original").is_none());
+        assert!(label(&editing, "Reset rotation").is_none());
 
         // This entry must work without entering Manage Images. The headless
         // viewer only queues the rendered pixels, leaving the OS clipboard alone.

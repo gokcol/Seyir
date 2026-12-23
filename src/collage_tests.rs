@@ -1951,6 +1951,8 @@ impl BrowserTest {
                     self.v.show_collage(ctx);
                 } else if self.v.tools.grid.is_some() {
                     self.v.grid_frame(ctx);
+                } else if self.v.picture.is_some() {
+                    egui::CentralPanel::default().show(ctx, |ui| self.v.image_stage(ui, false));
                 } else {
                     egui::CentralPanel::default().show(ctx, |ui| {
                         ui.set_width(340.);
@@ -2006,6 +2008,113 @@ impl BrowserTest {
         assert!(self.v.browse.picks.contains(&self.paths[0]));
     }
 }
+#[test]
+fn image_menu_adds_only_the_viewed_file_even_with_multiple_browser_rows_selected() {
+    let mut b = BrowserTest::new(1320.);
+    let image = image::open(&b.paths[1]).unwrap().to_rgba8();
+    b.v.accept_paste(&b.ctx, image);
+    b.v.file = Some(b.paths[1].clone());
+    b.v.browse.panel_selection.indices.extend([0, 1]);
+    b.stable();
+    b.click(
+        egui::pos2(650., 390.),
+        egui::PointerButton::Secondary,
+        Modifiers::NONE,
+    );
+    let out = b.stable();
+    for name in [
+        "Pick",
+        "Compare Side by Side",
+        "Show Image Properties",
+        "Copy Image",
+    ] {
+        label(&out, name);
+    }
+    for name in [
+        "Manage Images",
+        "Picks",
+        "Collage",
+        "Rename…",
+        "Unpick",
+        "Undo",
+        "Redo",
+    ] {
+        assert!(label_bounds(&out, name).is_none(), "{name}");
+    }
+    b.tap(label(&out, "Add to Collage"));
+    let editor =
+        b.v.collage
+            .as_mut()
+            .expect("image menu opens collage editor");
+    wait_editor(editor);
+    assert!(editor.browser.open);
+    assert_eq!(editor.plan.frame_count(), DEFAULT_COUNT);
+    assert_eq!(editor.plan.photos.len(), 1);
+    assert_eq!(editor.plan.photo_index(0), Some(0));
+    assert_eq!(editor.plan.photos[0].path, b.paths[1]);
+    assert!(editor.step_history(false));
+    assert!(editor.plan.photos.is_empty());
+    assert!(!editor.step_history(false));
+    assert_eq!(b.v.browse.panel_selection.indices.len(), 2);
+    b.check_viewer();
+}
+
+#[test]
+fn image_menu_keeps_current_pixels_for_clipboard_edits_and_rotation() {
+    for (file, edited, angle) in [
+        (false, false, 0.),
+        (true, true, 0.),
+        (true, false, 90.),
+        (true, true, 90.),
+    ] {
+        let mut b = BrowserTest::new(1320.);
+        let original = image::open(&b.paths[1]).unwrap().to_rgba8();
+        b.v.accept_paste(&b.ctx, original.clone());
+        if file {
+            b.v.file = Some(b.paths[1].clone());
+        }
+        let mut expected = original.clone();
+        if edited {
+            expected.put_pixel(0, 0, Rgba([4, 5, 6, 123]));
+            let (image, _) = b.v.picture.as_mut().unwrap();
+            *image = Arc::new(crate::decode::Decoded {
+                pixels: expected.clone(),
+                format: "PNG".into(),
+            });
+        }
+        b.v.canvas.angle = angle;
+        if angle != 0. {
+            expected = image::imageops::rotate90(&expected);
+        }
+        b.v.add_current_to_collage(&b.ctx);
+        let editor = b.v.collage.as_mut().unwrap();
+        wait_editor(editor);
+        assert!(editor.browser.open);
+        assert_eq!(editor.plan.photos.len(), 1);
+        let path = editor.plan.photos[0].path.clone();
+        assert_ne!(path, b.paths[1]);
+        assert!(editor.step_history(false));
+        assert!(editor.plan.photos.is_empty());
+        assert!(editor.step_history(true));
+        assert_eq!(image::open(&path).unwrap().to_rgba8(), expected);
+        let project = b.root.path().join("snapshot.seyir");
+        project::save(project.clone(), editor.plan.clone(), false, None).unwrap();
+        b.v.collage = None;
+        assert!(!path.exists());
+        let reopened = project::open(project).unwrap();
+        assert_eq!(
+            image::open(&reopened.plan.photos[0].path)
+                .unwrap()
+                .to_rgba8(),
+            expected
+        );
+        assert_eq!(image::open(&b.paths[1]).unwrap().to_rgba8(), original);
+        assert_eq!(b.v.canvas.angle, angle);
+        assert_eq!(b.v.file.is_some(), file);
+        assert_eq!(b.v.has_pixel_edits(), edited);
+    }
+}
+
 #[test]
 fn browser_drag_to_frame_wraps_selection_and_undoes_once() {
     for width in [860., 1320.] {

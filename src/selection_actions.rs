@@ -134,26 +134,7 @@ impl Viewer {
             _ if paths.is_empty() => (),
             Action::Mark => {
                 let pick = !paths.iter().all(|p| self.browse.picks.contains(p));
-                if let Err(e) = self.browse.set_picks(&paths, pick) {
-                    if let Some(grid) = &mut self.tools.grid {
-                        grid.error = Some(e.to_string());
-                    } else {
-                        self.report(Err(e.to_string()));
-                    }
-                    return;
-                }
-                if let Some(grid) = &mut self.tools.grid {
-                    grid.error = None;
-                }
-                #[cfg(mac_app_store)]
-                self.remember_picks(&paths, pick);
-                for p in &paths {
-                    self.tools.review.rejects.remove(p);
-                }
-                self.update_pick_state();
-                if self.browse.scope.filter.picks || self.browse.scope.all_picks {
-                    self.refresh_folder();
-                }
+                self.mark_photos(&paths, pick);
             }
             Action::Collage => self.collage_from(ctx, paths),
             Action::Export => self.batch_from(paths, true),
@@ -166,6 +147,29 @@ impl Viewer {
                     }
                 }
             }
+        }
+    }
+
+    pub(in crate::viewer) fn mark_photos(&mut self, paths: &[PathBuf], pick: bool) {
+        if let Err(e) = self.browse.set_picks(paths, pick) {
+            if let Some(grid) = &mut self.tools.grid {
+                grid.error = Some(e.to_string());
+            } else {
+                self.report(Err(e.to_string()));
+            }
+            return;
+        }
+        if let Some(grid) = &mut self.tools.grid {
+            grid.error = None;
+        }
+        #[cfg(mac_app_store)]
+        self.remember_picks(paths, pick);
+        for p in paths {
+            self.tools.review.rejects.remove(p);
+        }
+        self.update_pick_state();
+        if self.browse.scope.filter.picks || self.browse.scope.all_picks {
+            self.refresh_folder();
         }
     }
 

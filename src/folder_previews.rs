@@ -279,9 +279,11 @@ impl Viewer {
                 )
             })
             .inner;
-        if let Some(index) = outcome.add_to_collage {
-            let paths = crate::viewer::browser_rows::photos(entries, selection, Some(index));
-            if self.add_from_browser(ui.ctx(), paths)
+        if let Some((index, response)) = outcome.context {
+            let paths = response
+                .secondary_clicked()
+                .then(|| crate::viewer::browser_rows::photos(entries, selection, Some(index)));
+            if self.thumbnail_menu(&response, paths)
                 && !current
                 && let Some(editor) = &mut self.collage
             {

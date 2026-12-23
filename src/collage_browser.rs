@@ -51,6 +51,45 @@ pub(super) struct Panel {
 }
 
 impl Viewer {
+    pub(in crate::viewer) fn add_current_to_collage(&mut self, ctx: &egui::Context) {
+        if !self.can_transform_image() || self.image_dialog_open() || self.slideshow.is_some() {
+            return;
+        }
+        let angle = self.canvas.angle;
+        if let Some(path) = &self.file
+            && angle == 0.
+            && !self.has_pixel_edits()
+            && self.animation.is_none()
+        {
+            self.add_from_browser(ctx, vec![path.clone()]);
+            return;
+        }
+
+        // The file alone would lose edits, the displayed animation frame or
+        // clipboard pixels. Capture the current full-resolution image once.
+        let Some((image, _)) = &self.picture else {
+            return;
+        };
+        let image = image.clone();
+        self.collage_from(ctx, Vec::new());
+        if let Some(editor) = &mut self.collage {
+            editor.browser.open = true;
+            editor.start(ctx, move || {
+                let sources = tempfile::tempdir().map_err(|e| e.to_string())?;
+                let path = sources.path().join("Image.png");
+                let rotated;
+                let pixels = if angle == 0. {
+                    &image.pixels
+                } else {
+                    rotated = crate::canvas::oriented_pixels(&image.pixels, angle)?;
+                    &rotated
+                };
+                pixels.save(&path).map_err(|e| e.to_string())?;
+                Ok(Completed::Snapshot(sources, path))
+            });
+        }
+    }
+
     pub(in crate::viewer) fn add_from_browser(
         &mut self,
         ctx: &egui::Context,

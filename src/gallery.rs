@@ -30,7 +30,7 @@ pub(crate) struct Outcome {
     pub hovered_image: Option<(PathBuf, Rect)>,
     pub selected: Option<(PathBuf, bool)>,
     pub clicked_index: Option<usize>,
-    pub add_to_collage: Option<usize>,
+    pub context: Option<(usize, egui::Response)>,
     pub toggle_pick: Option<(PathBuf, usize)>,
     pub missing: Vec<PathBuf>,
 }
@@ -732,8 +732,8 @@ impl Outcome {
             self.clicked_index = Some(index);
             self.selected = Some((entry.path.clone(), entry.directory));
         }
-        if !entry.directory && panel_ui::collage_menu(&response) {
-            self.add_to_collage = Some(index);
+        if !entry.directory && (response.secondary_clicked() || response.context_menu_opened()) {
+            self.context = Some((index, response.clone()));
         }
         let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
         if !quick && !entry.directory && response.hovered() {

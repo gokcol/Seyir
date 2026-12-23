@@ -689,19 +689,24 @@ impl Viewer {
             });
         }
     }
+    pub(super) fn pick_action(&mut self, ui: &mut egui::Ui) {
+        use crate::chrome::{Icon, menu_item};
+        if menu_item(
+            ui,
+            Icon::Picks,
+            if self.picked() { "Unpick" } else { "Pick" },
+            self.picture.is_some() && self.file.is_some(),
+            "P",
+        ) {
+            self.toggle_pick();
+        }
+    }
+
     pub(super) fn picks_menu(&mut self, ui: &mut egui::Ui) {
         use crate::chrome::{Icon, menu_item, submenu};
         submenu(ui, Icon::Picks, "Picks", |ui| {
             ui.set_min_width(192.);
-            if menu_item(
-                ui,
-                Icon::OpenImage,
-                if self.picked() { "Unpick" } else { "Pick" },
-                self.picture.is_some() && self.file.is_some(),
-                "P",
-            ) {
-                self.toggle_pick();
-            }
+            self.pick_action(ui);
             if menu_item(
                 ui,
                 Icon::Picks,

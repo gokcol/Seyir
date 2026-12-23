@@ -12,6 +12,7 @@ pub(super) enum Destination {
     Scope(super::browse::Scope, Option<PathBuf>),
     Grid(PathBuf, egui::Rect),
     Pair(PathBuf, PathBuf),
+    Slideshow(Vec<PathBuf>),
     Decision(super::culling::Decision, Option<PathBuf>),
     Unpick(PathBuf),
     Winner(PathBuf),
@@ -230,6 +231,7 @@ impl Viewer {
             }
             Some(Destination::Decision(action, next)) => self.finish_decision(action, next),
             Some(Destination::Pair(a, b)) => self.compare_pair(a, b),
+            Some(Destination::Slideshow(paths)) => self.play_selection(ctx, paths),
             Some(Destination::Grid(path, rect)) => self.select_grid(path, rect),
             Some(Destination::Unpick(next)) => self.apply_pick(Some(next)),
             Some(Destination::Winner(path)) => self.pin_winner(path),

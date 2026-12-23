@@ -19,6 +19,8 @@ pub(super) struct Tools {
     pub grid: Option<Grid>,
     pub hover_photo: Option<(std::path::PathBuf, Rect)>,
     pub peek: Option<super::preview::Preview>,
+    pub thumbnail_target: Option<super::thumbnail_menu::Target>,
+    pub inspection: Option<super::thumbnail_menu::Inspection>,
     pub review: Review,
     pub info: bool,
     pub split: Option<f32>,
@@ -77,6 +79,14 @@ impl Tool {
         Self::Focus,
         Self::Split,
         Self::OnTop,
+    ];
+    const IMAGE_VIEW: [Self; 6] = [
+        Self::FitWidth,
+        Self::FitHeight,
+        Self::Picker,
+        Self::Overlay,
+        Self::Focus,
+        Self::Split,
     ];
     pub(super) const FILE: [Self; 2] = [Self::CopyPath, Self::Wallpaper];
     pub(super) fn label(self, v: &Viewer) -> &'static str {
@@ -285,7 +295,7 @@ fn tapped_with(ctx: &egui::Context, key: Key, required: egui::Modifiers) -> bool
 }
 
 impl Viewer {
-    pub(super) fn view_menu(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn view_menu(&mut self, ui: &mut egui::Ui, scope: chrome::MenuScope) {
         chrome::submenu(ui, Icon::Info, "View", |ui| {
             ui.set_min_width(204.);
             let has_picture = self.picture.is_some();
@@ -301,8 +311,19 @@ impl Viewer {
             if chrome::menu_item(ui, Icon::Actual, "Actual Pixels", has_picture, "1") {
                 self.canvas.set_zoom(1.);
             }
-            ui.separator();
-            for tool in Tool::VIEW {
+            let tools: &[Tool] = match scope {
+                chrome::MenuScope::Main => &Tool::VIEW,
+                chrome::MenuScope::Image => &Tool::IMAGE_VIEW,
+            };
+            let mut first = true;
+            for &tool in tools {
+                if scope == chrome::MenuScope::Image && !tool.enabled(self) {
+                    continue;
+                }
+                if first {
+                    ui.separator();
+                    first = false;
+                }
                 tool.item(self, ui);
             }
         });

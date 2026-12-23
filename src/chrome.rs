@@ -107,6 +107,12 @@ impl BedizCommand {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MenuScope {
+    Main,
+    Image,
+}
+
 #[derive(Clone, Copy, Default)]
 pub(crate) struct EditTools {
     pub enabled: bool,
@@ -118,7 +124,7 @@ pub(crate) struct EditTools {
 }
 
 impl EditTools {
-    pub(crate) fn history_menu(self, ui: &mut Ui) -> Option<EditAction> {
+    pub(crate) fn history_menu(self, ui: &mut Ui, scope: MenuScope) -> Option<EditAction> {
         let shortcut = |modifiers, key| {
             ui.ctx()
                 .format_shortcut(&egui::KeyboardShortcut::new(modifiers, key))
@@ -132,11 +138,14 @@ impl EditTools {
         } else {
             shortcut(egui::Modifiers::COMMAND, egui::Key::Y)
         };
-        if menu_item(ui, Icon::Undo, "Undo", self.enabled && self.can_undo, &undo) {
+        if (scope == MenuScope::Main || self.can_undo)
+            && menu_item(ui, Icon::Undo, "Undo", self.enabled && self.can_undo, &undo)
+        {
             return Some(EditAction::Undo);
         }
-        menu_item(ui, Icon::Redo, "Redo", self.enabled && self.can_redo, &redo)
-            .then_some(EditAction::Redo)
+        ((scope == MenuScope::Main || self.can_redo)
+            && menu_item(ui, Icon::Redo, "Redo", self.enabled && self.can_redo, &redo))
+        .then_some(EditAction::Redo)
     }
 
     pub(crate) fn show(self, ui: &mut Ui) -> Option<EditAction> {
@@ -630,6 +639,7 @@ pub(crate) fn edit_panel(
     canvas: &mut Canvas,
     tools: EditTools,
     focus_first: bool,
+    scope: MenuScope,
 ) -> Option<EditAction> {
     let accent = Icon::Rotate.ink(ui);
     ui.set_width(EDIT_MENU_WIDTH);
@@ -665,14 +675,17 @@ pub(crate) fn edit_panel(
             tools.show(ui)
         })
         .inner;
-    ui.separator();
-    if menu_item(
-        ui,
-        Icon::Undo,
-        "Revert to Original",
-        tools.enabled && tools.can_revert,
-        "",
-    ) {
+    let revert = |ui: &mut Ui| {
+        ui.separator();
+        menu_item(
+            ui,
+            Icon::Undo,
+            "Revert to Original",
+            tools.enabled && tools.can_revert,
+            "",
+        )
+    };
+    if scope == MenuScope::Main && revert(ui) {
         return Some(EditAction::Revert);
     }
     ui.separator();
@@ -682,10 +695,12 @@ pub(crate) fn edit_panel(
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 use crate::viewer::panel_ui::{ActionButton, Glyph};
                 let button = ActionButton::new(Glyph::Refresh, "Reset rotation");
-                let reset = ui.add_enabled(
-                    tools.enabled && canvas.angle != 0.,
-                    button.compact(button.width(ui) > ui.available_width()),
-                );
+                let button = button.compact(button.width(ui) > ui.available_width());
+                let active = tools.enabled && canvas.angle != 0.;
+                let reset = match scope {
+                    MenuScope::Main => ui.add_enabled(active, button),
+                    MenuScope::Image => ui.add_visible(active, button),
+                };
                 if reset.clicked() {
                     canvas.angle = 0.;
                 }
@@ -749,6 +764,18 @@ pub(crate) fn edit_panel(
         )
         .labelled_by(rotation_label);
     });
+    // Keep the slider stationary as the first rotation makes Revert available.
+    if scope == MenuScope::Image {
+        if tools.can_revert && revert(ui) {
+            return Some(EditAction::Revert);
+        }
+        if matches!(
+            tools.bediz,
+            BedizCommand::Unavailable | BedizCommand::Clipboard { busy: true }
+        ) {
+            return action;
+        }
+    }
     ui.separator();
     action.or_else(|| tools.bediz.show(ui, canvas.angle))
 }
@@ -1330,7 +1357,13 @@ mod tests {
                 menu_item(ui, Icon::OpenFolder, "Open Folder…", true, "");
             });
             let rotate = frame.show(ui, |ui| {
-                edit_panel(ui, &mut Canvas::default(), EditTools::default(), false);
+                edit_panel(
+                    ui,
+                    &mut Canvas::default(),
+                    EditTools::default(),
+                    false,
+                    MenuScope::Main,
+                );
             });
             for width in [zoom.response.rect.width(), file.response.rect.width()] {
                 assert!((150. ..=180.).contains(&width), "submenu width {width}");
@@ -1368,6 +1401,7 @@ mod tests {
                                     ..Default::default()
                                 },
                                 false,
+                                MenuScope::Main,
                             );
                         });
                     });
