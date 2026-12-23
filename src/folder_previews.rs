@@ -132,12 +132,14 @@ pub(super) struct Preview {
     pub folder: Option<PathBuf>,
     scanner: Option<Scanner<Listing>>,
     listing: Option<Listing>,
+    selection: gallery::Selection,
     show_hidden: bool,
     pending: Option<PathBuf>,
 }
 
 impl Preview {
     pub(super) fn clear(&mut self) {
+        self.selection.clear();
         self.folder = None;
         self.listing = None;
         self.pending = None;
@@ -150,12 +152,7 @@ impl Preview {
         }
     }
 
-    fn entries(
-        &mut self,
-        ctx: &egui::Context,
-        folder: &Path,
-        show_hidden: bool,
-    ) -> Option<&Listing> {
+    fn poll(&mut self, ctx: &egui::Context, folder: &Path, show_hidden: bool) {
         if self.show_hidden != show_hidden {
             self.show_hidden = show_hidden;
             self.scanner = None;
@@ -169,6 +166,7 @@ impl Preview {
         });
         for (path, listing) in scanner.replies.try_iter() {
             if path == folder && self.pending.as_ref() == Some(&path) {
+                self.selection.clear();
                 self.listing = Some(listing);
                 self.pending = None;
             }
@@ -177,7 +175,6 @@ impl Preview {
             scanner.worker.submit(folder.to_owned());
             self.pending = Some(folder.to_owned());
         }
-        self.listing.as_ref()
     }
 }
 
@@ -233,11 +230,10 @@ impl Viewer {
             {
                 self.store.access.restore(&folder);
             }
-            match self
-                .favourites
+            self.favourites
                 .preview
-                .entries(ui.ctx(), &folder, self.show_hidden_folders)
-            {
+                .poll(ui.ctx(), &folder, self.show_hidden_folders);
+            match self.favourites.preview.listing.as_ref() {
                 None => {
                     ui.spinner();
                     return;
@@ -259,6 +255,11 @@ impl Viewer {
             crate::i18n::paragraph(ui, "There are no images or folders to show.", true);
             return;
         }
+        let selection = if current {
+            &mut self.browse.panel_selection
+        } else {
+            &mut self.favourites.preview.selection
+        };
         let count = entries.len() - entries.partition_point(|e| e.directory);
         let outcome = ui
             .push_id(("folder-preview", &folder), |ui| {
@@ -269,6 +270,7 @@ impl Viewer {
                     self.file.as_deref(),
                     &self.thumbnails,
                     gallery::Marks {
+                        selection: Some((selection, 0)),
                         picks: &self.browse.picks,
                         rejected: &self.tools.review.rejects,
                     },
@@ -277,6 +279,24 @@ impl Viewer {
                 )
             })
             .inner;
+        if let Some(index) = outcome.add_to_collage {
+            let paths = crate::viewer::browser_rows::photos(entries, selection, Some(index));
+            if self.add_from_browser(ui.ctx(), paths)
+                && !current
+                && let Some(editor) = &mut self.collage
+            {
+                editor.browse_folder(ui.ctx(), work::Sort::Name, self.show_hidden_folders, folder);
+            }
+            return;
+        }
+        if let Some(index) = outcome.clicked_index
+            && !entries[index].directory
+        {
+            if selection.click(index, index, ui.input(|i| i.modifiers)) {
+                return;
+            }
+            selection.clear();
+        }
         self.request_thumbnails(outcome.missing);
         if let Some(hover) = outcome.hovered_image {
             self.tools.hover_photo = Some(hover);

@@ -1898,3 +1898,372 @@ fn reuse_design_keeps_styles_and_stamp_inside_the_portable_project() {
     assert!(loaded.plan.stamp == first.stamp);
     assert_eq!(rendered, loaded.plan.render().unwrap());
 }
+
+struct BrowserTest {
+    v: Viewer,
+    ctx: egui::Context,
+    width: f32,
+    paths: Vec<PathBuf>,
+    root: tempfile::TempDir,
+}
+
+impl BrowserTest {
+    fn new(width: f32) -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let paths = samples(root.path());
+        std::fs::write(root.path().join("not-an-image.log"), b"test").unwrap();
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        v.browse.private = true;
+        v.folder = Some(root.path().into());
+        v.entries = crate::work::folder(root.path()).unwrap();
+        v.browser = true;
+        v.file = Some(paths[1].clone());
+        v.browse.picks = Arc::new([paths[0].clone()].into());
+        Self {
+            v,
+            ctx,
+            paths,
+            width,
+            root,
+        }
+    }
+    fn frame(&mut self, events: Vec<Event>) -> FullOutput {
+        let modifiers = events
+            .iter()
+            .find_map(|e| match e {
+                Event::PointerButton { modifiers, .. } => Some(*modifiers),
+                _ => None,
+            })
+            .unwrap_or_default();
+        self.ctx.run(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(self.width, 790.))),
+                modifiers,
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                if self.v.collage.is_some() {
+                    self.v.show_collage(ctx);
+                } else if self.v.tools.grid.is_some() {
+                    self.v.grid_frame(ctx);
+                } else {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        ui.set_width(340.);
+                        self.v.browser_panel(ui, true);
+                    });
+                }
+            },
+        )
+    }
+    fn stable(&mut self) -> FullOutput {
+        for _ in 0..3 {
+            self.frame(vec![]);
+        }
+        self.frame(vec![])
+    }
+    fn click(&mut self, pos: Pos2, button: egui::PointerButton, modifiers: Modifiers) {
+        self.frame(vec![Event::PointerMoved(pos)]);
+        for pressed in [true, false] {
+            self.frame(vec![Event::PointerButton {
+                pos,
+                pressed,
+                button,
+                modifiers,
+            }]);
+        }
+    }
+    fn tap(&mut self, pos: Pos2) {
+        self.click(pos, egui::PointerButton::Primary, Modifiers::NONE);
+    }
+    fn menu(&mut self, pos: Pos2) {
+        self.click(pos, egui::PointerButton::Secondary, Modifiers::NONE);
+        let out = self.stable();
+        let command = out
+            .shapes
+            .iter()
+            .rev()
+            .find_map(|s| match &s.shape {
+                Shape::Text(t)
+                    if t.galley.text() == "Add to Collage" && (t.pos.y - pos.y).abs() < 64. =>
+                {
+                    Some(t.pos + t.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .expect("Add to Collage in the row menu");
+        self.tap(command);
+    }
+    fn check_viewer(&self) {
+        assert_eq!(self.v.file.as_ref(), Some(&self.paths[1]));
+        assert_eq!(self.v.folder.as_deref(), Some(self.root.path()));
+        assert!(self.v.picker.is_none());
+        assert_eq!(self.v.browse.picks.len(), 1);
+        assert!(self.v.browse.picks.contains(&self.paths[0]));
+    }
+}
+#[test]
+fn browser_drag_to_frame_wraps_selection_and_undoes_once() {
+    for width in [860., 1320.] {
+        let mut b = BrowserTest::new(width);
+        if width < 1000. {
+            b.ctx.set_visuals(egui::Visuals::light());
+        }
+        b.v.collage_from(&b.ctx, vec![]);
+        let out = b.stable();
+        assert!(label_bounds(&out, "not-an-image.log").is_none());
+        let from = label(&out, "test-1.png");
+        let other = label(&out, "test-0.png");
+        let center = out
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                Shape::Rect(r) if r.rect.height() == 507. && r.rect.width() > 400. => {
+                    Some(r.rect.center())
+                }
+                _ => None,
+            })
+            .expect("canvas");
+        b.tap(from);
+        b.tap(other);
+        let start = |b: &mut BrowserTest, to| {
+            b.frame(vec![Event::PointerMoved(from), button(from, true)]);
+            b.frame(vec![Event::PointerMoved(to)]);
+            assert_eq!(
+                b.v.collage.as_ref().unwrap().browser.drag.as_deref(),
+                Some(b.paths.as_slice())
+            );
+        };
+        start(&mut b, Pos2::ZERO);
+        b.frame(vec![button(Pos2::ZERO, false)]);
+        assert!(b.v.collage.as_ref().unwrap().plan.photos.is_empty());
+        let last = center + vec2(157., 157.);
+        start(&mut b, last);
+        b.frame(vec![button(last, false)]);
+        let editor = b.v.collage.as_mut().unwrap();
+        assert!(editor.browser.drag.is_none());
+        assert_eq!(editor.plan.frame_count(), 9);
+        assert_eq!(
+            editor.plan.photos[editor.plan.photo_index(8).unwrap()].path,
+            b.paths[0]
+        );
+        assert_eq!(
+            editor.plan.photos[editor.plan.photo_index(0).unwrap()].path,
+            b.paths[1]
+        );
+        assert!(editor.step_history(false));
+        assert!(editor.plan.photos.is_empty());
+        assert!(!editor.step_history(false));
+        assert!(editor.step_history(true));
+        b.check_viewer();
+    }
+}
+
+#[test]
+fn browser_context_menu_adds_only_the_target_or_the_selected_rows() {
+    let mut b = BrowserTest::new(1320.);
+    let out = b.stable();
+    for name in ["test-1.png", "test-0.png"] {
+        b.click(
+            label(&out, name),
+            egui::PointerButton::Primary,
+            Modifiers::COMMAND,
+        );
+    }
+    assert_eq!(b.v.browse.panel_selection.indices.len(), 2);
+    b.menu(label(&out, "test-0.png"));
+    let editor =
+        b.v.collage
+            .as_mut()
+            .expect("collage opened from folder browser");
+    assert_eq!(editor.plan.photos.len(), 2);
+    assert_eq!(editor.plan.photos[0].path, b.paths[0]);
+    assert!(editor.step_history(false));
+    let out = b.stable();
+    b.tap(label(&out, "test-1.png"));
+    b.menu(label(&out, "test-0.png"));
+    let editor = b.v.collage.as_ref().unwrap();
+    assert_eq!(editor.plan.photos.len(), 1);
+    assert_eq!(editor.plan.photos[0].path, b.paths[0]);
+    assert_eq!(editor.plan.frame_count(), 9);
+    let out = b.stable();
+    b.tap(label(&out, "test-1.png"));
+    b.menu(label(&out, "test-1.png"));
+    let editor = b.v.collage.as_mut().unwrap();
+    assert_eq!(editor.plan.photos.len(), 2);
+    assert_eq!(editor.plan.photo_index(1), Some(1));
+    assert!(editor.step_history(false));
+    assert_eq!(editor.plan.photos.len(), 1);
+    b.check_viewer();
+}
+
+#[test]
+fn collage_browser_visits_more_folders_and_picks_without_changing_the_viewer() {
+    let mut b = BrowserTest::new(1320.);
+    let folder = b.root.path().join("Another folder");
+    std::fs::create_dir(&folder).unwrap();
+    let other = folder.join("another.png");
+    std::fs::copy(&b.paths[0], &other).unwrap();
+    b.v.entries = crate::work::folder(b.root.path()).unwrap();
+    b.v.browser = false;
+    b.v.collage_from(&b.ctx, vec![]);
+    let out = b.stable();
+    assert!(label_bounds(&out, "test-1.png").is_none());
+    b.tap(label(&out, "Folder browser"));
+    let out = b.stable();
+    b.tap(label(&out, "test-1.png"));
+    b.tap(label(&out, "Another folder"));
+    let wait = |b: &mut BrowserTest, name: &str| {
+        let start = Instant::now();
+        loop {
+            let out = b.frame(vec![]);
+            if label_bounds(&out, name).is_some() {
+                return out;
+            }
+            assert!(start.elapsed() < Duration::from_secs(4), "missing {name}");
+            std::thread::sleep(Duration::from_millis(4));
+        }
+    };
+    let out = wait(&mut b, "another.png");
+    b.tap(label(&out, "another.png"));
+    let out = b.stable();
+    b.tap(label(&out, "Add to Collage"));
+    let plan = &b.v.collage.as_ref().unwrap().plan;
+    assert_eq!(plan.photos.len(), 1);
+    assert_eq!(plan.photos[0].path, other);
+    let out = b.stable();
+    b.tap(label(&out, "Picks"));
+    let out = wait(&mut b, "test-0.png");
+    assert!(label_bounds(&out, "test-1.png").is_none());
+    b.menu(label(&out, "test-0.png"));
+    let out = b.stable();
+    b.tap(label(&out, "Browse"));
+    wait(&mut b, "another.png");
+    let editor = b.v.collage.as_mut().unwrap();
+    assert_eq!(editor.plan.photos.len(), 2);
+    assert_eq!(editor.plan.photos[1].path, b.paths[0]);
+    wait_editor(editor);
+    assert!(editor.ready());
+    assert!(editor.step_history(false));
+    assert_eq!(editor.plan.photos.len(), 1);
+    b.check_viewer();
+}
+
+#[test]
+fn collage_browser_single_drop_replaces_and_group_skips_occupied_frames() {
+    let mut b = BrowserTest::new(1320.);
+    b.v.collage_from(&b.ctx, vec![]);
+    let third = b.root.path().join("third.png");
+    std::fs::copy(&b.paths[0], &third).unwrap();
+    let editor = b.v.collage.as_mut().unwrap();
+    editor.add(vec![third.clone()], Some(4));
+    let out = b.stable();
+    let center = out
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            Shape::Rect(r) if r.rect.height() == 507. && r.rect.width() > 400. => {
+                Some(r.rect.center())
+            }
+            _ => None,
+        })
+        .unwrap();
+    let from = label(&out, "test-0.png");
+    let drag = |b: &mut BrowserTest| {
+        b.frame(vec![Event::PointerMoved(from), button(from, true)]);
+        b.frame(vec![Event::PointerMoved(center)]);
+    };
+    drag(&mut b);
+    b.frame(vec![Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    b.frame(vec![button(center, false)]);
+    assert_eq!(b.v.collage.as_ref().unwrap().plan.photos[0].path, third);
+    drag(&mut b);
+    b.frame(vec![button(center, false)]);
+    let editor = b.v.collage.as_mut().unwrap();
+    assert_eq!(editor.plan.photos.len(), 1);
+    assert_eq!(editor.plan.photos[0].path, b.paths[0]);
+    assert!(editor.step_history(false));
+    b.tap(from);
+    b.click(
+        label(&out, "test-1.png"),
+        egui::PointerButton::Primary,
+        Modifiers::SHIFT,
+    );
+    drag(&mut b);
+    b.frame(vec![button(center, false)]);
+    let editor = b.v.collage.as_ref().unwrap();
+    assert_eq!(editor.plan.photos.len(), 3);
+    assert_eq!(editor.plan.photo_index(4), Some(0));
+    assert_eq!(editor.plan.photos[0].path, third);
+    assert_eq!(editor.plan.photos[1].path, b.paths[0]);
+    assert_eq!(editor.plan.photos[2].path, b.paths[1]);
+    b.check_viewer();
+}
+
+#[test]
+fn quick_grid_context_menu_adds_the_selection_in_grid_order() {
+    let mut b = BrowserTest::new(1320.);
+    b.v.toggle_grid();
+    let out = b.stable();
+    for name in ["test-1.png", "test-0.png"] {
+        b.click(
+            label(&out, name),
+            egui::PointerButton::Primary,
+            Modifiers::COMMAND,
+        );
+    }
+    assert_eq!(b.v.tools.grid.as_ref().unwrap().selection.indices.len(), 2);
+    b.menu(label(&out, "test-1.png"));
+    let editor = b.v.collage.as_ref().unwrap();
+    assert_eq!(editor.plan.photos.len(), 2);
+    assert_eq!(editor.plan.photos[0].path, b.paths[0]);
+    b.check_viewer();
+}
+
+#[test]
+fn collage_folder_browser_fits_minimum_window_in_both_themes_and_all_languages() {
+    use crate::i18n::Language;
+    let mut b = BrowserTest::new(680.);
+    b.v.collage_from(&b.ctx, vec![]);
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(680., 420.));
+    for &language in Language::ALL {
+        language.activate();
+        crate::theme::install_ui_font(&b.ctx, false);
+        for visuals in [egui::Visuals::dark(), egui::Visuals::light()] {
+            b.ctx.set_visuals(visuals);
+            let mut frame = || {
+                b.ctx.run(
+                    egui::RawInput {
+                        screen_rect: Some(screen),
+                        ..Default::default()
+                    },
+                    |ctx| b.v.show_collage(ctx),
+                )
+            };
+            frame();
+            frame();
+            let out = frame();
+            for name in ["test-0.png", "test-1.png", tr("Save As…")] {
+                let (bounds, clip) = label_bounds(&out, name)
+                    .unwrap_or_else(|| panic!("missing {language:?} {name}"));
+                assert!(
+                    screen.contains_rect(bounds) && clip.expand(1.).contains_rect(bounds),
+                    "{language:?} {name} {bounds:?} {clip:?}"
+                );
+            }
+            let browser = label_bounds(&out, "test-0.png").unwrap().0;
+            assert!(browser.left() > screen.center().x);
+        }
+    }
+    Language::English.activate();
+}

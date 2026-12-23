@@ -184,6 +184,7 @@ impl Viewer {
         let mut pick = None;
         let mut filter = false;
         let mut collage = false;
+        let mut from_browser = None;
         let mut action = None;
         let mut missing = Vec::new();
         let enabled =
@@ -441,6 +442,7 @@ impl Viewer {
                     Some(file),
                     &self.thumbnails,
                     gallery::Marks {
+                        selection: None,
                         picks: &self.browse.picks,
                         rejected: &self.tools.review.rejects,
                     },
@@ -520,6 +522,15 @@ impl Viewer {
                     grid.focus = true;
                     ctx.request_repaint();
                 }
+                if let Some(i) = out.add_to_collage
+                    && !peek
+                {
+                    from_browser = Some(if grid.selection.indices.contains(&i) {
+                        grid.paths(entries)
+                    } else {
+                        vec![entries[grid.index(i)].path.clone()]
+                    });
+                }
                 missing = out.missing;
             });
         let paths = action.map(|command| match command {
@@ -554,6 +565,8 @@ impl Viewer {
         self.tools.grid = Some(grid);
         if let (Some(action), Some(paths)) = (action, paths) {
             self.selection_action(ctx, action, paths);
+        } else if let Some(paths) = from_browser {
+            self.add_from_browser(ctx, paths);
         } else if collage {
             self.collage_from_picks(ctx);
         } else if close {

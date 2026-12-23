@@ -30,6 +30,7 @@ pub(crate) struct Outcome {
     pub hovered_image: Option<(PathBuf, Rect)>,
     pub selected: Option<(PathBuf, bool)>,
     pub clicked_index: Option<usize>,
+    pub add_to_collage: Option<usize>,
     pub toggle_pick: Option<(PathBuf, usize)>,
     pub missing: Vec<PathBuf>,
 }
@@ -37,7 +38,16 @@ pub(crate) struct Outcome {
 #[derive(Clone, Copy)]
 pub(crate) struct Marks<'a> {
     pub picks: &'a std::collections::HashSet<PathBuf>,
+    // The quick filmstrip skips the leading directory rows.
+    pub selection: Option<(&'a Selection, usize)>,
     pub rejected: &'a std::collections::HashSet<PathBuf>,
+}
+
+impl Marks<'_> {
+    fn marked(&self, index: usize) -> bool {
+        self.selection
+            .is_some_and(|(s, offset)| s.indices.contains(&(index + offset)))
+    }
 }
 
 pub(crate) fn columns(ui: &egui::Ui, scale: f32) -> usize {
@@ -84,8 +94,9 @@ pub(crate) fn filmstrip(
                 file,
                 images,
                 Card {
-                    quick_index: None,
-                    marked: false,
+                    index,
+                    quick: false,
+                    marked: marks.marked(index),
                     picked: marks.picks.contains(&entries[index].path),
                     rejected: marks.rejected.contains(&entries[index].path),
                     rect,
@@ -290,11 +301,13 @@ pub(crate) fn sheet(
                     file,
                     images,
                     Card {
-                        quick_index: quick.then_some(index),
+                        index,
+                        quick,
                         marked: sheet
                             .quick
-                            .as_ref()
-                            .is_some_and(|s| s.indices.contains(&index)),
+                            .as_deref()
+                            .is_some_and(|s| s.indices.contains(&index))
+                            || marks.marked(index),
                         picked: marks.picks.contains(&entry.path),
                         rejected: marks.rejected.contains(&entry.path),
                         rect,
@@ -512,7 +525,8 @@ fn visible(min: f32, max: f32, stride: f32, count: usize) -> Range<usize> {
 }
 
 struct Card {
-    quick_index: Option<usize>,
+    index: usize,
+    quick: bool,
     marked: bool,
     rect: Rect,
     preview: Rect,
@@ -531,7 +545,8 @@ impl Outcome {
         card: Card,
     ) {
         let Card {
-            quick_index,
+            index,
+            quick,
             marked,
             picked,
             rejected,
@@ -663,7 +678,7 @@ impl Outcome {
                 },
             );
         }
-        if let Some(index) = quick_index {
+        if quick {
             let center = preview.right_top() + egui::vec2(-10., 10.);
             let hit = Rect::from_center_size(center, Vec2::splat(27.));
             let pick = ui.interact(hit, response.id.with("pick"), Sense::click());
@@ -714,11 +729,14 @@ impl Outcome {
         panel_ui::clipped_text(ui, name, &entry.name, 11.5, visuals.text_color());
         if response.clicked() && self.toggle_pick.is_none() {
             self.origin = Some(preview);
-            self.clicked_index = quick_index;
+            self.clicked_index = Some(index);
             self.selected = Some((entry.path.clone(), entry.directory));
         }
+        if !entry.directory && panel_ui::collage_menu(&response) {
+            self.add_to_collage = Some(index);
+        }
         let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-        if quick_index.is_none() && !entry.directory && response.hovered() {
+        if !quick && !entry.directory && response.hovered() {
             self.hovered_image = Some((entry.path.clone(), rect.intersect(ui.clip_rect())));
             if !ui.input(|i| i.key_down(egui::Key::Space)) {
                 use crate::i18n::tr;
@@ -799,6 +817,7 @@ mod tests {
                         &cache,
                         Marks {
                             picks: &Default::default(),
+                            selection: None,
                             rejected: &Default::default(),
                         },
                         Some(84),

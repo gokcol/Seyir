@@ -13,6 +13,8 @@ use std::{collections::HashMap, path::PathBuf, sync::mpsc};
 
 #[path = "collage_art.rs"]
 mod art;
+#[path = "collage_browser.rs"]
+mod browser;
 #[path = "collage_design.rs"]
 mod design;
 #[path = "collage_drop.rs"]
@@ -401,6 +403,7 @@ enum Completed {
 }
 
 pub(super) struct Editor {
+    browser: browser::Panel,
     plan: Plan,
     baseline: Plan,
     history: gallery::History,
@@ -436,6 +439,7 @@ enum Action {
     #[default]
     None,
     Add(Option<usize>),
+    BrowseFolder,
     Replace,
     DuplicateDesign,
     Save,
@@ -453,6 +457,7 @@ impl Editor {
         let all = plan.add(paths);
         let message = (!all).then(|| Err(plan.overflow()));
         Self {
+            browser: Default::default(),
             baseline: plan.clone(),
             plan,
             history: Default::default(),
@@ -834,8 +839,11 @@ impl Editor {
                 r.contains(local)
             })
         };
+        let internal = self.browser.drag.is_some();
         let file_drag = ui.is_enabled()
-            && ui.input(|i| !i.raw.hovered_files.is_empty() || !i.raw.dropped_files.is_empty());
+            && (internal
+                || ui
+                    .input(|i| !i.raw.hovered_files.is_empty() || !i.raw.dropped_files.is_empty()));
         if !file_drag && self.plan.template == Template::Custom && self.designer.editing {
             self.design_canvas(ui, &slots);
             return;
@@ -849,6 +857,7 @@ impl Editor {
         );
         let drop_target = if file_drag {
             self.drop_point
+                .filter(|_| !internal)
                 .or_else(|| ui.input(|i| i.pointer.latest_pos()))
                 .and_then(frame_at)
         } else {
@@ -856,16 +865,26 @@ impl Editor {
         };
         if let Some(frame) = drop_target
             && ui.ctx().current_pass_index() == 0
-            && ui.input(|i| !i.raw.dropped_files.is_empty())
+            && ui.input(|i| {
+                if internal {
+                    i.pointer.primary_released()
+                } else {
+                    !i.raw.dropped_files.is_empty()
+                }
+            })
         {
-            let files = ui.input(|i| {
-                i.raw
-                    .dropped_files
-                    .iter()
-                    .filter_map(|f| f.path.clone())
-                    .collect()
-            });
-            self.drop_photos(frame, files);
+            if let Some(paths) = self.browser.drag.take() {
+                self.drop_browser_photos(frame, paths);
+            } else {
+                let files = ui.input(|i| {
+                    i.raw
+                        .dropped_files
+                        .iter()
+                        .filter_map(|f| f.path.clone())
+                        .collect()
+                });
+                self.drop_photos(frame, files);
+            }
             ui.ctx().request_repaint();
             self.paint_mask(ui, cutout);
             return;
@@ -1287,19 +1306,36 @@ impl Editor {
         }
     }
 
+    #[cfg(test)]
     fn show(&mut self, ctx: &egui::Context, picker: bool, confirming: bool) -> Action {
+        self.show_with_browser(ctx, picker, confirming, None)
+    }
+
+    fn show_with_browser(
+        &mut self,
+        ctx: &egui::Context,
+        picker: bool,
+        confirming: bool,
+        viewer: Option<&mut Viewer>,
+    ) -> Action {
         self.sync();
-        let size = (ctx.content_rect().size() - Vec2::splat(54.)).min(vec2(990., 690.));
+        let room = ctx.content_rect().size() - Vec2::splat(54.);
+        let browse = viewer.is_some() && self.browser.open;
+        let split = browse && room.x >= 950.;
+        let size = room.min(vec2(if split { 1235. } else { 990. }, 690.));
         let controls = if size.x < 735. { 208. } else { 235. };
         let height = size.y - 98.;
         let mut action = Action::None;
         let locked = picker || self.task.is_some() || confirming;
+        if locked || !browse || !ctx.input(|i| i.focused) {
+            self.browser.drag = None;
+        }
         let before = self.plan.clone();
         let mut replay = false;
         let keyboard =
             !locked && !egui::Popup::is_any_open(ctx) && !super::native_menu::text_focused(ctx);
         if keyboard {
-            if !self.queue_nudge(ctx) {
+            if !self.browser.handles_keys(ctx) && !self.queue_nudge(ctx) {
                 self.photo_keys(ctx);
             }
             ctx.input_mut(|i| {
@@ -1318,7 +1354,9 @@ impl Editor {
         let escape =
             keyboard && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         if escape {
-            if self.gallery {
+            if self.browser.drag.take().is_some() {
+                ctx.request_repaint();
+            } else if self.gallery {
                 self.gallery = false;
             } else if self.plan.template == Template::Custom && self.designer.editing {
                 self.designer.editing = false;
@@ -1399,8 +1437,19 @@ impl Editor {
                         let open = ActionButton::new(Glyph::Folder, OPEN_PROJECT);
                         let add = ActionButton::new(Glyph::Image, "Add photos…")
                             .active(self.plan.photos.is_empty());
-                        let width = ui.available_width() - 16.;
-                        let save = save.compact(width < save.width(ui) + 64.);
+                        let browser =
+                            ActionButton::new(Glyph::List, "Folder browser").toggle(browse);
+                        let browser = browser.compact(
+                            ui.available_width() < browser.width(ui) + add.width(ui) + 105.,
+                        );
+                        let width = ui.available_width()
+                            - 16.
+                            - if viewer.is_some() {
+                                browser.width(ui) + 8.
+                            } else {
+                                0.
+                            };
+                        let save = save.compact(width < save.width(ui) + add.width(ui) + 32.);
                         let add = add.compact(width < save.width(ui) + add.width(ui) + 32.);
                         let open =
                             open.compact(width < save.width(ui) + add.width(ui) + open.width(ui));
@@ -1422,12 +1471,53 @@ impl Editor {
                         {
                             action = Action::Add(None);
                         }
+                        if viewer.is_some()
+                            && ui
+                                .add(browser)
+                                .on_hover_text(tr(if browse {
+                                    "Hide Folder Browser"
+                                } else {
+                                    "Show Folder Browser"
+                                }))
+                                .clicked()
+                        {
+                            self.browser.open = !browse;
+                            self.gallery = false;
+                            ctx.request_repaint();
+                        }
                     });
                 });
                 ui.separator();
                 let (area, _) = ui.allocate_exact_size(vec2(size.x, height), Sense::hover());
                 let mut left = area;
                 left.max.x -= controls + 16.;
+                let rail = Rect::from_min_size(
+                    area.right_top() - vec2(controls, 0.),
+                    vec2(controls, height),
+                );
+                if browse && let Some(viewer) = viewer {
+                    let source = if split {
+                        let width = 229.;
+                        left.min.x += width + 16.;
+                        Rect::from_min_size(area.min, vec2(width, height))
+                    } else {
+                        rail
+                    };
+                    if let Some(paths) = self.browser.show(
+                        ui,
+                        source,
+                        viewer,
+                        &mut action,
+                        self.plan.photos.len() < self.plan.limit(),
+                    ) {
+                        let target = (self.plan.photos.is_empty() && paths.len() == 1).then_some(0);
+                        self.place_photos(paths, target);
+                        self.gallery = false;
+                    }
+                    if self.browser.drag.is_some() {
+                        self.gallery = false;
+                    }
+                }
                 let was_reframing = self.reframing;
                 if self.gallery {
                     self.templates(ui, left);
@@ -1443,21 +1533,19 @@ impl Editor {
                     left.min.y = canvas.bottom() + 9.;
                     self.templates(ui, left);
                 }
-                let rail = Rect::from_min_size(
-                    area.right_top() - vec2(controls, 0.),
-                    vec2(controls, height),
-                );
-                let mut sidebar = ui.new_child(
-                    egui::UiBuilder::new()
-                        .id_salt("collage-options")
-                        .max_rect(rail),
-                );
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .show(&mut sidebar, |ui| {
-                        ui.set_width(controls - 12.);
-                        self.settings(ui, was_reframing, &mut action);
-                    });
+                if !browse || split {
+                    let mut sidebar = ui.new_child(
+                        egui::UiBuilder::new()
+                            .id_salt("collage-options")
+                            .max_rect(rail),
+                    );
+                    egui::ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .show(&mut sidebar, |ui| {
+                            ui.set_width(controls - 12.);
+                            self.settings(ui, was_reframing, &mut action);
+                        });
+                }
                 ui.separator();
                 ui.horizontal(|ui| {
                     let w = (ui.available_width() - 340.).max(100.);
@@ -1466,7 +1554,9 @@ impl Editor {
                         .as_ref()
                         .and_then(|p| p.error.as_deref())
                         .or_else(|| self.message.as_ref()?.as_ref().err().map(String::as_str));
-                    let hint = if self.plan.photos.len() < 2 {
+                    let hint = if browse && !self.gallery && !self.reframing && !self.text_open {
+                        "Drag photos to a frame or select photos and choose Add to Collage."
+                    } else if self.plan.photos.len() < 2 {
                         self.plan.choose_hint()
                     } else if !self.plan.frames_match() {
                         "Match frames to photos before export."
@@ -1532,6 +1622,9 @@ impl Editor {
                     });
                 });
             });
+        if !ctx.input(|i| i.pointer.primary_down()) {
+            self.browser.drag = None;
+        }
         if !replay {
             if before != self.plan && matches!(self.message, Some(Ok(_))) {
                 self.message = None;
@@ -1547,7 +1640,12 @@ impl Viewer {
     // A checked set in Picks takes precedence over a multi-file open.
     // Use the current list so removed or filtered files stay out of the project.
     fn collage_selection(&self) -> Vec<PathBuf> {
-        if self.browse.scope.all_picks {
+        if !self.browse.scope.all_picks
+            && self.browse.scope.selection.is_none()
+            && !self.browse.panel_selection.indices.is_empty()
+        {
+            super::browser_rows::photos(&self.entries, &self.browse.panel_selection, None)
+        } else if self.browse.scope.all_picks {
             self.browse
                 .panel_selection
                 .indices
@@ -1584,12 +1682,10 @@ impl Viewer {
             ) {
                 self.collage_from_picks(ui.ctx());
             }
-            let count = if self.browse.scope.all_picks {
-                self.browse.panel_selection.indices.len()
-            } else if self.browse.scope.selection.is_some() {
+            let count = if !self.browse.scope.all_picks && self.browse.scope.selection.is_some() {
                 self.entries.len()
             } else {
-                0
+                self.browse.panel_selection.indices.len()
             };
             let selected = (2..=WALL_LIMIT).contains(&count);
             if menu_item(ui, Icon::OpenImage, "Create from Selection…", selected, "") {
@@ -1691,6 +1787,8 @@ impl Viewer {
 
     fn start_collage(&mut self, ctx: &egui::Context, paths: Vec<PathBuf>, wall: bool) {
         let mut editor = Editor::new(ctx, paths);
+        editor.browser.open = self.browser && !self.entries.is_empty();
+        editor.browser.focus = self.current_index();
         if wall {
             editor.plan.set_wall(true);
             editor.baseline = editor.plan.clone();
@@ -1732,17 +1830,20 @@ impl Viewer {
 
     pub(super) fn show_collage(&mut self, ctx: &egui::Context) {
         let confirming = self.confirming_preview();
-        let Some(editor) = self.collage.as_mut() else {
+        let Some(mut editor) = self.collage.take() else {
             return;
         };
         if self.preview_exit.is_none() {
             editor.open_after_close = None;
         }
-        let mut action = editor.show(ctx, self.picker.is_some(), confirming);
+        let mut action =
+            editor.show_with_browser(ctx, self.picker.is_some(), confirming, Some(self));
         if !self.browse.private && !editor.saving() {
             editor.autosave(ctx);
         }
-        if let Some(path) = editor.completed_project.take()
+        let completed = editor.completed_project.take();
+        self.collage = Some(editor);
+        if let Some(path) = completed
             && !self.browse.private
         {
             if let Err(error) = self.recent_projects.record(&path) {
@@ -1779,6 +1880,7 @@ impl Viewer {
         }
         match action {
             Action::Add(frame) => self.pick(PickKind::CollagePhotos(frame)),
+            Action::BrowseFolder => self.pick(PickKind::CollageFolder),
             Action::Replace => self.pick(PickKind::CollageReplace),
             Action::DuplicateDesign => self.pick(PickKind::DesignPhotos),
             Action::Open => self.pick(PickKind::CollageOpen),

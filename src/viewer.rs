@@ -26,6 +26,8 @@ use std::{
 
 #[path = "viewer_animation.rs"]
 mod animation;
+#[path = "browser_rows.rs"]
+mod browser_rows;
 #[path = "collections.rs"]
 mod collections;
 #[path = "favourites.rs"]
@@ -196,6 +198,7 @@ enum PickKind {
     SaveAs(ExportImage, Size, output::Sharing, &'static str),
     Batch,
     CollageOpen,
+    CollageFolder,
     CollageProject,
     CollagePhotos(Option<usize>),
     DesignPhotos,
@@ -792,8 +795,15 @@ impl Viewer {
                         if images_changed && let Some(grid) = &mut self.tools.grid {
                             grid.update_entries(old, new);
                         }
-                        if images_changed && self.browse.scope.all_picks {
-                            picks_panel::remap(&mut self.browse.panel_selection, old, new);
+                        if images_changed || old_start != new_start {
+                            picks_panel::remap(
+                                &mut self.browse.panel_selection,
+                                &self.entries,
+                                &items,
+                            );
+                            if let Some(editor) = &mut self.collage {
+                                editor.remap_browser(&self.entries, &items);
+                            }
                         }
                         self.entries = items;
                         #[cfg(mac_app_store)]
@@ -1304,6 +1314,7 @@ impl Viewer {
             self.file.as_deref(),
             &self.thumbnails,
             gallery::Marks {
+                selection: Some((&self.browse.panel_selection, first)),
                 picks: &self.browse.picks,
                 rejected: &self.tools.review.rejects,
             },
@@ -1311,12 +1322,26 @@ impl Viewer {
             self.thumbnail_size.scale(),
         );
         self.request_thumbnails(result.missing);
+        if let Some(index) = result.add_to_collage {
+            let paths = browser_rows::photos(
+                &self.entries,
+                &self.browse.panel_selection,
+                Some(first + index),
+            );
+            self.add_from_browser(ui.ctx(), paths);
+            return;
+        }
         if let Some(hover) = result.hovered_image {
             self.tools.hover_photo = Some(hover);
         }
         if let Some((path, _)) = result.selected
             && !self.can_peek(ui.ctx())
         {
+            if let Some(index) = result.clicked_index
+                && self.pick_row(first + index, false, ui.input(|i| i.modifiers))
+            {
+                return;
+            }
             self.open_thumbnail(path, result.origin);
         }
     }
@@ -1482,6 +1507,11 @@ impl Viewer {
                         self.save_as(ctx, image, size, sharing, path, ext)
                     }
                     PickKind::CollageOpen => self.open_project(ctx, path),
+                    PickKind::CollageFolder => {
+                        if let Some(editor) = &mut self.collage {
+                            editor.browse_folder(ctx, self.sort, self.show_hidden_folders, path);
+                        }
+                    }
                     PickKind::CollageProject => {
                         if let Some(editor) = &mut self.collage {
                             editor.save_project(ctx, path);
@@ -3223,112 +3253,39 @@ impl Viewer {
             scroll = scroll.auto_shrink([false, false]);
         }
         let peek = self.can_peek(ui.ctx());
+        let mut add = None;
+        let list = browser_rows::Rows {
+            thumbnails: &self.thumbnails,
+            marks: gallery::Marks {
+                selection: None,
+                picks: &self.browse.picks,
+                rejected: &self.tools.review.rejects,
+            },
+            picks: self.browse.scope.all_picks,
+            drag: false,
+            thumb_side,
+            height: row_height,
+        };
         let clicked = scroll.show_rows(ui, row_height, self.entries.len(), |ui, rows| {
             let mut chosen = None;
             for index in rows {
                 let entry = &self.entries[index];
-                let picks = self.browse.scope.all_picks;
-                let marked = picks && self.browse.panel_selection.indices.contains(&index);
-                let selected = if picks && !self.browse.panel_selection.indices.is_empty() {
+                let marked = self.browse.panel_selection.indices.contains(&index);
+                let selected = if !self.browse.panel_selection.indices.is_empty() {
                     marked
                 } else {
                     self.file.as_ref() == Some(&entry.path)
                 };
                 let response = ui
                     .push_id(&entry.path, |ui| {
-                        let (rect, response) = ui.allocate_exact_size(
-                            egui::vec2(ui.available_width(), row_height),
-                            egui::Sense::click(),
-                        );
-                        response.widget_info(|| {
-                            egui::WidgetInfo::selected(
-                                egui::WidgetType::SelectableLabel,
-                                ui.is_enabled(),
-                                selected,
-                                &entry.name,
-                            )
-                        });
-                        let visuals = ui.visuals();
-                        panel_ui::browser_row(ui, rect, &response, selected);
-                        let preview = egui::Rect::from_center_size(
-                            rect.left_center() + egui::vec2(9. + thumb_side * 0.5, 0.),
-                            Vec2::splat(thumb_side),
-                        );
-                        if entry.directory {
-                            panel_ui::folder_art(ui, preview);
-                        } else if let Some(texture) = self.thumbnails.texture(&entry.path) {
-                            let factor = thumb_side / texture.size_vec2().max_elem();
-                            let fitted = egui::Rect::from_center_size(
-                                preview.center(),
-                                texture.size_vec2() * factor,
-                            );
-                            egui::Image::new(texture)
-                                .corner_radius(5)
-                                .paint_at(ui, fitted);
-                        } else {
-                            ui.painter().rect_filled(preview, 6, visuals.panel_fill);
-                            panel_ui::glyph(
-                                ui,
-                                preview.shrink(7.),
-                                Glyph::Image,
-                                visuals.weak_text_color(),
-                            );
+                        let (response, checked) =
+                            list.row(ui, entry, selected, marked, &mut missing);
+                        if checked && !peek {
+                            chosen = Some((index, true));
                         }
-                        if !entry.directory
-                            && missing.len() < 6
-                            && self
-                                .thumbnails
-                                .needs(&entry.path, thumb_side * ui.ctx().pixels_per_point())
-                        {
-                            missing.push(entry.path.clone());
-                        }
-
-                        let rejected = self.tools.review.rejects.contains(&entry.path);
-                        if !picks && (self.browse.picks.contains(&entry.path) || rejected) {
-                            gallery::badge(ui, preview, rejected, 1.);
-                        }
-                        let trailing = if picks {
-                            if picks_panel::check(ui, rect, marked, &entry.name).clicked() && !peek
-                            {
-                                chosen = Some((index, true));
-                            }
-                            32.
-                        } else if entry.directory {
-                            22.
-                        } else {
-                            8.
-                        };
-                        let mut name_rect = egui::Rect::from_min_max(
-                            rect.left_top() + egui::vec2(19. + thumb_side, 0.),
-                            rect.right_bottom() - egui::vec2(trailing, 0.),
-                        );
-                        if self.browse.scope.all_picks
-                            && let Some(parent) = entry.path.parent()
-                        {
-                            let mut detail = name_rect;
-                            detail.min.y = name_rect.center().y;
-                            name_rect.max.y = detail.min.y;
-                            panel_ui::clipped_text(
-                                ui,
-                                detail,
-                                &path_name(parent),
-                                11.,
-                                visuals.weak_text_color(),
-                            );
-                        }
-                        panel_ui::clipped_text(
-                            ui,
-                            name_rect,
-                            &entry.name,
-                            12.5,
-                            visuals.text_color(),
-                        );
-                        if entry.directory {
-                            let marker = egui::Rect::from_center_size(
-                                rect.right_center() - egui::vec2(10., 0.),
-                                Vec2::splat(14.),
-                            );
-                            panel_ui::glyph(ui, marker, Glyph::Chevron, visuals.weak_text_color());
+                        let rect = response.rect;
+                        if !entry.directory && !peek && panel_ui::collage_menu(&response) {
+                            add = Some(index);
                         }
                         let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
                         if !entry.directory && response.hovered() {
@@ -3358,9 +3315,12 @@ impl Viewer {
             chosen
         });
         self.request_thumbnails(missing);
-        if let Some((i, checkbox)) = clicked.inner {
-            if self.browse.scope.all_picks && self.pick_row(i, checkbox, ui.input(|i| i.modifiers))
-            {
+        if let Some(index) = add {
+            let paths =
+                browser_rows::photos(&self.entries, &self.browse.panel_selection, Some(index));
+            self.add_from_browser(ui.ctx(), paths);
+        } else if let Some((i, checkbox)) = clicked.inner {
+            if !self.entries[i].directory && self.pick_row(i, checkbox, ui.input(|i| i.modifiers)) {
                 return;
             }
             let entry = &self.entries[i];
@@ -3441,6 +3401,7 @@ impl Viewer {
         let focus =
             std::mem::take(&mut self.focus_folder_file).then(|| self.current_index().unwrap_or(0));
         let marks = gallery::Marks {
+            selection: None,
             picks: &self.browse.picks,
             rejected: &self.tools.review.rejects,
         };
@@ -3473,7 +3434,10 @@ impl Viewer {
                 &self.entries,
                 self.file.as_deref(),
                 &self.thumbnails,
-                marks,
+                gallery::Marks {
+                    selection: Some((&self.browse.panel_selection, 0)),
+                    ..marks
+                },
                 focus,
                 self.thumbnail_size.scale(),
             )
@@ -3482,7 +3446,13 @@ impl Viewer {
         if let Some(hover) = outcome.hovered_image {
             self.tools.hover_photo = Some(hover);
         }
-        if picks && !self.can_peek(ui.ctx()) {
+        if !self.can_peek(ui.ctx()) {
+            if let Some(index) = outcome.add_to_collage {
+                let paths =
+                    browser_rows::photos(&self.entries, &self.browse.panel_selection, Some(index));
+                self.add_from_browser(ui.ctx(), paths);
+                return;
+            }
             if let Some((path, _)) = outcome.toggle_pick {
                 if self.browse.picks.contains(&path) {
                     self.selection_action(ui.ctx(), quick_grid::Action::Mark, vec![path]);
@@ -3490,6 +3460,7 @@ impl Viewer {
                 return;
             }
             if let Some(index) = outcome.clicked_index
+                && !self.entries[index].directory
                 && self.pick_row(index, false, ui.input(|i| i.modifiers))
             {
                 return;
@@ -4190,7 +4161,7 @@ impl Viewer {
                 let folders = self.entries.partition_point(|entry| entry.directory);
                 let images = self.entries.len() - folders;
                 let marked = self.browse.panel_selection.indices.len();
-                let mut summary = if self.browse.scope.all_picks && marked > 0 {
+                let mut summary = if marked > 0 {
                     format!("{} · {marked} / {images}", tr("Selection"))
                 } else {
                     crate::i18n::count_label(images, false)

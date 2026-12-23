@@ -856,6 +856,16 @@ pub(super) fn browser_row(ui: &egui::Ui, rect: Rect, response: &egui::Response, 
     }
 }
 
+pub(crate) fn collage_menu(response: &egui::Response) -> bool {
+    let mut add = false;
+    response.context_menu(|ui| {
+        ui.set_min_width(165.);
+        add =
+            crate::chrome::menu_item(ui, crate::chrome::Icon::Collage, "Add to Collage", true, "");
+    });
+    add
+}
+
 pub(super) fn browser_action(ui: &mut egui::Ui, icon: Glyph, label: &str) -> egui::Response {
     ui.scope(|ui| {
         let visuals = ui.visuals_mut();
