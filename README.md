@@ -2,8 +2,9 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
-## What’s new in Seyir 3.5.0 (build 67)
+## What’s new in Seyir 3.5.0 (build 68)
 
+- Applying an edit shows a single confirmation with **Undo**. The message disappears after three seconds. You can still undo the edit from the menu or keyboard.
 - Right-click thumbnails in the filmstrip, folder browser or Quick Grid to preview a photo, compare it with the current image, or work with a selection. Select two photos to compare them, or select a group to start a slideshow or export filtered copies. File management stays under **☰ → Manage Images**.
 
 - Open **Folder browser** in Collage to drag photos from **Browse** or **Picks** straight into frames. Click photos to select a group, then drag it or right-click and choose **Add to Collage**. A single drop on an occupied frame replaces the photo. A group fills free frames in order, wrapping around before expanding the layout. Undo reverses the whole drop.

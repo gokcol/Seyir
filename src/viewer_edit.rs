@@ -135,6 +135,7 @@ impl EditHistory {
 
 impl Viewer {
     pub(super) fn clear_image_edits(&mut self) {
+        self.clear_status();
         self.preview_exit = None;
         self.tools.original = None;
         self.tools.split = None;
@@ -531,8 +532,7 @@ impl Viewer {
                     });
                 }
                 self.transition = None;
-                self.report(Ok("Image edit applied.".into()));
-                self.extras.notice = Some((self.image_request, std::time::Instant::now()));
+                self.notify_edit();
                 if quit {
                     self.finish_preview_exit(ctx, true);
                 }
@@ -548,8 +548,7 @@ impl Viewer {
         action: Option<crate::chrome::EditAction>,
     ) {
         if self.canvas.angle != before {
-            self.extras.notice = Some((self.image_request, std::time::Instant::now()));
-            self.status = "Image edit applied.".into();
+            self.notify_edit();
             self.edit_history.rotation_start.get_or_insert(before);
         }
         if action.is_some() || !ctx.input(|input| input.pointer.primary_down()) {
@@ -668,6 +667,103 @@ mod tests {
                 }],
             );
         }
+    }
+
+    #[test]
+    fn applied_edits_show_one_temporary_notice_and_keep_undo_available() {
+        use crate::layout::Layout;
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        v.accept_paste(&ctx, image::RgbaImage::new(64, 32));
+        let draw = |v: &mut Viewer| {
+            let frame = |v: &mut Viewer| {
+                ctx.run(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(900., 600.),
+                        )),
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        v.workspace(ctx);
+                        v.edit_notice(ctx);
+                    },
+                )
+            };
+            frame(v);
+            frame(v)
+                .shapes
+                .iter()
+                .filter(|s| {
+                    matches!(&s.shape,
+                        egui::Shape::Text(t) if t.galley.text() == "Image edit applied."
+                    )
+                })
+                .count()
+        };
+        for layout in [Layout::FloatingControls, Layout::StudioDesk] {
+            v.layout = layout;
+            for rotation in [true, false] {
+                if rotation {
+                    let before = v.canvas.angle;
+                    v.canvas.rotate_by(90.);
+                    v.finish_edit_controls(&ctx, before, None);
+                } else {
+                    v.flip_image(&ctx, true);
+                    settle(&mut v, &ctx);
+                }
+                assert_eq!(draw(&mut v), 1, "{layout:?}, rotation={rotation}");
+                v.extras.notice.as_mut().unwrap().1 -= Duration::from_secs(4);
+                assert_eq!(draw(&mut v), 0, "{layout:?}, rotation={rotation}");
+                assert!(v.status.is_empty() && v.extras.notice.is_none());
+                assert!(v.edit_history.can_undo());
+                v.step_edit_history(false);
+                assert!(v.edit_history.can_redo());
+                assert_eq!(v.status, "Image edit undone.");
+                v.status_until = Some(Instant::now());
+                draw(&mut v);
+                assert!(v.status.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn a_new_message_replaces_the_old_timer_and_errors_stay_visible() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        v.accept_paste(&ctx, image::RgbaImage::new(64, 32));
+        v.report(Ok("Image edit redone.".into()));
+        assert!(v.status_until.is_some());
+        v.report(Ok("Image copied to clipboard.".into()));
+        assert!(v.status.is_empty() && v.status_until.is_none());
+        assert!(matches!(v.browse.note, Some(("Copied", _))));
+        v.report(Ok("Metadata saved.".into()));
+        assert!(v.status.is_empty() && matches!(v.browse.note, Some(("Saved", _))));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("saved.png");
+        v.picture.as_ref().unwrap().0.pixels.save(&path).unwrap();
+        v.browse.private = true;
+        v.file = Some(path.clone());
+        v.reload_saved_image(path);
+        assert!(v.loading && v.status_until.is_none());
+        settle(&mut v, &ctx);
+        assert!(v.status.is_empty() && matches!(v.browse.note, Some(("Saved", _))));
+        v.notify_edit();
+        assert!(v.browse.note.is_none() && v.extras.notice.is_some());
+        v.report(Err("Save failed".into()));
+        assert!(v.error && v.status_until.is_none() && v.extras.notice.is_none());
+        let _ = ctx.run(Default::default(), |ctx| {
+            v.workspace(ctx);
+            v.edit_notice(ctx);
+        });
+        assert_eq!(v.status, "Save failed");
     }
 
     #[test]

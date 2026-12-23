@@ -98,8 +98,6 @@ impl Viewer {
         self.image_request = self.image_request.wrapping_add(1);
         self.loading = false;
         self.browse.loading_since = None;
-        self.error = false;
-        self.status.clear();
         self.boundary_hint = None;
         self.reset_view_feedback();
         let loaded = Loaded::new(image.clone(), self.max_texture_side);

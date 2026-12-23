@@ -515,6 +515,7 @@ pub struct Viewer {
     copying: bool,
     bediz: Option<bool>,
     status: String,
+    status_until: Option<Instant>,
     error: bool,
     loading: bool,
 }
@@ -720,6 +721,7 @@ impl Viewer {
             copying: false,
             bediz: None,
             status: String::new(),
+            status_until: None,
             error: false,
             loading: false,
         };
@@ -766,8 +768,7 @@ impl Viewer {
                                     transition.started = Some(ctx.input(|input| input.time));
                                 }
                             }
-                            self.status.clear();
-                            self.error = false;
+                            self.clear_status();
                             if let Some(path) = self.file.clone() {
                                 self.record_history(&path);
                             }
@@ -1063,8 +1064,27 @@ impl Viewer {
         texture
     }
 
+    fn clear_status(&mut self) {
+        self.status.clear();
+        self.status_until = None;
+        self.error = false;
+        self.extras.notice = None;
+    }
+
     fn report(&mut self, result: Result<String, String>) {
-        if let Ok(message) = &result {
+        self.clear_status();
+        // A fresh action replaces any earlier caption. Reloading after Save
+        // clears the loading status but must leave the brief Saved caption.
+        self.browse.note = None;
+        let message = match result {
+            Ok(message) => message,
+            Err(error) => {
+                self.error = true;
+                self.status = error;
+                return;
+            }
+        };
+        if self.picture.is_some() {
             let feedback = if message == "Image copied to clipboard." {
                 Some("Copied")
             } else if message.starts_with(&format!("{} · ", tr("Saved")))
@@ -1077,12 +1097,11 @@ impl Viewer {
             };
             if let Some(label) = feedback {
                 self.browse.note = Some((label, Instant::now()));
+                return;
             }
         }
-        self.error = result.is_err();
-        self.status = match result {
-            Ok(message) | Err(message) => message,
-        };
+        self.status = message;
+        self.status_until = Some(Instant::now() + Duration::from_secs(3));
     }
 
     fn in_archive(&self) -> bool {
@@ -1254,7 +1273,6 @@ impl Viewer {
         self.clear_image_edits();
         self.loading = true;
         self.browse.loading_since = Some(Instant::now());
-        self.error = false;
         self.focus_folder_file = true;
         self.focus_strip = true;
         self.status = tr("Opening image…").into();
@@ -3828,6 +3846,16 @@ impl eframe::App for Viewer {
 
 impl Viewer {
     fn workspace(&mut self, ctx: &egui::Context) {
+        // Expire successful actions before either the status bar or the floating
+        // overlay paints. Schedule a frame even if the mouse stays still.
+        if let Some(deadline) = self.status_until {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                self.clear_status();
+            } else {
+                ctx.request_repaint_after(remaining);
+            }
+        }
         if !egui::Popup::is_any_open(ctx) {
             self.tools.thumbnail_target = None;
         }

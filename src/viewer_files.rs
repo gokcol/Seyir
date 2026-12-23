@@ -495,8 +495,6 @@ impl Viewer {
             self.transition = None;
             self.image_request = self.image_request.wrapping_add(1);
             self.loading = false;
-            self.error = false;
-            self.status.clear();
             self.preview_folder_image = true;
         }
     }

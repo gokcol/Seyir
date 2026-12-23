@@ -143,6 +143,13 @@ impl Viewer {
 }
 
 impl Viewer {
+    // The timed notice already includes Undo and, when available, Re-edit Areas.
+    pub(super) fn notify_edit(&mut self) {
+        self.clear_status();
+        self.browse.note = None;
+        self.extras.notice = Some((self.image_request, Instant::now()));
+    }
+
     pub(super) fn edit_notice(&mut self, ctx: &egui::Context) {
         use super::panel_ui::{ActionButton, Glyph};
         let Some((request, start)) = self.extras.notice else {
@@ -150,7 +157,6 @@ impl Viewer {
         };
         let life = Duration::from_secs(3);
         if request != self.image_request
-            || self.status != "Image edit applied."
             || self.image_dialog_open()
             || !self.can_transform_image()
             || !self.edit_history.can_undo()
