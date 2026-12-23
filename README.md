@@ -2,11 +2,12 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
-## What’s new in Seyir 3.6.0 (build 72)
+## What’s new in Seyir 3.6.0 (build 73)
 
 Open **Edit Image → Edit Area** and draw a selection. The floating toolbar keeps its familiar layout.
 
 - Choose an effect under **Adjust**, then use **+** in its settings to add a different adjustment to the same selection. For example, brighten a face with **Light & Color**, then add **Sharpen**. Select a row to edit its settings. Use the eye to compare, the arrows to change the order, or the bin to remove an adjustment. Moving the selection moves all of its adjustments together.
+- **Select Area** puts **Copy Selection** and **Lift Selection** first. **Paste into Selection** appears when there’s an image on the clipboard. Right-click or press and hold inside a selection to access those commands, duplicate or remove the area, invert the selection or make it transparent. The menu follows the shape, including any holes.
 - **Select Area → Copy Selection** (⌘C or Ctrl+C) copies the visible pixels at full resolution, with transparency around the shape. **Lift Selection** creates a movable copy in the same place. Drag it away to reveal the original underneath.
 - **Adjust → Make Transparent** clears the selection. Set the opacity for partial transparency and feather the edges for a softer transition. Save as PNG to preserve transparency.
 - **Color Pop** keeps the selected subject in colour and turns its surroundings grey. **Spotlight** brightens it and dims the surroundings.
@@ -42,7 +43,7 @@ Open **Edit Image → Edit Area** and draw a selection. The floating toolbar kee
 
 - **Edit Area** gives the photo the space previously used by the fixed top controls. Open **Adjust** on the floating toolbar to choose an effect. Hover over Blur, Pixelate or Solid Fill to preview the result before clicking. **Select Area** holds the shapes and feathering. **Insert** holds photos, text, emoji, stickers, SVG, watermarks and the drawing pen.
 - Drag the dotted grip to place the toolbar. Double-click the grip to follow the selection again. Close the small panel to see more of the photo. Select a thumbnail below to return to that area's settings. The bottom strip keeps Undo, Redo, Cancel and Apply together.
-- In **Edit Area**, combine shapes with **New**, **Add**, **Subtract** and **Intersect**. Use the floating toolbar to preview adjustments and the selection tint to see which pixels will change. Undo and redo individual edits before applying the whole group.
+- In **Edit Area**, combine shapes with **New**, **Add**, **Subtract** and **Intersect**. Use the floating toolbar to preview adjustments and **Highlight Selection** to see which pixels will change. Undo and redo individual edits before applying the whole group.
 - The interface, What’s New guide and offline emoji search now support Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB). Choose your preference in **Settings → Interface → Language**.
 
 ## What’s new in Seyir 3.4.0 (build 54)
@@ -66,7 +67,7 @@ Open **Edit Image → Edit Area** and draw a selection. The floating toolbar kee
 - Choose **Edit → Edit Area…** or right-click an image and choose **Edit Image → Edit Area…**. Under **Adjust**, blur, pixelate, adjust shadows and highlights, replace a sampled color, convert to black and white, sharpen, fill, or use the Healing Brush for small spots.
 - Open **Select Area** and choose **Rectangle**, **Ellipse** or **Polygon** to limit an effect or trim an insert. Click to add polygon points. Double-click, press Enter or click the first point to close the shape. Drag individual points to refine it. The strip above **Apply** shows a live thumbnail for each area. Select a thumbnail to return to that edit.
 - Use **Select Area** or the floating toolbar to combine shapes within the active area. **New** replaces the selection, **Add** extends it, **Subtract** cuts holes, and **Intersect** keeps only the overlap. Choose a rectangle, ellipse, polygon or freehand outline. For example, add two ellipses to blur multiple faces together, or subtract a face from a background adjustment. Each completed shape is one undo step. **Add Area** still creates an independent edit with its own settings.
-- The tint shows which parts of the photo will change. Toggle it with the eye on the floating toolbar. The toolbar follows the selection. Drag its dotted grip to reposition it. Hover over an adjustment to preview it, or use the controls on an insert to duplicate, reset or remove it. **Clean preview** hides the tint and controls. A selection with no overlap is empty. Use **Undo**, **Add** or **New** to recover it.
+- Use the eye button on the floating toolbar to toggle **Highlight Selection**. The highlight shows which parts of the photo are selected and stays out of copies and exports. The toolbar follows the selection. Drag its dotted grip to reposition it. Hover over an adjustment to preview it, or use the controls on an insert to duplicate, reset or remove it. **Clean preview** hides the highlight and controls. A selection with no overlap is empty. Use **Undo**, **Add** or **New** to recover it.
 - On a touchscreen, hold one finger on the photo for about half a second, lift it, then tap **Edit Image → Edit Area…**. The active area keeps its outline and handles while you adjust a setting or move focus away. The guides stay out of the saved photo.
 - Drag the round rotation handle to turn the selection and its contents together. **Item only** keeps the frame fixed while turning the insert. For adjustments, rotation moves the mask and leaves the photo upright. Hold Shift to snap to 15° increments or double-click the handle to reset the angle.
 - With a mouse, trackpad or touchscreen, choose **Select Area → Draw** to trace a selection and release to close it. Choose **Insert → Draw** for a pen with color, brush size and stroke undo. Choose **Done** to turn the strokes into one movable, resizable insert.

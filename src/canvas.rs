@@ -50,8 +50,8 @@ pub(crate) enum Swipe {
 }
 
 type ContactId = (egui::TouchDeviceId, egui::TouchId);
-const HOLD_SECONDS: f64 = 0.55;
-const TOUCH_SLOP: f32 = 12.;
+pub(crate) const HOLD_SECONDS: f64 = 0.55;
+pub(crate) const TOUCH_SLOP: f32 = 12.;
 
 #[derive(Clone, Copy, Default)]
 enum TouchGesture {

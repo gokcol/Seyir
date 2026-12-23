@@ -136,6 +136,35 @@ impl RegionEffect {
         Some(std::mem::replace(self, next))
     }
 
+    pub(crate) fn can_make_transparent(&self) -> bool {
+        !self.mode().insert()
+            && !self.healing()
+            && !self
+                .steps()
+                .any(|s| s.mode == Mode::Transparent && self.enabled_step(s))
+    }
+
+    pub(crate) fn make_transparent(&mut self, ctx: &egui::Context) {
+        if !self.can_make_transparent() {
+            return;
+        }
+        let existing = self.steps().position(|s| s.mode == Mode::Transparent);
+        if self.mode() == Mode::Select {
+            self.quick_tool(ctx, Mode::Transparent);
+        } else if let Some(index) = existing {
+            // Reuse the inactive step last, so a later fill can't cover the result.
+            let mut steps: Vec<_> = self.steps().collect();
+            let mut clear = steps.remove(index);
+            clear.disabled = false;
+            clear.opacity = 100;
+            steps.push(clear);
+            let last = steps.len() - 1;
+            self.update_steps(ctx, steps, last);
+        } else {
+            self.add_step(ctx, Mode::Transparent);
+        }
+    }
+
     pub(crate) fn can_add_step(&self) -> bool {
         self.mode().stackable()
             && self.stack.others.len() + 1 < TOOLS.iter().filter(|(m, _, _)| m.stackable()).count()
@@ -303,6 +332,28 @@ mod tests {
 
     fn photo() -> RgbaImage {
         RgbaImage::from_fn(100, 100, |x, y| Rgba([x as u8 + 100, y as u8, 70, 255]))
+    }
+
+    #[test]
+    fn selection_menu_reuses_inactive_transparency_and_protects_inserted_images() {
+        let ctx = egui::Context::default();
+        let base = photo();
+        let mut e = RegionEffect::new(&ctx, &base, 0., Mode::Select).unwrap();
+        e.make_transparent(&ctx);
+        assert!(!e.can_make_transparent());
+        e.settings.disabled = true;
+        e.add_step(&ctx, Mode::Fill);
+        assert!(e.can_make_transparent());
+        e.make_transparent(&ctx);
+        assert_eq!(e.steps().count(), 2);
+        assert!(!e.can_make_transparent());
+        let mut result = base.clone();
+        e.apply(&mut result, 10, 10, 80, 80);
+        assert_eq!(result[(50, 50)][3], 0);
+        assert!(e.paste(&ctx, Ok(base)));
+        assert!(!e.can_make_transparent());
+        e.make_transparent(&ctx);
+        assert!(e.has_insert() && e.mode() == Mode::Paste);
     }
 
     #[test]

@@ -708,7 +708,7 @@ Add	Προσθήκη
 Subtract	Αφαίρεση από επιλογή
 Intersect	Τομή
 Shape	Σχήμα
-Selection tint	Χρωματισμός επιλογής
+Highlight Selection	Επισήμανση επιλογής
 Empty selection	Κενή επιλογή
 Drag on the photo to select an area.	Σύρετε πάνω στη φωτογραφία για να επιλέξετε περιοχή.
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Στην Επεξεργασία περιοχής, επιλέξτε εργαλείο στην αιωρούμενη γραμμή για να δείτε τις ρυθμίσεις του. Σύρετε τη λαβή με τις τελείες για μετακίνηση ή κάντε διπλό κλικ για να ακολουθεί ξανά την επιλογή.
@@ -717,7 +717,7 @@ Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokm
 Quick Jump	Γρήγορη μετάβαση
 Magic Wand	Μαγικό ραβδί
 Selection Brush	Πινέλο επιλογής
-Invert selection	Αντιστροφή επιλογής
+Invert Selection	Αντιστροφή επιλογής
 Expand	Επέκταση
 Shrink	Συρρίκνωση
 Save Editable Version	Αποθήκευση επεξεργάσιμης έκδοσης
@@ -783,3 +783,5 @@ Click a source, then paint inside the selection. Alt-click to resample.	Κάντ
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	Στην επεξεργασία περιοχής συνδυάστε εφέ στην ίδια επιλογή με το +. Αλλάξτε τη σειρά ή κρύψτε ένα εφέ για σύγκριση.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Μετακινήστε ένα αντίγραφο της επιλογής ή αντιγράψτε το στο πρόχειρο. Κάντε διάφανη την αρχική περιοχή για να την καθαρίσετε.
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	Διατηρήστε το χρώμα ενός λουλουδιού σε γκρι φόντο. Δοκιμάστε το εφέ προβολέα για να σκουρύνετε το φόντο.
+Paste into Selection	Επικόλληση στην επιλογή
+Remove Area	Αφαίρεση περιοχής

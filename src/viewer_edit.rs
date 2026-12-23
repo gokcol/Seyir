@@ -8,7 +8,6 @@ use std::{collections::VecDeque, sync::Arc};
 
 enum AreaTransfer {
     Insert(image::RgbaImage),
-    Copy(image::RgbaImage),
     Lift(image::RgbaImage, egui::Rect),
 }
 
@@ -36,7 +35,7 @@ impl CropSession {
         self.import.is_none() && self.selection.accepts_paste()
     }
 
-    pub(super) fn extract(&mut self, ctx: &egui::Context, lift: bool) {
+    fn lift_selection(&mut self, ctx: &egui::Context) {
         if self.import.is_some() || !self.selection.can_extract() {
             return;
         }
@@ -48,13 +47,7 @@ impl CropSession {
         std::thread::spawn(move || {
             let result = selection
                 .extract_selection(&preview.pixels)
-                .map(|(pixels, rect)| {
-                    if lift {
-                        AreaTransfer::Lift(pixels, rect)
-                    } else {
-                        AreaTransfer::Copy(pixels)
-                    }
-                });
+                .map(|(pixels, rect)| AreaTransfer::Lift(pixels, rect));
             let _ = send.send(result);
             ctx.request_repaint();
         });
@@ -269,6 +262,25 @@ impl Viewer {
         }
     }
 
+    // Copy only reads a snapshot. Keep drawing the live editor, even if full-size
+    // extraction spans several frames or the user changes the selection meanwhile.
+    pub(super) fn copy_selection(&mut self, ctx: &egui::Context) {
+        let Some(crop) = &self.crop else { return };
+        if self.copying || crop.import.is_some() || !crop.selection.can_extract() {
+            return;
+        }
+        let selection = crop.selection.editable_copy();
+        let preview = crop.preview.clone();
+        let post = post(self.sender.clone(), ctx.clone());
+        self.copying = true;
+        std::thread::spawn(move || {
+            let result = selection
+                .extract_selection(&preview.pixels)
+                .map(|(pixels, _)| pixels);
+            post(Reply::Pixels(result, false));
+        });
+    }
+
     pub(super) fn insert_file(&mut self, ctx: &egui::Context, path: std::path::PathBuf) {
         if !self.can_paste_into_area() {
             return;
@@ -326,6 +338,14 @@ impl Viewer {
         self.crop
             .as_ref()
             .is_some_and(|crop| crop.selection.is_area_editor())
+    }
+
+    // Only the selection menu advertises image shortcuts in Edit Area.
+    // Leave text fields and other open popups in charge of their own keys.
+    pub(super) fn area_clipboard_shortcut_allowed(ctx: &egui::Context) -> bool {
+        !super::native_menu::text_focused(ctx)
+            && (!egui::Popup::is_any_open(ctx)
+                || egui::Popup::is_id_open(ctx, CropSelection::selection_menu_id()))
     }
 
     pub(super) fn area_history_available(&self, ctx: &egui::Context) -> bool {
@@ -388,15 +408,12 @@ impl Viewer {
                 }
                 Ok(Ok(AreaTransfer::Insert(pixels))) => crop.selection.paste(ctx, Ok(pixels)),
                 Ok(Ok(AreaTransfer::Lift(pixels, rect))) => crop.selection.lift(ctx, pixels, rect),
-                Ok(Ok(AreaTransfer::Copy(pixels))) => {
-                    let message = self.copy_to_clipboard(pixels).unwrap_or_else(|e| e);
-                    self.crop.as_mut().unwrap().selection.notify(ctx, message);
-                }
                 Ok(Err(error)) => crop.selection.notify(ctx, error),
                 Err(_) => {}
             }
         }
-        let crop = self.crop.as_mut().expect("active crop");
+        crop.selection
+            .set_transfer_busy(self.copying || self.picker.is_some() || confirming);
         let mut action = crop.selection.show(ctx, crop.texture.id(), size);
         crop.selection.pick_color(ctx, &crop.preview.pixels);
         if !confirming
@@ -406,19 +423,18 @@ impl Viewer {
             && crop.selection.can_extract()
         {
             let copy = action.is_none()
-                && !super::native_menu::text_focused(ctx)
-                && !egui::Popup::is_any_open(ctx)
+                && Self::area_clipboard_shortcut_allowed(ctx)
                 && ctx.input_mut(|i| {
                     i.consume_key(egui::Modifiers::COMMAND, egui::Key::C)
                         || i.events.contains(&egui::Event::Copy)
                 });
-            if copy
-                || matches!(
-                    action,
-                    Some(CropAction::CopySelection | CropAction::LiftSelection)
-                )
-            {
-                crop.extract(ctx, action == Some(CropAction::LiftSelection));
+            if copy || action == Some(CropAction::CopySelection) {
+                egui::Popup::close_id(ctx, CropSelection::selection_menu_id());
+                self.copy_selection(ctx);
+                return;
+            }
+            if action == Some(CropAction::LiftSelection) {
+                crop.lift_selection(ctx);
                 return;
             }
         }
@@ -1608,6 +1624,45 @@ mod tests {
             super::super::load_texture(&ctx, "base", &source.pixels),
         ));
         v.apply_image_edit(&ctx, EditAction::EditArea);
+        // Hold the reply outside the real event queue. This exercises pending
+        // frames even on a fast machine and never writes to the system clipboard.
+        let (tx, rx) = std::sync::mpsc::channel();
+        v.sender = tx;
+        ctx.enable_accesskit();
+        let texture = v.picture.as_ref().unwrap().1.id();
+        let frame = |v: &mut Viewer, events| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1000., 760.),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| v.show_crop(ctx),
+            )
+        };
+        let layout = |out: &egui::FullOutput| {
+            let photo = out
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Mesh(m) if m.texture_id == texture => Some(m.calc_bounds()),
+                    _ => None,
+                })
+                .expect("visible photo");
+            let toolbar =
+                crate::crop::command_position(out, "Adjust").expect("visible floating toolbar");
+            assert_ne!(out.platform_output.cursor_icon, egui::CursorIcon::Wait);
+            assert!(!out.shapes.iter().any(
+                |s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()=="Opening image…")
+            ));
+            (photo, toolbar)
+        };
+        frame(&mut v, vec![]);
+        frame(&mut v, vec![]);
+        let before = layout(&frame(&mut v, vec![]));
         for event in [
             egui::Event::Copy,
             egui::Event::Key {
@@ -1618,28 +1673,44 @@ mod tests {
                 repeat: false,
             },
         ] {
-            let _ = ctx.run(
-                egui::RawInput {
-                    events: vec![event],
-                    ..Default::default()
-                },
-                |ctx| v.show_crop(ctx),
-            );
-            let session = v.crop.as_mut().unwrap();
-            // Inspect the handoff without overwriting the user's system clipboard.
-            let result = session
-                .import
-                .take()
-                .unwrap()
-                .recv_timeout(std::time::Duration::from_secs(5))
-                .unwrap()
-                .unwrap();
-            let AreaTransfer::Copy(pixels) = result else {
+            if matches!(event, egui::Event::Key { .. }) {
+                let pos = before.0.center();
+                for pressed in [true, false] {
+                    frame(
+                        &mut v,
+                        vec![
+                            egui::Event::PointerMoved(pos),
+                            egui::Event::PointerButton {
+                                pos,
+                                button: egui::PointerButton::Secondary,
+                                pressed,
+                                modifiers: egui::Modifiers::NONE,
+                            },
+                        ],
+                    );
+                }
+                assert!(egui::Popup::is_id_open(
+                    &ctx,
+                    CropSelection::selection_menu_id()
+                ));
+                assert!(Viewer::area_clipboard_shortcut_allowed(&ctx));
+            }
+            assert_eq!(layout(&frame(&mut v, vec![event])), before);
+            assert!(!egui::Popup::is_any_open(&ctx));
+            assert!(v.copying);
+            assert!(v.crop.as_ref().unwrap().import.is_none());
+            assert!(v.area_history_available(&ctx));
+            for _ in 0..3 {
+                assert_eq!(layout(&frame(&mut v, vec![])), before);
+            }
+            let result = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+            let Reply::Pixels(Ok(pixels), false) = result else {
                 panic!("Expected selection copy")
             };
             assert_eq!(pixels.dimensions(), (40, 20));
             assert_eq!(pixels[(0, 0)], source.pixels[(30, 15)]);
-            assert!(!session.selection.can_step_area(false));
+            assert!(!v.crop.as_ref().unwrap().selection.can_step_area(false));
+            v.copying = false;
         }
     }
 

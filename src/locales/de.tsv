@@ -708,7 +708,7 @@ Add	Hinzufügen
 Subtract	Abziehen
 Intersect	Schnittmenge
 Shape	Form
-Selection tint	Auswahl einfärben
+Highlight Selection	Auswahl hervorheben
 Empty selection	Leere Auswahl
 Drag on the photo to select an area.	Ziehe auf dem Foto, um einen Bereich auszuwählen.
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Wählen Sie beim Bearbeiten eines Bereichs ein Werkzeug in der schwebenden Leiste, um seine Einstellungen zu öffnen. Ziehen Sie die Leiste am gepunkteten Griff. Ein Doppelklick darauf lässt sie wieder der Auswahl folgen.
@@ -717,7 +717,7 @@ Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokm
 Quick Jump	Schnellsprung
 Magic Wand	Zauberstab
 Selection Brush	Auswahlpinsel
-Invert selection	Auswahl umkehren
+Invert Selection	Auswahl umkehren
 Expand	Erweitern
 Shrink	Verkleinern
 Save Editable Version	Bearbeitbare Version speichern
@@ -783,3 +783,5 @@ Click a source, then paint inside the selection. Alt-click to resample.	Auf eine
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	Im Bereichseditor mit + mehrere Effekte auf dieselbe Auswahl anwenden. Zum Vergleichen die Reihenfolge ändern oder einen Effekt ausblenden.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Eine Kopie der Auswahl verschieben oder in die Zwischenablage kopieren. Mit „Transparent machen“ den ursprünglichen Bereich leeren.
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	Eine Blume bleibt farbig, der Hintergrund wird grau. Mit dem Spotlichteffekt lässt sich der Hintergrund auch abdunkeln.
+Paste into Selection	In Auswahl einfügen
+Remove Area	Bereich entfernen

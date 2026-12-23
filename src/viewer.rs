@@ -935,7 +935,17 @@ impl Viewer {
                             post(Reply::Sent(result));
                         });
                     }
-                    self.report(result);
+                    if !show_bediz
+                        && let Some(crop) =
+                            self.crop.as_mut().filter(|c| c.selection.is_area_editor())
+                    {
+                        crop.selection.notify(
+                            ctx,
+                            result.map(|_| "Copied".to_owned()).unwrap_or_else(|e| e),
+                        );
+                    } else {
+                        self.report(result);
+                    }
                 }
                 Reply::Printable(result, title) => {
                     self.printing = false;
@@ -2322,10 +2332,10 @@ impl Viewer {
             return;
         }
         if self.can_paste_into_area()
-            && !native_menu::text_focused(ctx)
-            && !egui::Popup::is_any_open(ctx)
+            && Self::area_clipboard_shortcut_allowed(ctx)
             && Self::paste_requested(ctx)
         {
+            egui::Popup::close_id(ctx, crate::crop::CropSelection::selection_menu_id());
             self.paste_image(ctx);
             return;
         }
@@ -3784,8 +3794,8 @@ impl eframe::App for Viewer {
         self.check_close(ctx);
         #[cfg(windows)]
         if native_menu::take_paste()
-            && !native_menu::text_focused(ctx)
-            && (!egui::Popup::is_any_open(ctx) || self.photo_menu_open(ctx))
+            && (Self::area_clipboard_shortcut_allowed(ctx)
+                || (self.photo_menu_open(ctx) && !native_menu::text_focused(ctx)))
         {
             egui::Popup::close_all(ctx);
             self.paste_image(ctx);

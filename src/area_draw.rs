@@ -329,6 +329,214 @@ mod tests {
         }
     }
 
+    impl Editor {
+        fn right_click(&mut self, pos: Pos2) {
+            self.frame(vec![Event::PointerMoved(pos)]);
+            for pressed in [true, false] {
+                self.frame(vec![
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Secondary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ]);
+            }
+            self.frame(vec![]);
+        }
+
+        fn tap_transfer(&mut self, name: &str, expected: CropAction) {
+            let p = self.label(name).unwrap_or_else(|| panic!("Missing {name}"));
+            self.frame(primary_touch(TouchPhase::Start, p));
+            let mut result = None;
+            let _ = self.ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.screen)),
+                    events: primary_touch(TouchPhase::End, p),
+                    ..Default::default()
+                },
+                |ctx| {
+                    result =
+                        result.or(self
+                            .crop
+                            .show(ctx, egui::TextureId::Managed(12345), [400, 300]))
+                },
+            );
+            assert_eq!(result, Some(expected), "{name}");
+            assert!(!egui::Popup::is_any_open(&self.ctx));
+        }
+    }
+
+    #[test]
+    fn selection_menus_share_clipboard_actions_and_preserve_layout() {
+        for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
+            let mut ed = Editor::new();
+            theme::set_appearance(&ed.ctx, theme);
+            theme::apply(&ed.ctx, crate::layout::Layout::StudioDesk);
+            ed.frame(vec![]);
+            let photo = ed.photo();
+            let bar = ed.label("Highlight Selection").unwrap();
+            ed.tap("Select Area");
+            assert!(ed.label("Paste into Selection").is_none());
+            assert!(ed.label("Copy Selection").unwrap().y < ed.label("Rectangle").unwrap().y);
+            ed.tap("Select Area");
+            ed.crop.menu.clipboard_image = true;
+            for (name, action) in [
+                ("Copy Selection", CropAction::CopySelection),
+                ("Lift Selection", CropAction::LiftSelection),
+                ("Paste into Selection", CropAction::Paste),
+            ] {
+                ed.tap("Select Area");
+                ed.tap_transfer(name, action);
+                ed.right_click(photo.center());
+                assert!(egui::Popup::is_any_open(&ed.ctx));
+                ed.tap_transfer(name, action);
+                assert_eq!(ed.photo(), photo);
+                assert_eq!(ed.label("Highlight Selection"), Some(bar));
+                assert!(!ed.crop.can_step_area(false));
+            }
+        }
+    }
+
+    #[test]
+    fn selection_menu_targets_rotated_shapes_holes_and_overlaps() {
+        let mut ed = Editor::new();
+        ed.crop.areas[0].effect.shape = Shape::Ellipse;
+        ed.crop.areas[0].effect.rotation = 37.;
+        ed.frame(vec![]);
+        let photo = ed.photo();
+        let to_screen = |p: Pos2| photo.min + p.to_vec2() * photo.size();
+        let outside = ed.crop.areas[0].map_point([400, 300], pos2(0.32, 0.32), false);
+        ed.right_click(to_screen(outside));
+        assert!(!egui::Popup::is_any_open(&ed.ctx));
+        ed.right_click(photo.center());
+        assert!(ed.label("Paste into Selection").is_none());
+        ed.tap("Invert Selection");
+        assert!(!ed.crop.areas[0].contains([400, 300], pos2(0.5, 0.5)));
+        ed.right_click(photo.center());
+        assert!(!egui::Popup::is_any_open(&ed.ctx));
+        ed.tap("Undo");
+        ed.crop.add_area(true);
+        ed.crop.activate(0);
+        ed.frame(vec![]);
+        ed.right_click(photo.center());
+        assert_eq!(ed.crop.active, 0);
+        ed.tap("Remove Area");
+        assert_eq!(ed.crop.areas.len(), 1);
+        let before = ed.crop.areas[0].effect.clone();
+        assert!(before.can_make_transparent());
+        assert!(ed.crop.areas[0].contains([400, 300], pos2(0.5, 0.5)));
+        ed.right_click(photo.center());
+        assert!(egui::Popup::is_any_open(&ed.ctx));
+        ed.tap("Make Transparent");
+        assert!(ed.crop.areas[0].effect.stacked());
+        let image = RgbaImage::from_pixel(400, 300, Rgba([90, 40, 20, 255]));
+        assert_eq!(ed.crop.apply_areas(image)[(200, 150)][3], 0);
+        // The new adjustment's settings carry the same title as the menu entry.
+        ed.tap("Close");
+        ed.right_click(photo.center());
+        assert!(egui::Popup::is_any_open(&ed.ctx));
+        assert!(ed.label("Make Transparent").is_none());
+        ed.frame(vec![Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+        assert!(!egui::Popup::is_any_open(&ed.ctx));
+        ed.tap("Undo");
+        assert!(ed.crop.areas[0].effect.same_edit(&before));
+    }
+
+    #[test]
+    fn selection_menu_targets_inactive_area_and_skips_hidden_copies() {
+        let mut ed = Editor::new();
+        ed.crop.areas[0].rect = Rect::from_center_size(pos2(0.25, 0.5), vec2(0.24, 0.26));
+        ed.crop.add_area(true);
+        ed.crop.areas[1].rect = ed.crop.areas[0].rect.translate(vec2(0.5, 0.));
+        ed.crop.toolbar.close_panel();
+        let photo = ed.photo();
+        let p = from_image(photo, ed.crop.areas[0].rect).center();
+        ed.right_click(p);
+        assert_eq!(ed.crop.active, 0);
+        assert!(!ed.crop.can_step_area(false));
+        // The strip has another Duplicate Area. Only click the one over the photo.
+        let output = ed.frame(vec![]);
+        let duplicate = output
+            .platform_output
+            .accesskit_update
+            .unwrap()
+            .nodes
+            .iter()
+            .find_map(|(_, n)| {
+                let b = n.bounds()?;
+                (n.label() == Some("Duplicate Area") && b.y1 < f64::from(photo.bottom()))
+                    .then_some(pos2((b.x0 + b.x1) as f32 * 0.5, (b.y0 + b.y1) as f32 * 0.5))
+            })
+            .unwrap();
+        for phase in [TouchPhase::Start, TouchPhase::End] {
+            ed.frame(primary_touch(phase, duplicate));
+        }
+        assert_eq!(ed.crop.areas.len(), 3);
+        assert_eq!(ed.crop.active, 2);
+        assert!(ed.crop.areas[2].rect.center().x < 0.5);
+        ed.tap("Undo");
+        assert_eq!(ed.crop.areas.len(), 2);
+        ed.tap("Redo");
+        assert_eq!(ed.crop.areas.len(), 3);
+        ed.crop.areas[2].visible = false;
+        ed.crop.activate(1);
+        ed.crop.toolbar.close_panel();
+        ed.right_click(p);
+        assert_eq!(ed.crop.active, 0);
+        assert!(ed.label("Remove Area").is_some());
+    }
+
+    #[test]
+    fn selection_menu_long_press_survives_release_but_drag_and_multitouch_cancel() {
+        use crate::canvas::touch_events::touch;
+        for native_only in [true, false] {
+            let mut ed = Editor::new();
+            ed.frame(vec![]);
+            let p = ed.photo().center();
+            let gesture = |phase| {
+                if native_only {
+                    vec![touch(1, phase, p)]
+                } else {
+                    primary_touch(phase, p)
+                }
+            };
+            let wait = |ed: &mut Editor| {
+                ed.input(egui::RawInput {
+                    time: Some(ed.ctx.input(|i| i.time) + 0.7),
+                    ..Default::default()
+                });
+            };
+            ed.frame(gesture(TouchPhase::Start));
+            ed.frame(vec![touch(2, TouchPhase::Start, p + vec2(20., 0.))]);
+            wait(&mut ed);
+            assert!(!egui::Popup::is_any_open(&ed.ctx));
+            ed.frame(vec![touch(2, TouchPhase::End, p + vec2(20., 0.))]);
+            ed.frame(gesture(TouchPhase::End));
+            ed.frame(gesture(TouchPhase::Start));
+            ed.frame(vec![touch(1, TouchPhase::Move, p + vec2(32., 0.))]);
+            wait(&mut ed);
+            assert!(!egui::Popup::is_any_open(&ed.ctx));
+            ed.frame(gesture(TouchPhase::End));
+            ed.frame(gesture(TouchPhase::Start));
+            wait(&mut ed);
+            assert!(egui::Popup::is_any_open(&ed.ctx));
+            ed.frame(gesture(TouchPhase::End));
+            assert!(ed.label("Remove Area").is_some());
+            assert!(!ed.crop.can_step_area(false));
+            ed.tap("Invert Selection");
+            assert!(ed.crop.can_step_area(false));
+            assert!(!ed.crop.areas[0].contains([400, 300], pos2(0.5, 0.5)));
+        }
+    }
+
     #[test]
     fn adjustment_panel_combines_edits_reuses_preview_and_supports_undo() {
         for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
@@ -507,6 +715,7 @@ mod tests {
                 ed.crop.areas[0].rect = Rect::from_center_size(pos2(0.25, 0.65), vec2(0.22, 0.19));
                 let apply = ed.label("Apply").unwrap();
                 let photo = ed.photo();
+                ed.crop.menu.clipboard_image = true;
                 assert!(photo.top() < 15., "space left by old controls: {photo:?}");
                 for (menu, labels) in [
                     (
@@ -525,6 +734,9 @@ mod tests {
                     (
                         "Select Area",
                         &[
+                            "Copy Selection",
+                            "Lift Selection",
+                            "Paste into Selection",
                             "Rectangle",
                             "Ellipse",
                             "Polygon",
@@ -691,7 +903,7 @@ mod tests {
             let restored = ed.frame(vec![Event::PointerMoved(toolbar.center())]);
             assert_eq!(effect_texture(&restored), original_texture);
             assert!(!ed.crop.can_step_area(false));
-            ed.tap("Selection tint");
+            ed.tap("Highlight Selection");
             let tinted = ed.frame(vec![]);
             assert!(tinted.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Mesh(m)
                 if m.vertices.iter().all(|v| v.color.a() < 100) && m.calc_bounds().contains(photo.center()))));

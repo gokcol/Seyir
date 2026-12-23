@@ -708,7 +708,7 @@ Add	Thêm
 Subtract	Trừ
 Intersect	Giao nhau
 Shape	Hình dạng
-Selection tint	Tô màu vùng chọn
+Highlight Selection	Tô sáng vùng chọn
 Empty selection	Vùng chọn trống
 Drag on the photo to select an area.	Kéo trên ảnh để chọn một vùng.
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Khi sửa vùng, chọn công cụ trên thanh nổi để mở phần cài đặt. Kéo tay nắm có chấm để di chuyển thanh. Nhấp đúp vào đó để thanh đi theo vùng chọn trở lại.
@@ -717,7 +717,7 @@ Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokm
 Quick Jump	Nhảy nhanh
 Magic Wand	Đũa thần
 Selection Brush	Cọ chọn vùng
-Invert selection	Đảo vùng chọn
+Invert Selection	Đảo vùng chọn
 Expand	Mở rộng
 Shrink	Thu hẹp
 Save Editable Version	Lưu bản có thể chỉnh sửa
@@ -783,3 +783,5 @@ Click a source, then paint inside the selection. Alt-click to resample.	Bấm v�
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	Trong phần chỉnh sửa vùng, dùng + để kết hợp nhiều hiệu ứng trên một vùng chọn. Đổi thứ tự hoặc ẩn một hiệu ứng để so sánh.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Di chuyển bản sao vùng chọn hoặc sao chép vào bảng tạm. Dùng Làm trong suốt để xóa vùng gốc.
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	Giữ màu của bông hoa trên nền xám. Thử hiệu ứng đèn rọi để làm tối nền.
+Paste into Selection	Dán vào vùng chọn
+Remove Area	Xóa vùng

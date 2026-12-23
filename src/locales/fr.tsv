@@ -708,7 +708,7 @@ Add	Ajouter
 Subtract	Soustraire
 Intersect	Intersection
 Shape	Forme
-Selection tint	Teinte de la sélection
+Highlight Selection	Mettre la sélection en surbrillance
 Empty selection	Sélection vide
 Drag on the photo to select an area.	Faites glisser sur la photo pour sélectionner une zone.
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Dans la barre flottante de retouche de zone, choisissez un outil pour afficher ses réglages. Faites glisser la poignée à points pour déplacer la barre. Double-cliquez dessus pour suivre à nouveau la sélection.
@@ -717,7 +717,7 @@ Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokm
 Quick Jump	Accès rapide
 Magic Wand	Baguette magique
 Selection Brush	Pinceau de sélection
-Invert selection	Inverser la sélection
+Invert Selection	Inverser la sélection
 Expand	Agrandir
 Shrink	Réduire
 Save Editable Version	Enregistrer une version modifiable
@@ -783,3 +783,5 @@ Click a source, then paint inside the selection. Alt-click to resample.	Cliquez 
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	Dans l’éditeur de zone, utilisez + pour cumuler les effets sur une sélection. Changez leur ordre ou masquez-en un pour comparer.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Déplacez une copie de la sélection ou copiez-la dans le presse-papiers. Utilisez Rendre transparent pour effacer la zone d’origine.
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	Gardez une fleur en couleur sur un fond gris. Essayez l’effet de projecteur pour assombrir le fond.
+Paste into Selection	Coller dans la sélection
+Remove Area	Supprimer la zone

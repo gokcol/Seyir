@@ -708,7 +708,7 @@ Add	添加
 Subtract	减去
 Intersect	交集
 Shape	形状
-Selection tint	选区着色
+Highlight Selection	高亮选区
 Empty selection	空选区
 Drag on the photo to select an area.	在照片上拖动以选择区域。
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	编辑区域时，在浮动工具栏中选择工具即可打开设置。拖动点状手柄可移动工具栏，双击手柄可让工具栏重新跟随选区。
@@ -717,7 +717,7 @@ Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokm
 Quick Jump	快速跳转
 Magic Wand	魔棒
 Selection Brush	选区画笔
-Invert selection	反选
+Invert Selection	反选
 Expand	扩展
 Shrink	收缩
 Save Editable Version	保存可编辑版本
@@ -783,3 +783,5 @@ Click a source, then paint inside the selection. Alt-click to resample.	点击�
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	在“编辑区域”中，点击 + 即可在同一选区内叠加多种效果。调整顺序或隐藏某个效果来比较。
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	移动选区副本或将其复制到剪贴板。使用“设为透明”可清除原区域。
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	保留花朵的色彩，让背景变成灰色。也可以试试聚光灯效果，让背景变暗。
+Paste into Selection	粘贴到选区
+Remove Area	移除区域

@@ -323,7 +323,7 @@ impl CropSelection {
             }
             if ui
                 .add(
-                    ActionButton::new(Glyph::Eye, "Selection tint")
+                    ActionButton::new(Glyph::Eye, "Highlight Selection")
                         .compact(true)
                         .toggle(tint),
                 )
@@ -382,6 +382,9 @@ impl CropSelection {
         let mut close = false;
         let mut settings = false;
         let opening = std::mem::take(&mut self.toolbar.focus_tool);
+        // Leave the three rows of shape tools visible on short screens.
+        let transfers = panel == Panel::Shape && !area.effect.shape.empty();
+        let compact = transfers && space.height() < if theme::touch(ctx) { 300. } else { 240. };
         egui::Area::new("area-tool-panel".into())
             .order(egui::Order::Middle)
             .fade_in(theme::smooth(ctx))
@@ -408,16 +411,28 @@ impl CropSelection {
                         ui.horizontal(|ui| {
                             let (_, rect) = ui.allocate_space(Vec2::splat(18.));
                             panel_ui::glyph(ui, rect, icon, ui.visuals().selection.stroke.color);
-                            ui.add(
-                                egui::Label::new(egui::RichText::new(tr(label)).strong())
-                                    .truncate(),
-                            );
+                            let title = egui::Label::new(egui::RichText::new(tr(label)).strong())
+                                .truncate();
+                            if compact {
+                                let button = ActionButton::new(Glyph::Close, "Close").compact(true);
+                                let reserve = 4. * (button.width(ui) + ui.spacing().item_spacing.x);
+                                ui.allocate_ui(
+                                    vec2((ui.available_width() - reserve).max(1.), 18.),
+                                    |ui| ui.add(title),
+                                );
+                            } else {
+                                ui.add(title);
+                            }
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
                                     close = ui
                                         .add(ActionButton::new(Glyph::Close, "Close").compact(true))
                                         .clicked();
+                                    if compact {
+                                        action = self.menu.transfer_buttons(ui, true);
+                                        close |= action.is_some();
+                                    }
                                     if panel == Panel::Settings
                                         && ui
                                             .add(
@@ -464,44 +479,20 @@ impl CropSelection {
                                             );
                                     }
                                     Panel::Shape => {
+                                        if transfers && !compact {
+                                            action = self.menu.transfer_buttons(ui, false);
+                                            close |= action.is_some();
+                                        }
                                         let selected = shape_controls(ui, area);
                                         ui.horizontal_wrapped(|ui| {
                                             for (label, icon, step) in [
-                                                ("Invert selection", Glyph::Swap, 0),
+                                                ("Invert Selection", Glyph::Swap, 0),
                                                 ("Expand", Glyph::AddSelection, 1),
                                                 ("Shrink", Glyph::SubtractSelection, -1),
                                             ] {
                                                 if ui.add(ActionButton::new(icon, label)).clicked()
                                                 {
                                                     area_selection::refine(area, size, step);
-                                                }
-                                            }
-                                        });
-                                        ui.separator();
-                                        ui.columns(2, |cols| {
-                                            for (col, (icon, name, command)) in
-                                                cols.iter_mut().zip([
-                                                    (
-                                                        Glyph::Copy,
-                                                        "Copy Selection",
-                                                        CropAction::CopySelection,
-                                                    ),
-                                                    (
-                                                        Glyph::Paste,
-                                                        "Lift Selection",
-                                                        CropAction::LiftSelection,
-                                                    ),
-                                                ])
-                                            {
-                                                if col
-                                                    .add_enabled(
-                                                        !area.effect.shape.empty(),
-                                                        ActionButton::row(icon, tr(name)),
-                                                    )
-                                                    .clicked()
-                                                {
-                                                    action = Some(command);
-                                                    close = true;
                                                 }
                                             }
                                         });

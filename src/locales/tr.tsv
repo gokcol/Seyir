@@ -708,7 +708,7 @@ Add	Seçime ekle
 Subtract	Çıkar
 Intersect	Kesiştir
 Shape	Şekil
-Selection tint	Seçimi renklendir
+Highlight Selection	Seçimi vurgula
 Empty selection	Boş seçim
 Drag on the photo to select an area.	Bir alan seçmek için fotoğrafın üzerinde sürükleyin.
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Alan düzenlerken ayarları görmek için yüzen çubuktan bir araç seçin. Çubuğu taşımak için noktalı tutamacı sürükleyin. Seçimi yeniden izlemesi için tutamaca çift tıklayın.
@@ -717,7 +717,7 @@ Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokm
 Quick Jump	Hızlı geçiş
 Magic Wand	Sihirli değnek
 Selection Brush	Seçim fırçası
-Invert selection	Seçimi ters çevir
+Invert Selection	Seçimi ters çevir
 Expand	Genişlet
 Shrink	Daralt
 Save Editable Version	Düzenlenebilir sürümü kaydet
@@ -783,3 +783,5 @@ Click a source, then paint inside the selection. Alt-click to resample.	Kaynağ�
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	Alanı düzenle bölümünde + ile aynı seçime birden çok efekt uygulayın. Sıralarını değiştirin veya karşılaştırmak için birini gizleyin.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Seçimin bir kopyasını taşıyın veya panoya kopyalayın. İlk alanı temizlemek için Saydam yap seçeneğini kullanın.
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	Çiçeği renkli tutarken arka planı griye çevirin. Arka planı karartmak için Odak seçeneğini deneyin.
+Paste into Selection	Seçime yapıştır
+Remove Area	Alanı kaldır

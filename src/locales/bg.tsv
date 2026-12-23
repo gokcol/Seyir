@@ -708,7 +708,7 @@ Add	Добавяне
 Subtract	Изваждане
 Intersect	Сечение
 Shape	Форма
-Selection tint	Оцветяване на селекцията
+Highlight Selection	Открояване на селекцията
 Empty selection	Празна селекция
 Drag on the photo to select an area.	Плъзнете върху снимката, за да изберете област.
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	При редактиране на област изберете инструмент от плаващата лента, за да видите настройките му. Преместете лентата чрез дръжката с точки. Щракнете двукратно върху нея, за да следва отново селекцията.
@@ -717,7 +717,7 @@ Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokm
 Quick Jump	Бърз преход
 Magic Wand	Магическа пръчка
 Selection Brush	Четка за избор
-Invert selection	Обърни избора
+Invert Selection	Обърни избора
 Expand	Разшири
 Shrink	Свий
 Save Editable Version	Запази редактируема версия
@@ -783,3 +783,5 @@ Click a source, then paint inside the selection. Alt-click to resample.	Щрак
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	В редактора на области комбинирайте ефекти в една селекция с +. Пренаредете ги или скрийте ефект за сравнение.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Преместете копие на селекцията или я копирайте в клипборда. Направете първоначалната област прозрачна, за да я изчистите.
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	Запазете цвета на цвете на сив фон. Изпробвайте ефекта на прожектор, за да затъмните фона.
+Paste into Selection	Поставяне в селекцията
+Remove Area	Премахване на областта

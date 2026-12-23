@@ -708,7 +708,7 @@ Add	追加
 Subtract	選択から減算
 Intersect	共通部分
 Shape	形状
-Selection tint	選択範囲の色を表示
+Highlight Selection	選択範囲を強調表示
 Empty selection	選択範囲なし
 Drag on the photo to select an area.	写真の上をドラッグして範囲を選択します。
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	領域の編集中にフローティングバーでツールを選ぶと設定が開きます。点の付いたつまみをドラッグするとバーが移動し、ダブルクリックすると再び選択範囲に追従します。
@@ -717,7 +717,7 @@ Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokm
 Quick Jump	クイックジャンプ
 Magic Wand	自動選択
 Selection Brush	選択ブラシ
-Invert selection	選択範囲を反転
+Invert Selection	選択範囲を反転
 Expand	拡張
 Shrink	縮小
 Save Editable Version	再編集できる版を保存
@@ -783,3 +783,5 @@ Click a source, then paint inside the selection. Alt-click to resample.	コピ�
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	領域編集で + を押すと、同じ選択範囲に複数の効果を重ねられます。順序を変えたり、効果を非表示にしたりして比較できます。
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	選択範囲のコピーを移動したり、クリップボードにコピーしたりできます。元の部分を消すには「透明にする」を使います。
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	花の色を残して背景をグレーにします。背景を暗くするにはスポットライトをお試しください。
+Paste into Selection	選択範囲内にペースト
+Remove Area	領域を削除

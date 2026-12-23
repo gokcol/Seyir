@@ -708,7 +708,7 @@ Add	Lisää valintaan
 Subtract	Vähennä
 Intersect	Leikkaus
 Shape	Muoto
-Selection tint	Valinnan väri
+Highlight Selection	Korosta valinta
 Empty selection	Tyhjä valinta
 Drag on the photo to select an area.	Valitse alue vetämällä kuvassa.
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Avaa työkalun asetukset valitsemalla se alueen muokkauksen kelluvasta palkista. Siirrä palkkia vetämällä pistekahvasta. Kaksoisnapsauta kahvaa, niin palkki seuraa taas valintaa.
@@ -717,7 +717,7 @@ Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokm
 Quick Jump	Pikasiirtymä
 Magic Wand	Taikasauva
 Selection Brush	Valintasivellin
-Invert selection	Käännä valinta
+Invert Selection	Käännä valinta
 Expand	Laajenna
 Shrink	Supista
 Save Editable Version	Tallenna muokattava versio
@@ -783,3 +783,5 @@ Click a source, then paint inside the selection. Alt-click to resample.	Napsauta
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	Yhdistä tehosteita samaan valintaan alue-editorissa painikkeella +. Vertaa muuttamalla järjestystä tai piilottamalla tehoste.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Siirrä valinnan kopiota tai kopioi se leikepöydälle. Tyhjennä alkuperäinen alue valitsemalla Tee läpinäkyväksi.
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	Säilytä kukan väri harmaata taustaa vasten. Kokeile taustan tummentamista kohdevalolla.
+Paste into Selection	Liitä valintaan
+Remove Area	Poista alue

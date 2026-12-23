@@ -708,7 +708,7 @@ Add	إضافة
 Subtract	طرح
 Intersect	تقاطع
 Shape	الشكل
-Selection tint	تظليل التحديد
+Highlight Selection	إبراز التحديد
 Empty selection	التحديد فارغ
 Drag on the photo to select an area.	اسحب على الصورة لتحديد منطقة.
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	عند تعديل منطقة، اختر أداة من الشريط العائم لفتح إعداداتها. اسحب المقبض المنقّط لنقل الشريط، وانقر عليه مرتين ليتبع التحديد مجددًا.
@@ -717,7 +717,7 @@ Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokm
 Quick Jump	انتقال سريع
 Magic Wand	العصا السحرية
 Selection Brush	فرشاة التحديد
-Invert selection	عكس التحديد
+Invert Selection	عكس التحديد
 Expand	توسيع
 Shrink	تقليص
 Save Editable Version	حفظ نسخة قابلة للتعديل
@@ -783,3 +783,5 @@ Click a source, then paint inside the selection. Alt-click to resample.	انقر
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	في تحرير المنطقة، استخدم + لدمج تأثيرات متعددة في تحديد واحد. غيّر ترتيبها أو أخفِ أحدها للمقارنة.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	حرّك نسخة من التحديد أو انسخها إلى الحافظة. اجعل المنطقة الأصلية شفافة لمسحها.
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	احتفظ بلون الزهرة مع تحويل الخلفية إلى الرمادي. جرّب تأثير الإضاءة المركزة لتعتيم الخلفية.
+Paste into Selection	لصق داخل التحديد
+Remove Area	إزالة المنطقة

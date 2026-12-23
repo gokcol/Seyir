@@ -708,7 +708,7 @@ Add	추가
 Subtract	빼기
 Intersect	교차
 Shape	모양
-Selection tint	선택 영역 색조
+Highlight Selection	선택 영역 강조
 Empty selection	빈 선택 영역
 Drag on the photo to select an area.	사진 위를 드래그하여 영역을 선택하세요.
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	영역을 편집할 때 플로팅 도구 모음에서 도구를 선택하면 설정이 열립니다. 점 모양 손잡이를 끌어 도구 모음을 옮기거나 두 번 클릭해 선택 영역을 다시 따라가게 하세요.
@@ -717,7 +717,7 @@ Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokm
 Quick Jump	빠른 이동
 Magic Wand	마술봉
 Selection Brush	선택 브러시
-Invert selection	선택 반전
+Invert Selection	선택 반전
 Expand	확장
 Shrink	축소
 Save Editable Version	편집 가능한 버전 저장
@@ -783,3 +783,5 @@ Click a source, then paint inside the selection. Alt-click to resample.	원본�
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	영역 편집에서 +를 눌러 한 선택 영역에 효과를 여러 개 적용하세요. 순서를 바꾸거나 효과를 숨겨 비교할 수 있습니다.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	선택 영역 사본을 이동하거나 클립보드에 복사하세요. 원래 영역을 지우려면 투명하게 만들기를 사용하세요.
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	꽃의 색상은 유지하고 배경을 회색으로 바꿔 보세요. 배경을 어둡게 하려면 스포트라이트 효과를 사용하세요.
+Paste into Selection	선택 영역에 붙여넣기
+Remove Area	영역 제거

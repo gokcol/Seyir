@@ -5,6 +5,8 @@ mod area_draw;
 mod area_editor;
 #[path = "area_history.rs"]
 mod area_history;
+#[path = "area_menu.rs"]
+mod area_menu;
 #[path = "area_rotation.rs"]
 mod area_rotation;
 #[path = "area_selection.rs"]
@@ -124,6 +126,7 @@ pub(crate) struct CropSelection {
     brush_radius: u8,
     wand_tolerance: u8,
     toolbar: area_toolbar::Toolbar,
+    menu: area_menu::SelectionMenu,
     last_polygon_click: Option<(Pos2, f64)>,
     ink: Option<area_draw::Ink>,
     vertex: Option<usize>,
@@ -200,6 +203,7 @@ impl CropSelection {
             brush_radius: 24,
             wand_tolerance: 15,
             toolbar: Default::default(),
+            menu: Default::default(),
             last_polygon_click: None,
             ink: None,
             vertex: None,
@@ -1149,7 +1153,10 @@ impl CropSelection {
                 .areas
                 .get(self.active)
                 .is_some_and(|a| a.visible && a.effect.stamping());
-        if let Some(ink) = self.ink.as_mut() {
+        let (menu_open, mut action) = self.selection_menu(ui, &interaction, image, frame.size);
+        if menu_open {
+            // The menu owns its opening gesture, including the finger-up event.
+        } else if let Some(ink) = self.ink.as_mut() {
             ink.input(ui, &interaction, image);
         } else if stamping {
             if interaction.hovered() {
@@ -1161,14 +1168,15 @@ impl CropSelection {
                 let local = |a: &Area, p| {
                     ((a.map_point(frame.size, p, true) - rect.min) / rect.size()).to_pos2()
                 };
-                if interaction.clicked() || interaction.drag_started() {
+                let start = interaction.drag_started_by(egui::PointerButton::Primary);
+                if interaction.clicked() || start {
                     let point = to_image(image, origin.unwrap_or(pos));
                     self.stamp_drag = false;
                     if a.effect.stamp_source().is_none() || ui.input(|i| i.modifiers.alt) {
                         a.effect.sample_stamp(point);
                     } else if a.contains(frame.size, point) {
                         a.effect.stamp_at(local(a, point), true);
-                        self.stamp_drag = interaction.drag_started();
+                        self.stamp_drag = start;
                     }
                 }
                 if self.stamp_drag && (interaction.dragged() || interaction.drag_stopped()) {
@@ -1233,7 +1241,8 @@ impl CropSelection {
                 .get(self.active)
                 .map_or(0., |a| a.effect.rotation);
             if self.is_area_editor()
-                && (interaction.clicked() || interaction.drag_started())
+                && (interaction.clicked()
+                    || interaction.drag_started_by(egui::PointerButton::Primary))
                 && let Some(pos) = origin.or(pointer)
                 && selection.is_none_or(|r| corner_at(r, image, pos, angle).is_none())
                 && let Some(idx) = self
@@ -1359,9 +1368,8 @@ impl CropSelection {
         egui::Image::new((texture, source_size))
             .rotate(self.angle().to_radians(), vec2(0.5, 0.5))
             .paint_at(ui, Rect::from_center_size(image.center(), source_size));
-        let mut action = None;
         if self.is_area_editor() {
-            action = self.area_toolbar(ui, stage, image, frame.size);
+            action = self.area_toolbar(ui, stage, image, frame.size).or(action);
             if self.compare || picking {
                 return action;
             }

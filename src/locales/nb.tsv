@@ -708,7 +708,7 @@ Add	Legg til
 Subtract	Trekk fra
 Intersect	Snitt
 Shape	Form
-Selection tint	Markeringsfarge
+Highlight Selection	Fremhev markeringen
 Empty selection	Tomt utvalg
 Drag on the photo to select an area.	Dra på bildet for å merke et område.
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Velg et verktøy på den flytende linjen i Rediger område for å vise innstillingene. Dra i prikkene for å flytte linjen. Dobbeltklikk der for å følge utvalget igjen.
@@ -717,7 +717,7 @@ Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokm
 Quick Jump	Hurtighopp
 Magic Wand	Tryllestav
 Selection Brush	Markeringspensel
-Invert selection	Inverter markering
+Invert Selection	Inverter markering
 Expand	Utvid
 Shrink	Krymp
 Save Editable Version	Lagre redigerbar versjon
@@ -783,3 +783,5 @@ Click a source, then paint inside the selection. Alt-click to resample.	Klikk p�
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	Bruk + i Rediger område for å kombinere effekter på én markering. Endre rekkefølgen eller skjul en effekt for å sammenligne.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Flytt en kopi av markeringen eller kopier til utklippstavlen. Bruk Gjør gjennomsiktig for å fjerne det opprinnelige området.
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	Behold fargen på en blomst mot en grå bakgrunn. Prøv spotlyseffekten for å gjøre bakgrunnen mørkere.
+Paste into Selection	Lim inn i markeringen
+Remove Area	Fjern område

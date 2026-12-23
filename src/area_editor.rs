@@ -196,7 +196,7 @@ impl CropSelection {
             return false;
         }
         let hit = |pos: Pos2| points.iter().position(|p| screen(*p).distance(pos) < 7.);
-        if response.drag_started()
+        if response.drag_started_by(egui::PointerButton::Primary)
             && let Some(pos) = ui.input(|i| i.pointer.press_origin())
         {
             self.vertex = hit(pos);

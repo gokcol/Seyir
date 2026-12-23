@@ -313,11 +313,7 @@ impl Command {
             Self::Manage(action) => v.manage_file(ctx, action),
             Self::Undo => v.apply_image_edit(ctx, EditAction::Undo),
             Self::Redo => v.apply_image_edit(ctx, EditAction::Redo),
-            Self::Copy if v.region_editor_open() => {
-                if let Some(crop) = v.crop.as_mut() {
-                    crop.extract(ctx, false);
-                }
-            }
+            Self::Copy if v.region_editor_open() => v.copy_selection(ctx),
             Self::Copy => v.copy(ctx, false),
             Self::CopySharing => v.copy_for_sharing(ctx),
             Self::CopyResized => v.open_export(ExportKind::Copy),

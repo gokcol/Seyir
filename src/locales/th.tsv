@@ -708,7 +708,7 @@ Add	เพิ่ม
 Subtract	ลบออก
 Intersect	ส่วนที่ซ้อนกัน
 Shape	รูปร่าง
-Selection tint	สีเน้นพื้นที่ที่เลือก
+Highlight Selection	เน้นส่วนที่เลือก
 Empty selection	ไม่มีพื้นที่ที่เลือก
 Drag on the photo to select an area.	ลากบนรูปภาพเพื่อเลือกพื้นที่
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	ขณะแก้ไขพื้นที่ ให้เลือกเครื่องมือบนแถบลอยเพื่อเปิดการตั้งค่า ลากจุดจับเพื่อย้ายแถบ หรือดับเบิลคลิกเพื่อให้แถบติดตามพื้นที่ที่เลือกอีกครั้ง
@@ -717,7 +717,7 @@ Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokm
 Quick Jump	ข้ามด่วน
 Magic Wand	ไม้กายสิทธิ์
 Selection Brush	แปรงเลือกพื้นที่
-Invert selection	กลับพื้นที่เลือก
+Invert Selection	กลับพื้นที่เลือก
 Expand	ขยาย
 Shrink	ย่อ
 Save Editable Version	บันทึกเวอร์ชันที่แก้ไขได้
@@ -783,3 +783,5 @@ Click a source, then paint inside the selection. Alt-click to resample.	คล�
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	ในหน้าแก้ไขพื้นที่ ใช้ + เพื่อรวมหลายเอฟเฟกต์ในส่วนที่เลือกเดียวกัน สลับลำดับหรือซ่อนเอฟเฟกต์เพื่อเปรียบเทียบ
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	ย้ายสำเนาของส่วนที่เลือกหรือคัดลอกไปยังคลิปบอร์ด ใช้คำสั่งทำให้โปร่งใสเพื่อล้างพื้นที่เดิม
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	เก็บสีของดอกไม้ไว้แล้วเปลี่ยนพื้นหลังเป็นสีเทา ลองใช้เอฟเฟกต์สปอตไลต์เพื่อทำให้พื้นหลังมืดลง
+Paste into Selection	วางในส่วนที่เลือก
+Remove Area	ลบพื้นที่

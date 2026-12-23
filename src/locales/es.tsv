@@ -708,7 +708,7 @@ Add	Añadir
 Subtract	Restar
 Intersect	Intersecar
 Shape	Forma
-Selection tint	Tinte de selección
+Highlight Selection	Resaltar selección
 Empty selection	Selección vacía
 Drag on the photo to select an area.	Arrastra sobre la foto para seleccionar un área.
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Al editar un área, elige una herramienta en la barra flotante para ver sus ajustes. Arrastra el asa de puntos para mover la barra. Haz doble clic en ella para que vuelva a seguir la selección.
@@ -717,7 +717,7 @@ Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokm
 Quick Jump	Salto rápido
 Magic Wand	Varita mágica
 Selection Brush	Pincel de selección
-Invert selection	Invertir selección
+Invert Selection	Invertir selección
 Expand	Ampliar
 Shrink	Contraer
 Save Editable Version	Guardar versión editable
@@ -783,3 +783,5 @@ Click a source, then paint inside the selection. Alt-click to resample.	Haz clic
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	En Editar área, usa + para combinar efectos en una misma selección. Cambia el orden u oculta uno para comparar.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Mueve una copia de la selección o cópiala al portapapeles. Usa Hacer transparente para borrar la zona original.
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	Mantén una flor en color sobre un fondo gris. Prueba el efecto de foco para oscurecer el fondo.
+Paste into Selection	Pegar en la selección
+Remove Area	Quitar área
