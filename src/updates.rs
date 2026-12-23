@@ -13,8 +13,8 @@ pub(crate) use windows::{open_review, store_install};
 
 #[cfg(target_os = "macos")]
 const RELEASES_URL: &str = "https://github.com/gokcol/Seyir/releases";
-#[cfg(target_os = "windows")]
-const STORE_UPDATES_URL: &str = "ms-windows-store://downloadsandupdates";
+#[cfg(any(windows, test))]
+const STORE_PRODUCT_ID: &str = "9N817551Z1JQ";
 
 mod version;
 pub(crate) use version::version_number;
@@ -27,9 +27,9 @@ enum Update {
         version: String,
         url: String,
     },
-    #[cfg(target_os = "windows")]
+    #[cfg(any(windows, test))]
     StoreUpdateAvailable,
-    #[cfg(target_os = "windows")]
+    #[cfg(any(windows, test))]
     StoreInstallRequired,
 }
 
@@ -50,6 +50,7 @@ impl State {
         #[cfg(target_os = "windows")]
         let parent = {
             use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            self.open_error = None;
             frame
                 .window_handle()
                 .ok()
@@ -90,6 +91,24 @@ impl State {
         self.pending = None;
     }
 
+    #[cfg(any(windows, test))]
+    fn store_button(&self, ui: &mut egui::Ui) -> Option<String> {
+        let available = matches!(self.result, Some(Ok(Update::StoreUpdateAvailable)));
+        let label = if available {
+            "View Seyir in Microsoft Store"
+        } else {
+            "Open Store Updates"
+        };
+        if !dialog_button(ui, Glyph::Reveal, label, available).clicked() {
+            return None;
+        }
+        Some(if available {
+            format!("ms-windows-store://pdp/?ProductId={STORE_PRODUCT_ID}")
+        } else {
+            "ms-windows-store://downloadsandupdates".into()
+        })
+    }
+
     pub(crate) fn show(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
         self.poll();
         ui.strong(concat!("Seyir ", env!("CARGO_PKG_VERSION")));
@@ -118,11 +137,11 @@ impl State {
                 Ok(Update::Available { version, .. }) => {
                     ui.strong(format!("{} · Seyir {version}", tr("Update available")));
                 }
-                #[cfg(target_os = "windows")]
+                #[cfg(any(windows, test))]
                 Ok(Update::StoreUpdateAvailable) => {
                     ui.strong(tr("A Seyir update is available in Microsoft Store."));
                 }
-                #[cfg(target_os = "windows")]
+                #[cfg(any(windows, test))]
                 Ok(Update::StoreInstallRequired) => {
                     crate::i18n::paragraph(
                         ui,
@@ -149,12 +168,116 @@ impl State {
         }
         #[cfg(target_os = "windows")]
         {
-            if dialog_button(ui, Glyph::Reveal, "Open Store Updates", false).clicked() {
-                self.open_error = windows::open_store().err();
+            if let Some(uri) = self.store_button(ui) {
+                self.open_error = windows::open_store_uri(&uri).err();
             }
             if let Some(message) = &self.open_error {
                 ui.colored_label(ui.visuals().error_fg_color, message);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::i18n::Language;
+    use egui::{Event, Modifiers, PointerButton, Shape};
+
+    // Exercise the same button as Windows without launching an external app.
+    fn check_button(state: &State, label: &str, expected: &str) {
+        let ctx = egui::Context::default();
+        crate::theme::install_ui_font(&ctx, false);
+        let frame = |events| {
+            let mut link = None;
+            let out = ctx.run(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        ui.set_width(264.);
+                        link = state.store_button(ui);
+                    });
+                },
+            );
+            (out, link)
+        };
+        let (out, link) = frame(vec![]);
+        assert!(
+            link.is_none(),
+            "Checking must never launch the Store automatically"
+        );
+        let pos = out
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                Shape::Text(t) if t.galley.text() == tr(label) => {
+                    assert!(!t.galley.elided, "{}", tr(label));
+                    Some(t.pos + t.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("Missing {}", tr(label)));
+        let button = |pressed| Event::PointerButton {
+            pos,
+            pressed,
+            button: PointerButton::Primary,
+            modifiers: Modifiers::NONE,
+        };
+        assert!(
+            frame(vec![Event::PointerMoved(pos), button(true)])
+                .1
+                .is_none()
+        );
+        assert_eq!(frame(vec![button(false)]).1.as_deref(), Some(expected));
+    }
+
+    #[test]
+    fn store_update_opens_seyir_product_page_in_all_languages() {
+        let (sender, receiver) = mpsc::channel();
+        let mut state = State {
+            pending: Some(receiver),
+            ..Default::default()
+        };
+        state.poll();
+        check_button(
+            &state,
+            "Open Store Updates",
+            "ms-windows-store://downloadsandupdates",
+        );
+        sender.send(Ok(Update::StoreUpdateAvailable)).unwrap();
+        state.poll();
+        assert!(state.pending.is_none());
+        for &language in Language::ALL {
+            language.activate();
+            check_button(
+                &state,
+                "View Seyir in Microsoft Store",
+                "ms-windows-store://pdp/?ProductId=9N817551Z1JQ",
+            );
+        }
+        Language::English.activate();
+    }
+
+    #[test]
+    fn store_keeps_general_updates_link_without_a_confirmed_update() {
+        for result in [
+            None,
+            Some(Ok(Update::Current)),
+            Some(Ok(Update::StoreInstallRequired)),
+            Some(Err("Offline".into())),
+        ] {
+            let state = State {
+                result,
+                ..Default::default()
+            };
+            check_button(
+                &state,
+                "Open Store Updates",
+                "ms-windows-store://downloadsandupdates",
+            );
         }
     }
 }

@@ -1042,18 +1042,32 @@ mod tests {
 
     fn type_resize_value(v: &mut Viewer, ctx: &egui::Context, field: &str, value: &str) {
         click_dialog(v, ctx, Viewer::export_options, field);
-        let _ = ctx.run(
-            egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(680., 420.),
-                )),
-                events: vec![egui::Event::Text(value.into())],
-                ..Default::default()
-            },
-            |ctx| v.export_options(ctx),
-        );
-        key(v, ctx, egui::Modifiers::NONE, egui::Key::Enter);
+        // Exercise the live preview between keystrokes, including incomplete
+        // decimals and values that momentarily fall outside the allowed range.
+        let enter = |pressed| egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for event in value
+            .chars()
+            .map(|c| egui::Event::Text(c.to_string()))
+            .chain([enter(true), enter(false)])
+        {
+            let _ = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(680., 420.),
+                    )),
+                    events: vec![event],
+                    ..Default::default()
+                },
+                |ctx| v.export_options(ctx),
+            );
+        }
     }
 
     #[test]
@@ -1138,7 +1152,9 @@ mod tests {
                         "Allow enlargement",
                     );
                     assert_eq!(viewer.export.as_ref().unwrap().size, Size::Original);
-                    type_resize_value(&mut viewer, &ctx, "100%", "180");
+                    type_resize_value(&mut viewer, &ctx, "100%", "65");
+                    assert!(has(&frame(&mut viewer), "78 × 156 px"));
+                    type_resize_value(&mut viewer, &ctx, "65%", "180");
                     assert_eq!(viewer.export.as_ref().unwrap().size, Size::Original);
                     click_dialog(
                         &mut viewer,

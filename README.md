@@ -2,9 +2,10 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
-## What’s new in Seyir 3.5.0 (build 62)
+## What’s new in Seyir 3.5.0 (build 63)
 
-- In **Edit Image → Resize Image…**, drag a slider or enter an exact percentage, pixel dimension or file size. Each slider stops at the original size by default. Turn on **Allow enlargement** for larger percentages or dimensions. File size marks adapt to each image. One live preview shows how the pixel dimensions and estimated file size change.
+- In **Edit Image → Resize Image…**, drag a slider or type an exact percentage, pixel dimension or file size. Dragging inside a number field selects text without changing the size. Each slider stops at the original size by default. Turn on **Allow enlargement** for larger percentages or dimensions. File size marks adapt to each image. One live preview shows how the pixel dimensions and estimated file size change.
+- On Windows, when **Settings → Updates** finds an update, **View Seyir in Microsoft Store** opens Seyir’s page directly in the Store app.
 - In **Browse**, use **Back**, **Forward**, **Up** or the clickable folder path. Open **Locations** to jump to a connected drive or turn on **Show Hidden Folders**.
 - Open **☰** or right-click a photo to find **Edit Image**, **Collage** and **Manage Images** in the same order. **Copy Image** stays one click away on the right-click menu. **Collage → Recent Projects** reopens saved projects.
 - **Quick Jump** lets you scan a folder without opening every picture. Hover over the filename and photo count, then drag along the preview bar. Release to open the photo. In full screen, move to the lower left to reveal the count. Quick Grid shows the current date as you scroll through date groups.
@@ -181,7 +182,7 @@ Open **Settings** from **More Tools**, or with **⌘+,** on macOS or **Ctrl+,** 
 
 After an update, the start screen shows **What’s new** once in your selected language. Opening a photo directly leaves the card for your next visit to the start screen. You can close it with × or revisit the highlights in **Settings → Updates**. Select **Choose from 23 languages** to go to the language picker.
 
-**Settings → Updates** shows the installed version and checks for newer releases. macOS checks GitHub Releases. Windows uses Microsoft Store update detection, which requires a Store-installed MSIX package.
+**Settings → Updates** shows the installed version and checks for newer releases. macOS checks GitHub Releases. Windows uses Microsoft Store update detection, which requires a Store-installed MSIX package. When an update is available, choose **View Seyir in Microsoft Store** to open Seyir’s page in the Store app. Otherwise, **Open Store Updates** takes you to the general updates page.
 
 The Microsoft Store edition has a **Rate Seyir** link in **Settings → Updates**. After one week a dismissible link also appears in Interface settings. It never opens a review window automatically.
 

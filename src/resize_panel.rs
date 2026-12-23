@@ -472,29 +472,16 @@ impl ResizePanel {
             self.megabytes = self.target_bytes >= MB;
         }
         ui.horizontal(|ui| {
-            let label = ui.label(format!("{} ≤", tr("Target size")));
+            ui.label(format!("{} ≤", tr("Target size")));
             let factor = if self.megabytes { f64::from(MB) } else { 1000. };
-            let mut value = f64::from(self.target_bytes) / factor;
-            let field = egui::DragValue::new(&mut value)
-                .range((f64::from(minimum) / factor)..=(f64::from(limit) / factor))
-                .custom_parser(|text| {
-                    text.trim()
-                        .replace(',', ".")
-                        .parse::<f64>()
-                        .ok()
-                        .filter(|v| v.is_finite())
-                })
-                .max_decimals(if self.megabytes { 6 } else { 3 })
-                .speed(if self.megabytes {
-                    0.01
-                } else {
-                    f64::from(minimum) / 1000.
-                });
+            let value = ui.style().number_formatter.format(
+                f64::from(self.target_bytes) / factor,
+                if self.megabytes { 2..=6 } else { 0..=3 },
+            );
             let width = ui.available_width() - 2. * (48. + ui.spacing().item_spacing.x);
-            if ui
-                .add_sized([width, 29.], field)
-                .labelled_by(label.id)
-                .changed()
+            if let Some(text) = number_entry(ui, "Target size", vec2(width, 29.), value, "", "")
+                && let Ok(value) = text.trim().replace(',', ".").parse::<f64>()
+                && value.is_finite()
                 && !moved
             {
                 self.target_bytes = ((value * factor).round() as u32).clamp(minimum, limit);
@@ -512,6 +499,50 @@ impl ResizePanel {
             }
         });
     }
+}
+
+// Keep partial input (e.g. "0,") only while typing. A drag selects text
+// instead of changing the value, and leaving the field restores its units.
+fn number_entry(
+    ui: &mut Ui,
+    label: &str,
+    size: Vec2,
+    number: String,
+    prefix: &str,
+    suffix: &str,
+) -> Option<String> {
+    let id = ui.make_persistent_id(label);
+    let focused = ui.memory(|m| m.has_focus(id));
+    let draft = ui.data_mut(|data| data.remove_temp::<String>(id));
+    let mut text = if focused {
+        draft.unwrap_or(number)
+    } else {
+        format!("{prefix}{number}{suffix}")
+    };
+    let mut field = egui::TextEdit::singleline(&mut text)
+        .id(id)
+        .font(egui::TextStyle::Button)
+        .horizontal_align(egui::Align::Center)
+        .vertical_align(egui::Align::Center)
+        .margin(egui::Margin::symmetric(4, 2))
+        .desired_width(size.x - 8.)
+        .min_size(size)
+        .show(ui);
+    ui.ctx()
+        .accesskit_node_builder(id, |node| node.set_label(tr(label)));
+    // A decimal is one value, even when a double-click lands on its separator.
+    if field.response.gained_focus() || field.response.double_clicked() {
+        field
+            .state
+            .cursor
+            .set_char_range(Some(egui::text::CCursorRange::select_all(&field.galley)));
+        field.state.store(ui.ctx(), id);
+    }
+    let edit = field.response.changed().then(|| text.clone());
+    if focused && field.response.has_focus() {
+        ui.data_mut(|data| data.insert_temp(id, text));
+    }
+    edit
 }
 
 /// Keep the largest useful 1–2–5 marks, leaving room for the exact endpoint.
@@ -623,17 +654,20 @@ fn percentage(ui: &mut Ui, size: &mut Size, current: (u32, u32), allow_enlargeme
             percent = 100;
             changed = true;
         }
-        let field = ui.add_sized(
-            [78., 29.],
-            egui::DragValue::new(&mut percent)
-                .range(1..=maximum)
-                .clamp_existing_to_range(false)
-                .prefix(if approximate && !changed { "≈ " } else { "" })
-                .suffix("%"),
-        );
-        changed |= field.changed();
-        ui.ctx()
-            .accesskit_node_builder(field.id, |node| node.set_label(tr("By Percentage")));
+        let prefix = if approximate && !changed { "≈ " } else { "" };
+        if let Some(text) = number_entry(
+            ui,
+            "By Percentage",
+            vec2(78., 29.),
+            percent.to_string(),
+            prefix,
+            "%",
+        ) && let Ok(n) = text.trim().parse::<u32>()
+            && !changed
+        {
+            percent = n.clamp(1, maximum);
+            changed = true;
+        }
         let rail = slider.rect.x_range().shrink(slider.rect.height() / 2.5);
         let y = slider.rect.bottom() + 1.;
         // Extend the slider's hit area over the ruler for touch and trackpads.
@@ -817,11 +851,11 @@ fn dimensions(ui: &mut Ui, size: &mut Size, current: (u32, u32), allow_enlargeme
             }
         };
     }
-    let (mut w, mut h) = output::scaled_dimensions(current, *size).unwrap_or(current);
+    let (w, h) = output::scaled_dimensions(current, *size).unwrap_or(current);
     ui.horizontal_top(|ui| {
         let width = (ui.available_width() - 40.) / 2.;
         for (idx, (label, value, original_side)) in
-            [("Width", &mut w, current.0), ("Height", &mut h, current.1)]
+            [("Width", w, current.0), ("Height", h, current.1)]
                 .into_iter()
                 .enumerate()
         {
@@ -832,32 +866,29 @@ fn dimensions(ui: &mut Ui, size: &mut Size, current: (u32, u32), allow_enlargeme
             }
             ui.vertical(|ui| {
                 ui.set_width(width);
-                let name = ui.label(RichText::new(tr(label)).size(11.5).weak());
+                ui.label(RichText::new(tr(label)).size(11.5).weak());
                 let limit = if allow_enlargement {
                     output::MAX_SIDE
                 } else {
                     original_side
                 };
-                if ui
-                    .add_sized(
-                        [width, 30.],
-                        egui::DragValue::new(value).range(1..=limit).suffix(" px"),
-                    )
-                    .labelled_by(name.id)
-                    .changed()
+                if let Some(text) =
+                    number_entry(ui, label, vec2(width, 30.), value.to_string(), "", " px")
+                    && let Ok(n) = text.trim().parse::<u32>()
                     && !moved
                 {
-                    *size = if *value == original_side {
+                    let value = n.clamp(1, limit);
+                    *size = if value == original_side {
                         Size::Original
                     } else if idx == 0 {
                         Size::Fit {
-                            width: *value,
+                            width: value,
                             height: output::MAX_SIDE,
                         }
                     } else {
                         Size::Fit {
                             width: output::MAX_SIDE,
-                            height: *value,
+                            height: value,
                         }
                     };
                 }
@@ -1030,9 +1061,10 @@ mod tests {
         }
     }
 
-    #[test]
-    fn resize_drag_updates_linked_pixels_and_file_units() {
-        use egui::{Event, PointerButton, Pos2, Shape};
+    fn resize_controls() -> (
+        ResizePanel,
+        impl Fn(&mut ResizePanel, Vec<egui::Event>) -> egui::FullOutput,
+    ) {
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
         let source = Arc::new(crate::decode::Decoded {
@@ -1045,8 +1077,8 @@ mod tests {
             original: source,
             angle: 0.,
         };
-        let mut panel = ResizePanel::new(&ctx, &image);
-        let frame = |panel: &mut ResizePanel, events| {
+        let panel = ResizePanel::new(&ctx, &image);
+        let frame = move |panel: &mut ResizePanel, events| {
             ctx.run(
                 egui::RawInput {
                     events,
@@ -1056,21 +1088,76 @@ mod tests {
                     egui::CentralPanel::default().show(ctx, |ui| {
                         ui.set_width(404.);
                         ui.spacing_mut().interact_size.y = 29.;
-                        if panel.mode == Mode::Dimensions {
-                            dimensions(ui, &mut panel.manual, (120, 240), true);
-                        } else {
-                            panel.file_target(ui, 5 * MB);
+                        match panel.mode {
+                            Mode::Percentage => {
+                                percentage(ui, &mut panel.manual, (120, 240), false)
+                            }
+                            Mode::Dimensions => dimensions(ui, &mut panel.manual, (120, 240), true),
+                            Mode::FileSize => panel.file_target(ui, 5 * MB),
                         }
                     });
                 },
             )
         };
-        let button = |pos, pressed| Event::PointerButton {
+        (panel, frame)
+    }
+
+    fn button(pos: egui::Pos2, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton {
             pos,
             pressed,
-            button: PointerButton::Primary,
+            button: egui::PointerButton::Primary,
             modifiers: egui::Modifiers::NONE,
-        };
+        }
+    }
+
+    #[test]
+    fn resize_numeric_fields_never_change_values_when_dragged() {
+        use egui::{Event, accesskit::Role};
+        let (mut panel, frame) = resize_controls();
+        panel.manual = Size::Percent(57);
+        for (mode, label, mb) in [
+            (Mode::Percentage, "By Percentage", false),
+            (Mode::Dimensions, "Width", false),
+            (Mode::Dimensions, "Height", false),
+            (Mode::FileSize, "Target size", true),
+            (Mode::FileSize, "Target size", false),
+        ] {
+            panel.mode = mode;
+            panel.megabytes = mb;
+            let out = frame(&mut panel, vec![]);
+            let nodes = out.platform_output.accesskit_update.unwrap().nodes;
+            let bounds = nodes
+                .iter()
+                .find(|(_, n)| n.role() == Role::TextInput && n.label() == Some(label))
+                .unwrap_or_else(|| panic!("Missing text input for {label}"))
+                .1
+                .bounds()
+                .unwrap();
+            let from = egui::pos2(
+                (bounds.x0 + bounds.x1) as f32 / 2.,
+                (bounds.y0 + bounds.y1) as f32 / 2.,
+            );
+            let to = from + vec2(-54., -32.);
+            for event in [
+                Event::PointerMoved(from),
+                button(from, true),
+                Event::PointerMoved(from + vec2(23., 0.)),
+                Event::PointerMoved(to),
+                button(to, false),
+            ] {
+                frame(&mut panel, vec![event]);
+                assert_eq!(panel.manual, Size::Percent(57), "{label}");
+                assert_eq!(panel.target_bytes, MB, "{label}");
+                assert_eq!(panel.megabytes, mb);
+            }
+        }
+    }
+
+    #[test]
+    fn resize_drag_updates_linked_pixels_and_file_units() {
+        use egui::{Event, Pos2, Shape};
+        let (mut panel, frame) = resize_controls();
         let point = |out: &egui::FullOutput, text: &str| -> Pos2 {
             out.shapes
                 .iter()

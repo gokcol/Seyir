@@ -1,6 +1,6 @@
 //! Query the Microsoft Store for updates to the current Store package.
 
-use super::{STORE_UPDATES_URL, Update};
+use super::{STORE_PRODUCT_ID, Update};
 use std::{
     thread,
     time::{Duration, Instant},
@@ -104,14 +104,12 @@ pub(crate) fn store_install() -> bool {
 }
 
 pub(crate) fn open_review() -> Result<(), String> {
-    open_uri("ms-windows-store://review/?ProductId=9N817551Z1JQ")
+    open_store_uri(&format!(
+        "ms-windows-store://review/?ProductId={STORE_PRODUCT_ID}"
+    ))
 }
 
-pub(super) fn open_store() -> Result<(), String> {
-    open_uri(STORE_UPDATES_URL)
-}
-
-fn open_uri(url: &str) -> Result<(), String> {
+pub(super) fn open_store_uri(url: &str) -> Result<(), String> {
     let uri = HSTRING::from(url);
     // SAFETY: This opens a fixed Store URI through its registered handler, with no command arguments.
     let result = unsafe {
