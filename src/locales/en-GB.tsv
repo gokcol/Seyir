@@ -770,3 +770,16 @@ Unpick Selected	Unpick Selected
 Compare Selected	Compare Selected
 Apply Filter…	Apply Filter…
 Keywords	Keywords
+Copy Selection	Copy Selection
+Lift Selection	Lift Selection
+Make Transparent	Make Transparent
+Color Pop	Colour Pop
+Clone Stamp	Clone Stamp
+Add adjustment	Add adjustment
+Enable adjustment	Enable adjustment
+Disable adjustment	Disable adjustment
+Set source	Set source
+Click a source, then paint inside the selection. Alt-click to resample.	Click a source, then paint inside the selection. Alt-click to resample.
+In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.
+Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.
+Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	Keep a flower in colour while the background turns grey. Try Spotlight to dim the background instead.

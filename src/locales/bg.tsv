@@ -770,3 +770,16 @@ Unpick Selected	Премахни избраните от подборката
 Compare Selected	Сравни избраните
 Apply Filter…	Прилагане на филтър…
 Keywords	Ключови думи
+Copy Selection	Копиране на селекцията
+Lift Selection	Отделяне на селекцията
+Make Transparent	Направи прозрачно
+Color Pop	Избирателен цвят
+Clone Stamp	Клониращ печат
+Add adjustment	Добавяне на корекция
+Enable adjustment	Включване на корекцията
+Disable adjustment	Изключване на корекцията
+Set source	Избор на източник
+Click a source, then paint inside the selection. Alt-click to resample.	Щракнете върху източник и рисувайте в селекцията. С Alt и щракване изберете нов източник.
+In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	В редактора на области комбинирайте ефекти в една селекция с +. Пренаредете ги или скрийте ефект за сравнение.
+Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Преместете копие на селекцията или я копирайте в клипборда. Направете първоначалната област прозрачна, за да я изчистите.
+Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	Запазете цвета на цвете на сив фон. Изпробвайте ефекта на прожектор, за да затъмните фона.

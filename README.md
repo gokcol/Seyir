@@ -2,6 +2,18 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
+## What’s new in Seyir 3.6.0 (build 72)
+
+Open **Edit Image → Edit Area** and draw a selection. The floating toolbar keeps its familiar layout.
+
+- Choose an effect under **Adjust**, then use **+** in its settings to add a different adjustment to the same selection. For example, brighten a face with **Light & Color**, then add **Sharpen**. Select a row to edit its settings. Use the eye to compare, the arrows to change the order, or the bin to remove an adjustment. Moving the selection moves all of its adjustments together.
+- **Select Area → Copy Selection** (⌘C or Ctrl+C) copies the visible pixels at full resolution, with transparency around the shape. **Lift Selection** creates a movable copy in the same place. Drag it away to reveal the original underneath.
+- **Adjust → Make Transparent** clears the selection. Set the opacity for partial transparency and feather the edges for a softer transition. Save as PNG to preserve transparency.
+- **Color Pop** keeps the selected subject in colour and turns its surroundings grey. **Spotlight** brightens it and dims the surroundings.
+- With **Clone Stamp**, click a source anywhere on the photo, then paint inside the selection. Option-click or Alt-click to sample a new source. Close the settings to move the selection again.
+
+**Undo** and **Redo** work while you edit. **Apply** groups the changes into one viewer undo step. Choose **Save Editable Version** to keep your individual adjustments and brush strokes for later.
+
 ## What’s new in Seyir 3.5.0 (build 71)
 
 - Use the shortcuts shown in **View** even when the image menu is open. **0** fits the image and **1** shows actual pixels in both windowed and full-screen views.
@@ -59,7 +71,7 @@ Seyir is a native image viewer for macOS and Windows. Open one image and use the
 - Drag the round rotation handle to turn the selection and its contents together. **Item only** keeps the frame fixed while turning the insert. For adjustments, rotation moves the mask and leaves the photo upright. Hold Shift to snap to 15° increments or double-click the handle to reset the angle.
 - With a mouse, trackpad or touchscreen, choose **Select Area → Draw** to trace a selection and release to close it. Choose **Insert → Draw** for a pen with color, brush size and stroke undo. Choose **Done** to turn the strokes into one movable, resizable insert.
 - Under **Insert**, paste an image, add styled text, search 3,944 emoji, paste SVG code, or place a text or logo watermark. Use the **Category** and **Skin tone** icons in the emoji picker to narrow the results without leaving the picker. Adjust opacity or crop a pasted picture independently. Choose **Crop Image** to trim the final composition.
-- Choose **Add Area** for each new effect. Use **Areas** to select, reorder, hide, duplicate, or remove entries. Drag corners to resize. Hold Alt or Option while moving to bypass snapping. Hold **Compare** to see the original. **Apply** combines all visible areas in one undo step. Individual areas remain editable until Apply.
+- Choose **Add Area** for a separate selection or **Add adjustment** to reuse the active one. Use **Areas** to select, reorder, hide, duplicate, or remove entries. Drag corners to resize. Hold Alt or Option while moving to bypass snapping. Hold **Compare** to see the original. **Apply** combines all visible areas in one undo step. Individual areas remain editable until Apply.
 - In **Edit Area**, use **Undo** and **Redo** beside the thumbnails or the usual shortcuts (Mac **⌘Z / ⇧⌘Z**, Windows **Ctrl+Z / Ctrl+Y**). Each drag, slider adjustment or brush stroke counts once. While drawing, undo individual points or strokes. After **Done**, undo the whole shape or drawing in one step. **Apply** keeps the batch together in the viewer’s history.
 - While **Edit Area** is open, **⌘V / Ctrl+V** fits a clipboard image into the selected area, preserving proportions and transparency. In text and SVG fields the same shortcut pastes text.
 - **File → Saved Edit** shows the commands that apply to the current photo. Save an edited copy, restore it later or delete the saved version without changing the original file.

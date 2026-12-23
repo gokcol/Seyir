@@ -770,3 +770,16 @@ Unpick Selected	Démarquer la sélection
 Compare Selected	Comparer la sélection
 Apply Filter…	Appliquer un filtre…
 Keywords	Mots-clés
+Copy Selection	Copier la sélection
+Lift Selection	Détacher la sélection
+Make Transparent	Rendre transparent
+Color Pop	Couleur sélective
+Clone Stamp	Tampon de duplication
+Add adjustment	Ajouter un réglage
+Enable adjustment	Activer le réglage
+Disable adjustment	Désactiver le réglage
+Set source	Choisir la source
+Click a source, then paint inside the selection. Alt-click to resample.	Cliquez sur la source puis peignez dans la sélection. Alt-clic pour changer de source.
+In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	Dans l’éditeur de zone, utilisez + pour cumuler les effets sur une sélection. Changez leur ordre ou masquez-en un pour comparer.
+Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Déplacez une copie de la sélection ou copiez-la dans le presse-papiers. Utilisez Rendre transparent pour effacer la zone d’origine.
+Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	Gardez une fleur en couleur sur un fond gris. Essayez l’effet de projecteur pour assombrir le fond.

@@ -6,8 +6,14 @@ use super::{
 use crate::crop::{CropAction, CropSelection};
 use std::{collections::VecDeque, sync::Arc};
 
+enum AreaTransfer {
+    Insert(image::RgbaImage),
+    Copy(image::RgbaImage),
+    Lift(image::RgbaImage, egui::Rect),
+}
+
 pub(super) struct CropSession {
-    import: Option<std::sync::mpsc::Receiver<Result<image::RgbaImage, String>>>,
+    import: Option<std::sync::mpsc::Receiver<Result<AreaTransfer, String>>>,
     pub(super) preview: Arc<Decoded>,
     texture: egui::TextureHandle,
     pub(super) selection: CropSelection,
@@ -28,6 +34,30 @@ impl CropSession {
     }
     pub(super) fn accepts_paste(&self) -> bool {
         self.import.is_none() && self.selection.accepts_paste()
+    }
+
+    pub(super) fn extract(&mut self, ctx: &egui::Context, lift: bool) {
+        if self.import.is_some() || !self.selection.can_extract() {
+            return;
+        }
+        let selection = self.selection.editable_copy();
+        let preview = self.preview.clone();
+        let (send, receive) = std::sync::mpsc::channel();
+        self.import = Some(receive);
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let result = selection
+                .extract_selection(&preview.pixels)
+                .map(|(pixels, rect)| {
+                    if lift {
+                        AreaTransfer::Lift(pixels, rect)
+                    } else {
+                        AreaTransfer::Copy(pixels)
+                    }
+                });
+            let _ = send.send(result);
+            ctx.request_repaint();
+        });
     }
 
     pub(super) fn snapshot(&self) -> Self {
@@ -248,7 +278,8 @@ impl Viewer {
         crop.import = Some(receive);
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let result = crate::decode::decode(&path).map(|decoded| decoded.pixels);
+            let result =
+                crate::decode::decode(&path).map(|decoded| AreaTransfer::Insert(decoded.pixels));
             let _ = send.send(result);
             ctx.request_repaint();
         });
@@ -330,13 +361,17 @@ impl Viewer {
         };
         let size = [crop.preview.pixels.width(), crop.preview.pixels.height()];
         let area = crop.selection.is_area_editor();
+        let received = crop.import.is_some();
         if let Some(rx) = &crop.import {
             use std::sync::mpsc::TryRecvError;
-            match rx.try_recv() {
+            let transfer = rx.try_recv();
+            if !matches!(transfer, Err(TryRecvError::Empty)) || confirming {
+                crop.import = None;
+            }
+            match transfer {
                 Err(TryRecvError::Empty) if !confirming => {
-                    egui::CentralPanel::default().show(ctx, |ui| {
-                        self.canvas.paint_still(ui, crop.texture.id(), size);
-                    });
+                    crop.selection
+                        .region_editor(ctx, crop.texture.id(), size, true);
                     let modal = egui::Modal::new("area-import".into()).show(ctx, |ui| {
                         ui.horizontal(|ui| {
                             ui.spinner();
@@ -351,13 +386,42 @@ impl Viewer {
                     }
                     return;
                 }
-                Ok(result) => crop.selection.paste(ctx, result),
+                Ok(Ok(AreaTransfer::Insert(pixels))) => crop.selection.paste(ctx, Ok(pixels)),
+                Ok(Ok(AreaTransfer::Lift(pixels, rect))) => crop.selection.lift(ctx, pixels, rect),
+                Ok(Ok(AreaTransfer::Copy(pixels))) => {
+                    let message = self.copy_to_clipboard(pixels).unwrap_or_else(|e| e);
+                    self.crop.as_mut().unwrap().selection.notify(ctx, message);
+                }
+                Ok(Err(error)) => crop.selection.notify(ctx, error),
                 Err(_) => {}
             }
-            crop.import = None;
         }
+        let crop = self.crop.as_mut().expect("active crop");
         let mut action = crop.selection.show(ctx, crop.texture.id(), size);
         crop.selection.pick_color(ctx, &crop.preview.pixels);
+        if !confirming
+            && !received
+            && !self.copying
+            && self.picker.is_none()
+            && crop.selection.can_extract()
+        {
+            let copy = action.is_none()
+                && !super::native_menu::text_focused(ctx)
+                && !egui::Popup::is_any_open(ctx)
+                && ctx.input_mut(|i| {
+                    i.consume_key(egui::Modifiers::COMMAND, egui::Key::C)
+                        || i.events.contains(&egui::Event::Copy)
+                });
+            if copy
+                || matches!(
+                    action,
+                    Some(CropAction::CopySelection | CropAction::LiftSelection)
+                )
+            {
+                crop.extract(ctx, action == Some(CropAction::LiftSelection));
+                return;
+            }
+        }
         if !confirming && action == Some(CropAction::InsertFile) {
             self.pick(super::PickKind::InsertFile);
             return;
@@ -1524,6 +1588,59 @@ mod tests {
         viewer.step_edit_history(true);
         assert_eq!(viewer.picture.as_ref().unwrap().0.pixels, resized.pixels);
         assert_eq!(image::open(path).unwrap().to_rgba8(), pixels);
+    }
+
+    #[test]
+    fn copy_shortcut_in_area_sends_only_selected_pixels_to_the_clipboard_worker() {
+        use crate::chrome::EditAction;
+        use image::{Rgba, RgbaImage};
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let source = Arc::new(Decoded {
+            pixels: RgbaImage::from_fn(100, 50, |x, y| Rgba([x as u8, y as u8, 16, 255])),
+            format: "PNG".into(),
+        });
+        v.picture = Some((
+            source.clone(),
+            super::super::load_texture(&ctx, "base", &source.pixels),
+        ));
+        v.apply_image_edit(&ctx, EditAction::EditArea);
+        for event in [
+            egui::Event::Copy,
+            egui::Event::Key {
+                key: egui::Key::C,
+                physical_key: None,
+                modifiers: egui::Modifiers::COMMAND,
+                pressed: true,
+                repeat: false,
+            },
+        ] {
+            let _ = ctx.run(
+                egui::RawInput {
+                    events: vec![event],
+                    ..Default::default()
+                },
+                |ctx| v.show_crop(ctx),
+            );
+            let session = v.crop.as_mut().unwrap();
+            // Inspect the handoff without overwriting the user's system clipboard.
+            let result = session
+                .import
+                .take()
+                .unwrap()
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap()
+                .unwrap();
+            let AreaTransfer::Copy(pixels) = result else {
+                panic!("Expected selection copy")
+            };
+            assert_eq!(pixels.dimensions(), (40, 20));
+            assert_eq!(pixels[(0, 0)], source.pixels[(30, 15)]);
+            assert!(!session.selection.can_step_area(false));
+        }
     }
 
     #[test]

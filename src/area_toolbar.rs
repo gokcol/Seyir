@@ -12,6 +12,7 @@ enum Panel {
     Closed,
     Shape,
     Adjust,
+    Add,
     Insert,
     Settings,
 }
@@ -22,9 +23,17 @@ struct Tint {
     texture: egui::TextureHandle,
 }
 
+struct Composition {
+    areas: Vec<Area>,
+    texture: egui::TextureHandle,
+    alpha: bool,
+}
+
 #[derive(Default)]
 pub(super) struct Toolbar {
     tint: Option<Tint>,
+    composition: Option<Composition>,
+    checker: Option<egui::TextureHandle>,
     show_tint: Option<bool>,
     hover: Option<(usize, Mode, f64)>,
     preview: Option<Vec<Area>>,
@@ -34,6 +43,14 @@ pub(super) struct Toolbar {
 }
 
 impl Toolbar {
+    pub(super) fn settings_open(&self) -> bool {
+        self.panel == Panel::Settings
+    }
+
+    pub(super) fn composed_texture(&self) -> Option<egui::TextureId> {
+        self.composition.as_ref().map(|c| c.texture.id())
+    }
+
     pub(super) fn clear_preview(&mut self) {
         self.hover = None;
         self.preview = None;
@@ -346,9 +363,12 @@ impl CropSelection {
     ) -> Option<CropAction> {
         let panel = self.toolbar.panel;
         let area = &mut self.areas[self.active];
+        let original_rect = area.rect;
+        let mut preserved = None;
         let (icon, label) = match panel {
             Panel::Closed => return None,
             Panel::Adjust => (Glyph::Filter, "Adjust"),
+            Panel::Add => (Glyph::Plus, "Add adjustment"),
             Panel::Insert => (Glyph::Plus, "Insert"),
             Panel::Shape => (shape_icon(&area.effect.shape), "Select Area"),
             Panel::Settings => area.effect.mode().tool(),
@@ -408,6 +428,18 @@ impl CropSelection {
                                     {
                                         area.effect.reset_tool(ctx);
                                     }
+                                    if panel == Panel::Settings
+                                        && area.effect.can_add_step()
+                                        && ui
+                                            .add(
+                                                ActionButton::new(Glyph::Plus, "Add adjustment")
+                                                    .compact(true)
+                                                    .active(true),
+                                            )
+                                            .clicked()
+                                    {
+                                        action = Some(CropAction::AddAdjustment);
+                                    }
                                 },
                             );
                         });
@@ -421,13 +453,15 @@ impl CropSelection {
                             .show(ui, |ui| {
                                 ui.push_id(key, |ui| match panel {
                                     Panel::Closed => {}
-                                    Panel::Adjust | Panel::Insert => {
-                                        (settings, action, hover) = area.effect.tool_menu(
-                                            ui,
-                                            panel == Panel::Insert,
-                                            &mut area.rect,
-                                            canvas,
-                                        );
+                                    Panel::Adjust | Panel::Add | Panel::Insert => {
+                                        (settings, action, hover, preserved) =
+                                            area.effect.tool_menu(
+                                                ui,
+                                                panel == Panel::Insert,
+                                                panel == Panel::Add,
+                                                &mut area.rect,
+                                                canvas,
+                                            );
                                     }
                                     Panel::Shape => {
                                         let selected = shape_controls(ui, area);
@@ -440,6 +474,34 @@ impl CropSelection {
                                                 if ui.add(ActionButton::new(icon, label)).clicked()
                                                 {
                                                     area_selection::refine(area, size, step);
+                                                }
+                                            }
+                                        });
+                                        ui.separator();
+                                        ui.columns(2, |cols| {
+                                            for (col, (icon, name, command)) in
+                                                cols.iter_mut().zip([
+                                                    (
+                                                        Glyph::Copy,
+                                                        "Copy Selection",
+                                                        CropAction::CopySelection,
+                                                    ),
+                                                    (
+                                                        Glyph::Paste,
+                                                        "Lift Selection",
+                                                        CropAction::LiftSelection,
+                                                    ),
+                                                ])
+                                            {
+                                                if col
+                                                    .add_enabled(
+                                                        !area.effect.shape.empty(),
+                                                        ActionButton::row(icon, tr(name)),
+                                                    )
+                                                    .clicked()
+                                                {
+                                                    action = Some(command);
+                                                    close = true;
                                                 }
                                             }
                                         });
@@ -459,12 +521,10 @@ impl CropSelection {
                                         }
                                     }
                                     Panel::Settings => {
-                                        action = area.effect.controls(
-                                            ui,
-                                            &mut area.rect,
-                                            canvas,
-                                            opening,
-                                        );
+                                        action = area
+                                            .effect
+                                            .controls(ui, &mut area.rect, canvas, opening)
+                                            .or(action);
                                     }
                                 })
                             });
@@ -473,8 +533,17 @@ impl CropSelection {
         if close {
             area.effect.stop_picking();
             self.toolbar.close_panel();
+        } else if action == Some(CropAction::AddAdjustment) {
+            self.toolbar.panel = Panel::Add;
+            action = None;
+        } else if panel == Panel::Settings && area.effect.mode() == Mode::Select {
+            self.toolbar.panel = Panel::Adjust;
         } else if settings {
             self.toolbar.panel = Panel::Settings;
+            self.toolbar.focus_tool = true;
+        }
+        if let Some(effect) = preserved {
+            self.keep_adjustments(effect, original_rect);
             self.toolbar.focus_tool = true;
         }
         if let Some(tool) = selection_tool {
@@ -500,7 +569,11 @@ impl CropSelection {
                 ctx.request_repaint_after(std::time::Duration::from_millis(220));
             } else if self.toolbar.preview.is_none() {
                 let mut preview = self.areas.clone();
-                preview[self.active].effect.quick_tool(ctx, mode);
+                if self.toolbar.panel == Panel::Add {
+                    preview[self.active].effect.add_step(ctx, mode);
+                } else {
+                    preview[self.active].effect.quick_tool(ctx, mode);
+                }
                 self.toolbar.preview = Some(preview);
             }
         } else {
@@ -539,10 +612,15 @@ impl CropSelection {
         if let Some(preview) = &mut self.toolbar.preview {
             std::mem::swap(preview, &mut self.areas);
         }
-        self.prepare_areas(ui.ctx(), size);
-        for area in self.areas.iter().filter(|a| a.visible) {
-            area.effect
-                .paint(ui.painter(), image, from_image(image, area.fitted(size)));
+        if self.composite() {
+            self.paint_composition(ui, image);
+        } else {
+            self.toolbar.composition = None;
+            self.prepare_areas(ui.ctx(), size);
+            for area in self.areas.iter().filter(|a| a.visible && a.effect.active()) {
+                area.effect
+                    .paint(ui.painter(), image, from_image(image, area.fitted(size)));
+            }
         }
         if let Some(preview) = &mut self.toolbar.preview {
             std::mem::swap(preview, &mut self.areas);
@@ -553,6 +631,68 @@ impl CropSelection {
         if let Some(area) = saved {
             self.areas[self.active] = area;
         }
+    }
+
+    // A transparent pixel must reveal the canvas, never a second copy of
+    // the original photo. Reuse the preview while only the pointer moves.
+    fn paint_composition(&mut self, ui: &egui::Ui, image: Rect) {
+        let current = self.toolbar.composition.as_ref().is_some_and(|c| {
+            c.areas.len() == self.areas.len()
+                && c.areas.iter().zip(&self.areas).all(|(a, b)| {
+                    a.visible == b.visible
+                        && (!a.visible || (a.rect == b.rect && a.effect.same_edit(&b.effect)))
+                })
+        });
+        if !current {
+            let source = self.areas[0].effect.sample_image();
+            let rendered = self.render_areas(source.clone(), true);
+            let alpha = rendered.pixels().any(|p| p[3] != 255);
+            let pixels = egui::ColorImage::from_rgba_unmultiplied(
+                [rendered.width() as usize, rendered.height() as usize],
+                rendered.as_raw(),
+            );
+            let texture =
+                ui.ctx()
+                    .load_texture("area composition", pixels, egui::TextureOptions::LINEAR);
+            self.toolbar.composition = Some(Composition {
+                areas: self.areas.clone(),
+                texture,
+                alpha,
+            });
+            ui.ctx().request_repaint();
+        }
+        let c = self.toolbar.composition.as_ref().unwrap();
+        if c.alpha {
+            ui.painter().rect_filled(image, 0, theme::canvas(ui.ctx()));
+            let tile = self.toolbar.checker.get_or_insert_with(|| {
+                let mark = Color32::from_white_alpha(36);
+                let clear = Color32::TRANSPARENT;
+                ui.ctx().load_texture(
+                    "alpha grid",
+                    egui::ColorImage::new([2, 2], vec![mark, clear, clear, mark]),
+                    egui::TextureOptions {
+                        wrap_mode: egui::TextureWrapMode::Repeat,
+                        ..egui::TextureOptions::NEAREST
+                    },
+                )
+            });
+            ui.painter().image(
+                tile.id(),
+                image,
+                Rect::from_min_size(Pos2::ZERO, image.size() / 16.),
+                if ui.visuals().dark_mode {
+                    Color32::WHITE
+                } else {
+                    Color32::BLACK
+                },
+            );
+        }
+        ui.painter().image(
+            c.texture.id(),
+            image,
+            Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+            Color32::WHITE,
+        );
     }
 
     fn selection_tint(&mut self, ui: &egui::Ui, image: Rect, size: [u32; 2]) {

@@ -770,3 +770,16 @@ Unpick Selected	取消标记所选图片
 Compare Selected	比较所选图片
 Apply Filter…	应用滤镜…
 Keywords	关键词
+Copy Selection	复制选区
+Lift Selection	提取选区
+Make Transparent	设为透明
+Color Pop	保留局部色彩
+Clone Stamp	仿制图章
+Add adjustment	添加调整
+Enable adjustment	启用调整
+Disable adjustment	停用调整
+Set source	设置源点
+Click a source, then paint inside the selection. Alt-click to resample.	点击取样点，然后在选区内涂抹。按住 Alt 键点击可重新取样。
+In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	在“编辑区域”中，点击 + 即可在同一选区内叠加多种效果。调整顺序或隐藏某个效果来比较。
+Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	移动选区副本或将其复制到剪贴板。使用“设为透明”可清除原区域。
+Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	保留花朵的色彩，让背景变成灰色。也可以试试聚光灯效果，让背景变暗。

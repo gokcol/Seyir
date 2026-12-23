@@ -770,3 +770,16 @@ Unpick Selected	Fjern merking av valgte bilder
 Compare Selected	Sammenlign valgte bilder
 Apply Filter…	Bruk filter…
 Keywords	Nøkkelord
+Copy Selection	Kopier markering
+Lift Selection	Løft markering
+Make Transparent	Gjør gjennomsiktig
+Color Pop	Selektiv farge
+Clone Stamp	Klonestempel
+Add adjustment	Legg til justering
+Enable adjustment	Aktiver justering
+Disable adjustment	Deaktiver justering
+Set source	Velg kilde
+Click a source, then paint inside the selection. Alt-click to resample.	Klikk på en kilde og mal i markeringen. Alt-klikk for å bytte kilde.
+In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	Bruk + i Rediger område for å kombinere effekter på én markering. Endre rekkefølgen eller skjul en effekt for å sammenligne.
+Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Flytt en kopi av markeringen eller kopier til utklippstavlen. Bruk Gjør gjennomsiktig for å fjerne det opprinnelige området.
+Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	Behold fargen på en blomst mot en grå bakgrunn. Prøv spotlyseffekten for å gjøre bakgrunnen mørkere.

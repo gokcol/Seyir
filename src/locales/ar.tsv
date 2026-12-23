@@ -770,3 +770,16 @@ Unpick Selected	إزالة المحدد من المختارات
 Compare Selected	مقارنة الصورتين المحددتين
 Apply Filter…	تطبيق فلتر…
 Keywords	الكلمات المفتاحية
+Copy Selection	نسخ التحديد
+Lift Selection	فصل التحديد
+Make Transparent	جعل التحديد شفافًا
+Color Pop	إبراز اللون
+Clone Stamp	ختم النسخ
+Add adjustment	إضافة تعديل
+Enable adjustment	تفعيل التعديل
+Disable adjustment	تعطيل التعديل
+Set source	تحديد المصدر
+Click a source, then paint inside the selection. Alt-click to resample.	انقر على المصدر ثم ارسم داخل التحديد. اضغط على Alt مع النقر لاختيار عينة جديدة.
+In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	في تحرير المنطقة، استخدم + لدمج تأثيرات متعددة في تحديد واحد. غيّر ترتيبها أو أخفِ أحدها للمقارنة.
+Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	حرّك نسخة من التحديد أو انسخها إلى الحافظة. اجعل المنطقة الأصلية شفافة لمسحها.
+Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	احتفظ بلون الزهرة مع تحويل الخلفية إلى الرمادي. جرّب تأثير الإضاءة المركزة لتعتيم الخلفية.

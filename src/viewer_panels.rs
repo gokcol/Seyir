@@ -34,6 +34,8 @@ pub(crate) enum Glyph {
     Pause,
     Light,
     Blur,
+    Stamp,
+    Transparency,
     TurnRight,
     Plus,
     Smile,
@@ -81,6 +83,36 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
         painter.line(points.iter().map(|&(x, y)| pos(x, y)).collect(), stroke);
     };
     match kind {
+        Glyph::Stamp => {
+            painter.circle_stroke(pos(0., -4.5), 3.2 * scale, stroke);
+            line(&[
+                (-2., -2.),
+                (-2., 1.),
+                (-7., 2.),
+                (-7., 5.),
+                (7., 5.),
+                (7., 2.),
+                (2., 1.),
+                (2., -2.),
+            ]);
+            line(&[(-7., 8.), (7., 8.)]);
+        }
+        Glyph::Transparency => {
+            for j in 0..4 {
+                for i in 0..4 {
+                    let p = pos(-8. + i as f32 * 4., -8. + j as f32 * 4.);
+                    painter.rect_filled(
+                        Rect::from_min_size(p, Vec2::splat(scale * 4.)),
+                        0,
+                        if (i + j) % 2 == 0 {
+                            ink
+                        } else {
+                            ink.gamma_multiply(0.22)
+                        },
+                    );
+                }
+            }
+        }
         Glyph::Drive => {
             line(&[(-8., 2.), (-5.5, -6.), (5.5, -6.), (8., 2.)]);
             painter.rect_stroke(

@@ -228,7 +228,7 @@ impl CropSelection {
             self.ink = None;
         } else if accept && let Some((rect, pixels)) = self.ink.as_ref().unwrap().rasterize(size) {
             self.ink = None;
-            if self.areas[self.active].effect.active() {
+            if self.areas[self.active].effect.active() || self.areas[self.active].effect.stacked() {
                 self.add_area(false);
             }
             let area = &mut self.areas[self.active];
@@ -327,6 +327,112 @@ mod tests {
             }
             self.frame(primary_touch(TouchPhase::End, *points.last().unwrap()));
         }
+    }
+
+    #[test]
+    fn adjustment_panel_combines_edits_reuses_preview_and_supports_undo() {
+        for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
+            let mut ed = Editor::new();
+            theme::set_appearance(&ed.ctx, theme);
+            theme::apply(&ed.ctx, crate::layout::Layout::StudioDesk);
+            ed.frame(vec![]);
+            let original = ed.crop.areas[0].effect.clone();
+            ed.tap("Add adjustment");
+            assert!(ed.label("Solid Fill").is_none());
+            ed.tap("Color Pop");
+            ed.frame(vec![]);
+            assert_eq!(ed.crop.areas.len(), 1);
+            assert!(ed.crop.areas[0].effect.mode() == Mode::Pop);
+            let texture = ed.crop.toolbar.composed_texture().unwrap();
+            ed.frame(vec![]);
+            assert_eq!(ed.crop.toolbar.composed_texture(), Some(texture));
+            assert!(ed.label("Disable adjustment · Solid Fill").is_some());
+            ed.tap("Undo");
+            assert!(ed.crop.areas[0].effect.same_edit(&original));
+            ed.tap("Redo");
+            assert!(ed.crop.areas[0].effect.mode() == Mode::Pop);
+            ed.tap("Select Area");
+            assert!(ed.label("Copy Selection").is_some());
+            assert!(ed.label("Lift Selection").is_some());
+        }
+    }
+
+    #[test]
+    fn adjustment_list_can_hide_reorder_remove_and_undo_a_step() {
+        let mut ed = Editor::new();
+        ed.tap("Add adjustment");
+        ed.tap("Black & White");
+        let base = RgbaImage::from_pixel(400, 300, Rgba([201, 34, 102, 255]));
+        let center = |ed: &Editor| ed.crop.apply_areas(base.clone())[(200, 150)];
+        let grey = center(&ed);
+        assert_eq!(grey[0], grey[1]);
+        ed.tap("Disable adjustment · Solid Fill");
+        assert_ne!(center(&ed), grey);
+        ed.tap("Enable adjustment · Solid Fill");
+        assert_eq!(center(&ed), grey);
+        ed.tap("Move down · Solid Fill");
+        let filled = center(&ed);
+        assert_ne!(filled[0], filled[1]);
+        ed.tap("Remove · Black & White");
+        assert!(!ed.crop.areas[0].effect.stacked());
+        ed.tap("Undo");
+        assert!(ed.crop.areas[0].effect.stacked());
+        assert_eq!(center(&ed), filled);
+        ed.tap("Undo");
+        assert_eq!(center(&ed), grey);
+    }
+
+    #[test]
+    fn switching_from_combined_adjustments_to_an_insert_or_healing_keeps_the_stack() {
+        for tool in ["Add Text", "Healing Brush", "Paste Image"] {
+            let mut ed = Editor::new();
+            ed.tap("Add adjustment");
+            ed.tap("Color Pop");
+            let original = ed.crop.areas[0].clone();
+            assert!(original.effect.stacked());
+            if tool == "Paste Image" {
+                ed.crop.paste(&ed.ctx, Err("Cancelled".into()));
+                assert_eq!(ed.crop.areas.len(), 1);
+                ed.crop.paste(
+                    &ed.ctx,
+                    Ok(RgbaImage::from_pixel(16, 16, Rgba([15, 50, 23, 255]))),
+                );
+            } else {
+                ed.tap(if tool == "Healing Brush" {
+                    "Adjust"
+                } else {
+                    "Insert"
+                });
+                ed.tap(tool);
+            }
+            assert_eq!(ed.crop.active, 1, "{tool}");
+            assert_eq!(ed.crop.areas.len(), 2);
+            assert!(ed.crop.areas[0].effect.same_edit(&original.effect));
+            assert_eq!(ed.crop.areas[0].rect, original.rect);
+            ed.crop.step_area(&ed.ctx, false);
+            assert_eq!(ed.crop.areas.len(), 1);
+            assert!(ed.crop.areas[0].effect.same_edit(&original.effect));
+        }
+    }
+
+    #[test]
+    fn clone_stamp_touch_sample_and_drag_are_separate_undo_steps() {
+        let mut ed = Editor::new();
+        ed.tap("Adjust");
+        ed.tap("Clone Stamp");
+        assert!(ed.crop.areas[0].effect.stamping());
+        let photo = ed.photo();
+        let center = photo.center();
+        ed.trace(&[photo.left_top() + vec2(36., 36.)]);
+        assert!(ed.crop.areas[0].effect.stamp_source().is_some());
+        assert!(!ed.crop.areas[0].effect.active());
+        ed.trace(&[center, center + vec2(25., 0.), center + vec2(42., 4.)]);
+        assert!(ed.crop.areas[0].effect.active());
+        ed.tap("Undo stroke");
+        assert!(!ed.crop.areas[0].effect.active());
+        assert!(ed.crop.areas[0].effect.stamp_source().is_some());
+        ed.tap("Redo");
+        assert!(ed.crop.areas[0].effect.active());
     }
 
     #[test]

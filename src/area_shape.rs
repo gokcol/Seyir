@@ -32,6 +32,11 @@ impl Placement {
         }
     }
 
+    pub(super) fn project(&self, point: Vec2) -> Vec2 {
+        let local = (point - Vec2::splat(0.5)) * self.size;
+        self.center + self.axes * local.x - self.axes.rot90() * local.y
+    }
+
     pub(super) fn local(&self, col: u32, row: u32) -> Vec2 {
         let d = vec2(col as f32 + 0.5, row as f32 + 0.5) - self.center;
         vec2(d.dot(self.axes), -d.dot(self.axes.rot90()))

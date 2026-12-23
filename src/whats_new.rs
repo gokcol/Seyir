@@ -19,24 +19,24 @@ const WELCOME_WIDTH: f32 = 536.;
 // Keep the heading identical to the command, then show how it helps on a real photo.
 const HIGHLIGHTS: [(Glyph, &str, &str); 4] = [
     (
-        Glyph::Next,
-        "Quick Jump",
-        "Hover over the photo count. Drag through previews and release to open a photo.",
+        Glyph::Plus,
+        "Add adjustment",
+        "In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.",
     ),
     (
-        Glyph::Enhance,
-        "Magic Wand",
-        "In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.",
+        Glyph::Copy,
+        "Lift Selection",
+        "Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.",
     ),
     (
-        Glyph::Save,
-        "Save Editable Version",
-        "After applying areas, save an editable version in Edit Image → Saved Edit. Restore it later to move text or change a blur.",
+        Glyph::Color,
+        "Color Pop",
+        "Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.",
     ),
     (
-        Glyph::Eye,
-        "Export Preview",
-        "In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.",
+        Glyph::Stamp,
+        "Clone Stamp",
+        "Click a source, then paint inside the selection. Alt-click to resample.",
     ),
 ];
 

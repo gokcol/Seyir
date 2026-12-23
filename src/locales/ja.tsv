@@ -770,3 +770,16 @@ Unpick Selected	選択した画像を選別から削除
 Compare Selected	選択した画像を比較
 Apply Filter…	フィルターを適用…
 Keywords	キーワード
+Copy Selection	選択範囲をコピー
+Lift Selection	選択範囲を切り出す
+Make Transparent	透明にする
+Color Pop	パートカラー
+Clone Stamp	コピースタンプ
+Add adjustment	調整を追加
+Enable adjustment	調整を有効にする
+Disable adjustment	調整を無効にする
+Set source	コピー元を指定
+Click a source, then paint inside the selection. Alt-click to resample.	コピー元をクリックし、選択範囲内をなぞります。Alt キーを押しながらクリックすると再指定できます。
+In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	領域編集で + を押すと、同じ選択範囲に複数の効果を重ねられます。順序を変えたり、効果を非表示にしたりして比較できます。
+Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	選択範囲のコピーを移動したり、クリップボードにコピーしたりできます。元の部分を消すには「透明にする」を使います。
+Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	花の色を残して背景をグレーにします。背景を暗くするにはスポットライトをお試しください。

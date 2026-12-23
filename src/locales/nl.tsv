@@ -770,3 +770,16 @@ Unpick Selected	Markering van selectie verwijderen
 Compare Selected	Selectie vergelijken
 Apply Filter…	Filter toepassen…
 Keywords	Trefwoorden
+Copy Selection	Selectie kopiëren
+Lift Selection	Selectie losmaken
+Make Transparent	Transparant maken
+Color Pop	Selectieve kleur
+Clone Stamp	Kloonstempel
+Add adjustment	Aanpassing toevoegen
+Enable adjustment	Aanpassing inschakelen
+Disable adjustment	Aanpassing uitschakelen
+Set source	Bron kiezen
+Click a source, then paint inside the selection. Alt-click to resample.	Klik op een bron en schilder in de selectie. Alt-klik om de bron te wijzigen.
+In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	Combineer met + meerdere effecten op één selectie in Gebied bewerken. Wijzig de volgorde of verberg een effect om te vergelijken.
+Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Verplaats een kopie van de selectie of kopieer deze naar het klembord. Met Transparant maken wis je het oorspronkelijke gebied.
+Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	Houd een bloem in kleur tegen een grijze achtergrond. Probeer het spoteffect om de achtergrond donkerder te maken.

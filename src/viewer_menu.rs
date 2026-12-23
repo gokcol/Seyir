@@ -83,6 +83,7 @@ impl Command {
         }
         v.native_commands_available()
             || (matches!(self, Self::PasteImage) && v.can_paste_into_area())
+            || (matches!(self, Self::Copy) && v.region_editor_open() && v.preview_exit.is_none())
             || (matches!(self, Self::Undo | Self::Redo) && v.region_editor_open())
     }
 
@@ -131,6 +132,7 @@ impl Command {
             Self::Manage(action) => action.label(),
             Self::Undo => "Undo",
             Self::Redo => "Redo",
+            Self::Copy if viewer.region_editor_open() => "Copy Selection",
             Self::Copy => "Copy Image",
             Self::CopySharing => "Copy for Sharing",
             Self::CopyResized => "Copy Resized…",
@@ -248,6 +250,12 @@ impl Command {
             }
             Self::Undo => !editing_text && v.can_transform_image() && v.edit_history.can_undo(),
             Self::Redo => !editing_text && v.can_transform_image() && v.edit_history.can_redo(),
+            Self::Copy if v.region_editor_open() => {
+                !editing_text
+                    && !v.copying
+                    && v.area_history_available(ctx)
+                    && v.crop.as_ref().is_some_and(|c| c.selection.can_extract())
+            }
             Self::Copy | Self::CopyResized | Self::CopySharing => {
                 !editing_text && picture && !v.copying
             }
@@ -305,6 +313,11 @@ impl Command {
             Self::Manage(action) => v.manage_file(ctx, action),
             Self::Undo => v.apply_image_edit(ctx, EditAction::Undo),
             Self::Redo => v.apply_image_edit(ctx, EditAction::Redo),
+            Self::Copy if v.region_editor_open() => {
+                if let Some(crop) = v.crop.as_mut() {
+                    crop.extract(ctx, false);
+                }
+            }
             Self::Copy => v.copy(ctx, false),
             Self::CopySharing => v.copy_for_sharing(ctx),
             Self::CopyResized => v.open_export(ExportKind::Copy),
@@ -896,6 +909,9 @@ mod tests {
             texture,
         ));
         Command::EditArea.run(&mut v, &ctx);
+        assert_eq!(Command::Copy.label(&v, &ctx), "Copy Selection");
+        assert!(Command::Copy.available(&v) && Command::Copy.enabled(&v, &ctx, false));
+        assert!(!Command::Copy.enabled(&v, &ctx, true));
         assert_eq!(Command::PasteImage.label(&v, &ctx), "Paste Image");
         assert!(Command::PasteImage.available(&v) && Command::PasteImage.enabled(&v, &ctx, false));
         assert!(!Command::PasteImage.enabled(&v, &ctx, true));

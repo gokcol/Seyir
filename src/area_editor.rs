@@ -356,7 +356,16 @@ impl CropSelection {
                                 preview.min - target.min.to_vec2() * image_size,
                                 image_size,
                             );
-                            if area.effect.active() {
+                            if area.effect.composite() && area.visible && area.effect.active() {
+                                if let Some(id) = self.toolbar.composed_texture() {
+                                    ui.painter().with_clip_rect(preview).image(
+                                        id,
+                                        image,
+                                        Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+                                        Color32::WHITE,
+                                    );
+                                }
+                            } else if area.effect.active() {
                                 area.effect.paint(
                                     &ui.painter().with_clip_rect(thumb),
                                     image,

@@ -770,3 +770,16 @@ Unpick Selected	Bỏ đánh dấu ảnh đã chọn
 Compare Selected	So sánh ảnh đã chọn
 Apply Filter…	Áp dụng bộ lọc…
 Keywords	Từ khóa
+Copy Selection	Sao chép vùng chọn
+Lift Selection	Tách vùng chọn
+Make Transparent	Làm trong suốt
+Color Pop	Màu chọn lọc
+Clone Stamp	Dấu sao chép
+Add adjustment	Thêm điều chỉnh
+Enable adjustment	Bật điều chỉnh
+Disable adjustment	Tắt điều chỉnh
+Set source	Chọn nguồn
+Click a source, then paint inside the selection. Alt-click to resample.	Bấm vào nguồn rồi tô trong vùng chọn. Giữ Alt và bấm để lấy mẫu mới.
+In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	Trong phần chỉnh sửa vùng, dùng + để kết hợp nhiều hiệu ứng trên một vùng chọn. Đổi thứ tự hoặc ẩn một hiệu ứng để so sánh.
+Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Di chuyển bản sao vùng chọn hoặc sao chép vào bảng tạm. Dùng Làm trong suốt để xóa vùng gốc.
+Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	Giữ màu của bông hoa trên nền xám. Thử hiệu ứng đèn rọi để làm tối nền.
