@@ -72,6 +72,27 @@ struct Plan {
 }
 
 impl Plan {
+    // The preview and the exported copy must have identical adjustments,
+    // watermark placement and scaling, in that order.
+    fn render<'a>(
+        &self,
+        source: &'a image::RgbaImage,
+    ) -> (std::borrow::Cow<'a, image::RgbaImage>, Size) {
+        let size = if self.edge == 0 {
+            Size::Original
+        } else {
+            Sharing::preset(self.edge, source.dimensions())
+        };
+        let mut pixels = if self.look == Adjustments::default() {
+            std::borrow::Cow::Borrowed(source)
+        } else {
+            std::borrow::Cow::Owned(self.look.render(source))
+        };
+        if let Some(stamp) = &self.stamp {
+            stamp.apply(pixels.to_mut());
+        }
+        (pixels, size)
+    }
     fn single(
         &self,
         path: &Path,
@@ -93,25 +114,9 @@ impl Plan {
         }
         let target = folder.join(name);
         let image = decode::decode(path)?;
-        let size = if self.edge == 0 {
-            Size::Original
-        } else {
-            Sharing::preset(self.edge, image.pixels.dimensions())
-        };
-        let adjusted =
-            (self.look != Adjustments::default()).then(|| self.look.render(&image.pixels));
-        let mut adjusted = adjusted;
-        if let Some(stamp) = &self.stamp {
-            stamp.apply(adjusted.get_or_insert_with(|| image.pixels.clone()));
-        }
-        self.sharing.export(
-            &target,
-            adjusted.as_ref().unwrap_or(&image.pixels),
-            0.,
-            size,
-            false,
-            (path, &image.pixels),
-        )
+        let (adjusted, size) = self.render(&image.pixels);
+        self.sharing
+            .export(&target, &adjusted, 0., size, false, (path, &image.pixels))
     }
 }
 
@@ -131,11 +136,15 @@ pub(super) struct Batch {
     choices: Vec<(String, Adjustments)>,
     choice: usize,
     strength: i32,
+    proof: Option<Proof>,
     preview: Preview,
     pos: usize,
     sheet: bool,
     filenames: bool,
 }
+#[path = "export_preview.rs"]
+mod export_preview;
+pub(super) use export_preview::Proof;
 #[derive(Default)]
 struct Preview {
     loading: Option<mpsc::Receiver<Result<image::RgbaImage, String>>>,
@@ -257,6 +266,17 @@ impl Batch {
         ui.horizontal_wrapped(|ui| {
             ui.selectable_value(&mut self.sheet, false, tr("Images"));
             ui.selectable_value(&mut self.sheet, true, tr("Contact sheet"));
+            if !self.sheet
+                && ui
+                    .add(ActionButton::new(Glyph::Eye, "Export Preview"))
+                    .clicked()
+            {
+                self.proof = Some(Proof::batch(
+                    ui.ctx(),
+                    self.plan.clone(),
+                    self.paths[self.pos].clone(),
+                ));
+            }
         });
         ui.separator();
         if self.sheet {
@@ -390,6 +410,7 @@ impl Viewer {
             choice: 0,
             strength: 100,
             choices: Adjustments::export_choices(),
+            proof: None,
             preview: Default::default(),
             pos: 0,
             sheet: false,
@@ -424,6 +445,42 @@ impl Viewer {
                 anchor.handle(ui);
                 if self.picker.is_some() {
                     ui.disable();
+                }
+                if let Some(proof) = &mut batch.proof {
+                    let n = batch.paths.len();
+                    let mut delta = 0;
+                    let ready = !proof.busy() && n > 1;
+                    ui.horizontal(|ui| {
+                        if !ready {
+                            ui.disable();
+                        }
+                        if ui
+                            .add(ActionButton::new(Glyph::Previous, "Previous image").compact(true))
+                            .clicked()
+                            || ui.input(|i| i.key_pressed(egui::Key::ArrowLeft))
+                        {
+                            delta = n - 1;
+                        }
+                        ui.label(format!("{} / {}", batch.pos + 1, n));
+                        if ui
+                            .add(ActionButton::new(Glyph::Next, "Next image").compact(true))
+                            .clicked()
+                            || ui.input(|i| i.key_pressed(egui::Key::ArrowRight))
+                        {
+                            delta = 1;
+                        }
+                        ui.add(egui::Label::new(path_name(&batch.paths[batch.pos])).truncate());
+                    });
+                    if delta != 0 && ready {
+                        batch.pos = (batch.pos + delta) % n;
+                        batch.preview = Preview::default();
+                        *proof =
+                            Proof::batch(ctx, batch.plan.clone(), batch.paths[batch.pos].clone());
+                    }
+                    if proof.show(ui) {
+                        batch.proof = None;
+                    }
+                    return;
                 }
                 if let Some(rx) = &batch.events {
                     while !batch.done {
@@ -490,7 +547,10 @@ impl Viewer {
         }
         if choose {
             self.pick(PickKind::Batch);
-        } else if modal.should_close() && (batch.events.is_none() || batch.done) {
+        } else if modal.should_close()
+            && (batch.events.is_none() || batch.done)
+            && batch.proof.take().is_none()
+        {
             self.batch = None;
         }
     }

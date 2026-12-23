@@ -711,3 +711,26 @@ Drag on the photo to select an area.	写真の上をドラッグして範囲を�
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	領域の編集中にフローティングバーでツールを選ぶと設定が開きます。点の付いたつまみをドラッグするとバーが移動し、ダブルクリックすると再び選択範囲に追従します。
 Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	選択範囲にもう一人の顔を追加したり、背景の選択範囲から顔を除いたりできます。色の付いた範囲を確認し、必要な操作だけを元に戻してからまとめて適用できます。
 Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	ギリシャ語、オランダ語、スウェーデン語、ノルウェー語（ブークモール）、フィンランド語、英語（英国）を含む23の言語設定から選べます。
+Quick Jump	クイックジャンプ
+Magic Wand	自動選択
+Selection Brush	選択ブラシ
+Invert selection	選択範囲を反転
+Expand	拡張
+Shrink	縮小
+Save Editable Version	再編集できる版を保存
+Restore Editable Version	再編集できる版を復元
+Delete Editable Version	再編集できる版を削除
+Export Preview	書き出しプレビュー
+Copy for Sharing	共有用にコピー
+Fit Width	幅に合わせる
+Fit Height	高さに合わせる
+Borderless	枠なし表示
+Exit Borderless	枠なし表示を終了
+Color Picker	スポイト
+Drag original file	元のファイルをドラッグ
+Save changes before dragging	ドラッグする前に変更を保存してください
+Copied	コピーしました
+Hover over the photo count. Drag through previews and release to open a photo.	写真の枚数表示にポインターを合わせます。ドラッグしてプレビューを確認し、離すと写真が開きます。
+In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	領域編集で自動選択を使い、空をクリックします。ブラシで境界を整え、空だけの明るさと色を調整できます。
+After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	適用後に「ファイル」→「保存した編集」で再編集できる版を保存します。後で復元して文字を移動したり、ぼかしを変更したりできます。
+In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	「名前を付けて保存」で圧縮結果を等倍で確認できます。一括書き出しでは保存前に矢印で各写真を確認できます。

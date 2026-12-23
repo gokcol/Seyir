@@ -711,3 +711,26 @@ Drag on the photo to select an area.	Bir alan seçmek için fotoğrafın üzerin
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Alan düzenlerken ayarları görmek için yüzen çubuktan bir araç seçin. Çubuğu taşımak için noktalı tutamacı sürükleyin. Seçimi yeniden izlemesi için tutamaca çift tıklayın.
 Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	Seçime ikinci bir yüz ekleyin veya arka plandan bir yüzü çıkarın. Seçim rengini kontrol edin ve tüm değişiklikleri uygulamadan önce adımları tek tek geri alın.
 Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	Yunanca, Felemenkçe, İsveççe, Norveççe (Bokmål), Fince ve İngilizce (Birleşik Krallık) dahil 23 dil seçeneğinden birini seçin.
+Quick Jump	Hızlı geçiş
+Magic Wand	Sihirli değnek
+Selection Brush	Seçim fırçası
+Invert selection	Seçimi ters çevir
+Expand	Genişlet
+Shrink	Daralt
+Save Editable Version	Düzenlenebilir sürümü kaydet
+Restore Editable Version	Düzenlenebilir sürümü geri yükle
+Delete Editable Version	Düzenlenebilir sürümü sil
+Export Preview	Dışa aktarma önizlemesi
+Copy for Sharing	Paylaşmak için kopyala
+Fit Width	Genişliğe sığdır
+Fit Height	Yüksekliğe sığdır
+Borderless	Çerçevesiz
+Exit Borderless	Çerçevesiz görünümden çık
+Color Picker	Renk seçici
+Drag original file	Özgün dosyayı sürükle
+Save changes before dragging	Sürüklemeden önce değişiklikleri kaydedin
+Copied	Kopyalandı
+Hover over the photo count. Drag through previews and release to open a photo.	Fotoğraf sayısının üzerine gelin. Önizlemelere göz atmak için kaydırıcıyı sürükleyin ve fotoğrafı açmak için bırakın.
+In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	Alanı Düzenle’de değnekle gökyüzüne tıklayın. Fırçayla kenarları düzeltin ve Işık ve renk ayarlarını yalnızca gökyüzüne uygulayın.
+After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	Alanları uyguladıktan sonra Dosya → Kaydedilen düzenleme altında düzenlenebilir sürümü kaydedin. Daha sonra geri yükleyerek yazıyı taşıyabilir veya bulanıklığı değiştirebilirsiniz.
+In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	Farklı Kaydet’te sıkıştırmayı 1:1 ölçekte inceleyin. Toplu dışa aktarmada kaydetmeden önce oklarla her fotoğrafı kontrol edin.

@@ -2,6 +2,34 @@
 use crate::layout::Layout;
 use eframe::egui::{self, Color32, Stroke};
 
+/// Expand secondary touch targets between gestures. Never move a button
+/// underneath a finger while it is pressed.
+pub(crate) fn input_style(ctx: &egui::Context, motion: bool) {
+    let (down, finger, mouse) = ctx.input(|i| {
+        (
+            i.pointer.any_down(),
+            i.events
+                .iter()
+                .any(|e| matches!(e, egui::Event::Touch { .. })),
+            i.events
+                .iter()
+                .any(|e| matches!(e, egui::Event::MouseMoved(_))),
+        )
+    });
+    ctx.data_mut(|d| {
+        d.insert_temp("motion".into(), motion);
+        if !down && (finger || mouse) {
+            d.insert_temp("touch-ui".into(), finger);
+        }
+    });
+}
+pub(crate) fn touch(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp("touch-ui".into()).unwrap_or(false))
+}
+pub(crate) fn smooth(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp("motion".into()).unwrap_or(false))
+}
+
 pub(crate) fn set_appearance(ctx: &egui::Context, appearance: egui::ThemePreference) {
     ctx.set_theme(appearance);
     let native = match appearance {

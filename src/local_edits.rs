@@ -35,6 +35,7 @@ impl Version {
 
 pub(super) struct Update {
     version: Version,
+    editor: Option<Box<super::image_edit::CropSession>>,
     restored: Option<Loaded>,
 }
 
@@ -47,9 +48,11 @@ struct Probe {
 
 pub(super) struct LocalEdits {
     worker: Latest<Probe>,
+    pub editable: Option<Version>,
     pub available: Option<Version>,
     pub request: u64,
     saved: Option<(Weak<Decoded>, f32)>,
+    editable_saved: Option<(Weak<Decoded>, f32)>,
     pub pending_delete: Option<Version>,
     root: Option<PathBuf>,
 }
@@ -58,19 +61,25 @@ impl LocalEdits {
     pub(super) fn new(send: impl Fn(Reply) + Send + 'static) -> Self {
         let worker = Latest::start(move |job: Probe| {
             // Avoid hashing a photo until local versions have been used.
-            let version = job
+            let path = job
                 .root
                 .is_dir()
-                .then(|| location(&job.root, &job.path, &job.source))
-                .and_then(|path| Version::read(path).ok());
+                .then(|| location(&job.root, &job.path, &job.source));
+            let editable = path
+                .as_ref()
+                .and_then(|p| Version::read(p.with_extension("areas")).ok());
+            send(Reply::EditableAvailable(job.id, editable));
+            let version = path.and_then(|path| Version::read(path).ok());
             send(Reply::LocalAvailable(job.id, version));
         });
         Self {
             worker,
             root: path_list::config_path("local-edits"),
+            editable: None,
             available: None,
             request: 0,
             saved: None,
+            editable_saved: None,
             pending_delete: None,
         }
     }
@@ -81,7 +90,15 @@ impl LocalEdits {
             self.available = version;
         }
     }
+    pub(super) fn update_editable(&mut self, version: Option<Version>) {
+        if self.editable != version {
+            self.editable_saved = None;
+            self.pending_delete = None;
+            self.editable = version;
+        }
+    }
     pub(super) fn reset(&mut self) {
+        self.update_editable(None);
         self.update(None);
         self.request = self.request.wrapping_add(1);
     }
@@ -144,11 +161,11 @@ impl Viewer {
             && self.file.is_some()
             && self.original.is_some()
             && self.can_transform_image()
-            && !self.local_is_current()
+            && !self.local_png_current()
             && (self.has_pixel_edits() || self.canvas.angle != 0.)
     }
 
-    pub(super) fn saved_edit_actions(&self) -> [Option<Tool>; 3] {
+    pub(super) fn saved_edit_actions(&self) -> [Option<Tool>; 6] {
         Tool::LOCAL.map(|tool| tool.enabled(self).then_some(tool))
     }
 
@@ -178,11 +195,14 @@ impl Viewer {
                 if self.local_is_current() {
                     ui.small(tr("Edited version saved"));
                 }
-                for (action, glyph) in
-                    actions
-                        .into_iter()
-                        .zip([Glyph::Save, Glyph::Undo, Glyph::Trash])
-                {
+                for (action, glyph) in actions.into_iter().zip([
+                    Glyph::Save,
+                    Glyph::Undo,
+                    Glyph::Trash,
+                    Glyph::Save,
+                    Glyph::Undo,
+                    Glyph::Trash,
+                ]) {
                     if let Some(action) = action
                         && ui
                             .add(ActionButton::new(glyph, action.label(self)))
@@ -198,12 +218,17 @@ impl Viewer {
         if self.local.pending_delete.is_none() {
             return;
         }
+        let title = if self.local.pending_delete == self.local.editable {
+            "Delete Editable Version"
+        } else {
+            "Delete Saved Version"
+        };
         let response = egui::Modal::new("delete-saved-edit".into())
             .frame(crate::theme::floating(ctx).inner_margin(16))
             .show(ctx, |ui| {
                 ui.set_width((ctx.content_rect().width() - 56.).clamp(260., 380.));
                 panel_ui::dialog_title(
-                    ui, Glyph::Trash, "Delete Saved Version",
+                    ui, Glyph::Trash, title,
                     self.file.as_deref().map(path_name).as_deref(),
                 );
                 ui.add_space(10.);
@@ -216,7 +241,7 @@ impl Viewer {
                     if ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked() {
                         ui.close();
                     }
-                    ui.add(ActionButton::new(Glyph::Trash, "Delete Saved Version")).clicked()
+                    ui.add(ActionButton::new(Glyph::Trash, title)).clicked()
                 }).inner
             });
         if response.inner {
@@ -230,8 +255,9 @@ impl Viewer {
         let Some(version) = self.local.pending_delete.take() else {
             return;
         };
-        if !Tool::DeleteLocal.enabled(self)
-            || self.local.available.as_ref() != Some(&version)
+        let editable = self.local.editable.as_ref() == Some(&version);
+        if !self.can_transform_image()
+            || (!editable && self.local.available.as_ref() != Some(&version))
             || version.path.parent() != self.local.root.as_deref()
             || self.file.as_ref() == Some(&version.path)
         {
@@ -240,23 +266,36 @@ impl Viewer {
         // A saved PNG can also be reached through Reveal. Never delete a replacement.
         match Version::read(version.path.clone()) {
             Ok(current) if current != version => {
-                self.local.update(Some(current));
+                if editable {
+                    self.local.update_editable(Some(current));
+                } else {
+                    self.local.update(Some(current));
+                }
                 self.report(Err(tr("The saved edit changed. Try again.").into()));
             }
             Ok(_) => match fs::remove_file(&version.path) {
                 Ok(()) => {
-                    self.local.reset();
+                    if editable {
+                        self.local.update_editable(None);
+                    } else {
+                        self.local.update(None);
+                    }
+                    self.local.request = self.local.request.wrapping_add(1);
                     self.report(Ok(tr("Saved edit deleted").into()));
                 }
-                Err(error) => self.delete_saved_edit_error(error),
+                Err(error) => self.delete_saved_edit_error(error, editable),
             },
-            Err(error) => self.delete_saved_edit_error(error),
+            Err(error) => self.delete_saved_edit_error(error, editable),
         }
     }
 
-    fn delete_saved_edit_error(&mut self, error: std::io::Error) {
+    fn delete_saved_edit_error(&mut self, error: std::io::Error, editable: bool) {
         if error.kind() == std::io::ErrorKind::NotFound {
-            self.local.reset();
+            if editable {
+                self.local.update_editable(None);
+            } else {
+                self.local.update(None);
+            }
             self.report(Err(tr("No saved edit").into()));
         } else {
             self.report(Err(format!(
@@ -267,7 +306,16 @@ impl Viewer {
     }
 
     pub(super) fn local_is_current(&self) -> bool {
-        self.local.saved.as_ref().is_some_and(|(source, angle)| {
+        self.local_png_current() || self.local_editable_current()
+    }
+    pub(super) fn local_png_current(&self) -> bool {
+        self.matches_saved(&self.local.saved)
+    }
+    pub(super) fn local_editable_current(&self) -> bool {
+        self.matches_saved(&self.local.editable_saved)
+    }
+    fn matches_saved(&self, saved: &Option<(Weak<Decoded>, f32)>) -> bool {
+        saved.as_ref().is_some_and(|(source, angle)| {
             *angle == self.canvas.angle
                 && self
                     .picture
@@ -275,11 +323,84 @@ impl Viewer {
                     .is_some_and(|(current, _)| std::ptr::eq(source.as_ptr(), Arc::as_ptr(current)))
         })
     }
-    fn mark_local(&mut self) {
-        self.local.saved = self
+    fn mark_local(&mut self, editable: bool) {
+        let slot = if editable {
+            &mut self.local.editable_saved
+        } else {
+            &mut self.local.saved
+        };
+        *slot = self
             .picture
             .as_ref()
             .map(|(p, _)| (Arc::downgrade(p), self.canvas.angle))
+    }
+    pub(super) fn editable_version(&mut self, ctx: &egui::Context, save: bool) {
+        use crate::crop::editable;
+        let (Some(root), Some(image)) = (self.local.root.clone(), self.output_image()) else {
+            return;
+        };
+        let session = if save {
+            if !self.can_reedit() {
+                return;
+            }
+            self.edit_history
+                .editable
+                .as_ref()
+                .map(|(_, editor)| editor.snapshot())
+        } else {
+            None
+        };
+        let token = self.image_request;
+        let max_side = self.max_texture_side;
+        self.saving_image = save;
+        self.editing_image = !save;
+        let ctx = ctx.clone();
+        let send = post(self.sender.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let process = || -> Result<Update, Box<dyn std::error::Error>> {
+                let path = location(&root, &image.path, &image.original).with_extension("areas");
+                if let Some(session) = session {
+                    fs::create_dir_all(&root)?;
+                    let mut temp = tempfile::NamedTempFile::new_in(&root)?;
+                    editable::write(&mut temp, &session.preview.pixels, &session.selection)?;
+                    temp.as_file().sync_all()?;
+                    temp.persist(&path)?;
+                    Ok(Update {
+                        version: Version::read(path)?,
+                        restored: None,
+                        editor: None,
+                    })
+                } else {
+                    let version = Version::read(path)?;
+                    let (pixels, selection) = editable::read(fs::File::open(&version.path)?, &ctx)?;
+                    let rendered =
+                        selection.apply_areas(canvas::oriented_pixels(&pixels, selection.angle())?);
+                    let loaded = |pixels| {
+                        Loaded::new(
+                            Arc::new(Decoded {
+                                pixels,
+                                format: image.original.format.clone(),
+                            }),
+                            max_side,
+                        )
+                    };
+                    let base = loaded(pixels);
+                    let texture = super::load_texture(
+                        &ctx,
+                        "editable base",
+                        base.preview.as_ref().unwrap_or(&base.image.pixels),
+                    );
+                    let editor =
+                        super::image_edit::CropSession::restored(base.image, texture, selection);
+                    Ok(Update {
+                        version,
+                        editor: Some(Box::new(editor)),
+                        restored: Some(loaded(rendered)),
+                    })
+                }
+            };
+            send(Reply::Local(token, process().map_err(|e| e.to_string())))
+        });
     }
     pub(super) fn local_version(&mut self, ctx: &egui::Context, save: bool) {
         if !self.can_transform_image() {
@@ -302,6 +423,7 @@ impl Viewer {
             let result = if save {
                 store(&root, &image).map(|version| Update {
                     version,
+                    editor: None,
                     restored: None,
                 })
             } else {
@@ -313,6 +435,7 @@ impl Viewer {
                         data.format = image.original.format.clone();
                         Ok(Update {
                             version,
+                            editor: None,
                             restored: Some(Loaded::new(Arc::new(data), max_side)),
                         })
                     })
@@ -334,13 +457,28 @@ impl Viewer {
         match result {
             Ok(update) => {
                 // An older background probe must not hide the just-written copy.
-                self.local.reset();
-                self.local.available = Some(update.version);
+                self.local.request = self.local.request.wrapping_add(1);
+                let editable = update
+                    .version
+                    .path
+                    .extension()
+                    .is_some_and(|e| e == "areas");
+                if editable {
+                    self.local.update_editable(Some(update.version));
+                } else {
+                    self.local.update(Some(update.version));
+                }
                 if let Some(loaded) = update.restored {
                     self.receive_image_edit(ctx, Ok(loaded), false);
-                    self.mark_local();
+                    if let Some(session) = update.editor
+                        && let Some((pic, _)) = &self.picture
+                    {
+                        self.edit_history.editable = Some((Arc::downgrade(pic), session));
+                        self.reedit(ctx);
+                    }
+                    self.mark_local(editable);
                 } else {
-                    self.mark_local();
+                    self.mark_local(editable);
                     self.report(Ok(tr("Edited version saved").to_string()));
                     if self.pending_leave.is_some() {
                         self.continue_leaving(ctx)
@@ -383,6 +521,83 @@ mod tests {
         v.open_paths(vec![path.to_owned()]);
         wait(&mut v, ctx);
         v
+    }
+
+    #[test]
+    fn editable_area_version_roundtrips_and_reopens_without_modifying_source() {
+        use super::super::{
+            image_edit::CropSession,
+            region_effect::{Mode, RegionEffect},
+        };
+        let root = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let path = root.path().join("o.png");
+        let image = image::RgbaImage::from_pixel(64, 60, image::Rgba([200, 80, 160, 255]));
+        image.save(&path).unwrap();
+        let bytes = fs::read(&path).unwrap();
+        let mut v = open(&ctx, &path);
+        let (base, tex) = v.picture.clone().unwrap();
+        let mut selection = crate::crop::CropSelection::new(0.);
+        selection.set_effect(RegionEffect::new(&ctx, &image, 0., Mode::Paste).unwrap());
+        selection.paste(
+            &ctx,
+            Ok(image::RgbaImage::from_pixel(
+                20,
+                20,
+                image::Rgba([0, 0, 255, 155]),
+            )),
+        );
+        let first = selection.apply_areas(image.clone());
+        assert_ne!(first, image);
+        let edited = Arc::new(Decoded {
+            pixels: first.clone(),
+            format: "PNG".into(),
+        });
+        v.picture = Some((
+            edited.clone(),
+            super::super::load_texture(&ctx, "edit", &first),
+        ));
+        v.edit_history.editable = Some((
+            Arc::downgrade(&edited),
+            Box::new(CropSession::restored(base, tex, selection)),
+        ));
+        assert!(Tool::SaveEditable.enabled(&v));
+        Tool::SaveEditable.run(&mut v, &ctx);
+        wait(&mut v, &ctx);
+        assert!(v.local.editable.is_some(), "{}", v.status);
+        assert!(v.local_editable_current());
+        assert!(v.can_save_local());
+        assert!(!Tool::SaveEditable.enabled(&v));
+        Tool::SaveLocal.run(&mut v, &ctx);
+        wait(&mut v, &ctx);
+        assert!(v.local_png_current() && v.local_editable_current());
+        Tool::DeleteEditable.run(&mut v, &ctx);
+        v.delete_saved_edit();
+        assert!(v.local_png_current() && !v.local_editable_current());
+        Tool::DeleteLocal.run(&mut v, &ctx);
+        v.delete_saved_edit();
+        assert!(!v.local_is_current());
+        Tool::SaveEditable.run(&mut v, &ctx);
+        wait(&mut v, &ctx);
+        drop(v);
+        let mut v = open(&ctx, &path);
+        let start = std::time::Instant::now();
+        while v.local.editable.is_none() {
+            v.receive(&ctx);
+            assert!(start.elapsed().as_secs() < 5);
+            std::thread::yield_now();
+        }
+        Tool::RestoreEditable.run(&mut v, &ctx);
+        while v.crop.is_none() {
+            v.receive(&ctx);
+            assert!(start.elapsed().as_secs() < 6, "{}", v.status);
+            std::thread::yield_now();
+        }
+        let editor = v.crop.as_ref().unwrap();
+        assert_eq!(editor.preview.pixels, image);
+        assert_eq!(editor.selection.apply_areas(image.clone()), first);
+        assert_eq!(v.picture.as_ref().unwrap().0.pixels, first);
+        assert_eq!(fs::read(path).unwrap(), bytes);
     }
 
     #[test]

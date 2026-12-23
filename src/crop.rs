@@ -11,6 +11,8 @@ mod area_rotation;
 mod area_selection;
 #[path = "area_toolbar.rs"]
 mod area_toolbar;
+#[path = "editable_version.rs"]
+pub(crate) mod editable;
 use crate::{
     canvas, theme,
     viewer::panel_ui::{ActionButton, Glyph, dialog_button, dialog_title},
@@ -112,6 +114,8 @@ pub(crate) struct CropSelection {
     history: area_history::History,
     active: usize,
     drawing: Option<SelectionDraft>,
+    brush_radius: u8,
+    wand_tolerance: u8,
     toolbar: area_toolbar::Toolbar,
     last_polygon_click: Option<(Pos2, f64)>,
     ink: Option<area_draw::Ink>,
@@ -184,6 +188,8 @@ impl CropSelection {
             history: Default::default(),
             active: 0,
             drawing: None,
+            brush_radius: 24,
+            wand_tolerance: 15,
             toolbar: Default::default(),
             last_polygon_click: None,
             ink: None,
@@ -312,6 +318,13 @@ impl CropSelection {
             self.record_history(ctx);
             ctx.request_repaint();
         }
+    }
+
+    // A tool preview can be showing a temporary composition on the last
+    // frame. Prepare the committed areas in order before Apply and on restore.
+    pub(crate) fn prepare_composition(&mut self, ctx: &egui::Context, base: &image::RgbaImage) {
+        let (w, h) = canvas::oriented_size(base.dimensions(), self.angle());
+        self.prepare_areas(ctx, [w, h]);
     }
 
     fn prepare_areas(&mut self, ctx: &egui::Context, size: [u32; 2]) {

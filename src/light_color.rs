@@ -103,6 +103,17 @@ fn smooth(image: &RgbaImage, x: u32, y: u32, center: [u8; 3], strength: i32) -> 
 }
 
 impl Adjustments {
+    pub(super) fn local([exposure, brightness, contrast, warmth, saturation]: [i32; 5]) -> Self {
+        Self {
+            exposure,
+            brightness,
+            contrast,
+            warmth,
+            saturation,
+            ..Default::default()
+        }
+    }
+
     pub(super) fn export_choices() -> Vec<(String, Self)> {
         let mut choices = vec![(crate::i18n::tr("Original").to_owned(), Self::default())];
         choices.extend(

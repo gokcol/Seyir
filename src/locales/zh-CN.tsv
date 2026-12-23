@@ -711,3 +711,26 @@ Drag on the photo to select an area.	在照片上拖动以选择区域。
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	编辑区域时，在浮动工具栏中选择工具即可打开设置。拖动点状手柄可移动工具栏，双击手柄可让工具栏重新跟随选区。
 Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	在选区中添加另一张脸，或从背景选区中减去一张脸。通过着色检查范围，逐步撤销不需要的操作，再统一应用。
 Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	现有 23 种语言选项，包括希腊语、荷兰语、瑞典语、挪威语（书面语）、芬兰语和英语（英国）。
+Quick Jump	快速跳转
+Magic Wand	魔棒
+Selection Brush	选区画笔
+Invert selection	反选
+Expand	扩展
+Shrink	收缩
+Save Editable Version	保存可编辑版本
+Restore Editable Version	恢复可编辑版本
+Delete Editable Version	删除可编辑版本
+Export Preview	导出预览
+Copy for Sharing	复制以分享
+Fit Width	适合宽度
+Fit Height	适合高度
+Borderless	无边框
+Exit Borderless	退出无边框模式
+Color Picker	取色器
+Drag original file	拖动原文件
+Save changes before dragging	拖动前请保存更改
+Copied	已复制
+Hover over the photo count. Drag through previews and release to open a photo.	将指针悬停在照片计数上。拖动滑块浏览预览，松开即可打开照片。
+In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	在区域编辑中用魔棒单击天空。用画笔修整边缘，然后单独调整天空的光线和颜色。
+After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	应用区域编辑后，在“文件”→“已保存的编辑”中保存可编辑版本。以后恢复该版本即可移动文字或调整模糊效果。
+In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	在“另存为”中以 1:1 查看压缩效果。批量导出时，可在保存前用箭头逐张检查照片。

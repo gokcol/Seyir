@@ -19,24 +19,24 @@ const WELCOME_WIDTH: f32 = 536.;
 // Keep the heading identical to the command, then show how it helps on a real photo.
 const HIGHLIGHTS: [(Glyph, &str, &str); 4] = [
     (
-        Glyph::Filter,
-        "Edit Area",
-        "In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.",
+        Glyph::Next,
+        "Quick Jump",
+        "Hover over the photo count. Drag through previews and release to open a photo.",
     ),
     (
-        Glyph::AddSelection,
-        "Select Area",
-        "Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.",
+        Glyph::Enhance,
+        "Magic Wand",
+        "In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.",
     ),
     (
-        Glyph::Interface,
-        "Language",
-        "Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).",
+        Glyph::Save,
+        "Save Editable Version",
+        "After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.",
     ),
     (
-        Glyph::Keyboard,
-        "Find a command…",
-        "Type a tool name such as Blur or Resize to open it directly. Use the arrow keys to move through the results and Enter to choose.",
+        Glyph::Eye,
+        "Export Preview",
+        "In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.",
     ),
 ];
 
@@ -120,7 +120,7 @@ pub(super) enum Action {
 
 /// A small landscape in the colours of the Seyir icon. Painted at the
 /// viewport's scale so it stays crisp on high-density screens.
-fn skyline(ui: &Ui, rect: egui::Rect, ink: egui::Color32) {
+fn skyline(ui: &Ui, rect: egui::Rect, ink: egui::Color32, demo: bool) {
     use egui::{Color32, Shape, Stroke};
     let p = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     let point = |x: f32, y: f32| rect.left_top() + vec2(rect.width() * x, rect.height() * y);
@@ -130,6 +130,19 @@ fn skyline(ui: &Ui, rect: egui::Rect, ink: egui::Color32) {
         Color32::from_rgb(246, 150, 62)
     };
     let sun = point(0.61, 0.39);
+    let motion = demo || crate::theme::smooth(ui.ctx()) || ui.rect_contains_pointer(rect);
+    let phase = if motion {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(33));
+        ui.input(|i| (i.time * 0.35).fract() as f32)
+    } else {
+        0.4
+    };
+    let progress = (1. - (phase * std::f32::consts::TAU).cos()) * 0.5;
+    // A live example of adjusting only the sky above the selected ridge.
+    let sky = Color32::from_rgb(87, 168, 231).lerp_to_gamma(gold, progress);
+    p.rect_filled(rect, 8, sky.gamma_multiply(0.26));
+    let gold = gold.lerp_to_gamma(Color32::from_rgb(250, 108, 63), progress);
     p.circle_filled(sun, 16., gold.gamma_multiply(0.14));
     p.circle_filled(sun, 11., gold);
     let ridge = |x, y, span, colour| {
@@ -142,6 +155,11 @@ fn skyline(ui: &Ui, rect: egui::Rect, ink: egui::Color32) {
     ridge(0.34, 0.28, 0.34, ink.gamma_multiply(0.28));
     ridge(0.76, 0.49, 0.24, ink.gamma_multiply(0.53));
     ridge(0.5, 0.55, 0.5, ink.gamma_multiply(0.88));
+    p.line_segment(
+        [point(0.10, 0.88), point(0.90, 0.88)],
+        (2., ui.visuals().window_fill()),
+    );
+    p.circle_filled(point(0.10 + 0.80 * progress, 0.88), 3.5, ink);
     for (x, y) in [(0.08, 0.35), (0.88, 0.16)] {
         let pt = point(x, y);
         p.line_segment([pt - vec2(0., 3.), pt + vec2(0., 3.)], (1.3, ink));
@@ -204,7 +222,7 @@ pub(super) fn card(ui: &mut Ui, dismissible: bool) -> Action {
                     let space = (ui.available_width() - reserve).max(0.);
                     let (rect, _) = ui.allocate_exact_size(vec2(space, 44.), egui::Sense::hover());
                     if space > 32. {
-                        skyline(ui, rect, accents[0]);
+                        skyline(ui, rect, accents[0], false);
                     }
                     if dismissible
                         && panel_ui::browser_action(ui, Glyph::Close, "Dismiss").clicked()
@@ -229,22 +247,39 @@ pub(super) fn card(ui: &mut Ui, dismissible: bool) -> Action {
                         ui.painter()
                             .rect_filled(rect, 10, base.lerp_to_gamma(tone, 0.15));
                         panel_ui::glyph(ui, rect.shrink(5.), icon, tone);
+                        let demo = ui.interact(rect, ui.id().with(title), egui::Sense::hover());
+                        demo.on_hover_ui(|ui| {
+                            let (r, _) =
+                                ui.allocate_exact_size(vec2(156., 80.), egui::Sense::hover());
+                            skyline(ui, r, tone, true);
+                            let t = ui.input(|i| ((i.time * 2.2).sin() as f32 + 1.) * 0.5);
+                            let p = ui.painter();
+                            let a = r.min + vec2(r.width() * 0.61, r.height() * 0.39);
+                            match icon {
+                                Glyph::Enhance => {
+                                    p.circle_stroke(a, 12. + 5. * t, (2., tone));
+                                }
+                                Glyph::Save => {
+                                    p.text(
+                                        r.min + vec2(22. + t * 38., 20.),
+                                        egui::Align2::CENTER_CENTER,
+                                        "Aa",
+                                        egui::FontId::proportional(19.),
+                                        tone,
+                                    );
+                                }
+                                Glyph::Eye => {
+                                    let x = r.left() + r.width() * (0.15 + 0.7 * t);
+                                    p.vline(x, r.y_range(), (2., tone));
+                                }
+                                _ => {}
+                            }
+                            ui.ctx()
+                                .request_repaint_after(std::time::Duration::from_millis(33));
+                        });
                         ui.allocate_ui_with_layout(vec2(ui.available_width(), 0.), column, |ui| {
                             ui.spacing_mut().item_spacing.y = 3.;
-                            let mut label = tr(title).to_owned();
-                            if matches!(icon, Glyph::Keyboard) {
-                                let shortcut = if cfg!(target_os = "macos") {
-                                    "⌘K"
-                                } else {
-                                    "Ctrl+K"
-                                };
-                                label = if rtl {
-                                    format!("{shortcut}  ·  {label}")
-                                } else {
-                                    format!("{label}  ·  {shortcut}")
-                                };
-                            }
-                            ui.label(RichText::new(label).strong().size(15.).color(tone));
+                            ui.label(RichText::new(tr(title)).strong().size(15.).color(tone));
                             i18n::paragraph(ui, body, false);
                         });
                     });

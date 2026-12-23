@@ -10,6 +10,9 @@ use std::time::{Duration, Instant};
 
 #[derive(Default)]
 pub(super) struct Tools {
+    // Preserve the normal panel visibility while the borderless window is in use.
+    pub borderless: Option<(bool, bool)>,
+    pub pipette: bool,
     pub focus: Option<super::focus_check::Peaking>,
     pub recents: bool,
     pub search: Option<super::native_menu::Search>,
@@ -29,6 +32,10 @@ pub(super) struct Tools {
 
 #[derive(Clone, Copy)]
 pub(super) enum Tool {
+    FitWidth,
+    FitHeight,
+    Borderless,
+    Picker,
     Grid,
     Review,
     Resume,
@@ -39,6 +46,9 @@ pub(super) enum Tool {
     OnTop,
     CopyPath,
     Wallpaper,
+    SaveEditable,
+    RestoreEditable,
+    DeleteEditable,
     SaveLocal,
     RestoreLocal,
     DeleteLocal,
@@ -46,8 +56,19 @@ pub(super) enum Tool {
 }
 
 impl Tool {
-    pub(super) const LOCAL: [Self; 3] = [Self::SaveLocal, Self::RestoreLocal, Self::DeleteLocal];
-    pub(super) const VIEW: [Self; 8] = [
+    pub(super) const LOCAL: [Self; 6] = [
+        Self::SaveLocal,
+        Self::RestoreLocal,
+        Self::DeleteLocal,
+        Self::SaveEditable,
+        Self::RestoreEditable,
+        Self::DeleteEditable,
+    ];
+    pub(super) const VIEW: [Self; 12] = [
+        Self::FitWidth,
+        Self::FitHeight,
+        Self::Borderless,
+        Self::Picker,
         Self::Grid,
         Self::Review,
         Self::Resume,
@@ -60,7 +81,15 @@ impl Tool {
     pub(super) const FILE: [Self; 2] = [Self::CopyPath, Self::Wallpaper];
     pub(super) fn label(self, v: &Viewer) -> &'static str {
         match self {
+            Self::FitWidth => "Fit Width",
+            Self::FitHeight => "Fit Height",
+            Self::Picker => "Color Picker",
+            Self::Borderless if v.tools.borderless.is_some() => "Exit Borderless",
+            Self::Borderless => "Borderless",
             Self::Organize => "Folder tools",
+            Self::SaveEditable => "Save Editable Version",
+            Self::RestoreEditable => "Restore Editable Version",
+            Self::DeleteEditable => "Delete Editable Version",
             Self::SaveLocal => "Save Edited Version",
             Self::RestoreLocal => "Restore Edited Version",
             Self::DeleteLocal => "Delete Saved Version",
@@ -86,11 +115,28 @@ impl Tool {
             return false;
         }
         match self {
+            Self::SaveEditable => {
+                v.can_reedit()
+                    && v.file.is_some()
+                    && v.original.is_some()
+                    && !v.local_editable_current()
+            }
+            Self::RestoreEditable | Self::DeleteEditable => {
+                v.can_transform_image() && v.local.editable.is_some()
+            }
+            Self::FitWidth | Self::FitHeight => v.can_transform_image(),
+            Self::Picker => {
+                v.can_transform_image()
+                    && v.reference.is_none()
+                    && v.tools.split.is_none()
+                    && v.animation.is_none()
+            }
+            Self::Borderless => true,
             Self::SaveLocal => v.can_save_local(),
             Self::RestoreLocal | Self::DeleteLocal => {
                 v.can_transform_image()
                     && v.local.available.is_some()
-                    && (matches!(self, Self::DeleteLocal) || !v.local_is_current())
+                    && (matches!(self, Self::DeleteLocal) || !v.local_png_current())
             }
             Self::Split => {
                 v.tools.split.is_some()
@@ -129,9 +175,31 @@ impl Tool {
             return;
         }
         match self {
+            Self::FitWidth | Self::FitHeight => v.canvas.fit_axis(matches!(self, Self::FitWidth)),
+            Self::Picker => v.tools.pipette = !v.tools.pipette,
+            Self::Borderless => {
+                if let Some((browser, info)) = v.tools.borderless.take() {
+                    v.browser = browser;
+                    v.info.visible = info;
+                    if info && v.info.loaded.is_none() {
+                        v.read_info();
+                    }
+                } else {
+                    v.tools.borderless = Some((v.browser, v.info.visible));
+                    v.browser = false;
+                    v.info.visible = false;
+                }
+                ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(
+                    v.tools.borderless.is_none(),
+                ));
+            }
             Self::SaveLocal | Self::RestoreLocal => {
                 v.local_version(ctx, matches!(self, Self::SaveLocal))
             }
+            Self::SaveEditable | Self::RestoreEditable => {
+                v.editable_version(ctx, matches!(self, Self::SaveEditable))
+            }
+            Self::DeleteEditable => v.local.pending_delete = v.local.editable.clone(),
             Self::DeleteLocal => v.local.pending_delete = v.local.available.clone(),
             Self::Organize => v.organizer = Some(Default::default()),
             Self::Split => {
@@ -177,10 +245,13 @@ impl Tool {
     }
     pub(super) fn item(self, v: &mut Viewer, ui: &mut egui::Ui) {
         let (icon, key) = match self {
+            Self::FitWidth | Self::FitHeight => (Icon::Fit, ""),
+            Self::Picker => (Icon::Info, "K"),
+            Self::Borderless => (Icon::Fullscreen, "F9"),
             Self::Organize => (Icon::OpenFolder, ""),
-            Self::SaveLocal => (Icon::Save, ""),
-            Self::RestoreLocal => (Icon::Undo, ""),
-            Self::DeleteLocal => (Icon::Trash, ""),
+            Self::SaveLocal | Self::SaveEditable => (Icon::Save, ""),
+            Self::RestoreLocal | Self::RestoreEditable => (Icon::Undo, ""),
+            Self::DeleteLocal | Self::DeleteEditable => (Icon::Trash, ""),
             Self::Split => (Icon::FlipHorizontal, "Shift+O"),
             Self::Grid => (Icon::FolderPane, "G"),
             Self::Review => (Icon::Play, "R"),
@@ -236,6 +307,14 @@ impl Viewer {
             if tapped(ctx, Key::G) || tapped(ctx, Key::Escape) {
                 self.toggle_grid()
             }
+            return true;
+        }
+        if self.tools.pipette && tapped(ctx, Key::Escape) {
+            self.tools.pipette = false;
+            return true;
+        }
+        if tapped(ctx, Key::F9) || (self.tools.borderless.is_some() && tapped(ctx, Key::Escape)) {
+            Tool::Borderless.run(self, ctx);
             return true;
         }
         if self.tools.focus.is_some() && tapped(ctx, Key::Escape) {
@@ -462,7 +541,7 @@ impl Viewer {
         self.tools.zoom = self.canvas.zoom;
     }
 }
-pub(super) fn pill(ui: &egui::Ui, center: egui::Pos2, text: &str, alpha: f32) {
+pub(crate) fn pill(ui: &egui::Ui, center: egui::Pos2, text: &str, alpha: f32) {
     let p = ui.painter();
     let galley = p.layout_no_wrap(
         text.into(),

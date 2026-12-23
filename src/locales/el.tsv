@@ -711,3 +711,26 @@ Drag on the photo to select an area.	Σύρετε πάνω στη φωτογρα
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Στην Επεξεργασία περιοχής, επιλέξτε εργαλείο στην αιωρούμενη γραμμή για να δείτε τις ρυθμίσεις του. Σύρετε τη λαβή με τις τελείες για μετακίνηση ή κάντε διπλό κλικ για να ακολουθεί ξανά την επιλογή.
 Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	Προσθέστε ένα δεύτερο πρόσωπο στην επιλογή ή αφαιρέστε ένα πρόσωπο από το φόντο. Ελέγξτε την απόχρωση και αναιρέστε επιμέρους βήματα πριν από την εφαρμογή.
 Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	Επιλέξτε ανάμεσα σε 23 γλώσσες, όπως ελληνικά, ολλανδικά, σουηδικά, νορβηγικά (Bokmål), φινλανδικά και αγγλικά Ηνωμένου Βασιλείου.
+Quick Jump	Γρήγορη μετάβαση
+Magic Wand	Μαγικό ραβδί
+Selection Brush	Πινέλο επιλογής
+Invert selection	Αντιστροφή επιλογής
+Expand	Επέκταση
+Shrink	Συρρίκνωση
+Save Editable Version	Αποθήκευση επεξεργάσιμης έκδοσης
+Restore Editable Version	Επαναφορά επεξεργάσιμης έκδοσης
+Delete Editable Version	Διαγραφή επεξεργάσιμης έκδοσης
+Export Preview	Προεπισκόπηση εξαγωγής
+Copy for Sharing	Αντιγραφή για κοινοποίηση
+Fit Width	Προσαρμογή πλάτους
+Fit Height	Προσαρμογή ύψους
+Borderless	Χωρίς πλαίσιο
+Exit Borderless	Έξοδος από προβολή χωρίς πλαίσιο
+Color Picker	Επιλογέας χρώματος
+Drag original file	Σύρετε το αρχικό αρχείο
+Save changes before dragging	Αποθηκεύστε τις αλλαγές πριν τη μεταφορά
+Copied	Αντιγράφηκε
+Hover over the photo count. Drag through previews and release to open a photo.	Τοποθετήστε τον δείκτη στον μετρητή φωτογραφιών. Σύρετε για προεπισκόπηση και αφήστε για να ανοίξετε τη φωτογραφία.
+In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	Στην επεξεργασία περιοχής, πατήστε στον ουρανό με το μαγικό ραβδί. Διορθώστε τις άκρες με το πινέλο και ρυθμίστε φως και χρώμα μόνο στον ουρανό.
+After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	Αφού εφαρμόσετε τις αλλαγές, αποθηκεύστε επεξεργάσιμη έκδοση στο Αρχείο → Αποθηκευμένη επεξεργασία. Επαναφέρετέ την για να μετακινήσετε κείμενο ή να αλλάξετε το θόλωμα.
+In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	Στην Αποθήκευση ως, ελέγξτε τη συμπίεση σε κλίμακα 1:1. Στη μαζική εξαγωγή, δείτε κάθε φωτογραφία με τα βέλη πριν αποθηκεύσετε.

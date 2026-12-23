@@ -1,6 +1,6 @@
 [package]
 name = "seyir"
-version = "3.4.1"
+version = "3.5.0"
 edition = "2024"
 rust-version = "1.93"
 description = "A fast, folder-first image viewer for macOS and Windows"
@@ -14,7 +14,7 @@ mac-app-store = [
 ]
 
 [dependencies]
-serde = { version = "1.0", features = ["derive"] }
+serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = "1.0"
 sys-locale = "=0.3.2"
 arabic_reshaper = "=0.4.2"
@@ -42,7 +42,7 @@ i_overlay = "=9.4.0"
 libc = "0.2"
 ureq = { version = "=3.5.1", optional = true, default-features = false, features = ["rustls"] }
 objc2 = "=0.6.4"
-objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSScreen", "NSWorkspace", "NSAppearance", "NSApplication", "NSCell", "NSControl", "NSImage", "NSImageView", "NSPrintInfo", "NSPrintOperation", "NSResponder", "NSView", "objc2-core-graphics"] }
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSWindow", "NSEvent", "NSPasteboard", "NSDragging", "NSDraggingSession", "NSDraggingItem", "NSScreen", "NSWorkspace", "NSAppearance", "NSApplication", "NSCell", "NSControl", "NSImage", "NSImageView", "NSPrintInfo", "NSPrintOperation", "NSResponder", "NSView", "objc2-core-graphics"] }
 objc2-core-foundation = "=0.3.2"
 objc2-core-graphics = "=0.3.2"
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSObject", "NSString", "NSDictionary", "NSFileManager", "NSURL", "NSError"] }
@@ -50,7 +50,7 @@ objc2-image-io = { version = "=0.3.2", default-features = false, features = ["st
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-core = "=0.61.2"
-windows = { version = "=0.61.3", features = ["ApplicationModel", "Foundation", "Graphics_Imaging", "Services_Store", "Storage_Streams", "Win32_System_WinRT", "Win32_System_Com", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_Storage_Packaging_Appx", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage_Xps", "Win32_UI_Controls_Dialogs", "Win32_UI_Input_KeyboardAndMouse"] }
+windows = { version = "=0.61.3", features = ["ApplicationModel", "Foundation", "Graphics_Imaging", "Services_Store", "Storage_Streams", "Win32_System_WinRT", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_Storage_Packaging_Appx", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage_Xps", "Win32_UI_Controls_Dialogs", "Win32_UI_Input_KeyboardAndMouse"] }
 
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "=3.0.12"

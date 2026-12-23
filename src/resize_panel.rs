@@ -132,6 +132,12 @@ impl ExportOptions {
             path_name(path)
         };
         panel_ui::title(ui, icon, title, Some((&name, &path.display().to_string())));
+        if let Some(proof) = &mut self.proof {
+            if proof.show(ui) {
+                self.proof = None;
+            }
+            return false;
+        }
         let pixels = &self.image.source.pixels;
         let current = canvas::oriented_size(pixels.dimensions(), self.image.angle);
         // Reserve the preview first, then paint it with this frame's input.
@@ -153,6 +159,18 @@ impl ExportOptions {
                     {
                         self.size = output::Sharing::preset(edge, current);
                     }
+                }
+                if ui
+                    .add(ActionButton::new(Glyph::Eye, "Export Preview").compact(true))
+                    .clicked()
+                {
+                    self.proof = Some(super::sharing::Proof::photo(
+                        ui.ctx(),
+                        &self.image,
+                        self.size,
+                        self.sharing,
+                        self.ext,
+                    ));
                 }
                 let sharing = ui.add(
                     ActionButton::new(Glyph::Settings, "Sharing")

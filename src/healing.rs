@@ -2,13 +2,13 @@
 use eframe::egui::{Pos2, Vec2, vec2};
 use image::RgbaImage;
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Stroke {
     radius: f32,
     points: Vec<Pos2>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(super) struct Brush {
     pub size: i32,
     strokes: Vec<Stroke>,
@@ -26,6 +26,15 @@ impl Default for Brush {
 }
 
 impl Brush {
+    pub(super) fn valid(&self) -> bool {
+        (3..=100).contains(&self.size)
+            && self.strokes.iter().all(|s| {
+                (0.001..=0.11).contains(&s.radius)
+                    && s.points.iter().all(|p| {
+                        p.is_finite() && (0.0..=1.).contains(&p.x) && (0.0..=1.).contains(&p.y)
+                    })
+            })
+    }
     pub fn same_edit(&self, other: &Self) -> bool {
         self.size == other.size && self.strokes == other.strokes
     }

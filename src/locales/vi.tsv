@@ -711,3 +711,26 @@ Drag on the photo to select an area.	Kéo trên ảnh để chọn một vùng.
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Khi sửa vùng, chọn công cụ trên thanh nổi để mở phần cài đặt. Kéo tay nắm có chấm để di chuyển thanh. Nhấp đúp vào đó để thanh đi theo vùng chọn trở lại.
 Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	Thêm khuôn mặt thứ hai vào vùng chọn hoặc loại một khuôn mặt khỏi nền. Kiểm tra màu vùng chọn và hoàn tác từng bước trước khi áp dụng tất cả.
 Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	Chọn trong 23 tùy chọn ngôn ngữ, gồm tiếng Hy Lạp, Hà Lan, Thụy Điển, Na Uy (Bokmål), Phần Lan và tiếng Anh (Anh).
+Quick Jump	Nhảy nhanh
+Magic Wand	Đũa thần
+Selection Brush	Cọ chọn vùng
+Invert selection	Đảo vùng chọn
+Expand	Mở rộng
+Shrink	Thu hẹp
+Save Editable Version	Lưu bản có thể chỉnh sửa
+Restore Editable Version	Khôi phục bản có thể chỉnh sửa
+Delete Editable Version	Xóa bản có thể chỉnh sửa
+Export Preview	Xem trước khi xuất
+Copy for Sharing	Sao chép để chia sẻ
+Fit Width	Vừa chiều rộng
+Fit Height	Vừa chiều cao
+Borderless	Không viền
+Exit Borderless	Thoát chế độ không viền
+Color Picker	Ống hút màu
+Drag original file	Kéo tệp gốc
+Save changes before dragging	Lưu thay đổi trước khi kéo
+Copied	Đã sao chép
+Hover over the photo count. Drag through previews and release to open a photo.	Di chuột lên bộ đếm ảnh. Kéo để xem trước và thả để mở ảnh.
+In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	Trong Chỉnh sửa vùng, dùng đũa thần nhấp vào bầu trời. Dùng cọ chỉnh đường viền rồi chỉ điều chỉnh ánh sáng và màu của bầu trời.
+After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	Sau khi áp dụng, lưu bản có thể chỉnh sửa trong Tệp → Chỉnh sửa đã lưu. Khôi phục để di chuyển chữ hoặc đổi độ mờ.
+In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	Trong Lưu dưới dạng, xem độ nén ở tỉ lệ 1:1. Khi xuất hàng loạt, dùng mũi tên kiểm tra từng ảnh trước khi lưu.

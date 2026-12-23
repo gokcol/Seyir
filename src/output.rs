@@ -170,6 +170,21 @@ impl Sharing {
         if existing.is_some() && !replace {
             return Err("An image already exists there.".into());
         }
+        let bytes = self.encoded(format, source, angle, size, original)?;
+        write_file(target, existing, |out| {
+            out.write_all(&bytes).map_err(file_error)
+        })
+    }
+
+    // Same codec, colour handling, metadata and byte budget for proof and file.
+    pub(crate) fn encoded(
+        self,
+        format: Format,
+        source: &RgbaImage,
+        angle: f32,
+        size: Size,
+        original: (&Path, &RgbaImage),
+    ) -> Result<Vec<u8>, String> {
         if self.target_kb.is_some() && format != Format::Jpeg {
             return Err("Choose a .jpg filename for a target file size.".into());
         }
@@ -220,9 +235,7 @@ impl Sharing {
         } else {
             encode_copy(&image, 92)?
         };
-        write_file(target, existing, |out| {
-            out.write_all(&bytes).map_err(file_error)
-        })
+        Ok(bytes)
     }
 }
 

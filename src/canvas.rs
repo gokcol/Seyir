@@ -6,6 +6,7 @@ use image::{Rgba, RgbaImage};
 mod tiles;
 #[derive(Default)]
 pub struct Canvas {
+    axis: Option<usize>,
     detail: tiles::Tiles,
     pub(crate) smooth: bool,
     last: Option<(Quad, Rect, egui::TextureId)>,
@@ -24,6 +25,7 @@ pub struct Canvas {
 impl Clone for Canvas {
     fn clone(&self) -> Self {
         Self {
+            axis: self.axis,
             detail: Default::default(),
             smooth: self.smooth,
             last: None,
@@ -318,6 +320,7 @@ impl Quad {
 impl Canvas {
     pub(crate) fn locked(&self) -> Self {
         Self {
+            axis: self.axis,
             zoom: self.zoom,
             focus: self.focus,
             restore: self.zoom.is_some(),
@@ -345,6 +348,7 @@ impl Canvas {
         }
     }
     pub(crate) fn sync_view(&mut self, source: &Self) {
+        self.axis = source.axis;
         self.zoom = source.zoom;
         self.offset = source.offset;
     }
@@ -352,7 +356,26 @@ impl Canvas {
     pub(crate) fn enter_from(&mut self, rect: Rect) {
         self.entrance = Some((rect, None));
     }
+    pub(crate) fn fit_axis(&mut self, width: bool) {
+        self.fit();
+        self.axis = Some(usize::from(!width));
+    }
+
+    // Inverse of the painted quad, including rotation, view scaling and pan.
+    pub(crate) fn pixel_at(&self, p: Pos2, size: (u32, u32)) -> Option<(u32, u32)> {
+        let (q, view, _) = self.last?;
+        if !q.contains(p) || !view.contains(p) || size.0 == 0 || size.1 == 0 {
+            return None;
+        }
+        let d = p - q.center;
+        let uv = (egui::vec2(d.x * q.cos + d.y * q.sin, d.y * q.cos - d.x * q.sin) / q.half
+            + Vec2::splat(1.))
+            * 0.5;
+        Some(((uv.x * size.0 as f32) as u32, (uv.y * size.1 as f32) as u32))
+            .map(|(x, y)| (x.min(size.0 - 1), y.min(size.1 - 1)))
+    }
     pub fn fit(&mut self) {
+        self.axis = None;
         self.zoom = None;
         self.offset = Vec2::ZERO;
     }
@@ -363,6 +386,7 @@ impl Canvas {
 
     pub fn set_zoom(&mut self, value: f32) {
         if value.is_finite() {
+            self.axis = None;
             self.zoom = Some(value.clamp(0.1, 10.0));
         }
     }
@@ -414,6 +438,13 @@ impl Canvas {
         let ratio = ui.ctx().pixels_per_point();
         let image = ImageView::new(view, size, ratio, self.angle);
         self.display_zoom = image.fit_zoom();
+        if let Some(axis) = self.axis {
+            let ratio = (view.size()[axis] / image.rotated[axis]).min(10.);
+            if self.zoom.is_none() && axis == 0 {
+                self.offset.y = image.pan_limit(ratio).y;
+            }
+            self.zoom = Some(ratio);
+        }
         self.last = None;
         if touch_allowed
             && ui.input(|i| i.focused && i.modifiers.is_none() && i.key_down(egui::Key::Q))
@@ -603,7 +634,7 @@ impl Canvas {
                 }
             }
         }
-        if response.dragged_by(egui::PointerButton::Primary) {
+        if response.dragged_by(egui::PointerButton::Primary) && !ui.input(|i| i.modifiers.alt) {
             self.offset += response.drag_delta();
         }
     }
@@ -901,6 +932,32 @@ mod tests {
     struct TouchCanvas {
         ctx: egui::Context,
         canvas: Canvas,
+    }
+
+    #[test]
+    fn fit_axes_follow_rotation_and_picker_tracks_full_resolution() {
+        let mut v = TouchCanvas::default();
+        v.canvas.fit_axis(true);
+        v.frame(vec![], true);
+        let (quad, view, _) = v.canvas.last.unwrap();
+        assert!((quad.half.x * 2. - view.width()).abs() < 0.01);
+        assert_eq!(v.canvas.pixel_at(quad.center, (600, 400)), Some((300, 200)));
+        assert_eq!(v.canvas.pixel_at(view.min, (600, 400)), None);
+        v.canvas.rotate_by(90.);
+        v.canvas.fit_axis(false);
+        v.frame(vec![], true);
+        let (quad, view, _) = v.canvas.last.unwrap();
+        assert!((quad.half.x * 2. - view.height()).abs() < 0.01);
+        let (x, y) = v
+            .canvas
+            .pixel_at(quad.center + vec2(0., quad.half.x * 0.5), (600, 400))
+            .unwrap();
+        assert!(x.abs_diff(450) <= 1 && y.abs_diff(200) <= 1);
+        v.canvas.set_zoom(2.);
+        v.frame(vec![], true);
+        assert_eq!(v.canvas.zoom, Some(2.));
+        v.canvas.fit();
+        assert!(v.canvas.axis.is_none());
     }
 
     #[test]

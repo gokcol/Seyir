@@ -711,3 +711,26 @@ Drag on the photo to select an area.	Trascina sulla foto per selezionare un’ar
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Quando modifichi un’area, scegli uno strumento sulla barra mobile per aprirne le impostazioni. Trascina la maniglia a puntini per spostare la barra. Fai doppio clic per seguire di nuovo la selezione.
 Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	Aggiungi un secondo volto alla selezione o sottrai un volto dallo sfondo. Controlla la tinta e annulla i singoli passaggi prima di applicare tutto.
 Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	Scegli tra 23 opzioni di lingua, tra cui greco, olandese, svedese, norvegese bokmål, finlandese e inglese britannico.
+Quick Jump	Salto rapido
+Magic Wand	Bacchetta magica
+Selection Brush	Pennello di selezione
+Invert selection	Inverti selezione
+Expand	Espandi
+Shrink	Contrai
+Save Editable Version	Salva versione modificabile
+Restore Editable Version	Ripristina versione modificabile
+Delete Editable Version	Elimina versione modificabile
+Export Preview	Anteprima esportazione
+Copy for Sharing	Copia per condividere
+Fit Width	Adatta alla larghezza
+Fit Height	Adatta all’altezza
+Borderless	Senza bordi
+Exit Borderless	Esci dalla vista senza bordi
+Color Picker	Contagocce
+Drag original file	Trascina file originale
+Save changes before dragging	Salva le modifiche prima di trascinare
+Copied	Copiato
+Hover over the photo count. Drag through previews and release to open a photo.	Passa sul contatore delle foto. Trascina il cursore per sfogliare le anteprime e rilascialo per aprire una foto.
+In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	In Modifica area, fai clic sul cielo con la bacchetta. Rifinisci i bordi con il pennello e regola luce e colore solo nel cielo.
+After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	Dopo aver applicato le aree, salva una versione modificabile in File → Modifica salvata. Ripristinala per spostare un testo o cambiare la sfocatura.
+In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	In Salva con nome, controlla la compressione a 1:1. Nell’esportazione in serie, usa le frecce per verificare ogni foto prima di salvare.

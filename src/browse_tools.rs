@@ -1,0 +1,399 @@
+//! Transient controls that leave all six primary toolbars alone.
+use super::{
+    Viewer,
+    panel_ui::{ActionButton, Glyph},
+    path_name,
+    view_tools::Tool,
+};
+use crate::{i18n::tr, theme};
+use eframe::egui::{self, Color32, Rect, vec2};
+
+#[derive(Clone, Copy)]
+struct Jump {
+    anchor: Rect,
+    index: usize,
+    dragging: bool,
+}
+fn jump_id() -> egui::Id {
+    egui::Id::new("position-scrubber")
+}
+
+impl Viewer {
+    pub(super) fn jump_target(&self, ui: &egui::Ui, rect: Rect) {
+        if ui.rect_contains_pointer(rect)
+            && !ui.input(|i| i.pointer.any_down())
+            && let Some((current, total)) = self.image_position()
+            && total > 1
+        {
+            ui.ctx().data_mut(|d| {
+                d.get_temp_mut_or_insert_with(jump_id(), || Jump {
+                    anchor: rect,
+                    index: current - 1,
+                    dragging: false,
+                })
+                .anchor = rect;
+            });
+        }
+    }
+    pub(super) fn quick_jump(&mut self, ctx: &egui::Context) {
+        let Some(mut jump) = ctx.data_mut(|d| {
+            let jump = d.get_temp::<Jump>(jump_id());
+            d.remove::<Jump>(jump_id());
+            jump
+        }) else {
+            return;
+        };
+        let Some((current, total)) = self.image_position() else {
+            return;
+        };
+        if total < 2
+            || self.image_dialog_open()
+            || self.settings_open
+            || self.tools.grid.is_some()
+            || self.tools.review.active
+            || self.slideshow.is_some()
+            || egui::Popup::is_any_open(ctx)
+            || ctx.input(|i| i.key_pressed(egui::Key::Escape))
+        {
+            return;
+        }
+        let first = self.entries.len() - total;
+        jump.index = jump.index.min(total - 1);
+        let mut choose = false;
+        let mut request = None;
+        let anchor = jump.anchor.left_top() - vec2(0., 5.);
+        let width = (ctx.content_rect().width() - 48.).clamp(145., 320.);
+        let rect = egui::Area::new("quick-jump".into())
+            .order(egui::Order::Foreground)
+            .pivot(egui::Align2::LEFT_BOTTOM)
+            .fixed_pos(anchor)
+            .movable(false)
+            .show(ctx, |ui| {
+                theme::floating(ctx)
+                    .inner_margin(10)
+                    .corner_radius(14)
+                    .show(ui, |ui| {
+                        ui.set_width(width);
+                        let (preview, _) =
+                            ui.allocate_exact_size(vec2(width, 114.), egui::Sense::hover());
+                        let (label, _) =
+                            ui.allocate_exact_size(vec2(width, 19.), egui::Sense::hover());
+                        let (track, response) =
+                            ui.allocate_exact_size(vec2(width, 27.), egui::Sense::click_and_drag());
+                        let rail = track.shrink2(vec2(7., 11.));
+                        if (response.hovered()
+                            || response.dragged()
+                            || response.clicked()
+                            || response.drag_stopped())
+                            && let Some(p) = ui.input(|i| i.pointer.latest_pos())
+                        {
+                            jump.index =
+                                (egui::remap_clamp(p.x, rail.x_range(), 0.0..=(total - 1) as f32))
+                                    .round() as usize;
+                        }
+                        jump.dragging = response.dragged();
+                        choose = response.clicked()
+                            || response.drag_stopped()
+                            || ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        let accent = ui.visuals().selection.stroke.color;
+                        let handle = egui::pos2(
+                            egui::lerp(rail.x_range(), jump.index as f32 / (total - 1) as f32),
+                            rail.center().y,
+                        );
+                        let painter = ui.painter();
+                        painter.rect_filled(rail, 4, ui.visuals().widgets.inactive.bg_fill);
+                        painter.line_segment(
+                            [rail.left_center(), handle],
+                            egui::Stroke::new(4_f32, accent),
+                        );
+                        painter.circle_filled(handle, 6., accent);
+                        let path = &self.entries[first + jump.index].path;
+                        if let Some(t) = self.thumbnails.texture(path) {
+                            let sz = t.size_vec2();
+                            egui::Image::new(t).corner_radius(7).paint_at(
+                                ui,
+                                Rect::from_center_size(
+                                    preview.center(),
+                                    sz * (preview.size() / sz).min_elem(),
+                                ),
+                            );
+                        } else {
+                            request = Some(path.clone());
+                        }
+                        super::panel_ui::clipped_text(
+                            ui,
+                            label,
+                            &format!("{} / {}   ·   {}", jump.index + 1, total, path_name(path)),
+                            12.,
+                            ui.visuals().text_color(),
+                        );
+                    })
+            })
+            .response
+            .rect;
+        if let Some(path) = request {
+            self.request_thumbnails(vec![path]);
+        }
+        if choose {
+            if current != jump.index + 1 {
+                self.navigate_to(
+                    self.entries[first + jump.index].path.clone(),
+                    jump.index + 1 > current,
+                );
+            }
+        } else if jump.dragging
+            || ctx.input(|i| {
+                i.pointer
+                    .latest_pos()
+                    .is_some_and(|p| rect.union(jump.anchor).expand(8.).contains(p))
+            })
+        {
+            ctx.data_mut(|d| d.insert_temp(jump_id(), jump));
+        }
+    }
+
+    pub(super) fn edge_controls(&mut self, ctx: &egui::Context) {
+        let stage = ctx.content_rect();
+        let pos = ctx.input(|i| i.pointer.latest_pos());
+        if pos.is_some_and(|p| p.y > stage.bottom() - 72.) || egui::Popup::is_any_open(ctx) {
+            self.focus_tools(ctx, stage);
+        }
+        if pos.is_some_and(|p| p.y < stage.top() + 60.) {
+            egui::Area::new("borderless-handle".into())
+                .order(egui::Order::Foreground)
+                .pivot(egui::Align2::CENTER_TOP)
+                .fixed_pos(stage.center_top() + vec2(0., 6.))
+                .movable(false)
+                .show(ctx, |ui| {
+                    theme::floating(ctx).inner_margin(6).show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let grip = super::panel_ui::drag_grip(ui);
+                            if ui
+                                .interact(grip, ui.id().with("drag"), egui::Sense::drag())
+                                .drag_started()
+                            {
+                                ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                            }
+                            if ui
+                                .add(
+                                    ActionButton::new(Glyph::Interface, "Exit Borderless")
+                                        .key("Esc"),
+                                )
+                                .clicked()
+                            {
+                                Tool::Borderless.run(self, ctx);
+                            }
+                        })
+                    });
+                });
+        }
+    }
+
+    pub(super) fn picking_color(&self, ui: &egui::Ui) -> bool {
+        let held = ui.input(|i| {
+            i.focused && !i.modifiers.command && !i.modifiers.alt && i.key_down(egui::Key::K)
+        });
+        (held || self.tools.pipette) && Tool::Picker.enabled(self)
+    }
+
+    pub(super) fn color_picker(&mut self, ui: &egui::Ui, response: &egui::Response) {
+        let ctx = ui.ctx();
+        let Some(point) = response
+            .hover_pos()
+            .or_else(|| response.interact_pointer_pos())
+        else {
+            return;
+        };
+        let Some((image, _)) = &self.picture else {
+            return;
+        };
+        let Some(at) = self.canvas.pixel_at(point, image.pixels.dimensions()) else {
+            return;
+        };
+        let [r, g, b, _] = image.pixels[at].0;
+        let hex = format!("#{r:02X}{g:02X}{b:02X}");
+        let rgb = format!("rgb({r}, {g}, {b})");
+        ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+        let size = vec2(200., 58.);
+        let bounds = ctx.content_rect();
+        let mut origin = point + vec2(15., 15.);
+        if origin.x + size.x > bounds.right() {
+            origin.x = point.x - size.x - 15.;
+        }
+        if origin.y + size.y > bounds.bottom() {
+            origin.y = point.y - size.y - 15.;
+        }
+        let card = Rect::from_min_size(origin.max(bounds.min), size);
+        let p = ui.painter();
+        p.rect_filled(card, 11, ui.visuals().window_fill());
+        p.rect_filled(
+            Rect::from_min_size(card.min + vec2(8., 8.), vec2(42., 42.)),
+            7,
+            Color32::from_rgb(r, g, b),
+        );
+        p.text(
+            card.min + vec2(57., 8.),
+            egui::Align2::LEFT_TOP,
+            format!("{hex}  ·  {}", tr("Copy")),
+            egui::FontId::monospace(13.),
+            ui.visuals().text_color(),
+        );
+        p.text(
+            card.min + vec2(57., 31.),
+            egui::Align2::LEFT_TOP,
+            format!("{rgb}  ⇧"),
+            egui::FontId::monospace(12.),
+            ui.visuals().text_color(),
+        );
+        if response.clicked() {
+            let code = if ui.input(|i| i.modifiers.shift) {
+                rgb
+            } else {
+                hex
+            };
+            ctx.copy_text(code.clone());
+            self.report(Ok(code));
+            self.tools.pipette = false;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Event, Key, Modifiers, Pos2, RawInput, pos2};
+
+    fn viewer(ctx: &egui::Context) -> Viewer {
+        Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        )
+    }
+    fn input(events: Vec<Event>) -> RawInput {
+        RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800., 600.))),
+            events,
+            ..Default::default()
+        }
+    }
+    fn press(pos: Pos2, pressed: bool) -> Event {
+        Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        }
+    }
+    #[test]
+    fn quick_jump_skips_directories_and_waits_for_release() {
+        let ctx = egui::Context::default();
+        let mut v = viewer(&ctx);
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join("folder")).unwrap();
+        let paths = ["1.png", "2.png", "3.png"].map(|n| root.path().join(n));
+        for path in &paths {
+            image::RgbaImage::new(5, 5).save(path).unwrap();
+        }
+        v.entries = crate::work::folder(root.path()).unwrap();
+        v.folder = Some(root.path().into());
+        v.file = Some(paths[0].clone());
+        assert_eq!(v.image_position(), Some((1, 3)));
+        let target = Rect::from_min_size(pos2(24., 555.), vec2(175., 30.));
+        let frame = |v: &mut Viewer, events| {
+            let _ = ctx.run(input(events), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| v.jump_target(ui, target));
+                v.quick_jump(ctx);
+            });
+        };
+        frame(&mut v, vec![Event::PointerMoved(target.center())]);
+        for _ in 0..3 {
+            frame(&mut v, vec![]);
+        }
+        let pop = egui::AreaState::load(&ctx, "quick-jump".into())
+            .unwrap()
+            .rect();
+        let from = pop.left_bottom() + vec2(23., -24.);
+        let to = pop.right_bottom() - vec2(23., 24.);
+        frame(&mut v, vec![Event::PointerMoved(from), press(from, true)]);
+        frame(&mut v, vec![Event::PointerMoved(to)]);
+        assert!(ctx.data(|d| {
+            d.get_temp::<Jump>(jump_id())
+                .is_some_and(|j| j.dragging && j.index == 2)
+        }));
+        assert_eq!(v.file.as_ref(), Some(&paths[0]));
+        frame(&mut v, vec![press(to, false)]);
+        assert_eq!(v.file.as_ref(), Some(&paths[2]));
+    }
+
+    #[test]
+    fn picker_copies_hex_and_rgb_even_with_canvas_focus() {
+        let ctx = egui::Context::default();
+        let mut v = viewer(&ctx);
+        let pixels = image::RgbaImage::from_pixel(40, 40, image::Rgba([16, 25, 255, 255]));
+        let tex = super::super::load_texture(&ctx, "sample", &pixels);
+        v.picture = Some((
+            std::sync::Arc::new(crate::decode::Decoded {
+                pixels,
+                format: "PNG".into(),
+            }),
+            tex,
+        ));
+        let p = pos2(400., 300.);
+        let mut frame = |events, shift| {
+            let mut raw = input(events);
+            raw.modifiers.shift = shift;
+            ctx.run(raw, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| v.image_stage(ui, true));
+            })
+        };
+        frame(vec![Event::PointerMoved(p)], false);
+        frame(
+            vec![Event::Key {
+                key: Key::K,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+            false,
+        );
+        for (shift, expected) in [(false, "#1019FF"), (true, "rgb(16, 25, 255)")] {
+            frame(vec![press(p, true)], shift);
+            let out = frame(vec![press(p, false)], shift);
+            assert!(
+                out.platform_output
+                    .commands
+                    .iter()
+                    .any(|cmd| matches!(cmd,egui::OutputCommand::CopyText(s) if s==expected))
+            );
+        }
+        assert!(v.canvas.zoom.is_none());
+    }
+
+    #[test]
+    fn borderless_keys_preserve_normal_panels() {
+        let ctx = egui::Context::default();
+        let mut v = viewer(&ctx);
+        v.browser = true;
+        v.info.visible = false;
+        for key in [Key::F9, Key::Escape] {
+            let event = Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            };
+            let out = ctx.run(input(vec![event]), |ctx| v.shortcuts(ctx));
+            let normal = key == Key::Escape;
+            assert_eq!(v.browser, normal);
+            assert_eq!(v.tools.borderless.is_none(), normal);
+            assert!(
+                out.viewport_output[&egui::ViewportId::ROOT]
+                    .commands
+                    .iter()
+                    .any(|c| matches!(c,egui::ViewportCommand::Decorations(on) if *on==normal))
+            );
+        }
+    }
+}

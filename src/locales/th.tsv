@@ -711,3 +711,26 @@ Drag on the photo to select an area.	ลากบนรูปภาพเพื�
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	ขณะแก้ไขพื้นที่ ให้เลือกเครื่องมือบนแถบลอยเพื่อเปิดการตั้งค่า ลากจุดจับเพื่อย้ายแถบ หรือดับเบิลคลิกเพื่อให้แถบติดตามพื้นที่ที่เลือกอีกครั้ง
 Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	เพิ่มใบหน้าที่สองในส่วนที่เลือก หรือลบใบหน้าออกจากพื้นหลัง ตรวจสอบสีของส่วนที่เลือกและเลิกทำทีละขั้นก่อนนำการเปลี่ยนแปลงทั้งหมดไปใช้
 Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	เลือกได้จาก 23 ตัวเลือกภาษา รวมถึงภาษากรีก ดัตช์ สวีเดน นอร์เวย์ (บุ๊กมอล) ฟินแลนด์ และอังกฤษ (สหราชอาณาจักร)
+Quick Jump	ข้ามด่วน
+Magic Wand	ไม้กายสิทธิ์
+Selection Brush	แปรงเลือกพื้นที่
+Invert selection	กลับพื้นที่เลือก
+Expand	ขยาย
+Shrink	ย่อ
+Save Editable Version	บันทึกเวอร์ชันที่แก้ไขได้
+Restore Editable Version	กู้คืนเวอร์ชันที่แก้ไขได้
+Delete Editable Version	ลบเวอร์ชันที่แก้ไขได้
+Export Preview	ดูตัวอย่างการส่งออก
+Copy for Sharing	คัดลอกเพื่อแชร์
+Fit Width	พอดีความกว้าง
+Fit Height	พอดีความสูง
+Borderless	ไร้ขอบ
+Exit Borderless	ออกจากโหมดไร้ขอบ
+Color Picker	หลอดดูดสี
+Drag original file	ลากไฟล์ต้นฉบับ
+Save changes before dragging	บันทึกการเปลี่ยนแปลงก่อนลาก
+Copied	คัดลอกแล้ว
+Hover over the photo count. Drag through previews and release to open a photo.	วางตัวชี้บนตัวนับภาพ ลากเพื่อดูตัวอย่างแล้วปล่อยเพื่อเปิดภาพ
+In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	ในแก้ไขพื้นที่ ให้ใช้ไม้กายสิทธิ์คลิกท้องฟ้า ใช้แปรงเก็บขอบ แล้วปรับแสงและสีเฉพาะท้องฟ้า
+After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	หลังใช้การแก้ไข ให้บันทึกเวอร์ชันที่แก้ไขได้ในไฟล์ → การแก้ไขที่บันทึกไว้ กู้คืนภายหลังเพื่อย้ายข้อความหรือเปลี่ยนความเบลอ
+In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	ตรวจดูการบีบอัดที่ 1:1 ในบันทึกเป็น เมื่อส่งออกหลายภาพ ให้ใช้ลูกศรตรวจดูแต่ละภาพก่อนบันทึก

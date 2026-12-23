@@ -43,7 +43,7 @@ impl Placement {
     }
 }
 
-#[derive(Clone, Default, PartialEq)]
+#[derive(Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Shape {
     #[default]
     Rectangle,

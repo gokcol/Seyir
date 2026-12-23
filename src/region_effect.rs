@@ -19,13 +19,14 @@ use eframe::egui::{self, Color32, Rect, TextureOptions};
 use image::{Rgba, RgbaImage, imageops};
 use std::sync::Arc;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Mode {
     Select,
     Heal,
     Blur,
     Pixelate,
     Light,
+    Color,
     Paste,
     Emoji,
     Text,
@@ -37,7 +38,7 @@ pub(crate) enum Mode {
     Fill,
 }
 
-pub(super) const TOOLS: [(Mode, Glyph, &str); 13] = [
+pub(super) const TOOLS: [(Mode, Glyph, &str); 14] = [
     (Mode::Blur, Glyph::Blur, "Blur"),
     (Mode::Pixelate, Glyph::Grid, "Pixelate"),
     (Mode::Light, Glyph::Light, "Shadows & Highlights"),
@@ -46,6 +47,7 @@ pub(super) const TOOLS: [(Mode, Glyph, &str); 13] = [
     (Mode::Text, Glyph::Text, "Add Text"),
     (Mode::Svg, Glyph::Image, "SVG"),
     (Mode::Watermark, Glyph::Pin, "Watermark"),
+    (Mode::Color, Glyph::Color, "Light & Color"),
     (Mode::Replace, Glyph::Color, "Replace Color"),
     (Mode::Mono, Glyph::Greyscale, "Black & White"),
     (Mode::Sharpen, Glyph::Detail, "Sharpen"),
@@ -69,10 +71,12 @@ impl Mode {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Settings {
     mode: Mode,
     strength: i32,
+    local: [i32; 5],
+    opacity: i32,
     shadows: i32,
     highlights: i32,
     from: Option<[u8; 3]>,
@@ -86,6 +90,8 @@ impl Default for Settings {
         Self {
             mode: Mode::Blur,
             strength: 50,
+            local: [0; 5],
+            opacity: 100,
             shadows: 0,
             highlights: 0,
             from: None,
@@ -99,6 +105,9 @@ impl Default for Settings {
 const SOFT_EDGE: f32 = 0.2;
 
 impl Settings {
+    fn weight(self, alpha: u8) -> u8 {
+        ((alpha as i32 * self.opacity + 50) / 100) as u8
+    }
     fn tone(self, pixel: &mut Rgba<u8>, weight: f32) {
         let [r, g, b, a] = pixel.0;
         if a != 0 {
@@ -181,6 +190,7 @@ impl Settings {
                     pixel
                 })
             }
+            Mode::Color => super::light_color::Adjustments::local(self.local).render(source),
             Mode::Light => {
                 let mut result = source.clone();
                 for pixel in result.pixels_mut() {
@@ -390,7 +400,7 @@ struct Input {
 
 #[derive(Clone)]
 pub(crate) struct RegionEffect {
-    feather: u8,
+    pub(crate) feather: u8,
     pub(crate) rotation: f32,
     item_only: bool,
     pub(crate) shape: Shape,
@@ -412,7 +422,123 @@ pub(crate) struct RegionEffect {
     texture: egui::TextureHandle,
 }
 
+// Stable edit parameters only. Texture handles, tooltips and caches are transient.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct SavedEffect {
+    settings: Settings,
+    shape: Shape,
+    feather: u8,
+    rotation: f32,
+    item_only: bool,
+    brush: healing::Brush,
+    label: Lettering,
+    markup: String,
+    emoji: Option<usize>,
+    watermark: (bool, bool, Lettering),
+    overlay: Option<(Rect, f32, i32, bool)>,
+}
+
 impl RegionEffect {
+    pub(crate) fn save_effect(&self) -> (SavedEffect, Option<Arc<RgbaImage>>) {
+        let overlay = self.overlay();
+        (
+            SavedEffect {
+                settings: self.settings,
+                shape: self.shape.clone(),
+                feather: self.feather,
+                rotation: self.rotation,
+                item_only: self.item_only,
+                brush: self.brush.clone(),
+                label: self.label.clone(),
+                markup: self.markup.clone(),
+                emoji: self.sticker.as_ref().map(|s| s.0),
+                watermark: (
+                    self.watermark.logo,
+                    self.watermark.tiled,
+                    self.watermark.label.clone(),
+                ),
+                overlay: overlay.map(|p| (p.crop, p.angle, p.opacity, p.ink)),
+            },
+            overlay.map(|p| p.pixels.clone()),
+        )
+    }
+
+    pub(crate) fn restore_effect(
+        &self,
+        ctx: &egui::Context,
+        record: SavedEffect,
+        pixels: Option<RgbaImage>,
+    ) -> Result<Self, String> {
+        let invalid = "Invalid editable version";
+        let mut e = self.fresh();
+        let s = record.settings;
+        if !(0..=100).contains(&s.opacity)
+            || !(0..=100).contains(&s.strength)
+            || !(0..=100).contains(&s.tolerance)
+            || s.local
+                .iter()
+                .chain([&s.shadows, &s.highlights])
+                .any(|n| !(-100..=100).contains(n))
+            || record.feather > 100
+            || !record.brush.valid()
+            || record.overlay.is_some() != pixels.is_some()
+            || record.shape.contours().iter().any(|ring| {
+                ring.len() < 3
+                    || ring
+                        .iter()
+                        .any(|p| !p.is_finite() || p.x.abs() > 2. || p.y.abs() > 2.)
+            })
+        {
+            return Err(invalid.into());
+        }
+        e.feather = record.feather;
+        e.rotation = record.rotation;
+        e.item_only = record.item_only;
+        e.shape = record.shape;
+        e.brush = record.brush;
+        e.label = record.label;
+        e.markup = record.markup;
+        (e.watermark.logo, e.watermark.tiled, e.watermark.label) = record.watermark;
+        if let (Some((crop, angle, opacity, ink)), Some(img)) = (record.overlay, pixels) {
+            if !crop.is_positive()
+                || !Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)).contains_rect(crop)
+                || !(0..=100).contains(&opacity)
+            {
+                return Err(invalid.into());
+            }
+            let mut p = Self::new_overlay(ctx, img);
+            p.crop = crop;
+            p.angle = angle;
+            p.opacity = opacity;
+            p.ink = ink;
+            match s.mode {
+                Mode::Watermark => {
+                    if e.watermark.logo {
+                        e.watermark.image = Some(p)
+                    } else {
+                        e.watermark.text = Some(p)
+                    }
+                }
+                Mode::Paste => e.paste = Some(p),
+                Mode::Text => e.text = Some(p),
+                Mode::Svg => e.svg = Some(p),
+                Mode::Emoji => {
+                    e.sticker = Some((
+                        record
+                            .emoji
+                            .filter(|&i| emoji::valid_index(i))
+                            .ok_or(invalid)?,
+                        p,
+                    ))
+                }
+                _ => return Err(invalid.into()),
+            }
+        }
+        e.change(ctx, s);
+        e.stop_picking();
+        Ok(e)
+    }
+
     // Ignore rendering caches and picker state. Rebuilding
     // a preview (including one affected by an earlier area) isn't an edit.
     pub(crate) fn same_edit(&self, other: &Self) -> bool {
@@ -505,6 +631,9 @@ impl RegionEffect {
         })
     }
 
+    pub(crate) fn sample_image(&self) -> &RgbaImage {
+        &self.source
+    }
     pub(crate) fn mode(&self) -> Mode {
         self.settings.mode
     }
@@ -521,12 +650,15 @@ impl RegionEffect {
     }
 
     pub(crate) fn active(&self) -> bool {
-        if self.shape.empty() && !self.healing() {
+        if (self.shape.empty() && !self.healing())
+            || (self.settings.opacity == 0 && !self.settings.mode.insert())
+        {
             return false;
         }
         match self.settings.mode {
             Mode::Select => false,
             Mode::Heal => self.brush.active(),
+            Mode::Color => self.settings.local != [0; 5],
             Mode::Light => self.settings.shadows != 0 || self.settings.highlights != 0,
             Mode::Paste | Mode::Emoji | Mode::Text | Mode::Svg | Mode::Watermark => {
                 self.overlay().is_some_and(|p| p.opacity > 0)
@@ -929,7 +1061,9 @@ impl RegionEffect {
     pub(crate) fn reset_tool(&mut self, ctx: &egui::Context) {
         let mut next = self.settings;
         let defaults = Settings::default();
+        next.opacity = 100;
         match self.mode() {
+            Mode::Color => next.local = [0; 5],
             Mode::Select | Mode::Mono => self.feather = 0,
             Mode::Blur | Mode::Pixelate | Mode::Sharpen => next.strength = defaults.strength,
             Mode::Light => {
@@ -1027,13 +1161,14 @@ impl RegionEffect {
                 }
             });
         } else {
-            ui.columns(2, |cols| {
+            let columns = if ui.clip_rect().height() < 185. { 3 } else { 2 };
+            ui.columns(columns, |cols| {
                 for (i, (mode, _, _)) in TOOLS
                     .into_iter()
                     .filter(|(mode, _, _)| !mode.insert())
                     .enumerate()
                 {
-                    tool(&mut cols[i % 2], mode);
+                    tool(&mut cols[i % columns], mode);
                 }
             });
         }
@@ -1125,6 +1260,13 @@ impl RegionEffect {
                     action = Some(CropAction::UndoStroke);
                 }
             });
+        } else if next.mode == Mode::Color {
+            for (label, value) in ["Exposure", "Brightness", "Contrast", "Warmth", "Saturation"]
+                .into_iter()
+                .zip(next.local.iter_mut())
+            {
+                slider(ui, label, value, -100);
+            }
         } else if next.mode == Mode::Light {
             slider(ui, "Shadows", &mut next.shadows, -100);
             slider(ui, "Highlights", &mut next.highlights, -100);
@@ -1281,6 +1423,9 @@ impl RegionEffect {
         } else {
             slider(ui, "Strength", &mut next.strength, 1);
         }
+        if !next.mode.insert() && next.mode != Mode::Select {
+            slider(ui, "Opacity", &mut next.opacity, 0);
+        }
         self.change(ui.ctx(), next);
         if self.picking {
             ui.label(tr("Click a color in the photo."));
@@ -1295,6 +1440,11 @@ impl RegionEffect {
         if !self.active() {
             return;
         }
+        let modulation = if self.mode().insert() {
+            Color32::WHITE
+        } else {
+            Color32::from_white_alpha(self.settings.weight(255))
+        };
         if let Some((_, texture, bounds)) = &self.clipped {
             painter.image(
                 texture.id(),
@@ -1303,7 +1453,7 @@ impl RegionEffect {
                     bounds.size() * image.size(),
                 ),
                 Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
-                Color32::WHITE,
+                modulation,
             );
             return;
         }
@@ -1353,12 +1503,27 @@ impl RegionEffect {
                 Color32::WHITE,
             );
         }
+        if modulation != Color32::WHITE {
+            for v in &mut mesh.vertices {
+                if v.color == Color32::WHITE {
+                    v.color = modulation;
+                }
+            }
+        }
         painter.add(mesh);
     }
 
     pub(crate) fn apply(&self, image: &mut RgbaImage, x: u32, y: u32, w: u32, h: u32) {
         if self.healing() {
-            self.brush.apply(image);
+            if self.settings.opacity == 100 {
+                self.brush.apply(image);
+            } else {
+                let mut result = image.clone();
+                self.brush.apply(&mut result);
+                for (dst, src) in image.pixels_mut().zip(result.pixels()) {
+                    *dst = blend(*dst, *src, self.settings.weight(255));
+                }
+            }
             return;
         }
         let frame = Placement::new([x, y, w, h], self.rotation, [image.width(), image.height()]);
@@ -1367,6 +1532,16 @@ impl RegionEffect {
         if self.settings.mode.insert() {
             if let Some(paste) = self.overlay() {
                 paste.composite(image, [x, y], &frame, &mask, self.tiled());
+            }
+            return;
+        }
+        if self.mode() == Mode::Color {
+            let patch = imageops::crop_imm(image, x, y, w, h).to_image();
+            let adjusted =
+                super::light_color::Adjustments::local(self.settings.local).render(&patch);
+            for (i, j, pix) in adjusted.enumerate_pixels() {
+                let dest = &mut image[(x + i, y + j)];
+                *dest = blend(*dest, *pix, self.settings.weight(mask.at(i, j)));
             }
             return;
         }
@@ -1393,7 +1568,11 @@ impl RegionEffect {
                         .map_or(0., |p| Settings::sharpen_detail(p, i - left, j - top));
                     let original = image[(i, j)];
                     self.settings.adjust(&mut image[(i, j)], d);
-                    image[(i, j)] = blend(original, image[(i, j)], mask.at(i - x, j - y));
+                    image[(i, j)] = blend(
+                        original,
+                        image[(i, j)],
+                        self.settings.weight(mask.at(i - x, j - y)),
+                    );
                 }
             }
             return;
@@ -1407,7 +1586,7 @@ impl RegionEffect {
         for row in 0..h {
             for col in 0..w {
                 let (i, j) = (x + col, y + row);
-                let weight = mask.at(col, row);
+                let weight = self.settings.weight(mask.at(col, row));
                 if weight == 0 {
                     continue;
                 }
@@ -1706,6 +1885,34 @@ mod tests {
         assert_eq!(img[(0, 0)][3], 0);
         assert_eq!(img[(768, 384)], Rgba([255, 0, 0, 255]));
         assert!(crate::decode::svg_overlay(b"<svg>").is_err());
+    }
+
+    #[test]
+    fn local_color_and_opacity_match_the_global_pipeline_and_respect_shape() {
+        let ctx = egui::Context::default();
+        let source = RgbaImage::from_pixel(90, 90, Rgba([90, 50, 40, 220]));
+        let mut e = RegionEffect::new(&ctx, &source, 0., Mode::Color).unwrap();
+        e.shape = Shape::Ellipse;
+        let values = [20, 10, 15, -30, 40];
+        let global = super::super::light_color::Adjustments::local(values).render(&source);
+        for opacity in [0, 50, 100] {
+            e.change(
+                &ctx,
+                Settings {
+                    local: values,
+                    opacity,
+                    ..e.settings
+                },
+            );
+            assert_eq!(e.active(), opacity > 0);
+            let mut copy = source.clone();
+            e.apply(&mut copy, 20, 20, 50, 50);
+            assert_eq!(copy[(21, 21)], source[(21, 21)]);
+            assert_eq!(
+                copy[(45, 45)],
+                blend(source[(45, 45)], global[(45, 45)], e.settings.weight(255))
+            );
+        }
     }
 
     #[test]

@@ -330,6 +330,67 @@ mod tests {
     }
 
     #[test]
+    fn touch_wand_brush_and_color_have_an_undo_path() {
+        let mut ed = Editor::new();
+        let _ = ed.ctx.run(
+            egui::RawInput {
+                events: primary_touch(TouchPhase::End, pos2(10., 10.)),
+                ..Default::default()
+            },
+            |ctx| crate::theme::input_style(ctx, true),
+        );
+        assert!(crate::theme::touch(&ed.ctx));
+        ed.tap("Select Area");
+        ed.tap("Magic Wand");
+        assert!(ed.crop.drawing.is_some());
+        let photo = ed.photo();
+        let p = photo.left_center() + vec2(80., 0.);
+        for phase in [TouchPhase::Start, TouchPhase::End] {
+            ed.frame(primary_touch(phase, p));
+        }
+        ed.tap("Done");
+        assert!(ed.crop.drawing.is_none());
+        assert_eq!(
+            ed.crop.areas[0].rect,
+            Rect::from_min_max(Pos2::ZERO, pos2(1., 1.))
+        );
+        ed.tap("Select Area");
+        ed.tap("Selection Brush");
+        ed.tap("Subtract");
+        let a = photo.left_center() + vec2(22., 0.);
+        ed.trace(&[a, a + vec2(44., 0.), a + vec2(60., 6.)]);
+        ed.frame(vec![]);
+        let first = ed.crop.areas[0].effect.shape.clone();
+        let b = a + vec2(0., 75.);
+        ed.trace(&[b, b + vec2(50., 0.)]);
+        assert!(ed.crop.areas[0].effect.shape != first);
+        ed.tap("Undo");
+        assert!(ed.crop.areas[0].effect.shape == first);
+        ed.tap("Redo");
+        ed.tap("Done");
+        assert!(ed.crop.drawing.is_none());
+        let after = ed.crop.areas[0].effect.shape.clone();
+        assert!(!after.contains(ed.crop.areas[0].rect, to_image(photo, a + vec2(32., 0.))));
+        ed.tap("Undo");
+        assert!(ed.crop.areas[0].effect.shape != after);
+        ed.tap("Redo");
+        assert!(ed.crop.areas[0].effect.shape == after);
+        ed.tap("Adjust");
+        ed.tap("Light & Color");
+        assert!(ed.crop.areas[0].effect.mode() == Mode::Color);
+        for label in [
+            "Exposure",
+            "Brightness",
+            "Contrast",
+            "Warmth",
+            "Saturation",
+            "Opacity",
+        ] {
+            assert!(ed.label(label).is_some(), "{label}");
+        }
+    }
+
+    #[test]
     fn edit_area_floating_panels_keep_the_photo_and_actions_in_place() {
         for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
             for screen in [vec2(680., 420.), vec2(1100., 760.)] {
@@ -357,7 +418,14 @@ mod tests {
                     ),
                     (
                         "Select Area",
-                        &["Rectangle", "Ellipse", "Polygon", "Draw"][..],
+                        &[
+                            "Rectangle",
+                            "Ellipse",
+                            "Polygon",
+                            "Draw",
+                            "Magic Wand",
+                            "Selection Brush",
+                        ][..],
                     ),
                     (
                         "Adjust",
@@ -365,6 +433,7 @@ mod tests {
                             "Blur",
                             "Pixelate",
                             "Shadows & Highlights",
+                            "Light & Color",
                             "Solid Fill",
                             "Replace Color",
                             "Black & White",

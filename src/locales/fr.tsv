@@ -711,3 +711,26 @@ Drag on the photo to select an area.	Faites glisser sur la photo pour sélection
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Dans la barre flottante de retouche de zone, choisissez un outil pour afficher ses réglages. Faites glisser la poignée à points pour déplacer la barre. Double-cliquez dessus pour suivre à nouveau la sélection.
 Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	Ajoutez un deuxième visage à la sélection ou retirez un visage de l’arrière-plan. Vérifiez la teinte et annulez certaines étapes avant de tout appliquer.
 Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	Choisissez parmi 23 langues, dont le grec, le néerlandais, le suédois, le norvégien bokmål, le finnois et l’anglais britannique.
+Quick Jump	Accès rapide
+Magic Wand	Baguette magique
+Selection Brush	Pinceau de sélection
+Invert selection	Inverser la sélection
+Expand	Agrandir
+Shrink	Réduire
+Save Editable Version	Enregistrer une version modifiable
+Restore Editable Version	Restaurer la version modifiable
+Delete Editable Version	Supprimer la version modifiable
+Export Preview	Aperçu avant export
+Copy for Sharing	Copier pour partager
+Fit Width	Adapter à la largeur
+Fit Height	Adapter à la hauteur
+Borderless	Sans bordure
+Exit Borderless	Quitter le mode sans bordure
+Color Picker	Pipette
+Drag original file	Faire glisser le fichier original
+Save changes before dragging	Enregistrez les modifications avant de faire glisser le fichier
+Copied	Copié
+Hover over the photo count. Drag through previews and release to open a photo.	Survolez le compteur. Faites glisser le curseur pour parcourir les aperçus et relâchez-le pour ouvrir la photo.
+In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	Dans la retouche locale, cliquez sur le ciel avec la baguette. Affinez le contour au pinceau, puis réglez la lumière et la couleur du ciel seul.
+After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	Après avoir appliqué les zones, enregistrez une version modifiable dans Fichier → Retouche enregistrée. Restaurez-la pour déplacer un texte ou modifier un flou.
+In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	Dans Enregistrer sous, examinez la compression à 1:1. Lors d’un export par lot, vérifiez chaque photo avec les flèches avant de l’enregistrer.

@@ -45,6 +45,9 @@ fn inflate(bytes: &[u8]) -> String {
     text
 }
 
+pub(super) fn valid_index(i: usize) -> bool {
+    i < catalog().len()
+}
 fn catalog() -> &'static [Emoji] {
     static DATA: OnceLock<String> = OnceLock::new();
     static ITEMS: OnceLock<Vec<Emoji>> = OnceLock::new();

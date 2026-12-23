@@ -711,3 +711,26 @@ Drag on the photo to select an area.	Плъзнете върху снимкат�
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	При редактиране на област изберете инструмент от плаващата лента, за да видите настройките му. Преместете лентата чрез дръжката с точки. Щракнете двукратно върху нея, за да следва отново селекцията.
 Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	Добавете второ лице към селекцията или извадете лице от фона. Проверете оцветяването и отменете отделни стъпки, преди да приложите всички промени.
 Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	Изберете от 23 езикови опции, включително гръцки, нидерландски, шведски, норвежки (букмол), фински и британски английски.
+Quick Jump	Бърз преход
+Magic Wand	Магическа пръчка
+Selection Brush	Четка за избор
+Invert selection	Обърни избора
+Expand	Разшири
+Shrink	Свий
+Save Editable Version	Запази редактируема версия
+Restore Editable Version	Възстанови редактируемата версия
+Delete Editable Version	Изтрий редактируемата версия
+Export Preview	Преглед преди експортиране
+Copy for Sharing	Копирай за споделяне
+Fit Width	Побери по ширина
+Fit Height	Побери по височина
+Borderless	Без рамка
+Exit Borderless	Изход от режим без рамка
+Color Picker	Пипета
+Drag original file	Плъзнете оригиналния файл
+Save changes before dragging	Запазете промените преди плъзгане
+Copied	Копирано
+Hover over the photo count. Drag through previews and release to open a photo.	Задръжте показалеца над брояча. Плъзнете през визуализациите и отпуснете, за да отворите снимката.
+In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	При редакция на област щракнете с пръчката върху небето. Уточнете ръбовете с четката и променете светлината и цвета само на небето.
+After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	След прилагане запазете редактируема версия от Файл → Запазена редакция. Възстановете я, за да преместите текст или да коригирате замъгляването.
+In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	Проверете компресията при 1:1 в Запази като. При групово експортиране прегледайте всяка снимка със стрелките преди запис.

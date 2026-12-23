@@ -65,6 +65,8 @@ mod unsaved;
 use unsaved::{Destination, PreviewExit};
 #[path = "about.rs"]
 mod about;
+#[path = "browse_tools.rs"]
+mod browse_tools;
 #[path = "clipboard_image.rs"]
 mod clipboard_image;
 #[path = "collage.rs"]
@@ -73,6 +75,8 @@ mod collage;
 mod compare_bar;
 #[path = "culling.rs"]
 mod culling;
+#[path = "drag_out.rs"]
+mod drag_out;
 #[path = "local_edits.rs"]
 mod local_edits;
 #[path = "organize.rs"]
@@ -92,6 +96,7 @@ mod start_screen;
 mod store_browser;
 #[path = "view_tools.rs"]
 mod view_tools;
+pub(crate) use view_tools::pill;
 #[path = "whats_new.rs"]
 mod whats_new;
 
@@ -102,6 +107,7 @@ mod sharing;
 enum Reply {
     Menu(muda::MenuId),
     Local(u64, Result<local_edits::Update, String>),
+    EditableAvailable(u64, Option<local_edits::Version>),
     LocalAvailable(u64, Option<local_edits::Version>),
     Image(u64, Result<Loaded, String>),
     Folder(u64, Result<Vec<Entry>, String>),
@@ -222,6 +228,7 @@ struct ExportImage {
 }
 
 struct ExportOptions {
+    proof: Option<sharing::Proof>,
     ext: &'static str,
     kind: ExportKind,
     texture: egui::TextureHandle,
@@ -844,6 +851,9 @@ impl Viewer {
                     self.info.saving = false;
                     self.report(result.map(|_| "Metadata saved.".into()));
                 }
+                Reply::EditableAvailable(id, v) if id == self.local.request => {
+                    self.local.update_editable(v)
+                }
                 Reply::LocalAvailable(id, version) if id == self.local.request => {
                     self.local.update(version)
                 }
@@ -993,6 +1003,24 @@ impl Viewer {
     }
 
     fn report(&mut self, result: Result<String, String>) {
+        if let Ok(message) = &result {
+            let feedback = if message == "Image copied to clipboard."
+                || message.starts_with('#')
+                || message.starts_with("rgb(")
+            {
+                Some("Copied")
+            } else if message.starts_with(&format!("{} · ", tr("Saved")))
+                || message == tr("Edited version saved")
+                || message == "Metadata saved."
+            {
+                Some("Saved")
+            } else {
+                None
+            };
+            if let Some(label) = feedback {
+                self.browse.note = Some((label, Instant::now()));
+            }
+        }
         self.error = result.is_err();
         self.status = match result {
             Ok(message) | Err(message) => message,
@@ -1266,7 +1294,7 @@ impl Viewer {
         self.browser = visible;
         self.focus_folder_file = true;
         self.focus_strip = true;
-        if !self.layout.uses_floating_browser() {
+        if self.tools.borderless.is_none() && !self.layout.uses_floating_browser() {
             self.folder_preference = Some(visible);
             self.persist_settings();
         }
@@ -1288,7 +1316,10 @@ impl Viewer {
             folder: self.folder_preference,
             folder_covers: self.favourites.covers,
             favourites_collapsed: self.favourites.collapsed,
-            image_info: self.info.visible,
+            image_info: self
+                .tools
+                .borderless
+                .map_or(self.info.visible, |(_, info)| info),
             strip: self.strip,
             language: crate::i18n::current(),
             loop_browsing: self.loop_browsing,
@@ -1769,6 +1800,16 @@ impl Viewer {
         }
     }
 
+    fn copy_for_sharing(&mut self, ctx: &egui::Context) {
+        if let Some(image) = self.output_image() {
+            let size = output::Sharing::preset(
+                2048,
+                canvas::oriented_size(image.source.pixels.dimensions(), image.angle),
+            );
+            self.copy_image(ctx, image, size, false);
+        }
+    }
+
     fn copy(&mut self, ctx: &egui::Context, show_bediz: bool) {
         if let Some(image) = self.output_image() {
             self.copy_image(ctx, image, Size::Original, show_bediz);
@@ -1849,6 +1890,7 @@ impl Viewer {
         };
         if !busy && let (Some(image), Some((_, texture))) = (self.output_image(), &self.picture) {
             self.export = Some(ExportOptions {
+                proof: None,
                 ext: "png",
                 kind,
                 texture: texture.clone(),
@@ -1979,7 +2021,11 @@ impl Viewer {
                 submit
             });
         anchor.remember(ctx, response.response.rect);
-        if confirming || (!response.inner && response.should_close()) {
+        let close = response.should_close();
+        if close && options.proof.take().is_some() {
+            return;
+        }
+        if confirming || (!response.inner && close) {
             if !matches!(options.kind, ExportKind::Resize) {
                 self.export = None;
                 return;
@@ -3592,6 +3638,7 @@ impl eframe::App for Viewer {
     }
 
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        crate::theme::input_style(ctx, self.extras.appearance.smooth);
         let previous_image_request = self.image_request;
         if let Some(layout) = self.next_layout.take() {
             self.change_layout(ctx, layout);
@@ -3657,6 +3704,7 @@ impl eframe::App for Viewer {
         } else {
             self.workspace(ctx);
             self.folder_peek(ctx);
+            self.quick_jump(ctx);
         }
         if !ctx.input(|input| input.pointer.primary_down()) {
             self.edit_history.finish_rotation(self.canvas.angle);
@@ -3740,6 +3788,14 @@ impl Viewer {
         let layout = self.layout;
         let playing = self.slideshow.is_some();
         let fullscreen = ctx.input(|input| input.viewport().fullscreen == Some(true));
+        if self.tools.borderless.is_some() && !fullscreen && !playing {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::new().fill(theme::canvas(ctx)))
+                .show(ctx, |ui| self.image_stage(ui, true));
+            self.floating_panels(ctx, ctx.content_rect(), Layout::FocusMode);
+            self.edge_controls(ctx);
+            return;
+        }
         if playing || fullscreen {
             if playing {
                 egui::TopBottomPanel::bottom("slideshow-controls")
@@ -3844,16 +3900,38 @@ impl Viewer {
             .show(ctx, |ui| self.image_stage(ui, false))
             .response
             .rect;
-        if folder && layout.uses_floating_browser() {
+        self.floating_panels(ctx, stage, layout);
+    }
+
+    fn floating_panels(&mut self, ctx: &egui::Context, stage: egui::Rect, layout: Layout) {
+        use crate::theme;
+        let folder = self.browser && self.folder.is_some();
+        let info = self.info.visible && self.file.is_some();
+        let smooth = self.extras.appearance.smooth;
+        let folder_fade = ctx.animate_bool_with_time(
+            "browser-visibility".into(),
+            folder && layout.uses_floating_browser(),
+            if smooth { 0.14 } else { 0. },
+        );
+        if (folder || (smooth && folder_fade > 0. && self.folder.is_some()))
+            && layout.uses_floating_browser()
+        {
             self.floating_folder(ctx, stage);
         }
-        if layout == Layout::FocusMode {
+        if layout == Layout::FocusMode && self.tools.borderless.is_none() {
             self.focus_tools(ctx, stage);
-        } else if floating {
+        } else if layout == Layout::FloatingControls {
             self.floating_controls(ctx, stage);
         }
-        if info && layout != Layout::StudioDesk {
-            let mut open = true;
+        let info_fade = ctx.animate_bool_with_time(
+            "properties-visibility".into(),
+            info,
+            if smooth { 0.14 } else { 0. },
+        );
+        if (info || (smooth && info_fade > 0. && self.file.is_some()))
+            && layout != Layout::StudioDesk
+        {
+            let mut open = info;
             let placement = panel_memory::Panel::new(
                 ctx,
                 "floating-info.json",
@@ -3863,6 +3941,9 @@ impl Viewer {
             );
             let panel = egui::Window::new(tr("Image Properties"))
                 .id(egui::Id::new("floating-image-info"))
+                .enabled(info)
+                .fade_in(smooth)
+                .fade_out(smooth)
                 .open(&mut open)
                 .default_pos(placement.rect.min)
                 .constrain_to(stage)
@@ -3874,7 +3955,7 @@ impl Viewer {
             if let Some(panel) = panel {
                 placement.remember(ctx, panel.response.rect);
             }
-            if !open {
+            if info && !open {
                 self.set_info_visible(false);
             }
         }
@@ -3899,13 +3980,23 @@ impl Viewer {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.horizontal_wrapped(|ui| {
                     if let Some(path) = &self.file {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(self.image_label(&path_name(path))).strong(),
+                        let target = ui
+                            .add(
+                                egui::Label::new(
+                                    RichText::new(self.image_label(&path_name(path))).strong(),
+                                )
+                                .truncate()
+                                .sense(egui::Sense::click_and_drag()),
                             )
-                            .truncate(),
-                        )
-                        .on_hover_text(path_name(path));
+                            .on_hover_text(format!(
+                                "{}  ·  {}",
+                                path_name(path),
+                                tr("Drag original file")
+                            ));
+                        self.jump_target(ui, target.rect);
+                        if target.drag_started() && !self.in_archive() {
+                            self.drag_original();
+                        }
                     }
                     if let Some((image, _)) = &self.picture {
                         ui.weak(format!(
@@ -3943,7 +4034,11 @@ impl Viewer {
             bounds.left_top(),
             egui::vec2(286., stage.height() * 0.72) + padding,
         );
+        let mut visible = self.browser;
         let panel = egui::Window::new(tr("Folder browser"))
+            .enabled(visible)
+            .open(&mut visible)
+            .fade_out(self.extras.appearance.smooth)
             .id(egui::Id::new("focus-folder"))
             .fade_in(self.extras.appearance.smooth)
             .default_pos(placement.rect.min)
@@ -4274,9 +4369,16 @@ impl Viewer {
                 egui::FontId::proportional(13.),
                 ui.visuals().text_color(),
             );
-            let marked = matches!(text, "Picked" | "Rejected");
+            let feedback = matches!(text, "Copied" | "Saved");
+            let marked = feedback || matches!(text, "Picked" | "Rejected");
+            let age = at.elapsed().as_secs_f32();
+            let slide = if self.extras.appearance.smooth {
+                (1. - age * 7.).max(0.).powi(2) * 7.
+            } else {
+                0.
+            };
             let rect = egui::Rect::from_center_size(
-                view.center_top() + egui::vec2(0., 29.),
+                view.center_top() + egui::vec2(0., 29. - slide),
                 galley.size() + egui::vec2(if marked { 46. } else { 26. }, 12.),
             );
             painter.rect_filled(
@@ -4296,7 +4398,24 @@ impl Viewer {
                 galley,
                 ui.visuals().text_color(),
             );
-            if marked {
+            if feedback {
+                panel_ui::glyph(
+                    ui,
+                    egui::Rect::from_center_size(
+                        rect.left_center() + egui::vec2(17., 0.),
+                        Vec2::splat(17.),
+                    ),
+                    if text == "Saved" {
+                        panel_ui::Glyph::Save
+                    } else {
+                        panel_ui::Glyph::Copy
+                    },
+                    ui.visuals().selection.stroke.color,
+                );
+                if slide > 0. {
+                    ui.ctx().request_repaint();
+                }
+            } else if marked {
                 let t = (at.elapsed().as_secs_f32() / 0.15).min(1.);
                 let side = 19. * (1. - (1. - t).powi(3));
                 gallery::badge(
@@ -4361,6 +4480,7 @@ impl Viewer {
             .rect_filled(rect, 5., Color32::from_black_alpha((195. * alpha) as u8));
         ui.painter()
             .galley(rect.min + egui::vec2(8., 5.), galley, color);
+        self.jump_target(ui, rect);
     }
 
     fn toggle_comparison(&mut self) {
@@ -4566,12 +4686,13 @@ impl Viewer {
                 && self.reference.is_none()
                 && self.tools.split.is_none();
             let holding_menu = self.canvas.holding_menu();
+            let picking = canvas_input_allowed && self.picking_color(ui);
             let (canvas, menu_point, swipe) = self.canvas.paint(
                 ui,
                 display,
                 [image.pixels.width(), image.pixels.height()],
                 transition,
-                canvas_input_allowed,
+                canvas_input_allowed && !picking,
                 (display == texture.id()
                     && texture.size()[0] < image.pixels.width() as usize
                     && self.animation.as_ref().is_none_or(|a| a.paused))
@@ -4617,6 +4738,15 @@ impl Viewer {
                 self.slideshow.is_none() && !quiet && self.layout != Layout::FloatingControls;
             self.image_caption(ui, canvas.rect, has_status_bar && !self.tools.review.active);
             self.paint_hud(ui, canvas.rect);
+            if picking {
+                self.color_picker(ui, &canvas);
+            }
+            if canvas.drag_started_by(egui::PointerButton::Primary)
+                && ui.input(|i| i.modifiers.alt && !i.any_touches())
+                && !self.in_archive()
+            {
+                self.drag_original();
+            }
             let menu_id = egui::Popup::default_response_id(&canvas);
             let keyboard_open = canvas_input_allowed
                 && canvas.has_focus()
@@ -5050,6 +5180,9 @@ impl Viewer {
         ));
         if menu_item(ui, Icon::Copy, "Copy Image", can_copy, &copy) {
             self.copy(ui.ctx(), false);
+        }
+        if menu_item(ui, Icon::Copy, "Copy for Sharing", can_copy, "2048 px") {
+            self.copy_for_sharing(ui.ctx());
         }
         if menu_item(ui, Icon::CopyResized, "Copy Resized…", can_copy, "") {
             self.open_export(ExportKind::Copy);

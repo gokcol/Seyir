@@ -711,3 +711,26 @@ Drag on the photo to select an area.	사진 위를 드래그하여 영역을 선
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	영역을 편집할 때 플로팅 도구 모음에서 도구를 선택하면 설정이 열립니다. 점 모양 손잡이를 끌어 도구 모음을 옮기거나 두 번 클릭해 선택 영역을 다시 따라가게 하세요.
 Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	선택 영역에 얼굴을 하나 더 추가하거나 배경에서 얼굴을 제외하세요. 색으로 표시된 범위를 확인하고 개별 단계를 실행 취소한 다음 한꺼번에 적용할 수 있습니다.
 Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	그리스어, 네덜란드어, 스웨덴어, 노르웨이어(보크몰), 핀란드어, 영어(영국)를 포함한 23개 언어 옵션을 선택할 수 있습니다.
+Quick Jump	빠른 이동
+Magic Wand	마술봉
+Selection Brush	선택 브러시
+Invert selection	선택 반전
+Expand	확장
+Shrink	축소
+Save Editable Version	편집 가능한 버전 저장
+Restore Editable Version	편집 가능한 버전 복원
+Delete Editable Version	편집 가능한 버전 삭제
+Export Preview	내보내기 미리 보기
+Copy for Sharing	공유용으로 복사
+Fit Width	너비에 맞춤
+Fit Height	높이에 맞춤
+Borderless	테두리 없음
+Exit Borderless	테두리 없는 보기 종료
+Color Picker	색상 추출기
+Drag original file	원본 파일 드래그
+Save changes before dragging	드래그하기 전에 변경 사항을 저장하세요
+Copied	복사됨
+Hover over the photo count. Drag through previews and release to open a photo.	사진 개수 위에 포인터를 올리세요. 드래그로 미리 보기를 탐색하고 놓으면 사진이 열립니다.
+In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	영역 편집에서 마술봉으로 하늘을 클릭하세요. 브러시로 경계를 다듬은 뒤 하늘의 빛과 색상만 조정할 수 있습니다.
+After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	변경 사항을 적용한 후 파일 → 저장된 편집에서 편집 가능한 버전을 저장하세요. 나중에 복원해 글자를 옮기거나 흐림을 바꿀 수 있습니다.
+In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	다른 이름으로 저장에서 압축 결과를 1:1로 확인하세요. 일괄 내보내기에서는 저장 전에 화살표로 각 사진을 확인할 수 있습니다.

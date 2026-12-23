@@ -84,7 +84,13 @@ impl<'a> ActionButton<'a> {
 
     pub(crate) fn width(self, ui: &Ui) -> f32 {
         if self.compact {
-            return if self.dropdown { 44. } else { 32. };
+            return if self.dropdown {
+                44.
+            } else if crate::theme::touch(ui.ctx()) {
+                40.
+            } else {
+                32.
+            };
         }
         if self.row {
             return ui.available_width();
@@ -124,7 +130,17 @@ impl Widget for ActionButton<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let natural = self.width(ui);
         let width = natural.min(ui.max_rect().width().max(1.));
-        let (rect, response) = ui.allocate_at_least(vec2(width, 30.), egui::Sense::click());
+        let (rect, response) = ui.allocate_at_least(
+            vec2(
+                width,
+                if crate::theme::touch(ui.ctx()) {
+                    40.
+                } else {
+                    30.
+                },
+            ),
+            egui::Sense::click(),
+        );
         let width = rect.width();
         let enabled = response.enabled();
         response.widget_info(|| match self.selected {
@@ -142,16 +158,20 @@ impl Widget for ActionButton<'_> {
             let down = response.is_pointer_button_down_on();
             let strong = self.active || down;
             let hover = response.hovered();
+            let hover_level = if crate::theme::smooth(ui.ctx()) {
+                ui.ctx()
+                    .animate_bool_with_time(response.id.with("hover"), hover, 0.1)
+            } else {
+                f32::from(hover)
+            };
             let fill = v.window_fill().lerp_to_gamma(
                 tone,
                 if down {
                     0.23
                 } else if self.active {
                     0.14
-                } else if hover {
-                    0.09
                 } else {
-                    0.
+                    0.09 * hover_level
                 },
             );
             let stroke = if response.has_focus() {
@@ -230,7 +250,20 @@ impl Widget for ActionButton<'_> {
             }
         }
         let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-        if !self.row && (icon_only || width < natural || !enabled) {
+        let clipped = self.row
+            && (icon_only
+                || ui
+                    .painter()
+                    .layout_no_wrap(
+                        self.label.to_owned(),
+                        FontId::proportional(12.5),
+                        egui::Color32::WHITE,
+                    )
+                    .size()
+                    .x
+                    + 39.
+                    > width);
+        if clipped || (!self.row && (icon_only || width < natural || !enabled)) {
             let tip = if self.key.is_empty() {
                 self.label.to_owned()
             } else {

@@ -207,7 +207,7 @@ impl CropSelection {
         let mut action = None;
         let bar = egui::Area::new(id)
             .order(egui::Order::Middle)
-            .fade_in(false)
+            .fade_in(theme::smooth(ctx))
             .default_size(initial)
             .fixed_pos(at)
             .constrain_to(stage)
@@ -243,7 +243,7 @@ impl CropSelection {
                                         ui.set_width(410.);
                                         self.pen_controls(ui);
                                     } else {
-                                        ui.set_width(500.);
+                                        ui.set_width(500_f32.min((stage.width() - 45.).max(120.)));
                                         self.selection_controls(ui, size);
                                     }
                                 });
@@ -261,7 +261,7 @@ impl CropSelection {
             .rect;
         if !draft && visible && action.is_none() && self.toolbar.panel != Panel::Closed {
             let (space, up) = panel_space(stage, bar, frame, knob);
-            action = self.tool_panel(ctx, space, up);
+            action = self.tool_panel(ctx, space, up, size);
         } else {
             self.toolbar.clear_preview();
         }
@@ -337,7 +337,13 @@ impl CropSelection {
         action
     }
 
-    fn tool_panel(&mut self, ctx: &egui::Context, space: Rect, up: bool) -> Option<CropAction> {
+    fn tool_panel(
+        &mut self,
+        ctx: &egui::Context,
+        space: Rect,
+        up: bool,
+        size: [u32; 2],
+    ) -> Option<CropAction> {
         let panel = self.toolbar.panel;
         let area = &mut self.areas[self.active];
         let (icon, label) = match panel {
@@ -351,13 +357,14 @@ impl CropSelection {
             .photo_crop
             .unwrap_or_else(|| Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)));
         let mut action = None;
+        let mut selection_tool = None;
         let mut hover = None;
         let mut close = false;
         let mut settings = false;
         let opening = std::mem::take(&mut self.toolbar.focus_tool);
         egui::Area::new("area-tool-panel".into())
             .order(egui::Order::Middle)
-            .fade_in(false)
+            .fade_in(theme::smooth(ctx))
             .default_size(vec2(space.width(), 112.))
             .pivot(if up {
                 egui::Align2::LEFT_BOTTOM
@@ -423,13 +430,29 @@ impl CropSelection {
                                         );
                                     }
                                     Panel::Shape => {
-                                        if let Some(tool) = shape_controls(ui, area) {
+                                        let selected = shape_controls(ui, area);
+                                        ui.horizontal_wrapped(|ui| {
+                                            for (label, icon, step) in [
+                                                ("Invert selection", Glyph::Swap, 0),
+                                                ("Expand", Glyph::AddSelection, 1),
+                                                ("Shrink", Glyph::SubtractSelection, -1),
+                                            ] {
+                                                if ui.add(ActionButton::new(icon, label)).clicked()
+                                                {
+                                                    area_selection::refine(area, size, step);
+                                                }
+                                            }
+                                        });
+                                        if let Some(tool) = selected {
                                             match tool {
                                                 Tool::Rectangle => {
                                                     area.effect.shape = Shape::Rectangle
                                                 }
                                                 Tool::Ellipse => area.effect.shape = Shape::Ellipse,
                                                 Tool::Polygon => action = Some(CropAction::Polygon),
+                                                Tool::Wand | Tool::Brush => {
+                                                    selection_tool = Some(tool)
+                                                }
                                                 Tool::Trace => action = Some(CropAction::Trace),
                                             }
                                             close = true;
@@ -453,6 +476,10 @@ impl CropSelection {
         } else if settings {
             self.toolbar.panel = Panel::Settings;
             self.toolbar.focus_tool = true;
+        }
+        if let Some(tool) = selection_tool {
+            self.start_selection(SelectionMode::New, tool);
+            self.toolbar.close_panel();
         }
         self.hover_tool(ctx, hover);
         action

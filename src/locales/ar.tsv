@@ -711,3 +711,26 @@ Drag on the photo to select an area.	اسحب على الصورة لتحديد �
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	عند تعديل منطقة، اختر أداة من الشريط العائم لفتح إعداداتها. اسحب المقبض المنقّط لنقل الشريط، وانقر عليه مرتين ليتبع التحديد مجددًا.
 Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	أضف وجهًا ثانيًا إلى التحديد أو استبعد وجهًا من الخلفية. راجع التظليل وتراجع عن خطوات منفردة قبل تطبيق المجموعة.
 Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	اختر من بين 23 خيارًا للغة، منها اليونانية والهولندية والسويدية والنرويجية (بوكمول) والفنلندية والإنجليزية البريطانية.
+Quick Jump	انتقال سريع
+Magic Wand	العصا السحرية
+Selection Brush	فرشاة التحديد
+Invert selection	عكس التحديد
+Expand	توسيع
+Shrink	تقليص
+Save Editable Version	حفظ نسخة قابلة للتعديل
+Restore Editable Version	استعادة النسخة القابلة للتعديل
+Delete Editable Version	حذف النسخة القابلة للتعديل
+Export Preview	معاينة التصدير
+Copy for Sharing	نسخ للمشاركة
+Fit Width	ملاءمة العرض
+Fit Height	ملاءمة الارتفاع
+Borderless	بلا إطار
+Exit Borderless	إنهاء العرض بلا إطار
+Color Picker	منتقي الألوان
+Drag original file	اسحب الملف الأصلي
+Save changes before dragging	احفظ التغييرات قبل السحب
+Copied	تم النسخ
+Hover over the photo count. Drag through previews and release to open a photo.	مرر المؤشر فوق عداد الصور. اسحب لتصفح المعاينات وأفلت لفتح الصورة.
+In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	في تعديل المنطقة، انقر على السماء بالعصا. اضبط الحواف بالفرشاة ثم غيّر الإضاءة واللون في السماء وحدها.
+After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	بعد تطبيق التعديلات، احفظ نسخة قابلة للتعديل من ملف ← التعديل المحفوظ. استعدها لاحقًا لنقل النص أو تغيير التمويه.
+In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	افحص الضغط بحجم 1:1 في حفظ باسم. عند التصدير الجماعي استخدم الأسهم لمراجعة كل صورة قبل الحفظ.

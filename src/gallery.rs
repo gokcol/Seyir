@@ -411,6 +411,34 @@ pub(crate) fn sheet(
                 }
             }
         }
+        // Sticky date for the first visible group, only during scrolling.
+        if !sheet.rows.is_empty() && sheet.quick.is_some() {
+            let id = ui.id().with("scroll-date");
+            let now = ui.input(|i| i.time);
+            let previous = ui.data_mut(|d| {
+                d.get_temp_mut_or_insert_with(id, || (viewport.min.y, f64::NEG_INFINITY))
+                    .to_owned()
+            });
+            if (previous.0 - viewport.min.y).abs() > 0.25 {
+                ui.data_mut(|d| d.insert_temp(id, (viewport.min.y, now)));
+                ui.ctx().request_repaint();
+            }
+            let age = now - previous.1;
+            if age < 0.95 {
+                let first = rows
+                    .visible(viewport.min.y, viewport.max.y)
+                    .start
+                    .min(sheet.rows.len() - 1);
+                let section = sheet.rows[first].section;
+                let start = sheet.rows.partition_point(|r| r.section < section);
+                if let Some(label) = sheet.rows.get(start).and_then(|r| r.heading.as_ref()) {
+                    let p = ui.clip_rect().right_top() + egui::vec2(-102., 26.);
+                    crate::viewer::pill(ui, p, label, ((0.95 - age) * 6.).min(1.) as f32);
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_millis(35));
+                }
+            }
+        }
         if let Some(rect) = marquee {
             let ink = ui.visuals().selection.stroke.color;
             ui.painter().rect(

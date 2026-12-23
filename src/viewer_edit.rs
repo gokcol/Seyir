@@ -8,17 +8,29 @@ use std::{collections::VecDeque, sync::Arc};
 
 pub(super) struct CropSession {
     import: Option<std::sync::mpsc::Receiver<Result<image::RgbaImage, String>>>,
-    preview: Arc<Decoded>,
+    pub(super) preview: Arc<Decoded>,
     texture: egui::TextureHandle,
     pub(super) selection: CropSelection,
 }
 
 impl CropSession {
+    pub(super) fn restored(
+        preview: Arc<Decoded>,
+        texture: egui::TextureHandle,
+        selection: CropSelection,
+    ) -> Self {
+        Self {
+            preview,
+            texture,
+            selection,
+            import: None,
+        }
+    }
     pub(super) fn accepts_paste(&self) -> bool {
         self.import.is_none() && self.selection.accepts_paste()
     }
 
-    fn snapshot(&self) -> Self {
+    pub(super) fn snapshot(&self) -> Self {
         Self {
             import: None,
             preview: self.preview.clone(),
@@ -66,7 +78,7 @@ pub(super) struct EditHistory {
     redo: VecDeque<EditStep>,
     rotation_start: Option<f32>,
     applying: Option<Box<CropSession>>,
-    editable: Option<(std::sync::Weak<Decoded>, Box<CropSession>)>,
+    pub(super) editable: Option<(std::sync::Weak<Decoded>, Box<CropSession>)>,
 }
 
 impl EditHistory {
@@ -374,8 +386,12 @@ impl Viewer {
         else {
             return;
         };
-        let crop = self.crop.take().expect("active crop");
-        self.edit_history.applying = area.then(|| Box::new(crop.snapshot()));
+        let mut crop = self.crop.take().expect("active crop");
+        self.edit_history.applying = area.then(|| {
+            crop.selection
+                .prepare_composition(ctx, &crop.preview.pixels);
+            Box::new(crop.snapshot())
+        });
         let max_side = self.max_texture_side;
         let token = self.image_request;
         let post = post(self.sender.clone(), ctx.clone());

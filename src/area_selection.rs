@@ -30,14 +30,18 @@ pub(super) enum Tool {
     Ellipse,
     Polygon,
     Trace,
+    Wand,
+    Brush,
 }
 
 impl Tool {
-    pub(super) const ALL: [(Self, Glyph, &'static str); 4] = [
+    pub(super) const ALL: [(Self, Glyph, &'static str); 6] = [
         (Self::Rectangle, Glyph::Rectangle, "Rectangle"),
         (Self::Ellipse, Glyph::Ellipse, "Ellipse"),
         (Self::Polygon, Glyph::Polygon, "Polygon"),
         (Self::Trace, Glyph::Rename, "Draw"),
+        (Self::Wand, Glyph::Enhance, "Magic Wand"),
+        (Self::Brush, Glyph::Fill, "Selection Brush"),
     ];
 
     pub(super) fn is_box(self) -> bool {
@@ -50,6 +54,10 @@ pub(super) struct SelectionDraft {
     pub(super) points: Vec<Pos2>,
     pub(super) mode: SelectionMode,
     pub(super) tool: Tool,
+    pub(super) radius: u8,
+    tolerance: u8,
+    initial_feather: u8,
+    brushed: Option<(Shape, Rect, f32)>,
     initial: Shape,
     rotation: f32,
     rect: Rect,
@@ -79,6 +87,159 @@ fn overlay(a: &Paths, b: &Paths, rule: OverlayRule) -> Paths {
         .collect()
 }
 
+// Sample on the same bounded, oriented bitmap used by Edit Area. Mark on
+// enqueue so a uniform sky still needs only one visit per pixel.
+fn contiguous(image: &image::RgbaImage, point: Pos2, tolerance: u8) -> Vec<Vec<Pos2>> {
+    use i_overlay::float::simplify::SimplifyShape;
+    let (w, h) = image.dimensions();
+    let index = |x: u32, y: u32| (y * w + x) as usize;
+    let sx = (point.x * w as f32) as u32;
+    let sy = (point.y * h as f32) as u32;
+    let seed = (sx.min(w - 1), sy.min(h - 1));
+    let base = image[seed].0;
+    let limit = (tolerance as f32 * 2.55).powi(2) * 3.;
+    let mut state = vec![0u8; (w * h) as usize];
+    let mut queue = vec![seed];
+    state[index(seed.0, seed.1)] = 1;
+    while let Some((x, y)) = queue.pop() {
+        let pixel = image[(x, y)].0;
+        let distance = (0..3)
+            .map(|i| (pixel[i] as f32 - base[i] as f32).powi(2))
+            .sum::<f32>();
+        if (pixel[3] == 0) != (base[3] == 0) || (pixel[3] != 0 && distance > limit) {
+            continue;
+        }
+        state[index(x, y)] = 2;
+        for (i, j) in [
+            (x.wrapping_sub(1), y),
+            (x + 1, y),
+            (x, y.wrapping_sub(1)),
+            (x, y + 1),
+        ] {
+            if i < w && j < h && state[index(i, j)] == 0 {
+                state[index(i, j)] = 1;
+                queue.push((i, j));
+            }
+        }
+    }
+    // Adjacent runs share an edge. Collapse them to the outer contour and holes.
+    let mut runs: Paths = Vec::new();
+    for y in 0..h {
+        let mut x = 0;
+        while x < w {
+            if state[index(x, y)] != 2 {
+                x += 1;
+                continue;
+            }
+            let start = x;
+            while x < w && state[index(x, y)] == 2 {
+                x += 1;
+            }
+            let [a, b, c, d] = [start, x, y, y + 1].map(f64::from);
+            runs.push(vec![[a, c], [b, c], [b, d], [a, d]]);
+        }
+    }
+    normalized(
+        runs.simplify_shape(FillRule::EvenOdd).into_iter().flatten(),
+        [w, h],
+    )
+}
+
+fn normalized(paths: impl Iterator<Item = Vec<[f64; 2]>>, size: [u32; 2]) -> Vec<Vec<Pos2>> {
+    paths
+        .map(|line| {
+            line.into_iter()
+                .map(|[x, y]| pos2(x as f32 / size[0] as f32, y as f32 / size[1] as f32))
+                .collect()
+        })
+        .collect()
+}
+fn stroke(points: &[Pos2], size: [u32; 2], radius: u8) -> Vec<Vec<Pos2>> {
+    use i_overlay::mesh::float::{
+        stroke::offset::StrokeOffset,
+        style::{LineCap, LineJoin, StrokeStyle},
+    };
+    let mut path: Vec<_> = points
+        .iter()
+        .map(|p| [p.x as f64 * size[0] as f64, p.y as f64 * size[1] as f64])
+        .collect();
+    let r = f64::from(radius) * size[0].min(size[1]) as f64 / 1000.;
+    if path.len() == 1 {
+        path.push([path[0][0] + r * 0.001, path[0][1]]);
+    }
+    let style = StrokeStyle::new(2. * r)
+        .start_cap(LineCap::Round(0.2))
+        .end_cap(LineCap::Round(0.2))
+        .line_join(LineJoin::Round(0.2));
+    normalized(path.stroke(style, false).into_iter().flatten(), size)
+}
+
+// Change boundaries in photo pixels (not fractions of a non-square frame).
+pub(super) fn refine(area: &mut Area, size: [u32; 2], step: i32) {
+    use i_overlay::mesh::float::{
+        stroke::offset::StrokeOffset,
+        style::{LineJoin, StrokeStyle},
+    };
+    let fixed = area.effect.has_insert();
+    let frame = area.fitted(size);
+    let subject = mapped(&area.effect.shape, |p| {
+        if fixed {
+            p
+        } else {
+            area.map_point(size, frame.min + p.to_vec2() * frame.size(), false)
+        }
+    });
+    let limit = mapped(&Shape::Rectangle, |p| p);
+    let result = if step == 0 {
+        overlay(&limit, &subject, OverlayRule::Difference)
+    } else {
+        if subject.is_empty() {
+            return;
+        }
+        let scale = if fixed { frame.size() } else { Vec2::splat(1.) };
+        let [w, h] = [
+            size[0] as f64 * scale.x as f64,
+            size[1] as f64 * scale.y as f64,
+        ];
+        let mut scaled = subject.clone();
+        for [x, y] in scaled.iter_mut().flatten() {
+            *x *= w;
+            *y *= h;
+        }
+        // An extra round join at every existing arc vertex doubles the path
+        // on repeated offsets. Preserve smooth joins and cap acute miters.
+        let style =
+            StrokeStyle::new(2. * (w.min(h) * 0.005).max(1.)).line_join(LineJoin::Miter(1.));
+        let mut edges: Paths = scaled.stroke(style, true).into_iter().flatten().collect();
+        for [x, y] in edges.iter_mut().flatten() {
+            *x /= w;
+            *y /= h;
+        }
+        let expanded = overlay(
+            &subject,
+            &edges,
+            if step > 0 {
+                OverlayRule::Union
+            } else {
+                OverlayRule::Difference
+            },
+        );
+        // Coalesce subpixel steps before another expansion or contraction.
+        let mut clipped = overlay(&limit, &expanded, OverlayRule::Intersect);
+        for [x, y] in clipped.iter_mut().flatten() {
+            *x = (*x * w * 32.).round() / (w * 32.);
+            *y = (*y * h * 32.).round() / (h * 32.);
+        }
+        use i_overlay::float::simplify::SimplifyShape;
+        clipped
+            .simplify_shape(FillRule::EvenOdd)
+            .into_iter()
+            .flatten()
+            .collect()
+    };
+    set_paths(area, result, fixed);
+}
+
 impl SelectionDraft {
     fn restore(&self, area: &mut Area) {
         area.rect = self.rect;
@@ -88,8 +249,30 @@ impl SelectionDraft {
 
     // The operand is in photo coordinates, including for a rotated insert.
     pub(super) fn update(&self, area: &mut Area, size: [u32; 2]) {
-        self.restore(area);
-        let (shape, bounds) = if self.tool.is_box() {
+        if let Some((shape, rect, rotation)) = &self.brushed {
+            area.effect.shape = shape.clone();
+            area.rect = *rect;
+            area.effect.rotation = *rotation;
+        } else {
+            self.restore(area);
+        }
+        let (shape, bounds) = if matches!(self.tool, Tool::Wand | Tool::Brush) {
+            let Some(&point) = self.points.first() else {
+                return;
+            };
+            let paths = if self.tool == Tool::Wand {
+                contiguous(area.effect.sample_image(), point, self.tolerance)
+            } else {
+                stroke(&self.points, size, self.radius)
+            };
+            if paths.is_empty() {
+                return;
+            }
+            (
+                Shape::Combined(paths.into()),
+                Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+            )
+        } else if self.tool.is_box() {
             let [a, b] = self.points.as_slice() else {
                 return;
             };
@@ -118,14 +301,14 @@ impl SelectionDraft {
         };
 
         let fixed = area.effect.has_insert();
-        if self.mode == SelectionMode::New && !fixed {
+        if self.mode == SelectionMode::New && !fixed && !matches!(shape, Shape::Combined(_)) {
             area.effect.shape = shape;
             area.rect = bounds;
             area.effect.rotation = 0.;
             return;
         }
         let original = area.fitted(size);
-        let subject = mapped(&self.initial, |p| {
+        let subject = mapped(&area.effect.shape, |p| {
             if fixed {
                 p
             } else {
@@ -180,31 +363,34 @@ impl SelectionDraft {
         {
             return;
         }
-        let mut paths: Vec<Vec<Pos2>> = result
-            .into_iter()
-            .map(|path| {
-                path.into_iter()
-                    .map(|[x, y]| pos2(x as f32, y as f32))
-                    .collect()
-            })
-            .collect();
-        if !fixed && !paths.is_empty() {
-            let mut rect = Rect::NOTHING;
-            for &p in paths.iter().flatten() {
-                rect.extend_with(p);
-            }
-            if rect.is_positive() {
-                for p in paths.iter_mut().flatten() {
-                    *p = ((*p - rect.min) / rect.size()).to_pos2();
-                }
-                area.rect = rect;
-                area.effect.rotation = 0.;
-            } else {
-                paths.clear();
-            }
-        }
-        area.effect.shape = Shape::Combined(paths.into());
+        set_paths(area, result, fixed);
     }
+}
+fn set_paths(area: &mut Area, result: Paths, fixed: bool) {
+    let mut paths: Vec<Vec<Pos2>> = result
+        .into_iter()
+        .map(|path| {
+            path.into_iter()
+                .map(|[x, y]| pos2(x as f32, y as f32))
+                .collect()
+        })
+        .collect();
+    if !fixed && !paths.is_empty() {
+        let mut rect = Rect::NOTHING;
+        for &p in paths.iter().flatten() {
+            rect.extend_with(p);
+        }
+        if rect.is_positive() {
+            for p in paths.iter_mut().flatten() {
+                *p = ((*p - rect.min) / rect.size()).to_pos2();
+            }
+            area.rect = rect;
+            area.effect.rotation = 0.;
+        } else {
+            paths.clear();
+        }
+    }
+    area.effect.shape = Shape::Combined(paths.into());
 }
 
 impl CropSelection {
@@ -221,7 +407,7 @@ impl CropSelection {
         let draft = self.drawing.as_ref().unwrap();
         let mut mode = draft.mode;
         let mut tool = draft.tool;
-        let has_points = !draft.points.is_empty();
+        let has_points = !draft.points.is_empty() || draft.brushed.is_some();
         ui.set_max_width(ui.available_width().min(628.));
         let accent = ui.visuals().selection.stroke.color;
         egui::Frame::new()
@@ -241,19 +427,21 @@ impl CropSelection {
                     }
                 });
             });
-        ui.columns(4, |columns| {
-            for ((item, icon, label), column) in Tool::ALL.into_iter().zip(columns) {
-                if column
-                    .add_enabled(
-                        !has_points || item == tool,
-                        ActionButton::row(icon, tr(label)).toggle(tool == item),
-                    )
-                    .clicked()
-                {
-                    tool = item;
+        for row in Tool::ALL.chunks(3) {
+            ui.columns(3, |columns| {
+                for (&(item, icon, label), column) in row.iter().zip(columns) {
+                    if column
+                        .add_enabled(
+                            !has_points || item == tool,
+                            ActionButton::row(icon, tr(label)).toggle(tool == item),
+                        )
+                        .clicked()
+                    {
+                        tool = item;
+                    }
                 }
-            }
-        });
+            });
+        }
         if mode != draft.mode || tool != draft.tool {
             let draft = self.drawing.as_mut().unwrap();
             draft.mode = mode;
@@ -264,7 +452,29 @@ impl CropSelection {
                 self.history.reset_draft();
             }
         }
+        if matches!(tool, Tool::Brush | Tool::Wand) {
+            let draft = self.drawing.as_mut().unwrap();
+            let changed = ui
+                .horizontal(|ui| {
+                    let slider = if tool == Tool::Wand {
+                        ui.label(tr("Tolerance"));
+                        egui::Slider::new(&mut draft.tolerance, 0..=100).suffix("%")
+                    } else {
+                        ui.label(tr("Brush size"));
+                        egui::Slider::new(&mut draft.radius, 2..=100)
+                    };
+                    theme::adjustment_slider(ui, slider, 155.).changed()
+                })
+                .inner;
+            if changed {
+                self.update_selection(size);
+            }
+            if tool == Tool::Brush {
+                self.areas[self.active].effect.feather_control(ui);
+            }
+        }
         let hint = match tool {
+            Tool::Wand => "Click a color in the photo.",
             Tool::Trace => "Trace around an area and release to close the shape.",
             Tool::Polygon => "Click to add points. Double-click to finish.",
             _ => "Drag on the photo to select an area.",
@@ -274,12 +484,16 @@ impl CropSelection {
 
     pub(super) fn selection_actions(&mut self, ui: &mut egui::Ui, size: [u32; 2]) {
         let draft = self.drawing.as_ref().unwrap();
+        let wand = draft.tool == Tool::Wand;
+        let brush = draft.tool == Tool::Brush;
         let polygon = draft.tool == Tool::Polygon;
         let mode = draft.mode;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.;
             if polygon {
                 self.history_buttons(ui, "Undo point");
+            } else if wand || brush {
+                self.history_buttons(ui, "Undo");
             } else {
                 ui.strong(tr("Selection"));
             }
@@ -301,7 +515,18 @@ impl CropSelection {
                 ui.label(format!("{} {}", tr("Edit Area"), self.active + 1));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if polygon {
+                if wand || brush {
+                    let draft = self.drawing.as_ref().unwrap();
+                    let ready = draft.brushed.is_some() || (wand && !draft.points.is_empty());
+                    if ui
+                        .add_enabled_ui(ready, |ui| dialog_button(ui, Glyph::Check, "Done", true))
+                        .inner
+                        .clicked()
+                        || (ready && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+                    {
+                        self.stop_selection(false);
+                    }
+                } else if polygon {
                     let valid = Shape::polygon(&self.drawing.as_ref().unwrap().points).is_some();
                     if ui.input(|i| i.key_pressed(egui::Key::Backspace)) {
                         self.step_area(ui.ctx(), false);
@@ -329,6 +554,10 @@ impl CropSelection {
             points: Vec::new(),
             mode,
             tool,
+            radius: self.brush_radius,
+            tolerance: self.wand_tolerance,
+            initial_feather: area.effect.feather,
+            brushed: None,
             initial: area.effect.shape.clone(),
             rotation: area.effect.rotation,
             rect: area.rect,
@@ -337,11 +566,28 @@ impl CropSelection {
         self.vertex = None;
     }
 
+    // Keep the brush active for multiple strokes. The draft history records
+    // individual strokes, but Done creates a single selection edit.
+    pub(super) fn finish_brush_stroke(&mut self) {
+        let area = &self.areas[self.active];
+        let draft = self.drawing.as_mut().unwrap();
+        draft.brushed = Some((area.effect.shape.clone(), area.rect, area.effect.rotation));
+        draft.points.clear();
+        if draft.mode == SelectionMode::New {
+            draft.mode = SelectionMode::Add;
+        }
+    }
+
     pub(super) fn stop_selection(&mut self, cancel: bool) {
-        if let Some(draft) = self.drawing.take()
-            && cancel
-        {
-            draft.restore(&mut self.areas[self.active]);
+        if let Some(draft) = self.drawing.take() {
+            if cancel {
+                let area = &mut self.areas[self.active];
+                draft.restore(area);
+                area.effect.feather = draft.initial_feather;
+            } else {
+                self.brush_radius = draft.radius;
+                self.wand_tolerance = draft.tolerance;
+            }
         }
         self.last_polygon_click = None;
         self.drag = None;
@@ -388,6 +634,101 @@ mod tests {
         editor.update_selection(SIZE);
         editor.stop_selection(false);
         editor.record_history(ctx);
+    }
+
+    #[test]
+    fn cancelling_brush_preserves_softness_and_the_previous_tool_settings() {
+        let mut edit = editor(&egui::Context::default());
+        edit.areas[0].effect.feather = 7;
+        edit.start_selection(SelectionMode::Add, Tool::Brush);
+        edit.drawing.as_mut().unwrap().radius = 42;
+        edit.stop_selection(false);
+        edit.start_selection(SelectionMode::Subtract, Tool::Brush);
+        edit.drawing.as_mut().unwrap().radius = 17;
+        edit.areas[0].effect.feather = 73;
+        edit.stop_selection(true);
+        edit.start_selection(SelectionMode::Add, Tool::Brush);
+        assert_eq!(edit.drawing.as_ref().unwrap().radius, 42);
+        assert_eq!(edit.areas[0].effect.feather, 7);
+    }
+
+    #[test]
+    fn wand_selects_only_connected_colours_at_the_chosen_tolerance() {
+        let red = image::Rgba([255, 0, 0, 255]);
+        let mut img = RgbaImage::from_pixel(10, 10, red);
+        for y in 0..10 {
+            img[(5, y)] = image::Rgba([0, 0, 255, 255]);
+        }
+        img[(2, 2)] = image::Rgba([246, 0, 0, 255]);
+        let unit = Rect::from_min_max(Pos2::ZERO, pos2(1., 1.));
+        for tolerance in [0, 10] {
+            let shape = Shape::Combined(contiguous(&img, pos2(0., 0.), tolerance).into());
+            assert!(shape.contains(unit, pos2(0.15, 0.25)));
+            assert_eq!(shape.contains(unit, pos2(0.25, 0.25)), tolerance > 0);
+            assert!(!shape.contains(unit, pos2(0.85, 0.25)));
+        }
+    }
+
+    #[test]
+    fn brush_invert_expand_shrink_and_undo_on_overlaps() {
+        let ctx = egui::Context::default();
+        let mut edit = editor(&ctx);
+        let inside = |e: &CropSelection, x: f32, y: f32| {
+            let a = &e.areas[0];
+            a.effect.shape.contains(a.rect, pos2(x, y))
+        };
+        select(
+            &mut edit,
+            &ctx,
+            SelectionMode::New,
+            Tool::Brush,
+            &[pos2(0.2, 0.5), pos2(0.8, 0.5)],
+        );
+        assert!(inside(&edit, 0.5, 0.5));
+        assert!(!inside(&edit, 0.5, 0.3));
+        for _ in 0..20 {
+            refine(&mut edit.areas[0], SIZE, 1);
+            assert!(
+                edit.areas[0]
+                    .effect
+                    .shape
+                    .contours()
+                    .iter()
+                    .map(Vec::len)
+                    .sum::<usize>()
+                    < 1024
+            );
+        }
+        edit.record_history(&ctx);
+        assert!(inside(&edit, 0.5, 0.38));
+        for _ in 0..20 {
+            refine(&mut edit.areas[0], SIZE, -1);
+        }
+        edit.record_history(&ctx);
+        assert!(!inside(&edit, 0.5, 0.38));
+        refine(&mut edit.areas[0], SIZE, 0);
+        edit.record_history(&ctx);
+        assert!(inside(&edit, 0.5, 0.38) && !inside(&edit, 0.5, 0.5));
+        edit.step_area(&ctx, false);
+        assert!(inside(&edit, 0.5, 0.5));
+        edit.step_area(&ctx, true);
+        assert!(!inside(&edit, 0.5, 0.5));
+        select(
+            &mut edit,
+            &ctx,
+            SelectionMode::Add,
+            Tool::Brush,
+            &[pos2(0.5, 0.5)],
+        );
+        assert!(inside(&edit, 0.5, 0.5));
+        select(
+            &mut edit,
+            &ctx,
+            SelectionMode::Subtract,
+            Tool::Brush,
+            &[pos2(0.5, 0.5)],
+        );
+        assert!(!inside(&edit, 0.5, 0.5));
     }
 
     #[test]

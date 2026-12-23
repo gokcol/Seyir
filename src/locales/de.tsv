@@ -711,3 +711,26 @@ Drag on the photo to select an area.	Ziehe auf dem Foto, um einen Bereich auszuw
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Wählen Sie beim Bearbeiten eines Bereichs ein Werkzeug in der schwebenden Leiste, um seine Einstellungen zu öffnen. Ziehen Sie die Leiste am gepunkteten Griff. Ein Doppelklick darauf lässt sie wieder der Auswahl folgen.
 Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	Fügen Sie der Auswahl ein zweites Gesicht hinzu oder ziehen Sie ein Gesicht vom Hintergrund ab. Prüfen Sie die Tönung und machen Sie einzelne Schritte rückgängig, bevor Sie alles anwenden.
 Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	Wählen Sie aus 23 Sprachoptionen, darunter Griechisch, Niederländisch, Schwedisch, Norwegisch (Bokmål), Finnisch und britisches Englisch.
+Quick Jump	Schnellsprung
+Magic Wand	Zauberstab
+Selection Brush	Auswahlpinsel
+Invert selection	Auswahl umkehren
+Expand	Erweitern
+Shrink	Verkleinern
+Save Editable Version	Bearbeitbare Version speichern
+Restore Editable Version	Bearbeitbare Version wiederherstellen
+Delete Editable Version	Bearbeitbare Version löschen
+Export Preview	Exportvorschau
+Copy for Sharing	Zum Teilen kopieren
+Fit Width	Breite anpassen
+Fit Height	Höhe anpassen
+Borderless	Rahmenlos
+Exit Borderless	Rahmenlose Ansicht beenden
+Color Picker	Farbpipette
+Drag original file	Originaldatei ziehen
+Save changes before dragging	Vor dem Ziehen Änderungen speichern
+Copied	Kopiert
+Hover over the photo count. Drag through previews and release to open a photo.	Zeige auf den Bildzähler. Ziehe den Regler durch die Vorschauen und lasse ihn los, um ein Foto zu öffnen.
+In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	Klicke in der Bereichsbearbeitung mit dem Zauberstab auf den Himmel. Verfeinere die Ränder mit dem Pinsel und passe Licht und Farbe nur dort an.
+After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	Speichere nach dem Anwenden unter Datei → Gespeicherte Bearbeitung eine bearbeitbare Version. Stelle sie später wieder her, um Text zu verschieben oder die Unschärfe zu ändern.
+In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	Prüfe die Komprimierung unter Speichern unter bei 1:1. Beim Stapelexport kannst du die Fotos vor dem Speichern mit den Pfeilen durchgehen.

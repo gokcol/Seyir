@@ -2,6 +2,17 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
+## What’s new in Seyir 3.5.0 (build 58)
+
+- **Quick Jump** lets you scan a folder without opening every picture. Hover over the filename and photo count, then drag along the preview bar. Release to open the photo. In full screen, move to the lower left to reveal the count. Quick Grid shows the current date as you scroll through date groups.
+- Choose **View → Fit Width** for long pages or **Fit Height** for panoramas. **F9** opens a borderless window. Move to the bottom edge for the usual toolbar, or to the top for a drag handle and exit button. **Esc** returns to your previous layout.
+- Hold **K** over a photo or choose **View → Color Picker**. Click to copy a HEX value, or Shift-click to copy RGB.
+- In **Edit Area → Select Area**, click with **Magic Wand** and adjust Tolerance to select a connected color. Use **Selection Brush** to paint, add, subtract or intersect. Adjust the brush size and feathering. Undo individual strokes while painting, then choose **Done** to keep them as one edit. Invert the selection, or expand or shrink its edges. Use **Adjust → Light & Color** to change exposure, brightness, contrast, warmth and saturation just inside the selection. Adjust opacity to blend the result.
+- After applying areas, use **File → Saved Edit → Save Editable Version** to keep the latest group on this device. Open the same original at the same location and choose **Restore Editable Version** to edit those areas again. This saves one group per original, including inserts and the image before that group. The existing **Save Edited Version** keeps a separate flattened PNG. Each version has its own delete command.
+- Open **Export Preview** in **Save As** or **Batch export** to see the encoded result, dimensions and file size. Click the preview to check detail at 1:1. Use the arrows to inspect other photos in a batch.
+- **Copy for Sharing** puts the current image on the clipboard at up to 2,048 pixels on its longest side. To copy a local original into another app, drag its filename from the status bar or hold **Option** on Mac or **Alt** on Windows while dragging the photo. File dragging is unavailable for archives, clipboard images and photos with pending pixel edits or rotation.
+- Hover over the icons in **What’s New** to see small demonstrations. The new tools are available in all 23 interface languages. The main toolbar is unchanged.
+
 ## What’s new in Seyir 3.4.1 (build 57)
 
 - **Edit Area** gives the photo the space previously used by the fixed top controls. Open **Adjust** on the floating toolbar to choose an effect. Hover over Blur, Pixelate or Solid Fill to preview the result before clicking. **Select Area** holds the shapes and feathering. **Insert** holds photos, text, emoji, stickers, SVG, watermarks and the drawing pen.

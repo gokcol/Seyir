@@ -711,3 +711,26 @@ Drag on the photo to select an area.	Valitse alue vetämällä kuvassa.
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Avaa työkalun asetukset valitsemalla se alueen muokkauksen kelluvasta palkista. Siirrä palkkia vetämällä pistekahvasta. Kaksoisnapsauta kahvaa, niin palkki seuraa taas valintaa.
 Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	Lisää valintaan toiset kasvot tai vähennä kasvot taustasta. Tarkista valinnan väri ja kumoa yksittäisiä vaiheita ennen kaikkien muutosten käyttöönottoa.
 Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	Valitse 23 kielivaihtoehdosta. Mukana ovat nyt myös kreikka, hollanti, ruotsi, norjan bokmål, suomi ja brittienglanti.
+Quick Jump	Pikasiirtymä
+Magic Wand	Taikasauva
+Selection Brush	Valintasivellin
+Invert selection	Käännä valinta
+Expand	Laajenna
+Shrink	Supista
+Save Editable Version	Tallenna muokattava versio
+Restore Editable Version	Palauta muokattava versio
+Delete Editable Version	Poista muokattava versio
+Export Preview	Viennin esikatselu
+Copy for Sharing	Kopioi jaettavaksi
+Fit Width	Sovita leveyteen
+Fit Height	Sovita korkeuteen
+Borderless	Kehyksetön
+Exit Borderless	Poistu kehyksettömästä näkymästä
+Color Picker	Väripipetti
+Drag original file	Vedä alkuperäinen tiedosto
+Save changes before dragging	Tallenna muutokset ennen vetämistä
+Copied	Kopioitu
+Hover over the photo count. Drag through previews and release to open a photo.	Vie osoitin kuvalaskurin päälle. Selaa esikatseluita vetämällä ja avaa kuva vapauttamalla painike.
+In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	Napsauta taivasta taikasauvalla alueen muokkauksessa. Viimeistele reunat siveltimellä ja säädä vain taivaan valoa ja väriä.
+After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	Tallenna muokattava versio muutosten jälkeen valikosta Tiedosto → Tallennettu muokkaus. Palauta se myöhemmin, jos haluat siirtää tekstiä tai muuttaa sumennusta.
+In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	Tarkista pakkaus koossa 1:1 kohdassa Tallenna nimellä. Selaa kuvia nuolilla ennen eräviennin tallennusta.

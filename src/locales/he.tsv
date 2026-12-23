@@ -711,3 +711,26 @@ Drag on the photo to select an area.	יש לגרור על התמונה כדי ל
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	בעת עריכת אזור, בחרו כלי בסרגל הצף כדי לפתוח את הגדרותיו. גררו את הידית המנוקדת כדי להזיז את הסרגל. לחצו עליה פעמיים כדי שיחזור לעקוב אחר הבחירה.
 Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	הוסיפו פנים של אדם נוסף לבחירה או החסירו פנים מהרקע. בדקו את גוון הבחירה ובטלו צעדים בודדים לפני החלת כל השינויים.
 Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	בחרו מבין 23 אפשרויות שפה, כולל יוונית, הולנדית, שוודית, נורווגית (בוקמול), פינית ואנגלית בריטית.
+Quick Jump	מעבר מהיר
+Magic Wand	שרביט קסמים
+Selection Brush	מברשת בחירה
+Invert selection	היפוך הבחירה
+Expand	הרחבה
+Shrink	כיווץ
+Save Editable Version	שמירת גרסה לעריכה
+Restore Editable Version	שחזור גרסה לעריכה
+Delete Editable Version	מחיקת גרסה לעריכה
+Export Preview	תצוגה מקדימה לייצוא
+Copy for Sharing	העתקה לשיתוף
+Fit Width	התאמה לרוחב
+Fit Height	התאמה לגובה
+Borderless	ללא מסגרת
+Exit Borderless	יציאה ממצב ללא מסגרת
+Color Picker	דוגם צבע
+Drag original file	גרירת הקובץ המקורי
+Save changes before dragging	יש לשמור את השינויים לפני הגרירה
+Copied	הועתק
+Hover over the photo count. Drag through previews and release to open a photo.	הציבו את הסמן מעל מונה התמונות. גררו בין התצוגות המקדימות ושחררו כדי לפתוח תמונה.
+In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	בעריכת אזור לחצו עם השרביט על השמיים. דייקו את הקצוות בעזרת המברשת וכוונו את האור והצבע בשמיים בלבד.
+After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	לאחר החלת העריכות שמרו גרסה לעריכה דרך קובץ ← עריכה שמורה. שחזרו אותה כדי להזיז טקסט או לשנות טשטוש.
+In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	בחלון שמירה בשם בדקו את הדחיסה בגודל 1:1. בייצוא קבוצתי עברו בין התמונות בחצים לפני השמירה.

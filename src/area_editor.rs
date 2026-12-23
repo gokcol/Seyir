@@ -69,6 +69,32 @@ impl CropSelection {
             if response.hovered() {
                 ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
             }
+            if draft.tool == Tool::Wand {
+                if response.clicked()
+                    && let Some(p) = response.interact_pointer_pos()
+                {
+                    draft.points = vec![to_image(image, p)];
+                    self.update_selection(size);
+                }
+                return true;
+            }
+            if draft.tool == Tool::Brush {
+                if let Some(p) = response.hover_pos() {
+                    ui.painter().circle_stroke(
+                        p,
+                        image.size().min_elem() * draft.radius as f32 / 1000.,
+                        Stroke::new(1.5_f32, ui.visuals().selection.stroke.color),
+                    );
+                }
+                if response.clicked()
+                    && let Some(p) = response.interact_pointer_pos()
+                {
+                    draft.points = vec![to_image(image, p)];
+                    self.update_selection(size);
+                    self.finish_brush_stroke();
+                    return true;
+                }
+            }
             if draft.tool != Tool::Polygon {
                 let interrupted = ui.input(|i| {
                     i.multi_touch().is_some()
@@ -114,13 +140,16 @@ impl CropSelection {
                                 .min_elem()
                                 >= 2.
                     } else {
-                        Shape::polygon(&draft.points).is_some()
+                        draft.tool == Tool::Brush || Shape::polygon(&draft.points).is_some()
                     };
                     if done && !valid {
                         draft.points.clear();
                     }
                     self.update_selection(size);
-                    if done && valid {
+                    if done && valid && self.drawing.as_ref().is_some_and(|d| d.tool == Tool::Brush)
+                    {
+                        self.finish_brush_stroke();
+                    } else if done && valid {
                         self.stop_selection(false);
                     }
                     ui.ctx().request_repaint();
@@ -191,6 +220,9 @@ impl CropSelection {
 
     pub(super) fn paint_draft(&self, ui: &egui::Ui, image: Rect, hover: Option<Pos2>) {
         let Some(draft) = &self.drawing else { return };
+        if matches!(draft.tool, Tool::Wand | Tool::Brush) {
+            return;
+        }
         let mut points: Vec<_> = draft
             .points
             .iter()

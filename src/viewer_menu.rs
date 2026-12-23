@@ -39,6 +39,7 @@ enum Command {
     Undo,
     Redo,
     Copy,
+    CopySharing,
     CopyResized,
     Crop,
     Reedit,
@@ -131,6 +132,7 @@ impl Command {
             Self::Undo => "Undo",
             Self::Redo => "Redo",
             Self::Copy => "Copy Image",
+            Self::CopySharing => "Copy for Sharing",
             Self::CopyResized => "Copy Resized…",
             Self::Reedit => "Re-edit Areas…",
             Self::EditArea => "Edit Area…",
@@ -246,7 +248,9 @@ impl Command {
             }
             Self::Undo => !editing_text && v.can_transform_image() && v.edit_history.can_undo(),
             Self::Redo => !editing_text && v.can_transform_image() && v.edit_history.can_redo(),
-            Self::Copy | Self::CopyResized => !editing_text && picture && !v.copying,
+            Self::Copy | Self::CopyResized | Self::CopySharing => {
+                !editing_text && picture && !v.copying
+            }
             Self::Revert => v.can_transform_image() && v.image_edit_tools().can_revert,
             Self::Search => !editing_text,
             Self::Recents => !v.browse.private && !v.recents.paths().is_empty(),
@@ -302,6 +306,7 @@ impl Command {
             Self::Undo => v.apply_image_edit(ctx, EditAction::Undo),
             Self::Redo => v.apply_image_edit(ctx, EditAction::Redo),
             Self::Copy => v.copy(ctx, false),
+            Self::CopySharing => v.copy_for_sharing(ctx),
             Self::CopyResized => v.open_export(ExportKind::Copy),
             Self::Crop => v.apply_image_edit(ctx, EditAction::Crop),
             Self::Reedit => v.reedit(ctx),
@@ -368,7 +373,7 @@ struct SavedEditMenu {
     file: Submenu,
     position: usize,
     menu: Submenu,
-    items: [(MenuItem, bool); 3],
+    items: [(MenuItem, bool); 6],
     attached: bool,
 }
 
@@ -509,7 +514,7 @@ impl MenuBar {
         let edit = self.submenu("&Edit");
         self.add(&edit, &[Undo, Redo], v, ctx)?;
         edit.append(&separator())?;
-        self.add(&edit, &[Copy, CopyResized], v, ctx)?;
+        self.add(&edit, &[Copy, CopySharing, CopyResized], v, ctx)?;
         edit.append(&separator())?;
         self.add(&edit, &[Crop, EditArea, Reedit], v, ctx)?;
         self.add(

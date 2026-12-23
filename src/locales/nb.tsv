@@ -711,3 +711,26 @@ Drag on the photo to select an area.	Dra på bildet for å merke et område.
 In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Velg et verktøy på den flytende linjen i Rediger område for å vise innstillingene. Dra i prikkene for å flytte linjen. Dobbeltklikk der for å følge utvalget igjen.
 Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	Legg til et ansikt til i utvalget eller trekk et ansikt fra bakgrunnen. Kontroller markeringsfargen og angre enkelttrinn før du bruker endringene samlet.
 Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	Velg blant 23 språkalternativer, inkludert gresk, nederlandsk, svensk, norsk bokmål, finsk og britisk engelsk.
+Quick Jump	Hurtighopp
+Magic Wand	Tryllestav
+Selection Brush	Markeringspensel
+Invert selection	Inverter markering
+Expand	Utvid
+Shrink	Krymp
+Save Editable Version	Lagre redigerbar versjon
+Restore Editable Version	Gjenopprett redigerbar versjon
+Delete Editable Version	Slett redigerbar versjon
+Export Preview	Forhåndsvis eksport
+Copy for Sharing	Kopier for deling
+Fit Width	Tilpass bredden
+Fit Height	Tilpass høyden
+Borderless	Uten ramme
+Exit Borderless	Avslutt rammeløs visning
+Color Picker	Fargepipette
+Drag original file	Dra originalfilen
+Save changes before dragging	Lagre endringene før du drar
+Copied	Kopiert
+Hover over the photo count. Drag through previews and release to open a photo.	Hold pekeren over bildetelleren. Dra gjennom forhåndsvisningene og slipp for å åpne et bilde.
+In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	Klikk på himmelen med tryllestaven i Rediger område. Finjuster kantene med penselen og endre lys og farge bare på himmelen.
+After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	Lagre en redigerbar versjon under Fil → Lagret redigering etter at du har brukt områdene. Gjenopprett den for å flytte tekst eller endre uskarpheten.
+In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	Se komprimeringen i 1:1 under Lagre som. Ved satsvis eksport kan du gå gjennom bildene med pilene før du lagrer.
