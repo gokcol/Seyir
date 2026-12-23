@@ -392,7 +392,7 @@ impl Editor {
             match save(path, d.clone()) {
                 Ok(list) => {
                     self.designer.saved = Some(list);
-                    self.message = Some(Ok(tr("Saved").into()))
+                    self.message = Some(Ok(SaveNotice::new(tr("Saved").into())))
                 }
                 Err(e) => self.message = Some(Err(e)),
             }

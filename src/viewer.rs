@@ -1071,6 +1071,20 @@ impl Viewer {
         self.extras.notice = None;
     }
 
+    // Keep the top of the photo free of earlier confirmations. Loading, errors
+    // and the separate Undo action have their own lifetimes.
+    fn clear_confirmation(&mut self) {
+        self.browse.note = None;
+        if self.status_until.take().is_some() {
+            self.status.clear();
+        }
+    }
+
+    fn flash_caption(&mut self, label: &'static str) {
+        self.clear_confirmation();
+        self.browse.note = Some((label, Instant::now()));
+    }
+
     fn report(&mut self, result: Result<String, String>) {
         self.clear_status();
         // A fresh action replaces any earlier caption. Reloading after Save
@@ -1096,7 +1110,7 @@ impl Viewer {
                 None
             };
             if let Some(label) = feedback {
-                self.browse.note = Some((label, Instant::now()));
+                self.flash_caption(label);
                 return;
             }
         }
@@ -4482,10 +4496,16 @@ impl Viewer {
     fn image_caption(&self, ui: &egui::Ui, view: egui::Rect, has_status_bar: bool) {
         if let Some((text, at)) = self.browse.note
             && at.elapsed() < Duration::from_millis(1100)
+            && (text != "Focus check" || self.tools.focus.is_some())
         {
             let painter = ui.painter().with_clip_rect(view);
+            let caption = if text == "Focus check" {
+                format!("{}  ·  H", tr(text))
+            } else {
+                tr(text).to_owned()
+            };
             let galley = painter.layout_no_wrap(
-                tr(text).to_owned(),
+                caption,
                 egui::FontId::proportional(13.),
                 ui.visuals().text_color(),
             );

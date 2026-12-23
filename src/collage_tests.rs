@@ -603,6 +603,23 @@ fn the_full_gallery_fits_the_minimum_window_in_every_language() {
     Language::English.activate();
 }
 
+#[test]
+fn collage_save_confirmation_returns_to_the_hint_but_keeps_errors_visible() {
+    let ctx = egui::Context::default();
+    let mut editor = Editor::new(&ctx, vec![]);
+    editor_frame(&mut editor, &ctx, vec![]);
+    for message in ["Saved", "Saved · sample.png"] {
+        editor.message = Some(Ok(SaveNotice::new(message.into())));
+        assert!(label_bounds(&editor_frame(&mut editor, &ctx, vec![]), message).is_some());
+        editor.message.as_mut().unwrap().as_mut().unwrap().until -= Duration::from_secs(4);
+        let out = editor_frame(&mut editor, &ctx, vec![]);
+        assert!(label_bounds(&out, message).is_none());
+        assert!(label_bounds(&out, editor.plan.choose_hint()).is_some());
+    }
+    editor.message = Some(Err("Save failed".into()));
+    assert!(label_bounds(&editor_frame(&mut editor, &ctx, vec![]), "Save failed").is_some());
+}
+
 fn editor_frame(editor: &mut Editor, ctx: &egui::Context, events: Vec<Event>) -> FullOutput {
     let modifiers = events
         .iter()

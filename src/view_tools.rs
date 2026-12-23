@@ -228,6 +228,7 @@ impl Tool {
             Self::Focus => {
                 if v.tools.focus.take().is_none() {
                     v.tools.focus = Some(super::focus_check::Peaking::new(ctx));
+                    v.flash_caption("Focus check");
                 }
             }
             Self::Overlay => {
@@ -247,7 +248,7 @@ impl Tool {
             Self::CopyPath => {
                 if let Some(path) = v.file.as_ref() {
                     ctx.copy_text(crate::archive::source(path).to_string_lossy().into_owned());
-                    v.browse.note = Some(("Copy File Path", Instant::now()));
+                    v.flash_caption("Copied");
                 }
             }
             Self::Wallpaper => v.tools.wallpaper = true,
@@ -256,7 +257,7 @@ impl Tool {
     pub(super) fn item(self, v: &mut Viewer, ui: &mut egui::Ui) {
         let (icon, key) = match self {
             Self::FitWidth | Self::FitHeight => (Icon::Fit, ""),
-            Self::Picker => (Icon::Info, "K"),
+            Self::Picker => (Icon::ColorPicker, "K"),
             Self::Borderless => (Icon::Fullscreen, "F9"),
             Self::Organize => (Icon::OpenFolder, ""),
             Self::SaveLocal | Self::SaveEditable => (Icon::Save, ""),

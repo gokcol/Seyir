@@ -403,6 +403,20 @@ enum Completed {
     Recovered(Box<recovery::Restored>),
 }
 
+struct SaveNotice {
+    text: String,
+    until: std::time::Instant,
+}
+
+impl SaveNotice {
+    fn new(text: String) -> Self {
+        Self {
+            text,
+            until: std::time::Instant::now() + std::time::Duration::from_secs(3),
+        }
+    }
+}
+
 pub(super) struct Editor {
     browser: browser::Panel,
     plan: Plan,
@@ -432,7 +446,7 @@ pub(super) struct Editor {
     sources: Option<tempfile::TempDir>,
     open_after_close: Option<PathBuf>,
     task: Option<mpsc::Receiver<Result<Completed, String>>>,
-    message: Option<Result<String, String>>,
+    message: Option<Result<SaveNotice, String>>,
 }
 
 #[derive(Default)]
@@ -557,11 +571,11 @@ impl Editor {
                     return;
                 }
             };
-            self.message = Some(Ok(format!(
+            self.message = Some(Ok(SaveNotice::new(format!(
                 "{} · {}",
                 tr("Saved"),
                 super::path_name(&saved)
-            )));
+            ))));
         }
     }
     pub(super) fn saving(&self) -> bool {
@@ -1577,8 +1591,13 @@ impl Editor {
                     };
                     let label = if let Some(e) = error {
                         egui::RichText::new(e).color(ui.visuals().error_fg_color)
-                    } else if let Some(Ok(message)) = &self.message {
-                        egui::RichText::new(message)
+                    } else if let Some(Ok(notice)) = &self.message
+                        && let Some(left) = notice
+                            .until
+                            .checked_duration_since(std::time::Instant::now())
+                    {
+                        ui.ctx().request_repaint_after(left);
+                        egui::RichText::new(&notice.text)
                     } else {
                         egui::RichText::new(tr(hint)).weak()
                     };
@@ -1727,6 +1746,27 @@ impl Viewer {
         });
     }
 
+    fn clear_recent_projects(&mut self) {
+        if let Err(error) = self.recent_projects.clear() {
+            self.report(Err(error.to_string()));
+        }
+        #[cfg(mac_app_store)]
+        self.prune_access();
+    }
+
+    fn remember_project(&mut self, path: &std::path::Path) {
+        if let Err(error) = self.recent_projects.record(path) {
+            eprintln!("Could not remember the collage project: {error}");
+        }
+        #[cfg(mac_app_store)]
+        {
+            if let Err(error) = self.store.access.remember(path, false) {
+                eprintln!("Could not remember project access: {error}");
+            }
+            self.prune_access();
+        }
+    }
+
     fn recent_projects_menu(&mut self, ui: &mut Ui) {
         use crate::chrome::{Icon, menu_item, submenu_enabled};
         let path = submenu_enabled(
@@ -1753,11 +1793,7 @@ impl Viewer {
                     .inner;
                 ui.separator();
                 if menu_item(ui, Icon::Trash, "Clear Recent Projects", true, "") {
-                    if let Err(error) = self.recent_projects.clear() {
-                        self.report(Err(error.to_string()));
-                    }
-                    #[cfg(mac_app_store)]
-                    self.prune_access();
+                    self.clear_recent_projects();
                 }
                 chosen
             },
@@ -1852,16 +1888,7 @@ impl Viewer {
         if let Some(path) = completed
             && !self.browse.private
         {
-            if let Err(error) = self.recent_projects.record(&path) {
-                eprintln!("Could not remember the collage project: {error}");
-            }
-            #[cfg(mac_app_store)]
-            {
-                if let Err(error) = self.store.access.remember(&path, false) {
-                    eprintln!("Could not remember project access: {error}");
-                }
-                self.prune_access();
-            }
+            self.remember_project(&path);
         }
         let Some(editor) = self.collage.as_ref() else {
             return;

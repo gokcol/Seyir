@@ -327,6 +327,7 @@ impl Viewer {
 
     pub(super) fn finish_file_operation(&mut self, result: Result<Change, String>) {
         self.file_controls.busy = false;
+        self.clear_confirmation();
         let change = match result {
             Ok(change) => change,
             Err(error) => {

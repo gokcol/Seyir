@@ -3,7 +3,7 @@ use super::panel_ui::{ActionButton, Glyph};
 use super::{Destination, TransitionStyle, Viewer, view_tools::tapped};
 use crate::i18n::tr;
 use eframe::egui::{self, Key};
-use std::{collections::HashSet, path::PathBuf, sync::Arc, time::Instant};
+use std::{collections::HashSet, path::PathBuf, sync::Arc};
 
 #[derive(Default)]
 pub(super) struct Review {
@@ -208,16 +208,13 @@ impl Viewer {
             (r.rejected_count + usize::from(reject)).saturating_sub(usize::from(was_rejected));
         self.browse.has_picks = r.picked_count > 0;
         r.done = next.is_none();
-        self.browse.note = Some((
-            if undo {
-                "Undo"
-            } else if pick {
-                "Picked"
-            } else {
-                "Rejected"
-            },
-            Instant::now(),
-        ));
+        self.flash_caption(if undo {
+            "Undo"
+        } else if pick {
+            "Picked"
+        } else {
+            "Rejected"
+        });
         if let Some(next) = next
             && next != path
         {

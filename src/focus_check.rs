@@ -76,12 +76,6 @@ impl Peaking {
                 view,
             );
         }
-        super::view_tools::pill(
-            ui,
-            view.center_top() + egui::vec2(0., 28.),
-            &format!("{}  ·  H", tr("Focus check")),
-            1.,
-        );
     }
 }
 

@@ -220,7 +220,7 @@ impl Viewer {
                 hex
             });
             self.tools.pipette = false;
-            self.browse.note = Some(("Copied", std::time::Instant::now()));
+            self.flash_caption("Copied");
             ctx.request_repaint();
             return;
         }
@@ -338,6 +338,56 @@ mod tests {
             tex,
         ));
         v
+    }
+
+    #[test]
+    fn focus_hint_expires_without_disabling_peaking_or_reappearing_on_navigation() {
+        let ctx = egui::Context::default();
+        let mut v = color_sample(&ctx);
+        let frame = |v: &mut Viewer, key: Option<Key>| {
+            let events = key
+                .into_iter()
+                .flat_map(|key| {
+                    [true, false].map(|pressed| Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed,
+                        repeat: false,
+                        modifiers: Modifiers::NONE,
+                    })
+                })
+                .collect();
+            let out = ctx.run(input(events), |ctx| {
+                if ctx.current_pass_index() == 0 {
+                    v.extra_keys(ctx);
+                }
+                egui::CentralPanel::default().show(ctx, |ui| v.image_stage(ui, true));
+            });
+            out.shapes.iter().any(|s| {
+                matches!(&s.shape,
+                egui::Shape::Text(t) if t.galley.text().starts_with("Focus check"))
+            })
+        };
+        for layout in [
+            crate::layout::Layout::FloatingControls,
+            crate::layout::Layout::StudioDesk,
+        ] {
+            v.layout = layout;
+            v.report(Ok("Image edit undone.".into()));
+            assert!(frame(&mut v, Some(Key::H)));
+            assert!(v.status.is_empty() && v.status_until.is_none());
+            v.browse.note.as_mut().unwrap().1 -= std::time::Duration::from_secs(2);
+            assert!(!frame(&mut v, None));
+            v.picture = color_sample(&ctx).picture.take();
+            assert!(!frame(&mut v, None));
+            assert!(v.tools.focus.is_some());
+            assert!(!frame(&mut v, Some(Key::H)));
+            assert!(v.tools.focus.is_none());
+            Tool::Focus.run(&mut v, &ctx);
+            assert!(frame(&mut v, None));
+            assert!(!frame(&mut v, Some(Key::Escape)));
+            assert!(v.tools.focus.is_none());
+        }
     }
 
     #[test]

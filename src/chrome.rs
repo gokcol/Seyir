@@ -43,6 +43,7 @@ pub(crate) enum Icon {
     CopyResized,
     Edit,
     View,
+    ColorPicker,
     Info,
     Fullscreen,
     Play,
@@ -870,6 +871,7 @@ impl Icon {
             Self::Picks
             | Self::Collage
             | Self::View
+            | Self::ColorPicker
             | Self::ZoomOut
             | Self::ZoomIn
             | Self::Fit
@@ -1177,6 +1179,13 @@ impl Icon {
                 line(&[(15.8, 5.), (19., 8.2)]);
             }
             Self::View => paint_eye(painter, center, 1., ink),
+            Self::ColorPicker => {
+                // A solid rubber bulb and a hollow glass pipette.
+                painter.line_segment([point(15., 9.), point(19., 5.)], Stroke::new(5.4_f32, ink));
+                dot(19., 5., 2.7);
+                line(&[(11., 5.), (19., 13.)]);
+                line(&[(13., 7.), (4., 16.), (3., 21.), (8., 20.), (17., 11.)]);
+            }
             Self::Info => {
                 circle(12., 12., 8.1);
                 line(&[(12., 11.5), (12., 16.3)]);

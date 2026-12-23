@@ -250,7 +250,8 @@ impl Viewer {
             #[cfg(mac_app_store)]
             self.prune_access();
         }
-        if !group.trashed.is_empty() {
+        let show_undo = !group.trashed.is_empty();
+        if show_undo {
             self.file_controls.undo.push(group.trashed);
             self.file_controls.notice = Some(Instant::now());
         }
@@ -260,8 +261,9 @@ impl Viewer {
         self.refresh_folder();
         if !group.errors.is_empty() {
             self.file_controls.error = Some(format!("{message}\n{}", group.errors.join("\n")));
+        } else if !show_undo {
+            self.report(Ok(message));
         }
-        self.report(Ok(message));
     }
 }
 
@@ -308,6 +310,7 @@ mod tests {
         wait(&mut v, 1);
         assert_eq!(v.file.as_ref(), Some(&paths[2]));
         assert_eq!(v.file_controls.undo.len(), 1);
+        assert!(v.file_controls.notice.is_some() && v.status.is_empty());
         assert!(!paths[0].exists() && !paths[1].exists());
         v.undo_trash(&ctx);
         wait(&mut v, 3);
@@ -368,6 +371,7 @@ mod tests {
         assert!(v.browse.picks.contains(&moved) && v.browse.picks.contains(&names[1]));
         assert_eq!(std::fs::read(&collision).unwrap(), b"keep");
         assert!(v.file_controls.error.take().is_some());
+        assert!(!v.status.starts_with("Selection"));
         v.manage_selection(FileAction::Trash, vec![moved.clone(), names[1].clone()]);
         assert!(v.file_controls.group.is_some() && !v.file_controls.busy);
         assert!(moved.exists() && names[1].exists());

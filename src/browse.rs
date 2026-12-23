@@ -524,7 +524,7 @@ impl Viewer {
         self.remember_picks(std::slice::from_ref(&path), !remove);
         self.tools.review.rejects.remove(&path);
         self.update_pick_state();
-        self.browse.note = Some((if remove { "Unpick" } else { "Picked" }, Instant::now()));
+        self.flash_caption(if remove { "Unpick" } else { "Picked" });
         if self.browse.scope.filter.picks || self.browse.scope.all_picks {
             if let Some(next) = next {
                 self.load_file(next, TransitionStyle::Instant, true);
