@@ -1,0 +1,713 @@
+&File	&File
+&Edit	&Edit
+&View	&View
+&Slideshow	&Slideshow
+&Help	&Help
+File	File
+Open	Open
+Image…	Image…
+Folder…	Folder…
+ZIP…	ZIP…
+Collage Project…	Collage Project…
+Open Image…	Open Image…
+Open Folder…	Open Folder…
+Open image	Open image
+Open image folder	Open image folder
+Allow folder access	Allow folder access
+Privacy & Support	Privacy & Support
+or drop it here	or drop it here
+Opening image…	Opening image…
+Recent Images	Recent Images
+No recent images available	No recent images available
+Find in This Folder…	Find in This Folder…
+Search filenames…	Search filenames…
+Search folders…	Search folders…
+No matching folders	No matching folders
+No matching images	No matching images
+Save Image	Save Image
+Save As…	Save As…
+Save	Save
+Save Image As	Save Image As
+Choose File…	Choose File…
+Rename…	Rename…
+Rename	Rename
+Rename image	Rename image
+Copy File to Folder…	Copy File to Folder…
+Move to…	Move to…
+Duplicate	Duplicate
+Move to Trash	Move to Trash
+Undo Move to Trash	Undo Move to Trash
+Print…	Print…
+Quit Seyir	Quit Seyir
+Undo	Undo
+Redo	Redo
+Revert to Original	Revert to Original
+Edit image	Edit image
+Copy	Copy
+Copy Image	Copy Image
+Copy Resized…	Copy Resized…
+Crop…	Crop…
+Crop Image	Crop Image
+Apply Crop	Apply Crop
+Aspect ratio	Aspect ratio
+Free	Free
+Square	Square
+Trim empty corners	Trim empty corners
+Grid	Grid
+Straighten	Straighten
+Resize Image…	Resize Image…
+Resize Image	Resize Image
+Apply Resize	Apply Resize
+Scale	Scale
+Width	Width
+Height	Height
+On disk	On disk
+Original	Original
+Custom	Custom
+Light && Color…	Light && Colour…
+Light & Color	Light & Colour
+Auto Enhance	Auto Enhance
+Auto Greyscale	Auto Greyscale
+Copy adjustments	Copy adjustments
+Paste adjustments	Paste adjustments
+Natural	Natural
+Vivid	Vivid
+Warm	Warm
+Cool	Cool
+Mono	Mono
+Light	Light
+Lighting	Lighting
+Color	Colour
+Detail	Detail
+Brightness	Brightness
+Contrast	Contrast
+Shadows	Shadows
+Highlights	Highlights
+Warmth	Warmth
+Tint	Tint
+Saturation	Saturation
+Vibrance	Vibrance
+Sharpness	Sharpness
+Compare	Compare
+Apply	Apply
+Reset	Reset
+Rotation	Rotation
+Reset rotation	Reset rotation
+Rotate Left 90°	Rotate Left 90°
+Rotate Right 90°	Rotate Right 90°
+90° left	90° left
+90° right	90° right
+Flip Horizontal	Flip Horizontal
+Flip Vertical	Flip Vertical
+Edit in Bediz	Edit in Bediz
+Copy and Open Bediz	Copy and Open Bediz
+End Compare	End Compare
+Compare Side by Side	Compare Side by Side
+Pause Animation	Pause Animation
+Play Animation	Play Animation
+Lock Zoom While Browsing	Lock Zoom While Browsing
+Unlock Zoom While Browsing	Unlock Zoom While Browsing
+Fit Image	Fit Image
+Fit image · 0	Fit image · 0
+Actual Pixels	Actual Pixels
+Actual pixels · 1	Actual pixels · 1
+Zoom In	Zoom In
+Zoom Out	Zoom Out
+Show Filmstrip	Show Filmstrip
+Hide Filmstrip	Hide Filmstrip
+Show Folder Browser	Show Folder Browser
+Hide Folder Browser	Hide Folder Browser
+Show Image Properties	Show Image Properties
+Hide Image Properties	Hide Image Properties
+Image Properties	Image Properties
+Image	Image
+Info	Info
+Full Screen	Full Screen
+Exit Full Screen	Exit Full Screen
+Full screen · F11	Full screen · F11
+Exit full screen · F11	Exit full screen · F11
+Start Slideshow	Start Slideshow
+Pause Slideshow	Pause Slideshow
+Resume Slideshow	Resume Slideshow
+End Slideshow	End Slideshow
+Playback Settings…	Playback Settings…
+Show Menu Bar	Show Menu Bar
+Hide Menu Bar	Hide Menu Bar
+Keyboard Shortcuts…	Keyboard Shortcuts…
+Keyboard Shortcuts	Keyboard Shortcuts
+More Tools	More Tools
+Settings…	Settings…
+Settings	Settings
+Interface	Interface
+Playback	Playback
+Updates	Updates
+Language	Language
+Appearance	Appearance
+System	System
+Dark	Dark
+Layout	Layout
+Studio Desk	Studio Desk
+Filmstrip	Filmstrip
+Contact Sheet	Contact Sheet
+Focus Mode	Focus Mode
+Tool Rail	Tool Rail
+Floating Controls	Floating Controls
+Thumbnail size	Thumbnail size
+Small	Small
+Medium	Medium
+Large	Large
+Panels	Panels
+Folder browser	Folder browser
+Folder navigation	Folder navigation
+Loop folder browsing	Loop folder browsing
+Slideshow	Slideshow
+Transition	Transition
+Interval	Interval
+Loop	Loop
+Shuffle	Shuffle
+Instant	Instant
+Fade	Fade
+Slide	Slide
+Wipe	Wipe
+Push	Push
+Done	Done
+Close	Close
+Cancel	Cancel
+Discard	Discard
+Unsaved changes	Unsaved changes
+Save your edits before leaving this image?	Save your edits before leaving this image?
+Save a copy of your edits before moving the original to Trash?	Save a copy of your edits before moving the original to Trash?
+Saving…	Saving…
+Check for Updates	Check for Updates
+Checking for updates…	Checking for updates…
+Seyir is up to date.	Seyir is up to date.
+Open Store Updates	Open Store Updates
+Release notes	Release notes
+Rate Seyir in Microsoft Store	Rate Seyir in Microsoft Store
+Dismiss	Dismiss
+Browse	Browse
+Favourites	Favourites
+Favourite folders	Favourite folders
+Remove folder from Favourites	Remove folder from Favourites
+Add folder to Favourites	Add folder to Favourites
+Open favourite folders	Open favourite folders
+Browse for folder…	Browse for folder…
+Folder	Folder
+Name	Name
+Newest	Newest
+Newest first	Newest first
+Date taken	Date taken
+Refresh folder	Refresh folder
+Folder sort order	Folder sort order
+First image	First image
+Last image	Last image
+Next image	Next image
+Previous image	Previous image
+Previous image · Left arrow	Previous image · Left arrow
+Next image · Right arrow	Next image · Right arrow
+Toggle filmstrip	Toggle filmstrip
+Previous / next	Previous / next
+Image menu	Image menu
+View	View
+Edit and save	Edit and save
+Find in this folder	Find in this folder
+Fit / actual pixels	Fit / actual pixels
+Zoom in / out	Zoom in / out
+Magnify under pointer	Magnify under pointer
+Exit comparison	Exit comparison
+Play / pause animation	Play / pause animation
+Save as	Save as
+Print	Print
+of	of
+image	image
+images	images
+folder	folder
+folders	folders
+Find in This Folder	Find in This Folder
+Max width	Max width
+Max height	Max height
+No favourite folders yet.	No favourite folders yet.
+Open a folder to browse its images.	Open a folder to browse its images.
+There are no images or folders to show.	There are no images or folders to show.
+Open an image to see its details.	Open an image to see its details.
+Apply the displayed edits to the original image?	Apply the displayed edits to the original image?
+Seyir will re-encode the original file. Some format-specific metadata may be lost.	Seyir will re-encode the original file. Some format-specific metadata may be lost.
+Save metadata	Save metadata
+Save replaces the original and may remove format-specific metadata.	Save replaces the original and may remove format-specific metadata.
+Pinned	Pinned
+Parent folder	Parent folder
+Star a folder to save it here.	Star a folder to save it here.
+Remove from Favourites	Remove from Favourites
+Save image as	Save image as
+Image info	Image info
+Reveal	Reveal
+Copy path	Copy path
+Format	Format
+File size	File size
+Dimensions	Dimensions
+Modified	Modified
+Metadata	Metadata
+Title	Title
+Description	Description
+Author	Author
+Copyright	Copyright
+Keywords (comma separated)	Keywords (comma separated)
+Reading image info…	Reading image info…
+Saving metadata…	Saving metadata…
+Settings · Ctrl+,	Settings · Ctrl+,
+Settings · ⌘,	Settings · ⌘,
+Choose destination folder	Choose destination folder
+Open original	Open original
+Open rendered PNG copy	Open rendered PNG copy
+Zoom	Zoom
+Side panels beside the canvas	Side panels beside the canvas
+Neighboring images beneath the canvas	Neighbouring images beneath the canvas
+Thumbnail grid with a large preview	Thumbnail grid with a large preview
+Large canvas with floating controls	Large canvas with floating controls
+Vertical controls and a right-side folder	Vertical controls and a right-side folder
+Floating toolbar with a More Tools menu	Floating toolbar with a More Tools menu
+Save metadata first, then review the image edits. Discard drops both.	Save metadata first, then review the image edits. Discard drops both.
+Save the changes to this image’s metadata?	Save the changes to this image’s metadata?
+Pause	Pause
+Play	Play
+Replay	Replay
+End Show	End Show
+Applying adjustments…	Applying adjustments…
+Hold to see the image before these adjustments	Hold to see the image before these adjustments
+Copy or paste adjustments	Copy or paste adjustments
+Drag to select an area.	Drag to select an area.
+A Seyir update is available in Microsoft Store.	A Seyir update is available in Microsoft Store.
+In-app update detection requires a Microsoft Store installation of Seyir.	In-app update detection requires a Microsoft Store installation of Seyir.
+Update source	Update source
+Reveal in Finder	Reveal in Finder
+Reveal in Explorer	Reveal in Explorer
+Reset metadata	Reset metadata
+Estimating…	Estimating…
+Estimate unavailable	Estimate unavailable
+Unavailable	Unavailable
+Replace Original	Replace Original
+Pause / resume	Pause / resume
+Space	Space
+Hold M	Hold M
+View release	View release
+Update available	Update available
+Pixel type	Pixel type
+ICC profile	ICC profile
+Camera make	Camera make
+Camera model	Camera model
+Lens model	Lens model
+Software	Software
+Fit within both limits and preserve the aspect ratio	Fit within both limits and preserve the aspect ratio
+End Slideshow · Esc	End Slideshow · Esc
+Exit Full Screen · Esc	Exit Full Screen · Esc
+EXIF modified	EXIF modified
+EXIF artist	EXIF artist
+EXIF copyright	EXIF copyright
+Image edit applied.	Image edit applied.
+Image edit undone.	Image edit undone.
+Image edit redone.	Image edit redone.
+Image copied to clipboard.	Image copied to clipboard.
+Image sent to printer.	Image sent to printer.
+Sent to Bediz.	Sent to Bediz.
+Paste the copied image into Bediz.	Paste the copied image into Bediz.
+Saved	Saved
+Copied to	Copied to
+Moved to	Moved to
+Moved to Trash	Moved to Trash
+About Seyir	About Seyir
+Hide Seyir	Hide Seyir
+Close Window	Close Window
+Newest capture first. Photos without an EXIF date appear last.	Newest capture first. Photos without an EXIF date appear last.
+What’s new	What’s new
+Choose from 23 languages	Choose from 23 languages
+Press T to show or hide thumbnails.	Press T to show or hide thumbnails.
+Double-tap to zoom in or fit the photo.	Double-tap to zoom in or fit the photo.
+Large folders are sorted in the background.	Large folders are sorted in the background.
+Picks	Picks
+Pick	Pick
+Unpick	Unpick
+Picked	Picked
+Show Picks Only	Show Picks Only
+Copy Picks to…	Copy Picks to…
+Show All	Show All
+Selection	Selection
+Filter	Filter
+All	All
+Landscape	Landscape
+Portrait	Portrait
+History	History
+Clear Recent Images	Clear Recent Images
+Private browsing	Private browsing
+End private browsing	End private browsing
+Swap sides	Swap sides
+Keep winner	Keep winner
+Hold to compare	Hold to compare
+Press P to pick photos as you browse.	Press P to pick photos as you browse.
+Press C to compare. Hold B for the pinned photo.	Press C to compare. Hold B for the pinned photo.
+Double-click for actual pixels.	Double-click for actual pixels.
+Batch export…	Batch export…
+Sharing	Sharing
+Email	Email
+Social media	Social media
+Target size	Target size
+Auto size	Auto size
+Remove personal metadata	Remove personal metadata
+Uses saved originals. Existing files are skipped.	Uses saved originals. Existing files are skipped.
+Export several photos at once.	Export several photos at once.
+Play animated PNGs and open EXR and QOI images.	Play animated PNGs and open EXR and QOI images.
+Quick Grid	Quick Grid
+Smart Review	Smart Review
+End Review	End Review
+Show Rejected	Show Rejected
+Info Overlay	Info Overlay
+Hide Info Overlay	Hide Info Overlay
+Always on Top	Always on Top
+Normal Window Level	Normal Window Level
+Copy File Path	Copy File Path
+Set as Desktop Wallpaper…	Set as Desktop Wallpaper…
+Desktop wallpaper updated	Desktop wallpaper updated
+Review complete	Review complete
+Rejected	Rejected
+Reject	Reject
+Undo Review	Undo Review
+Before & After	Before & After
+Retry	Retry
+Saved Edit	Saved Edit
+Save Edited Version	Save Edited Version
+Restore Edited Version	Restore Edited Version
+Delete Saved Version	Delete Saved Version
+No saved edit	No saved edit
+Edited version saved	Edited version saved
+Saved edit deleted	Saved edit deleted
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	This permanently deletes the saved edit. The original file and the image on screen stay unchanged.
+The saved edit changed. Try again.	The saved edit changed. Try again.
+Could not delete saved edit	Could not delete saved edit
+My presets	My presets
+Preset name	Preset name
+Save preset	Save preset
+Remove	Remove
+Noise reduction	Noise reduction
+Restore faded photo	Restore faded photo
+Folder tools	Folder tools
+Find duplicates	Find duplicates
+Include subfolders	Include subfolders
+Exact duplicates	Exact duplicates
+No exact duplicates	No exact duplicates
+Skipped	Skipped
+Advanced search	Advanced search
+Year taken	Year taken
+Minimum	Minimum
+Move to top	Move to top
+Split comparison	Split comparison
+Edited	Edited
+Hold to preview	Hold to preview
+No preview	No preview
+Image viewer by Orhan Gökçöl	Image viewer by Orhan Gökçöl
+Preview	Preview
+Copy version	Copy version
+Exposure	Exposure
+Whites	Whites
+Blacks	Blacks
+Clarity	Clarity
+Vignette	Vignette
+Dehaze	Dehaze
+Strength	Strength
+RGB histogram	RGB histogram
+Landscape preset	Landscape preset
+Portrait preset	Portrait preset
+Golden Hour	Golden Hour
+Vintage	Vintage
+Dramatic	Dramatic
+Previous presets	Previous presets
+Next presets	Next presets
+Open ZIP…	Open ZIP…
+Read-only archive · Use Save As to export a copy.	Read-only archive · Use Save As to export a copy.
+Open one archive at a time.	Open one archive at a time.
+No supported images in this archive.	No supported images in this archive.
+Password-protected ZIP files are not supported.	Password-protected ZIP files are not supported.
+Create Collage…	Create Collage…
+Collage	Collage
+Choose 2–64 photos	Choose 2–64 photos
+Choose 2–400 photos	Choose 2–400 photos
+Only the first 64 photos were added.	Only the first 64 photos were added.
+Only the first 400 photos were added.	Only the first 400 photos were added.
+Add photos…	Add photos…
+Remove from collage	Remove from collage
+Theme	Theme
+Background	Background
+Spacing	Spacing
+Reframe	Reframe
+Drag to reposition.	Drag to reposition.
+Drag to swap. Double-click to reframe.	Drag to swap. Double-click to reframe.
+Spotlight	Spotlight
+Postcard	Postcard
+Scrapbook	Scrapbook
+Clean White	Clean White
+Midnight	Midnight
+Warm Paper	Warm Paper
+Summer	Summer
+More filters…	More filters…
+Y2K Flash	Y2K Flash
+Dream Glow	Dream Glow
+Cinematic	Cinematic
+Matte	Matte
+Faded	Faded
+Bold B&W	Bold B&W
+Choose a new filename.	Choose a new filename.
+Choose a different title.	Choose a different title.
+Choose a PNG or JPEG filename.	Choose a PNG or JPEG filename.
+Could not save image	Could not save image
+Keep editing	Keep editing
+Apply your changes before closing?	Apply your changes before closing?
+Save this collage before closing?	Save this collage before closing?
+Mosaic	Mosaic
+Centerpiece	Centrepiece
+Pinwheel	Pinwheel
+Panorama	Panorama
+Columns	Columns
+Circles	Circles
+Arches	Arches
+Sage	Sage
+Rose	Rose
+Lavender	Lavender
+Ocean	Ocean
+Margin	Margin
+Corners	Corners
+Shuffle photos	Shuffle photos
+All templates	All templates
+Previous templates	Previous templates
+Next templates	Next templates
+Choose a template	Choose a template
+Output size	Output size
+Back to collage	Back to collage
+Create collages with 2–64 photos	Create collages with 2–64 photos
+21 layouts and 9 themes	21 layouts and 9 themes
+7 new photo filters	7 new photo filters
+Crop to 4:5 or 9:16	Crop to 4:5 or 9:16
+Open Picks	Open Picks
+No Picks yet	No Picks yet
+From Clipboard	From Clipboard
+Clipboard image	Clipboard image
+No image on the clipboard	No image on the clipboard
+Select	Select
+Select all	Select all
+Clear selection	Clear selection
+Select multiple photos	Select multiple photos
+Batch filters	Batch filters
+Photo order	Photo order
+Move earlier	Move earlier
+Move later	Move later
+Replace photo…	Replace photo…
+Drag thumbnails to reorder. Use ← and → to change templates.	Drag thumbnails to reorder. Use ← and → to change templates.
+Save Collage Project…	Save Collage Project…
+Open Collage Project…	Open Collage Project…
+Includes full-resolution photos and their metadata.	Includes full-resolution photos and their metadata.
+This collage project is damaged or unsupported.	This collage project is damaged or unsupported.
+The project changed on disk. Save a copy with a new name.	The project changed on disk. Save a copy with a new name.
+Choose a .seyir filename.	Choose a .seyir filename.
+Show in Grid	Show in Grid
+Remove from Picks	Remove from Picks
+Press P while viewing a photo to add it here.	Press P while viewing a photo to add it here.
+Folder Library	Folder Library
+Folder Covers	Folder Covers
+Split View	Split View
+Sort by name	Sort by name
+Pin to top	Pin to top
+Unpin	Unpin
+Open folder	Open folder
+Removed from Favourites	Removed from Favourites
+Folder unavailable	Folder unavailable
+See all	See all
+Previous photos	Previous photos
+Next photos	Next photos
+Photo Wall	Photo Wall
+Heart	Heart
+Circle	Circle
+Diamond	Diamond
+Hexagon	Hexagon
+Scattered Prints	Scattered Prints
+Photo Strips	Photo Strips
+Daisy	Daisy
+Milky Way	Milky Way
+Space theme	Space theme
+Design your own	Design your own
+Edit layout	Edit layout
+Frames	Frames
+Rows	Rows
+Merge	Merge
+Split	Split
+Drag across cells to merge. Select a frame to split.	Drag across cells to merge. Select a frame to split.
+Save template	Save template
+My templates	My templates
+Match frames to photos before export.	Match frames to photos before export.
+Puzzle	Puzzle
+Clothesline	Clothesline
+Frame text	Frame text
+Caption or slogan	Caption or slogan
+Font	Font
+Bold	Bold
+Italic	Italic
+Underline	Underline
+Text color	Text colour
+Effect color	Effect colour
+Plain	Plain
+Shadow	Shadow
+Outline	Outline
+Banner	Banner
+Arch	Arch
+Wave	Wave
+Blow	Blow
+Explode	Explode
+Text size	Text size
+Text position	Text position
+Remove text	Remove text
+Apply to selection	Apply to selection
+Drag text to move. Drag a corner to resize or the round handle to rotate.	Drag text to move. Drag a corner to resize or the round handle to rotate.
+Fridge Magnets	Fridge Magnets
+Save theme	Save theme
+Copy style	Copy style
+Paste style	Paste style
+Recover collage	Recover collage
+Cannot recover collage	Cannot recover collage
+Stories	Stories
+Wallpaper	Wallpaper
+Quick Peek	Quick Peek
+Back	Back
+Forward	Forward
+Image-tinted background	Image-tinted background
+Smooth motion	Smooth motion
+Quick export…	Quick export…
+Edit Area	Edit Area
+Blur && Pixelate…	Blur && Pixelate…
+Blur	Blur
+Pixelate	Pixelate
+Shadows && Highlights…	Shadows && Highlights…
+Shadows & Highlights	Shadows & Highlights
+Paste Image	Paste Image
+Opacity	Opacity
+Drag to move. Drag a corner to resize.	Drag to move. Drag a corner to resize.
+Draw horizon	Draw horizon
+Film grain	Film grain
+Find similar photos	Find similar photos
+Similar photos	Similar photos
+Group by date	Group by date
+Off	Off
+Day	Day
+Month	Month
+Year	Year
+Photo Stacks	Photo Stacks
+Collections	Collections
+Add to collection	Add to collection
+Remove from collection	Remove from collection
+Delete collection	Delete collection
+Resume Review	Resume Review
+File → Open → Recent Images	File → Open → Recent Images
+File → Collage → Create Collage…	File → Collage → Create Collage…
+Right-click → Collage	Right-click → Collage
+Folder tools in the sort menu	Folder tools in the sort menu
+Edit Area…	Edit Area…
+Adjust	Adjust
+Insert	Insert
+Areas	Areas
+Add Area	Add Area
+Duplicate Area	Duplicate Area
+Previous Area	Previous Area
+Next Area	Next Area
+Hide Area	Hide Area
+Show Area	Show Area
+Move up	Move up
+Move down	Move down
+Add Text	Add Text
+Replace Color	Replace Colour
+Black & White	Black & White
+Sharpen	Sharpen
+Solid Fill	Solid Fill
+Pick Color	Pick Colour
+Tolerance	Tolerance
+Click a color in the photo.	Click a colour in the photo.
+Crop Pasted Image	Crop Pasted Image
+Paste SVG code here	Paste SVG code here
+Cannot preview this SVG.	Cannot preview this SVG.
+Emoji	Emoji
+Choose Emoji	Choose Emoji
+Search emoji…	Search emoji…
+No matches	No matches
+Smileys & Emotion	Smileys & Emotion
+People & Body	People & Body
+Animals & Nature	Animals & Nature
+Food & Drink	Food & Drink
+Travel & Places	Travel & Places
+Activities	Activities
+Objects	Objects
+Symbols	Symbols
+Flags	Flags
+Default	Default
+Mixed skin tones	Mixed skin tones
+Light skin tone	Light skin tone
+Medium-light skin tone	Medium-light skin tone
+Medium skin tone	Medium skin tone
+Medium-dark skin tone	Medium-dark skin tone
+Dark skin tone	Dark skin tone
+Watermark	Watermark
+Paste Logo	Paste Logo
+Tile	Tile
+Healing Brush	Healing Brush
+Brush size	Brush size
+Undo stroke	Undo stroke
+Select Area	Select Area
+Rectangle	Rectangle
+Ellipse	Ellipse
+Polygon	Polygon
+Undo point	Undo point
+Click to add points. Double-click to finish.	Click to add points. Double-click to finish.
+Item only	Item only
+Draw	Draw
+Trace around an area and release to close the shape.	Trace around an area and release to close the shape.
+Category	Category
+Skin tone	Skin tone
+Right-click a photo or press and hold it. Choose Edit image → Edit Area. Under Select Area, use an ellipse to brighten a face or trace a roof with a polygon. Changes stay inside the shape.	Right-click a photo or press and hold it. Choose Edit image → Edit Area. Under Select Area, use an ellipse to brighten a face or trace a roof with a polygon. Changes stay inside the shape.
+Blur a face, then choose Add Area to pixelate a license plate. Select either thumbnail to refine the effect before you apply both edits. One Undo reverses both.	Blur a face, then choose Add Area to pixelate a number plate. Select either thumbnail to refine the effect before you apply both edits. One Undo reverses both.
+To recolor a shirt, pick a color from the fabric and choose a replacement. Raise the tolerance to include darker folds while keeping the shading.	To recolour a shirt, pick a colour from the fabric and choose a replacement. Raise the tolerance to include darker folds while keeping the shading.
+Brush over a dust spot in the sky. Seyir blends in texture from nearby pixels. For a larger mark, try a few short strokes and undo just the last one if needed.	Brush over a dust spot in the sky. Seyir blends in texture from nearby pixels. For a larger mark, try a few short strokes and undo just the last one if needed.
+Add a caption, a logo or an SVG graphic. Drag the round handle to rotate it with the frame. Turn on Item only to tilt the insert while keeping the frame in place.	Add a caption, a logo or an SVG graphic. Drag the round handle to rotate it with the frame. Turn on Item only to tilt the insert while keeping the frame in place.
+Browse 3,944 emoji offline. Choose a category to narrow the results. For people and gestures, use the hand icons to filter by skin tone without leaving the picker.	Browse 3,944 emoji offline. Choose a category to narrow the results. For people and gestures, use the hand icons to filter by skin tone without leaving the picker.
+Paste a copied screenshot in the viewer to open it as a new image. In Edit Area, the same shortcut fits it into the selection. You can crop the screenshot separately.	Paste a copied screenshot in the viewer to open it as a new image. In Edit Area, the same shortcut fits it into the selection. You can crop the screenshot separately.
+Choose File → Saved Edit to keep a local copy of your changes. When you reopen the photo, use the same menu to restore or delete that copy. The original file stays intact.	Choose File → Saved Edit to keep a local copy of your changes. When you reopen the photo, use the same menu to restore or delete that copy. The original file stays intact.
+Choose Draw under Select Area to trace a freehand selection. To draw on the photo, choose Draw under Insert. You can move, resize and rotate the finished drawing.	Choose Draw under Select Area to trace a freehand selection. To draw on the photo, choose Draw under Insert. You can move, resize and rotate the finished drawing.
+Best shot	Best shot
+Focus check	Focus check
+Hide focus check	Hide focus check
+Recently viewed	Recently viewed
+Re-edit Areas…	Re-edit Areas…
+Insert from file…	Insert from file…
+My Stickers	My Stickers
+Save sticker	Save sticker
+Feather	Feather
+Clean preview	Clean preview
+Export presets	Export presets
+Images	Images
+Contact sheet	Contact sheet
+File names	File names
+Find a command…	Find a command…
+No results	No results
+Frame style	Frame style
+Border	Border
+Duplicate design…	Duplicate design…
+Choose photos	Choose photos
+Size	Size
+In Quick Grid, move across a stack to preview a burst. Expand it and star the shot you want on the cover. Press H while viewing a photo to highlight crisp edges.	In Quick Grid, move across a stack to preview a burst. Expand it and star the shot you want on the cover. Press H while viewing a photo to highlight crisp edges.
+Spotted a typo after Apply? Reopen the last group on the same photo before making another edit. Hold Clean preview to see the result without handles.	Spotted a typo after Apply? Reopen the last group on the same photo before making another edit. Hold Clean preview to see the result without handles.
+Insert your logo from a file and save it in My Stickers. Reuse it as a watermark on a collage or a whole batch of photos.	Insert your logo from a file and save it in My Stickers. Reuse it as a watermark on a collage or a whole batch of photos.
+Select photos in Quick Grid, then choose Batch export and Contact sheet. Print a page of thumbnails with file names so others can tell you which shots they like.	Select photos in Quick Grid, then choose Batch export and Contact sheet. Print a page of thumbnails with file names so others can tell you which shots they like.
+Type a tool name such as Blur or Resize to open it directly. Use the arrow keys to move through the results and Enter to choose.	Type a tool name such as Blur or Resize to open it directly. Use the arrow keys to move through the results and Enter to choose.
+New	New
+Add	Add
+Subtract	Subtract
+Intersect	Intersect
+Shape	Shape
+Selection tint	Selection tint
+Empty selection	Empty selection
+Drag on the photo to select an area.	Drag on the photo to select an area.
+In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.
+Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.
+Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).

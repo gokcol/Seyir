@@ -319,7 +319,7 @@ Hide Seyir	הסתרת Seyir
 Close Window	סגירת החלון
 Newest capture first. Photos without an EXIF date appear last.	התמונות החדשות תחילה ותמונות ללא תאריך EXIF בסוף.
 What’s new	מה חדש
-Choose from 17 languages	בחירה מתוך 17 שפות
+Choose from 23 languages	בחירה מתוך 23 שפות
 Press T to show or hide thumbnails.	לחצו על T להצגה או הסתרה של התמונות הממוזערות.
 Double-tap to zoom in or fit the photo.	הקישו פעמיים להגדלה או להצגת התמונה כולה.
 Large folders are sorted in the background.	מיון של תיקיות גדולות מתבצע ברקע.
@@ -701,10 +701,13 @@ Insert your logo from a file and save it in My Stickers. Reuse it as a watermark
 Select photos in Quick Grid, then choose Batch export and Contact sheet. Print a page of thumbnails with file names so others can tell you which shots they like.	בחרו תמונות ברשת המהירה ואז גיליון תמונות בייצוא קבוצתי. הדפיסו תמונות ממוזערות עם שמות הקבצים כדי שאחרים יוכלו לציין אילו תמונות אהבו.
 Type a tool name such as Blur or Resize to open it directly. Use the arrow keys to move through the results and Enter to choose.	הקלידו שם כלי כגון טשטוש או שינוי גודל. עברו בין התוצאות בעזרת החצים ולחצו על Enter לבחירה.
 New	חדש
-Add	הוספה
+Add	הוספה לבחירה
 Subtract	החסרה
 Intersect	חיתוך משותף
 Shape	צורה
 Selection tint	גוון הבחירה
 Empty selection	בחירה ריקה
 Drag on the photo to select an area.	יש לגרור על התמונה כדי לבחור אזור.
+In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	בעת עריכת אזור, בחרו כלי בסרגל הצף כדי לפתוח את הגדרותיו. גררו את הידית המנוקדת כדי להזיז את הסרגל. לחצו עליה פעמיים כדי שיחזור לעקוב אחר הבחירה.
+Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	הוסיפו פנים של אדם נוסף לבחירה או החסירו פנים מהרקע. בדקו את גוון הבחירה ובטלו צעדים בודדים לפני החלת כל השינויים.
+Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	בחרו מבין 23 אפשרויות שפה, כולל יוונית, הולנדית, שוודית, נורווגית (בוקמול), פינית ואנגלית בריטית.

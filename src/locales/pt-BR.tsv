@@ -319,7 +319,7 @@ Hide Seyir	Ocultar Seyir
 Close Window	Fechar janela
 Newest capture first. Photos without an EXIF date appear last.	Fotos mais recentes primeiro. Fotos sem data EXIF ficam por último.
 What’s new	Novidades
-Choose from 17 languages	Escolha entre 17 idiomas
+Choose from 23 languages	Escolha entre 23 idiomas
 Press T to show or hide thumbnails.	Pressione T para mostrar ou ocultar miniaturas.
 Double-tap to zoom in or fit the photo.	Toque duas vezes para ampliar ou ver a foto inteira.
 Large folders are sorted in the background.	Pastas grandes são ordenadas em segundo plano.
@@ -708,3 +708,6 @@ Shape	Forma
 Selection tint	Cor da seleção
 Empty selection	Seleção vazia
 Drag on the photo to select an area.	Arraste sobre a foto para selecionar uma área.
+In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Ao editar uma área, escolha uma ferramenta na barra flutuante para abrir as opções. Arraste a alça pontilhada para mover a barra. Clique duas vezes nela para voltar a seguir a seleção.
+Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	Adicione outro rosto à seleção ou subtraia um rosto do fundo. Confira a cor da seleção e desfaça etapas individuais antes de aplicar tudo.
+Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	Escolha entre 23 opções de idioma, incluindo grego, holandês, sueco, norueguês bokmål, finlandês e inglês britânico.

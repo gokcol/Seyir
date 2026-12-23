@@ -16,10 +16,9 @@ Auf dem Touchscreen wechseln Sie das eingepasste Bild durch Wischen. Doppeltippe
 
 ## Neu in dieser Version
 
-- Unter Settings → Interface → Language stehen 17 Sprachen zur Wahl. Einige Meldungen bleiben auf Englisch.
-- Der Filmstreifen lässt sich im aktuellen Layout einblenden.
-- Erneutes Doppeltippen passt das Bild ins Fenster ein.
-- Große Ordner werden im Hintergrund sortiert.
+- Wählen Sie beim Bearbeiten eines Bereichs ein Werkzeug in der schwebenden Leiste, um seine Einstellungen zu öffnen. Ziehen Sie die Leiste am gepunkteten Griff. Ein Doppelklick darauf lässt sie wieder der Auswahl folgen.
+- Fügen Sie der Auswahl ein zweites Gesicht hinzu oder ziehen Sie ein Gesicht vom Hintergrund ab. Prüfen Sie die Tönung und machen Sie einzelne Schritte rückgängig, bevor Sie alles anwenden.
+- Wählen Sie aus 23 Sprachoptionen, darunter Griechisch, Niederländisch, Schwedisch, Norwegisch (Bokmål), Finnisch und britisches Englisch.
 
 ## Bildunterschriften
 

@@ -16,10 +16,9 @@ En una pantalla táctil, desliza el dedo para pasar de una foto a otra cuando la
 
 ## Novedades
 
-- Elige entre 17 idiomas en Settings → Interface → Language. Algunos mensajes siguen en inglés.
-- Muestra la tira de imágenes sin cambiar de diseño.
-- Toca dos veces para ampliar y otras dos para volver a ver la foto completa.
-- Las carpetas grandes se ordenan en segundo plano.
+- Al editar un área, elige una herramienta en la barra flotante para ver sus ajustes. Arrastra el asa de puntos para mover la barra. Haz doble clic en ella para que vuelva a seguir la selección.
+- Añade otra cara a la selección o resta una cara del fondo. Comprueba el tinte y deshaz pasos individuales antes de aplicar el conjunto.
+- Elige entre 23 opciones de idioma, entre ellas griego, neerlandés, sueco, noruego bokmål, finés e inglés británico.
 
 ## Textos de las capturas de pantalla
 

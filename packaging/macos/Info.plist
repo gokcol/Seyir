@@ -7,6 +7,12 @@
   <key>CFBundleLocalizations</key>
   <array>
     <string>en</string>
+    <string>en-GB</string>
+    <string>el</string>
+    <string>nl</string>
+    <string>sv</string>
+    <string>nb</string>
+    <string>fi</string>
     <string>ar</string>
     <string>bg</string>
     <string>de</string>
@@ -29,8 +35,8 @@
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>Seyir</string>
   <key>CFBundleExecutable</key><string>Seyir</string>
-  <key>CFBundleShortVersionString</key><string>3.4.0</string>
-  <key>CFBundleVersion</key><string>55</string>
+  <key>CFBundleShortVersionString</key><string>3.4.1</string>
+  <key>CFBundleVersion</key><string>56</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>CFBundleDocumentTypes</key>

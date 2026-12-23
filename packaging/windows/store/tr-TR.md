@@ -18,10 +18,9 @@ Seyir yerel dosyalarınızla çalışır. Hesap açmanız veya fotoğraflarını
 
 ## Yenilikler
 
-- Seyir artık Türkçe dahil 17 arayüz dilini destekliyor. Settings → Interface → Language bölümünden dilinizi seçin. Seçiminiz hemen uygulanır ve sonraki açılışta korunur. Bazı iletiler İngilizce kalabilir.
-- Düzeni değiştirmeden film şeridini açıp kapatın.
-- Yakınlaştırmak için iki kez dokunun. Pencereye sığdırmak için tekrar iki kez dokunun.
-- Büyük klasörlerdeki dosyalar arka planda sıralanır.
+- Alan düzenlerken ayarları görmek için yüzen çubuktan bir araç seçin. Çubuğu taşımak için noktalı tutamacı sürükleyin. Seçimi yeniden izlemesi için tutamaca çift tıklayın.
+- Seçime ikinci bir yüz ekleyin veya arka plandan bir yüzü çıkarın. Seçim rengini kontrol edin ve tüm değişiklikleri uygulamadan önce adımları tek tek geri alın.
+- Yunanca, Felemenkçe, İsveççe, Norveççe (Bokmål), Fince ve İngilizce (Birleşik Krallık) dahil 23 dil seçeneğinden birini seçin.
 
 ## Ekran görüntüsü açıklamaları
 

@@ -319,7 +319,7 @@ Hide Seyir	隐藏 Seyir
 Close Window	关闭窗口
 Newest capture first. Photos without an EXIF date appear last.	按拍摄日期从新到旧排序，无 EXIF 日期的照片排在最后。
 What’s new	新增功能
-Choose from 17 languages	从 17 种语言中选择
+Choose from 23 languages	从 23 种语言中选择
 Press T to show or hide thumbnails.	按 T 显示或隐藏缩略图。
 Double-tap to zoom in or fit the photo.	双击可放大或查看完整照片。
 Large folders are sorted in the background.	大文件夹中的图片在后台排序。
@@ -708,3 +708,6 @@ Shape	形状
 Selection tint	选区着色
 Empty selection	空选区
 Drag on the photo to select an area.	在照片上拖动以选择区域。
+In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	编辑区域时，在浮动工具栏中选择工具即可打开设置。拖动点状手柄可移动工具栏，双击手柄可让工具栏重新跟随选区。
+Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	在选区中添加另一张脸，或从背景选区中减去一张脸。通过着色检查范围，逐步撤销不需要的操作，再统一应用。
+Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	现有 23 种语言选项，包括希腊语、荷兰语、瑞典语、挪威语（书面语）、芬兰语和英语（英国）。

@@ -613,6 +613,7 @@ mod tests {
         show: fn(&mut Viewer, &egui::Context),
         label: &str,
     ) {
+        ctx.enable_accesskit();
         let frame = |v: &mut Viewer, events| {
             ctx.run(
                 egui::RawInput {
@@ -637,6 +638,7 @@ mod tests {
                 }
                 _ => None,
             })
+            .or_else(|| crate::crop::command_position(&out, label))
             .unwrap_or_else(|| panic!("missing {label}"));
         frame(v, vec![egui::Event::PointerMoved(pos)]);
         for pressed in [true, false] {

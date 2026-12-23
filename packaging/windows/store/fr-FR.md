@@ -16,10 +16,9 @@ Sur un écran tactile, balayez pour changer de photo lorsque l’image tient dan
 
 ## Nouveautés
 
-- Choisissez parmi 17 langues dans Settings → Interface → Language. Certains messages restent en anglais.
-- Affichez la pellicule sans changer de disposition.
-- Touchez deux fois pour zoomer, puis deux fois pour revenir à la vue entière.
-- Le tri des grands dossiers se fait en arrière-plan.
+- Dans la barre flottante de retouche de zone, choisissez un outil pour afficher ses réglages. Faites glisser la poignée à points pour déplacer la barre. Double-cliquez dessus pour suivre à nouveau la sélection.
+- Ajoutez un deuxième visage à la sélection ou retirez un visage de l’arrière-plan. Vérifiez la teinte et annulez certaines étapes avant de tout appliquer.
+- Choisissez parmi 23 langues, dont le grec, le néerlandais, le suédois, le norvégien bokmål, le finnois et l’anglais britannique.
 
 ## Légendes des captures d’écran
 

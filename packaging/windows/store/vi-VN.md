@@ -16,10 +16,9 @@ Trên màn hình cảm ứng, vuốt để chuyển ảnh khi ảnh vừa cửa 
 
 ## Điểm mới
 
-- Chọn một trong 17 ngôn ngữ tại Settings → Interface → Language. Một số thông báo vẫn bằng tiếng Anh.
-- Bật hoặc tắt dải ảnh mà vẫn giữ bố cục.
-- Chạm hai lần để phóng to rồi chạm hai lần nữa để xem toàn ảnh.
-- Các thư mục lớn được sắp xếp trong nền.
+- Khi sửa vùng, chọn công cụ trên thanh nổi để mở phần cài đặt. Kéo tay nắm có chấm để di chuyển thanh. Nhấp đúp vào đó để thanh đi theo vùng chọn trở lại.
+- Thêm khuôn mặt thứ hai vào vùng chọn hoặc loại một khuôn mặt khỏi nền. Kiểm tra màu vùng chọn và hoàn tác từng bước trước khi áp dụng tất cả.
+- Chọn trong 23 tùy chọn ngôn ngữ, gồm tiếng Hy Lạp, Hà Lan, Thụy Điển, Na Uy (Bokmål), Phần Lan và tiếng Anh (Anh).
 
 ## Chú thích ảnh chụp màn hình
 

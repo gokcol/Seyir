@@ -319,7 +319,7 @@ Hide Seyir	Скрыть Seyir
 Close Window	Закрыть окно
 Newest capture first. Photos without an EXIF date appear last.	Сначала новые снимки, в конце снимки без даты EXIF.
 What’s new	Что нового
-Choose from 17 languages	Выбрать один из 17 языков
+Choose from 23 languages	Выбрать один из 23 языков
 Press T to show or hide thumbnails.	Нажмите T, чтобы показать или скрыть миниатюры.
 Double-tap to zoom in or fit the photo.	Дважды коснитесь фото для увеличения или показа целиком.
 Large folders are sorted in the background.	Файлы в больших папках сортируются в фоне.
@@ -708,3 +708,6 @@ Shape	Форма
 Selection tint	Подсветка выделения
 Empty selection	Пустое выделение
 Drag on the photo to select an area.	Проведите по фото, чтобы выделить область.
+In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	При редактировании области выберите инструмент на плавающей панели, чтобы открыть его настройки. Перетащите панель за точки. Дважды щёлкните по ним, чтобы панель снова следовала за выделением.
+Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	Добавьте к выделению второе лицо или исключите лицо из фона. Проверьте подсветку и отмените отдельные шаги, прежде чем применить все изменения.
+Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	Доступно 23 языковых варианта, включая греческий, нидерландский, шведский, норвежский (букмол), финский и британский английский.

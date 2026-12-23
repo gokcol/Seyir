@@ -1,0 +1,713 @@
+&File	&Arkiv
+&Edit	&Redigera
+&View	&Visa
+&Slideshow	&Bildspel
+&Help	&Hjälp
+File	Arkiv
+Open	Öppna
+Image…	Bild…
+Folder…	Mapp…
+ZIP…	ZIP…
+Collage Project…	Kollageprojekt…
+Open Image…	Öppna bild…
+Open Folder…	Öppna mapp…
+Open image	Öppna bild
+Open image folder	Öppna bildmapp
+Allow folder access	Tillåt mappåtkomst
+Privacy & Support	Integritet och support
+or drop it here	eller släpp den här
+Opening image…	Öppnar bild…
+Recent Images	Senaste bilder
+No recent images available	Inga senaste bilder
+Find in This Folder…	Sök i den här mappen…
+Search filenames…	Sök filnamn…
+Search folders…	Sök mappar…
+No matching folders	Inga matchande mappar
+No matching images	Inga matchande bilder
+Save Image	Spara bild
+Save As…	Spara som…
+Save	Spara
+Save Image As	Spara bild som
+Choose File…	Välj fil…
+Rename…	Byt namn…
+Rename	Byt namn
+Rename image	Byt namn på bild
+Copy File to Folder…	Kopiera fil till mapp…
+Move to…	Flytta till…
+Duplicate	Duplicera
+Move to Trash	Flytta till papperskorgen
+Undo Move to Trash	Ångra flytt till papperskorgen
+Print…	Skriv ut…
+Quit Seyir	Avsluta Seyir
+Undo	Ångra
+Redo	Gör om
+Revert to Original	Återgå till originalet
+Edit image	Redigera bild
+Copy	Kopiera
+Copy Image	Kopiera bild
+Copy Resized…	Kopiera i annan storlek…
+Crop…	Beskär…
+Crop Image	Beskär bild
+Apply Crop	Tillämpa beskärning
+Aspect ratio	Bildförhållande
+Free	Fritt
+Square	Kvadrat
+Trim empty corners	Beskär tomma hörn
+Grid	Rutnät
+Straighten	Räta upp
+Resize Image…	Ändra bildstorlek…
+Resize Image	Ändra bildstorlek
+Apply Resize	Tillämpa storlek
+Scale	Skala
+Width	Bredd
+Height	Höjd
+On disk	På disk
+Original	Original
+Custom	Anpassad
+Light && Color…	Ljus && färg…
+Light & Color	Ljus och färg
+Auto Enhance	Förbättra automatiskt
+Auto Greyscale	Automatisk gråskala
+Copy adjustments	Kopiera justeringar
+Paste adjustments	Klistra in justeringar
+Natural	Naturlig
+Vivid	Livfull
+Warm	Varm
+Cool	Kall
+Mono	Mono
+Light	Ljust
+Lighting	Ljussättning
+Color	Färg
+Detail	Detalj
+Brightness	Ljusstyrka
+Contrast	Kontrast
+Shadows	Skuggor
+Highlights	Högdagrar
+Warmth	Värme
+Tint	Färgton
+Saturation	Mättnad
+Vibrance	Lyster
+Sharpness	Skärpa
+Compare	Jämför
+Apply	Tillämpa
+Reset	Återställ
+Rotation	Rotation
+Reset rotation	Återställ rotation
+Rotate Left 90°	Rotera 90° åt vänster
+Rotate Right 90°	Rotera 90° åt höger
+90° left	90° åt vänster
+90° right	90° åt höger
+Flip Horizontal	Vänd vågrätt
+Flip Vertical	Vänd lodrätt
+Edit in Bediz	Redigera i Bediz
+Copy and Open Bediz	Kopiera och öppna Bediz
+End Compare	Avsluta jämförelse
+Compare Side by Side	Jämför sida vid sida
+Pause Animation	Pausa animering
+Play Animation	Spela upp animering
+Lock Zoom While Browsing	Lås zoom vid bläddring
+Unlock Zoom While Browsing	Lås upp zoom vid bläddring
+Fit Image	Anpassa bild
+Fit image · 0	Anpassa bild · 0
+Actual Pixels	Faktiska pixlar
+Actual pixels · 1	Faktiska pixlar · 1
+Zoom In	Zooma in
+Zoom Out	Zooma ut
+Show Filmstrip	Visa bildremsa
+Hide Filmstrip	Dölj bildremsa
+Show Folder Browser	Visa mappbläddrare
+Hide Folder Browser	Dölj mappbläddrare
+Show Image Properties	Visa bildegenskaper
+Hide Image Properties	Dölj bildegenskaper
+Image Properties	Bildegenskaper
+Image	Bild
+Info	Info
+Full Screen	Helskärm
+Exit Full Screen	Avsluta helskärm
+Full screen · F11	Helskärm · F11
+Exit full screen · F11	Lämna helskärm · F11
+Start Slideshow	Starta bildspel
+Pause Slideshow	Pausa bildspel
+Resume Slideshow	Återuppta bildspel
+End Slideshow	Avsluta bildspel
+Playback Settings…	Uppspelningsinställningar…
+Show Menu Bar	Visa menyrad
+Hide Menu Bar	Dölj menyrad
+Keyboard Shortcuts…	Kortkommandon…
+Keyboard Shortcuts	Kortkommandon
+More Tools	Fler verktyg
+Settings…	Inställningar…
+Settings	Inställningar
+Interface	Gränssnitt
+Playback	Uppspelning
+Updates	Uppdateringar
+Language	Språk
+Appearance	Utseende
+System	System
+Dark	Mörk
+Layout	Layout
+Studio Desk	Studio
+Filmstrip	Bildremsa
+Contact Sheet	Kontaktkarta
+Focus Mode	Fokusläge
+Tool Rail	Verktygsrad
+Floating Controls	Flytande reglage
+Thumbnail size	Miniatyrstorlek
+Small	Liten
+Medium	Mellan
+Large	Stor
+Panels	Paneler
+Folder browser	Mappbläddrare
+Folder navigation	Mappnavigering
+Loop folder browsing	Bläddra runt i mappen
+Slideshow	Bildspel
+Transition	Övergång
+Interval	Intervall
+Loop	Upprepa
+Shuffle	Blanda
+Instant	Direkt
+Fade	Tona
+Slide	Glid
+Wipe	Svep
+Push	Skjut
+Done	Klar
+Close	Stäng
+Cancel	Avbryt
+Discard	Förkasta
+Unsaved changes	Osparade ändringar
+Save your edits before leaving this image?	Spara ändringarna innan du lämnar bilden?
+Save a copy of your edits before moving the original to Trash?	Spara en redigerad kopia innan originalet flyttas till papperskorgen?
+Saving…	Sparar…
+Check for Updates	Sök efter uppdateringar
+Checking for updates…	Söker efter uppdateringar…
+Seyir is up to date.	Seyir är uppdaterat.
+Open Store Updates	Öppna Store-uppdateringar
+Release notes	Versionsinformation
+Rate Seyir in Microsoft Store	Betygsätt Seyir i Microsoft Store
+Dismiss	Stäng
+Browse	Bläddra
+Favourites	Favoriter
+Favourite folders	Favoritmappar
+Remove folder from Favourites	Ta bort mapp från favoriter
+Add folder to Favourites	Lägg till mapp i favoriter
+Open favourite folders	Öppna favoritmappar
+Browse for folder…	Bläddra efter mapp…
+Folder	Mapp
+Name	Namn
+Newest	Nyast
+Newest first	Nyast först
+Date taken	Fotodatum
+Refresh folder	Uppdatera mapp
+Folder sort order	Mappens sortering
+First image	Första bilden
+Last image	Sista bilden
+Next image	Nästa bild
+Previous image	Föregående bild
+Previous image · Left arrow	Föregående bild · Vänsterpil
+Next image · Right arrow	Nästa bild · Högerpil
+Toggle filmstrip	Visa/dölj filmremsa
+Previous / next	Föregående / nästa
+Image menu	Bildmeny
+View	Visa
+Edit and save	Redigera och spara
+Find in this folder	Sök i den här mappen
+Fit / actual pixels	Anpassa / faktisk storlek
+Zoom in / out	Zooma in / ut
+Magnify under pointer	Förstora under pekaren
+Exit comparison	Avsluta jämförelse
+Play / pause animation	Spela / pausa animering
+Save as	Spara som
+Print	Skriv ut
+of	av
+image	bild
+images	bilder
+folder	mapp
+folders	mappar
+Find in This Folder	Sök i den här mappen
+Max width	Maxbredd
+Max height	Maxhöjd
+No favourite folders yet.	Inga favoritmappar ännu.
+Open a folder to browse its images.	Öppna en mapp för att bläddra bland bilderna.
+There are no images or folders to show.	Inga bilder eller mappar att visa.
+Open an image to see its details.	Öppna en bild för att se detaljer.
+Apply the displayed edits to the original image?	Tillämpa ändringarna på originalbilden?
+Seyir will re-encode the original file. Some format-specific metadata may be lost.	Seyir kodar om originalfilen. Vissa formatspecifika metadata kan gå förlorade.
+Save metadata	Spara metadata
+Save replaces the original and may remove format-specific metadata.	Om du sparar ersätts originalet och formatspecifika metadata kan försvinna.
+Pinned	Fäst
+Parent folder	Överordnad mapp
+Star a folder to save it here.	Stjärnmärk en mapp för att spara den här.
+Remove from Favourites	Ta bort från favoriter
+Save image as	Spara bild som
+Image info	Bildinfo
+Reveal	Visa
+Copy path	Kopiera sökväg
+Format	Format
+File size	Filstorlek
+Dimensions	Mått
+Modified	Ändrad
+Metadata	Metadata
+Title	Titel
+Description	Beskrivning
+Author	Upphovsperson
+Copyright	Upphovsrätt
+Keywords (comma separated)	Nyckelord (kommaseparerade)
+Reading image info…	Läser bildinfo…
+Saving metadata…	Sparar metadata…
+Settings · Ctrl+,	Inställningar · Ctrl+,
+Settings · ⌘,	Inställningar · ⌘,
+Choose destination folder	Välj målmapp
+Open original	Öppna original
+Open rendered PNG copy	Öppna renderad PNG-kopia
+Zoom	Zooma
+Side panels beside the canvas	Sidopaneler bredvid arbetsytan
+Neighboring images beneath the canvas	Närliggande bilder under arbetsytan
+Thumbnail grid with a large preview	Miniatyrrutnät med stor förhandsvisning
+Large canvas with floating controls	Stor arbetsyta med flytande reglage
+Vertical controls and a right-side folder	Lodräta reglage och en mapp till höger
+Floating toolbar with a More Tools menu	Flytande verktygsrad med menyn Fler verktyg
+Save metadata first, then review the image edits. Discard drops both.	Spara metadata först och granska sedan bildändringarna. Förkasta tar bort båda.
+Save the changes to this image’s metadata?	Spara ändringarna i bildens metadata?
+Pause	Pausa
+Play	Spela
+Replay	Spela igen
+End Show	Avsluta bildspel
+Applying adjustments…	Tillämpar justeringar…
+Hold to see the image before these adjustments	Håll ned för att se bilden före justeringarna
+Copy or paste adjustments	Kopiera eller klistra in justeringar
+Drag to select an area.	Dra för att markera ett område.
+A Seyir update is available in Microsoft Store.	Det finns en uppdatering av Seyir i Microsoft Store.
+In-app update detection requires a Microsoft Store installation of Seyir.	Seyir måste vara installerat från Microsoft Store för att kunna söka efter uppdateringar i appen.
+Update source	Uppdateringskälla
+Reveal in Finder	Visa i Finder
+Reveal in Explorer	Visa i Utforskaren
+Reset metadata	Återställ metadata
+Estimating…	Beräknar…
+Estimate unavailable	Ingen uppskattning tillgänglig
+Unavailable	Ej tillgängligt
+Replace Original	Ersätt original
+Pause / resume	Pausa / återuppta
+Space	Mellanslag
+Hold M	Håll ned M
+View release	Visa version
+Update available	Uppdatering tillgänglig
+Pixel type	Pixeltyp
+ICC profile	ICC-profil
+Camera make	Kameratillverkare
+Camera model	Kameramodell
+Lens model	Objektivmodell
+Software	Programvara
+Fit within both limits and preserve the aspect ratio	Anpassa till båda gränserna och behåll proportionerna
+End Slideshow · Esc	Avsluta bildspel · Esc
+Exit Full Screen · Esc	Lämna helskärm · Esc
+EXIF modified	EXIF ändrad
+EXIF artist	EXIF-upphovsperson
+EXIF copyright	EXIF-upphovsrätt
+Image edit applied.	Bildändring tillämpad.
+Image edit undone.	Bildändring ångrad.
+Image edit redone.	Bildändring gjord på nytt.
+Image copied to clipboard.	Bilden har kopierats till urklipp.
+Image sent to printer.	Bilden har skickats till skrivaren.
+Sent to Bediz.	Skickat till Bediz.
+Paste the copied image into Bediz.	Klistra in den kopierade bilden i Bediz.
+Saved	Sparad
+Copied to	Kopierad till
+Moved to	Flyttad till
+Moved to Trash	Flyttad till papperskorgen
+About Seyir	Om Seyir
+Hide Seyir	Dölj Seyir
+Close Window	Stäng fönster
+Newest capture first. Photos without an EXIF date appear last.	Nyaste bilden först. Foton utan EXIF-datum visas sist.
+What’s new	Nyheter
+Choose from 23 languages	Välj bland 23 språk
+Press T to show or hide thumbnails.	Tryck på T för att visa eller dölja miniatyrer.
+Double-tap to zoom in or fit the photo.	Dubbeltryck för att zooma in eller anpassa fotot.
+Large folders are sorted in the background.	Stora mappar sorteras i bakgrunden.
+Picks	Utvalda
+Pick	Välj ut
+Unpick	Avmarkera
+Picked	Utvald
+Show Picks Only	Visa bara utvalda
+Copy Picks to…	Kopiera utvalda till…
+Show All	Visa alla
+Selection	Markering
+Filter	Filter
+All	Alla
+Landscape	Liggande
+Portrait	Stående
+History	Historik
+Clear Recent Images	Rensa senaste bilder
+Private browsing	Privat surfning
+End private browsing	Avsluta privat surfning
+Swap sides	Byt sida
+Keep winner	Behåll vinnaren
+Hold to compare	Håll för att jämföra
+Press P to pick photos as you browse.	Tryck på P för att välja ut foton när du bläddrar.
+Press C to compare. Hold B for the pinned photo.	Tryck på C för att jämföra. Håll ned B för det fästa fotot.
+Double-click for actual pixels.	Dubbelklicka för faktisk storlek.
+Batch export…	Batchexport…
+Sharing	Delning
+Email	E-post
+Social media	Sociala medier
+Target size	Målstorlek
+Auto size	Automatisk storlek
+Remove personal metadata	Ta bort personliga metadata
+Uses saved originals. Existing files are skipped.	Sparade original används. Befintliga filer hoppas över.
+Export several photos at once.	Exportera flera foton samtidigt.
+Play animated PNGs and open EXR and QOI images.	Spela upp animerade PNG-filer och öppna EXR- och QOI-bilder.
+Quick Grid	Snabbrutnät
+Smart Review	Smart granskning
+End Review	Avsluta granskning
+Show Rejected	Visa bortvalda
+Info Overlay	Informationslager
+Hide Info Overlay	Dölj information
+Always on Top	Alltid överst
+Normal Window Level	Normal fönsternivå
+Copy File Path	Kopiera filsökväg
+Set as Desktop Wallpaper…	Ange som skrivbordsbakgrund…
+Desktop wallpaper updated	Skrivbordsbakgrunden har uppdaterats
+Review complete	Granskning klar
+Rejected	Bortvald
+Reject	Välj bort
+Undo Review	Ångra granskning
+Before & After	Före och efter
+Retry	Försök igen
+Saved Edit	Sparad redigering
+Save Edited Version	Spara redigerad version
+Restore Edited Version	Återställ redigerad version
+Delete Saved Version	Radera sparad version
+No saved edit	Ingen sparad redigering
+Edited version saved	Redigerad version sparad
+Saved edit deleted	Sparad redigering raderad
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	Den sparade redigeringen raderas permanent. Originalfilen och bilden på skärmen påverkas inte.
+The saved edit changed. Try again.	Den sparade redigeringen har ändrats. Försök igen.
+Could not delete saved edit	Kunde inte radera sparad redigering
+My presets	Mina förinställningar
+Preset name	Namn på förinställning
+Save preset	Spara förinställning
+Remove	Ta bort
+Noise reduction	Brusreducering
+Restore faded photo	Återställ blekt foto
+Folder tools	Mappverktyg
+Find duplicates	Sök efter dubbletter
+Include subfolders	Ta med undermappar
+Exact duplicates	Exakta dubbletter
+No exact duplicates	Inga exakta dubbletter
+Skipped	Överhoppade
+Advanced search	Avancerad sökning
+Year taken	Fotoår
+Minimum	Minimum
+Move to top	Flytta överst
+Split comparison	Delad jämförelse
+Edited	Redigerad
+Hold to preview	Håll för förhandsvisning
+No preview	Ingen förhandsvisning
+Image viewer by Orhan Gökçöl	Bildvisare av Orhan Gökçöl
+Preview	Förhandsvisning
+Copy version	Kopiera version
+Exposure	Exponering
+Whites	Vita toner
+Blacks	Svarta toner
+Clarity	Klarhet
+Vignette	Vinjettering
+Dehaze	Ta bort dis
+Strength	Styrka
+RGB histogram	RGB-histogram
+Landscape preset	Landskapsläge
+Portrait preset	Porträttläge
+Golden Hour	Gyllene timmen
+Vintage	Vintage
+Dramatic	Dramatisk
+Previous presets	Föregående förinställningar
+Next presets	Nästa förinställningar
+Open ZIP…	Öppna ZIP…
+Read-only archive · Use Save As to export a copy.	Skrivskyddat arkiv · Använd Spara som för en kopia.
+Open one archive at a time.	Öppna ett arkiv i taget.
+No supported images in this archive.	Inga bilder som stöds i arkivet.
+Password-protected ZIP files are not supported.	Lösenordsskyddade ZIP-filer stöds inte.
+Create Collage…	Skapa kollage…
+Collage	Kollage
+Choose 2–64 photos	Välj 2–64 foton
+Choose 2–400 photos	Välj 2–400 foton
+Only the first 64 photos were added.	Endast de första 64 bilderna lades till.
+Only the first 400 photos were added.	Endast de första 400 bilderna lades till.
+Add photos…	Lägg till foton…
+Remove from collage	Ta bort från kollage
+Theme	Tema
+Background	Bakgrund
+Spacing	Mellanrum
+Reframe	Ändra utsnitt
+Drag to reposition.	Dra för att flytta.
+Drag to swap. Double-click to reframe.	Dra för att byta plats. Dubbelklicka för att ändra utsnitt.
+Spotlight	Strålkastare
+Postcard	Vykort
+Scrapbook	Klippbok
+Clean White	Rent vitt
+Midnight	Midnatt
+Warm Paper	Varmt papper
+Summer	Sommar
+More filters…	Fler filter…
+Y2K Flash	Y2K-blixt
+Dream Glow	Drömsken
+Cinematic	Filmisk
+Matte	Matt
+Faded	Blekt
+Bold B&W	Kraftigt svartvitt
+Choose a new filename.	Välj ett nytt filnamn.
+Choose a different title.	Välj en annan titel.
+Choose a PNG or JPEG filename.	Välj ett PNG- eller JPEG-filnamn.
+Could not save image	Kunde inte spara bilden
+Keep editing	Fortsätt redigera
+Apply your changes before closing?	Tillämpa ändringarna innan du stänger?
+Save this collage before closing?	Spara kollaget innan du stänger?
+Mosaic	Mosaik
+Centerpiece	Mittpunkt
+Pinwheel	Vindsnurra
+Panorama	Panorama
+Columns	Kolumner
+Circles	Cirklar
+Arches	Bågar
+Sage	Salvia
+Rose	Ros
+Lavender	Lavendel
+Ocean	Hav
+Margin	Marginal
+Corners	Hörn
+Shuffle photos	Blanda foton
+All templates	Alla mallar
+Previous templates	Föregående mallar
+Next templates	Nästa mallar
+Choose a template	Välj en mall
+Output size	Utdatastorlek
+Back to collage	Tillbaka till kollaget
+Create collages with 2–64 photos	Skapa kollage med 2–64 foton
+21 layouts and 9 themes	21 layouter och 9 teman
+7 new photo filters	7 nya fotofilter
+Crop to 4:5 or 9:16	Beskär till 4:5 eller 9:16
+Open Picks	Öppna utvalda
+No Picks yet	Inga utvalda ännu
+From Clipboard	Från urklipp
+Clipboard image	Urklippsbild
+No image on the clipboard	Ingen bild i urklipp
+Select	Markera
+Select all	Markera alla
+Clear selection	Avmarkera alla
+Select multiple photos	Markera flera foton
+Batch filters	Batchfilter
+Photo order	Fotoordning
+Move earlier	Flytta tidigare
+Move later	Flytta senare
+Replace photo…	Ersätt foto…
+Drag thumbnails to reorder. Use ← and → to change templates.	Dra miniatyrer för att ändra ordningen. Byt mall med ← och →.
+Save Collage Project…	Spara kollageprojekt…
+Open Collage Project…	Öppna kollageprojekt…
+Includes full-resolution photos and their metadata.	Innehåller foton i full upplösning med metadata.
+This collage project is damaged or unsupported.	Kollageprojektet är skadat eller stöds inte.
+The project changed on disk. Save a copy with a new name.	Projektet har ändrats på disken. Spara en kopia med ett nytt namn.
+Choose a .seyir filename.	Välj ett filnamn med ändelsen .seyir.
+Show in Grid	Visa i rutnät
+Remove from Picks	Ta bort från utvalda
+Press P while viewing a photo to add it here.	Tryck på P när du visar ett foto för att lägga till det här.
+Folder Library	Mappbibliotek
+Folder Covers	Mappomslag
+Split View	Delad vy
+Sort by name	Sortera efter namn
+Pin to top	Fäst överst
+Unpin	Lossa
+Open folder	Öppna mapp
+Removed from Favourites	Borttagen från favoriter
+Folder unavailable	Mappen är inte tillgänglig
+See all	Visa alla
+Previous photos	Föregående foton
+Next photos	Nästa foton
+Photo Wall	Fotovägg
+Heart	Hjärta
+Circle	Cirkel
+Diamond	Romb
+Hexagon	Sexhörning
+Scattered Prints	Utspridda foton
+Photo Strips	Fotoremsor
+Daisy	Tusensköna
+Milky Way	Vintergatan
+Space theme	Rymdtema
+Design your own	Skapa en egen
+Edit layout	Redigera layout
+Frames	Ramar
+Rows	Rader
+Merge	Sammanfoga
+Split	Dela
+Drag across cells to merge. Select a frame to split.	Dra över celler för att sammanfoga dem. Välj en ram för att dela den.
+Save template	Spara mall
+My templates	Mina mallar
+Match frames to photos before export.	Matcha antalet ramar och foton före export.
+Puzzle	Pussel
+Clothesline	Klädstreck
+Frame text	Ramtext
+Caption or slogan	Bildtext eller slogan
+Font	Typsnitt
+Bold	Fet
+Italic	Kursiv
+Underline	Understruken
+Text color	Textfärg
+Effect color	Effektfärg
+Plain	Enkel
+Shadow	Skugga
+Outline	Kontur
+Banner	Banderoll
+Arch	Båge
+Wave	Våg
+Blow	Blås upp
+Explode	Explosion
+Text size	Textstorlek
+Text position	Textposition
+Remove text	Ta bort text
+Apply to selection	Tillämpa på markering
+Drag text to move. Drag a corner to resize or the round handle to rotate.	Dra texten för att flytta, ett hörn för att ändra storlek eller det runda handtaget för att rotera.
+Fridge Magnets	Kylskåpsmagneter
+Save theme	Spara tema
+Copy style	Kopiera stil
+Paste style	Klistra in stil
+Recover collage	Återställ kollage
+Cannot recover collage	Kan inte återställa kollaget
+Stories	Berättelser
+Wallpaper	Bakgrundsbild
+Quick Peek	Snabbtitt
+Back	Bakåt
+Forward	Framåt
+Image-tinted background	Bildtonad bakgrund
+Smooth motion	Mjuka rörelser
+Quick export…	Snabbexport…
+Edit Area	Redigera område
+Blur && Pixelate…	Oskärpa och pixling…
+Blur	Oskärpa
+Pixelate	Pixla
+Shadows && Highlights…	Skuggor och högdagrar…
+Shadows & Highlights	Skuggor och högdagrar
+Paste Image	Klistra in bild
+Opacity	Opacitet
+Drag to move. Drag a corner to resize.	Dra för att flytta. Dra i ett hörn för att ändra storlek.
+Draw horizon	Rita horisont
+Film grain	Filmkorn
+Find similar photos	Hitta liknande foton
+Similar photos	Liknande foton
+Group by date	Gruppera efter datum
+Off	Av
+Day	Dag
+Month	Månad
+Year	År
+Photo Stacks	Fotostaplar
+Collections	Samlingar
+Add to collection	Lägg till i samling
+Remove from collection	Ta bort från samling
+Delete collection	Radera samling
+Resume Review	Återuppta granskning
+File → Open → Recent Images	Arkiv → Öppna → Senaste bilder
+File → Collage → Create Collage…	Arkiv → Kollage → Skapa kollage…
+Right-click → Collage	Högerklicka → Kollage
+Folder tools in the sort menu	Mappverktyg i sorteringsmenyn
+Edit Area…	Redigera område…
+Adjust	Justera
+Insert	Infoga
+Areas	Områden
+Add Area	Lägg till område
+Duplicate Area	Duplicera område
+Previous Area	Föregående område
+Next Area	Nästa område
+Hide Area	Dölj område
+Show Area	Visa område
+Move up	Flytta upp
+Move down	Flytta ned
+Add Text	Lägg till text
+Replace Color	Ersätt färg
+Black & White	Svartvitt
+Sharpen	Skärpa
+Solid Fill	Enfärgad fyllning
+Pick Color	Välj färg
+Tolerance	Tolerans
+Click a color in the photo.	Klicka på en färg i fotot.
+Crop Pasted Image	Beskär inklistrad bild
+Paste SVG code here	Klistra in SVG-kod här
+Cannot preview this SVG.	Kan inte förhandsvisa denna SVG.
+Emoji	Emoji
+Choose Emoji	Välj emoji
+Search emoji…	Sök emoji…
+No matches	Inga träffar
+Smileys & Emotion	Smileys och känslor
+People & Body	Människor och kropp
+Animals & Nature	Djur och natur
+Food & Drink	Mat och dryck
+Travel & Places	Resor och platser
+Activities	Aktiviteter
+Objects	Föremål
+Symbols	Symboler
+Flags	Flaggor
+Default	Standard
+Mixed skin tones	Blandade hudtoner
+Light skin tone	Ljus hudton
+Medium-light skin tone	Mellanljus hudton
+Medium skin tone	Mellanbrun hudton
+Medium-dark skin tone	Mellanmörk hudton
+Dark skin tone	Mörk hudton
+Watermark	Vattenstämpel
+Paste Logo	Klistra in logotyp
+Tile	Upprepa som mönster
+Healing Brush	Lagningspensel
+Brush size	Penselstorlek
+Undo stroke	Ångra penseldrag
+Select Area	Markera område
+Rectangle	Rektangel
+Ellipse	Ellips
+Polygon	Polygon
+Undo point	Ångra punkt
+Click to add points. Double-click to finish.	Klicka för att lägga till punkter. Dubbelklicka för att avsluta.
+Item only	Bara objekt
+Draw	Rita
+Trace around an area and release to close the shape.	Rita runt ett område och släpp för att stänga formen.
+Category	Kategori
+Skin tone	Hudton
+Right-click a photo or press and hold it. Choose Edit image → Edit Area. Under Select Area, use an ellipse to brighten a face or trace a roof with a polygon. Changes stay inside the shape.	Högerklicka på fotot eller håll ned. Välj Redigera bild → Redigera område. Markera en ellips för att ljusa upp ett ansikte eller följ ett tak med en polygon. Bara området i formen ändras.
+Blur a face, then choose Add Area to pixelate a license plate. Select either thumbnail to refine the effect before you apply both edits. One Undo reverses both.	Gör ett ansikte suddigt och lägg till ett område för att pixla en registreringsskylt. Finjustera via miniatyrerna. När du tillämpat båda kan du ångra dem i ett steg.
+To recolor a shirt, pick a color from the fabric and choose a replacement. Raise the tolerance to include darker folds while keeping the shading.	Välj en färg på skjortan och en ersättningsfärg. Höj toleransen för att ta med mörka veck och behålla skuggorna.
+Brush over a dust spot in the sky. Seyir blends in texture from nearby pixels. For a larger mark, try a few short strokes and undo just the last one if needed.	Måla över en dammfläck på himlen. Seyir hämtar struktur från närliggande pixlar. Prova korta drag på större fläckar och ångra det sista vid behov.
+Add a caption, a logo or an SVG graphic. Drag the round handle to rotate it with the frame. Turn on Item only to tilt the insert while keeping the frame in place.	Lägg till en bildtext, logotyp eller SVG. Rotera med ramen via det runda handtaget. Välj Bara objekt för att låta ramen vara kvar.
+Browse 3,944 emoji offline. Choose a category to narrow the results. For people and gestures, use the hand icons to filter by skin tone without leaving the picker.	Bläddra bland 3 944 emoji offline. Välj en kategori och filtrera personer och gester efter hudton med handikonerna.
+Paste a copied screenshot in the viewer to open it as a new image. In Edit Area, the same shortcut fits it into the selection. You can crop the screenshot separately.	Klistra in en skärmbild för att öppna den som en ny bild. I Redigera område passar samma kortkommando in den i markeringen. Du kan beskära den separat.
+Choose File → Saved Edit to keep a local copy of your changes. When you reopen the photo, use the same menu to restore or delete that copy. The original file stays intact.	Välj Arkiv → Sparad redigering för en lokal kopia. När du öppnar fotot igen kan du återställa eller radera kopian i samma meny. Originalet bevaras.
+Choose Draw under Select Area to trace a freehand selection. To draw on the photo, choose Draw under Insert. You can move, resize and rotate the finished drawing.	Välj Rita under Markera område för frihandsmarkering. Välj Rita under Infoga för att rita på fotot. Du kan flytta, rotera och ändra storlek på teckningen.
+Best shot	Bästa bild
+Focus check	Fokuskontroll
+Hide focus check	Dölj fokuskontroll
+Recently viewed	Nyligen visade
+Re-edit Areas…	Redigera områden igen…
+Insert from file…	Infoga från fil…
+My Stickers	Mina dekaler
+Save sticker	Spara dekal
+Feather	Kantludd
+Clean preview	Ren förhandsvisning
+Export presets	Exportförinställningar
+Images	Bilder
+Contact sheet	Kontaktkarta
+File names	Filnamn
+Find a command…	Sök kommando…
+No results	Inga resultat
+Frame style	Ramstil
+Border	Kant
+Duplicate design…	Duplicera design…
+Choose photos	Välj foton
+Size	Storlek
+In Quick Grid, move across a stack to preview a burst. Expand it and star the shot you want on the cover. Press H while viewing a photo to highlight crisp edges.	För pekaren över en stapel i snabbrutnätet för att se en bildserie. Öppna stapeln och stjärnmärk omslagsbilden. Tryck på H när du visar ett foto för att framhäva skarpa kanter.
+Spotted a typo after Apply? Reopen the last group on the same photo before making another edit. Hold Clean preview to see the result without handles.	Hittade du ett skrivfel? Öppna den senaste gruppen igen innan du gör en ny ändring i samma foto. Håll ned Ren förhandsvisning för att se resultatet utan handtag.
+Insert your logo from a file and save it in My Stickers. Reuse it as a watermark on a collage or a whole batch of photos.	Infoga din logotyp från en fil och spara den i Mina dekaler. Återanvänd den som vattenstämpel på ett kollage eller flera foton.
+Select photos in Quick Grid, then choose Batch export and Contact sheet. Print a page of thumbnails with file names so others can tell you which shots they like.	Markera foton i snabbrutnätet och välj Batchexport och Kontaktkarta. Skriv ut miniatyrer med filnamn så kan andra tala om vilka bilder de gillar.
+Type a tool name such as Blur or Resize to open it directly. Use the arrow keys to move through the results and Enter to choose.	Skriv ett verktygsnamn som Oskärpa eller Ändra storlek för att öppna det direkt. Bläddra med piltangenterna och välj med Retur.
+New	Ny
+Add	Lägg till
+Subtract	Dra ifrån
+Intersect	Snitt
+Shape	Form
+Selection tint	Markeringsfärg
+Empty selection	Tom markering
+Drag on the photo to select an area.	Dra på fotot för att markera ett område.
+In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Välj ett verktyg på den flytande raden i Redigera område för att visa inställningarna. Dra i punkterna för att flytta raden. Dubbelklicka där för att följa markeringen igen.
+Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	Lägg till ett andra ansikte i markeringen eller dra bort ett ansikte från bakgrunden. Kontrollera markeringsfärgen och ångra enskilda steg innan du tillämpar allt.
+Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	Välj bland 23 språkalternativ, inklusive grekiska, nederländska, svenska, norskt bokmål, finska och brittisk engelska.

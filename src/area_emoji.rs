@@ -108,7 +108,7 @@ fn names(lang: &str) -> &'static [Name] {
     }
     dictionaries!(
         "en", "de", "es", "fr", "it", "pl", "pt-BR", "vi", "tr", "bg", "ru", "he", "ar", "th",
-        "zh-CN", "ja", "ko"
+        "zh-CN", "ja", "ko", "el", "nl", "sv", "nb", "fi", "en-GB"
     )
 }
 
@@ -411,6 +411,12 @@ mod tests {
         }
         for (lang, query) in [
             ("en", "heart"),
+            ("el", "καρδιά"),
+            ("nl", "hart"),
+            ("sv", "hjärta"),
+            ("nb", "hjerte"),
+            ("fi", "sydän"),
+            ("en-GB", "heart"),
             ("tr", "kalp"),
             ("fr", "coeur"),
             ("ja", "猫"),

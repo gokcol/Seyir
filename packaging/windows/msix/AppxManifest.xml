@@ -17,6 +17,12 @@
   </Properties>
   <Resources>
     <Resource Language="en-US" />
+    <Resource Language="en-GB" />
+    <Resource Language="el-GR" />
+    <Resource Language="nl-NL" />
+    <Resource Language="sv-SE" />
+    <Resource Language="nb-NO" />
+    <Resource Language="fi-FI" />
     <Resource Language="ar-SA" />
     <Resource Language="bg-BG" />
     <Resource Language="de-DE" />

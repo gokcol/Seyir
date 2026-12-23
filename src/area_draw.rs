@@ -185,32 +185,45 @@ impl Ink {
 }
 
 impl CropSelection {
-    pub(super) fn pen_controls(&mut self, ui: &mut egui::Ui, size: [u32; 2]) {
-        let mut accept = false;
-        let mut cancel = false;
+    pub(super) fn pen_controls(&mut self, ui: &mut egui::Ui) {
+        let ink = self.ink.as_mut().unwrap();
         ui.horizontal_wrapped(|ui| {
-            let ink = self.ink.as_mut().unwrap();
             ui.strong(tr("Draw"));
             ui.label(tr("Color"));
             crate::theme::color_picker(ui, &mut ink.rgb);
-            ui.label(tr("Brush size"));
+            let label = ui.label(tr("Brush size"));
             let pen = theme::adjustment_slider(
                 ui,
                 egui::Slider::new(&mut ink.width, 1.0..=48.0).step_by(1.),
                 142.,
-            );
+            )
+            .labelled_by(label.id);
             if theme::repeat_click(ui, &pen) {
                 ink.width = 6.;
             }
-            self.history_buttons(ui, "Undo stroke");
-            accept = ui
-                .add_enabled(
-                    self.ink.as_ref().unwrap().pending(),
-                    ActionButton::new(Glyph::Check, "Done"),
-                )
-                .clicked();
-            cancel = ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked();
         });
+    }
+
+    pub(super) fn pen_actions(&mut self, ui: &mut egui::Ui, size: [u32; 2]) {
+        ui.horizontal(|ui| {
+            self.history_buttons(ui, "Undo stroke");
+            ui.separator();
+            ui.add_enabled_ui(false, |ui| self.actions(ui, size));
+        });
+        let (accept, cancel) = ui
+            .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let accept = ui
+                    .add_enabled_ui(self.ink.as_ref().unwrap().pending(), |ui| {
+                        dialog_button(ui, Glyph::Check, "Done", true)
+                    })
+                    .inner
+                    .clicked();
+                (
+                    accept,
+                    dialog_button(ui, Glyph::Close, "Cancel", false).clicked(),
+                )
+            })
+            .inner;
         if cancel {
             self.ink = None;
         } else if accept && let Some((rect, pixels)) = self.ink.as_ref().unwrap().rasterize(size) {
@@ -239,15 +252,21 @@ mod tests {
     struct Editor {
         ctx: egui::Context,
         crop: CropSelection,
+        screen: Vec2,
     }
 
     impl Editor {
         fn new() -> Self {
             let ctx = egui::Context::default();
+            ctx.enable_accesskit();
             let mut crop = CropSelection::new(0.);
             let src = RgbaImage::from_pixel(400, 300, Rgba([75, 92, 120, 255]));
             crop.set_effect(RegionEffect::new(&ctx, &src, 0., Mode::Fill).unwrap());
-            Self { ctx, crop }
+            Self {
+                ctx,
+                crop,
+                screen: vec2(1000., 760.),
+            }
         }
         fn frame(&mut self, events: Vec<Event>) -> egui::FullOutput {
             self.input(egui::RawInput {
@@ -258,7 +277,7 @@ mod tests {
         fn input(&mut self, input: egui::RawInput) -> egui::FullOutput {
             self.ctx.run(
                 egui::RawInput {
-                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1000., 760.))),
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.screen)),
                     ..input
                 },
                 |ctx| {
@@ -285,15 +304,15 @@ mod tests {
 
         fn label(&mut self, name: &str) -> Option<Pos2> {
             self.frame(vec![]);
-            self.frame(vec![])
-                .shapes
-                .into_iter()
-                .find_map(|s| match s.shape {
+            let out = self.frame(vec![]);
+            command_position(&out, name).or_else(|| {
+                out.shapes.into_iter().find_map(|s| match s.shape {
                     egui::Shape::Text(t) if t.galley.job.text == name => {
                         Some(t.pos + t.galley.size() * 0.5)
                     }
                     _ => None,
                 })
+            })
         }
         fn tap(&mut self, name: &str) {
             let p = self.label(name).unwrap_or_else(|| panic!("Missing {name}"));
@@ -311,6 +330,138 @@ mod tests {
     }
 
     #[test]
+    fn edit_area_floating_panels_keep_the_photo_and_actions_in_place() {
+        for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
+            for screen in [vec2(680., 420.), vec2(1100., 760.)] {
+                let mut ed = Editor::new();
+                ed.screen = screen;
+                theme::set_appearance(&ed.ctx, theme);
+                theme::apply(&ed.ctx, crate::layout::Layout::StudioDesk);
+                ed.crop.areas[0].rect = Rect::from_center_size(pos2(0.25, 0.65), vec2(0.22, 0.19));
+                let apply = ed.label("Apply").unwrap();
+                let photo = ed.photo();
+                assert!(photo.top() < 15., "space left by old controls: {photo:?}");
+                for (menu, labels) in [
+                    (
+                        "Insert",
+                        &[
+                            "Insert from file…",
+                            "Paste Image",
+                            "Add Text",
+                            "Emoji",
+                            "Watermark",
+                            "My Stickers",
+                            "SVG",
+                            "Draw",
+                        ][..],
+                    ),
+                    (
+                        "Select Area",
+                        &["Rectangle", "Ellipse", "Polygon", "Draw"][..],
+                    ),
+                    (
+                        "Adjust",
+                        &[
+                            "Blur",
+                            "Pixelate",
+                            "Shadows & Highlights",
+                            "Solid Fill",
+                            "Replace Color",
+                            "Black & White",
+                            "Sharpen",
+                            "Healing Brush",
+                        ][..],
+                    ),
+                ] {
+                    ed.tap(menu);
+                    ed.frame(vec![]);
+                    let out = ed.frame(vec![]);
+                    let bar = egui::AreaState::load(&ed.ctx, "area-context-tools".into())
+                        .unwrap()
+                        .rect();
+                    let panel = egui::AreaState::load(&ed.ctx, "area-tool-panel".into())
+                        .unwrap()
+                        .rect();
+                    let bounds =
+                        Rect::from_min_max(Pos2::ZERO, pos2(screen.x, photo.bottom() + 9.));
+                    assert!(
+                        bounds.contains_rect(bar)
+                            && bounds.contains_rect(panel)
+                            && !bar.intersects(panel),
+                        "{bounds:?} {bar:?} {panel:?}"
+                    );
+                    assert!(!panel.contains(ed.crop.areas[0].knob(photo, [400, 300]).1));
+                    if screen.x > 1000. {
+                        assert!(!panel.intersects(from_image(photo, ed.crop.areas[0].rect)));
+                    }
+                    for label in labels {
+                        assert!(
+                            out.platform_output
+                                .accesskit_update
+                                .as_ref()
+                                .unwrap()
+                                .nodes
+                                .iter()
+                                .any(|(_, n)| {
+                                    n.label() == Some(*label)
+                                        && n.bounds().is_some_and(|b| {
+                                            panel.expand(1.).contains_rect(Rect::from_min_max(
+                                                pos2(b.x0 as f32, b.y0 as f32),
+                                                pos2(b.x1 as f32, b.y1 as f32),
+                                            ))
+                                        })
+                                }),
+                            "missing {label} in {panel:?}"
+                        );
+                    }
+                    assert_eq!(ed.photo(), photo);
+                    assert_eq!(ed.label("Apply"), Some(apply));
+                    assert!(!ed.crop.can_step_area(false));
+                }
+                ed.tap("Sharpen");
+                assert!(ed.crop.areas[0].effect.mode() == Mode::Sharpen);
+                ed.tap("Close");
+                assert!(ed.label("Strength").is_none());
+                ed.tap("Shadows & Highlights");
+                assert!(ed.label("Shadows").is_some() && ed.label("Highlights").is_some());
+                assert_eq!(ed.photo(), photo);
+                ed.tap("Insert");
+                ed.tap("Draw");
+                ed.frame(vec![]);
+                assert_eq!(ed.photo(), photo);
+                ed.tap("Cancel");
+                assert!(ed.crop.ink.is_none());
+                assert_eq!(ed.photo(), photo);
+            }
+        }
+    }
+
+    #[test]
+    fn edit_area_popup_and_escape_leave_the_edit_intact() {
+        let mut ed = Editor::new();
+        ed.tap("Insert");
+        ed.tap("Emoji");
+        ed.frame(vec![]);
+        assert!(egui::Popup::is_any_open(&ed.ctx));
+        let escape = || Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        ed.frame(vec![escape()]);
+        assert!(!egui::Popup::is_any_open(&ed.ctx));
+        assert!(ed.label("Opacity").is_some());
+        ed.frame(vec![escape()]);
+        assert!(ed.label("Opacity").is_none());
+        assert!(ed.crop.areas[0].effect.has_insert());
+        ed.crop.step_area(&ed.ctx, false);
+        assert!(ed.crop.areas[0].effect.mode() == Mode::Fill);
+        assert!(!ed.crop.can_step_area(false));
+    }
+
+    #[test]
     fn edit_area_selection_toolbar_touch_and_hover_are_preview_only() {
         for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
             let mut ed = Editor::new();
@@ -325,10 +476,9 @@ mod tests {
                 !toolbar.intersects(from_image(photo, ed.crop.areas[0].rect)),
                 "{toolbar:?} {photo:?}"
             );
-            let at = |x| pos2(toolbar.left() + x, toolbar.center().y);
             let photo_blank = RgbaImage::new(400, 300);
             let before = ed.crop.apply_areas(photo_blank.clone());
-            let on_blur = at(207.);
+            let on_blur = ed.label("Blur").unwrap();
             ed.frame(vec![Event::PointerMoved(on_blur)]);
             let out = ed.input(egui::RawInput {
                 time: Some(ed.ctx.input(|i| i.time) + 0.4),
@@ -340,13 +490,13 @@ mod tests {
             assert!(out.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Mesh(m)
                 if m.texture_id != egui::TextureId::Managed(12345)
                 && m.texture_id != egui::TextureId::default() && m.calc_bounds().contains(photo.center()))));
-            ed.trace(&[at(162.)]); // tint toggle
+            ed.tap("Selection tint");
             let tinted = ed.frame(vec![]);
             assert!(tinted.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Mesh(m)
                 if m.vertices.iter().all(|v| v.color.a() < 100) && m.calc_bounds().contains(photo.center()))));
             assert_eq!(ed.crop.apply_areas(photo_blank.clone()), before);
             assert!(!ed.crop.can_step_area(false));
-            ed.trace(&[at(92.)]); // Subtract
+            ed.tap("Subtract");
             assert_eq!(
                 ed.crop.drawing.as_ref().unwrap().mode,
                 SelectionMode::Subtract
@@ -365,7 +515,7 @@ mod tests {
             assert_eq!(ed.crop.apply_areas(photo_blank), before);
             assert!(!ed.crop.can_step_area(false));
             ed.frame(vec![]);
-            let grip = toolbar.right_center() - vec2(12., 0.);
+            let grip = toolbar.left_center() + vec2(12., 0.);
             ed.trace(&[grip, grip + vec2(40., 10.), grip + vec2(70., 10.)]);
             ed.frame(vec![]);
             let moved = egui::AreaState::load(&ed.ctx, "area-context-tools".into())
@@ -623,7 +773,12 @@ mod tests {
             let mut ellipses = 0;
             for s in &out.shapes {
                 match &s.shape {
-                    egui::Shape::Ellipse(e) if image.contains(e.center) => ellipses += 1,
+                    // The floating toolbar's ellipse icon can also lie over the photo.
+                    egui::Shape::Ellipse(e)
+                        if image.contains(e.center) && e.radius.x > image.width() * 0.1 =>
+                    {
+                        ellipses += 1
+                    }
                     egui::Shape::Path(path)
                         if path.closed
                             && path.points.len() == 4

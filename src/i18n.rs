@@ -57,14 +57,20 @@ macro_rules! languages {
 }
 
 languages! {
+    BritishEnglish => ("en-GB", "English (GB)", "English (GB)"),
     German => ("de", "Deutsch", "German"),
     Spanish => ("es", "Español", "Spanish"),
     French => ("fr", "Français", "French"),
     Italian => ("it", "Italiano", "Italian"),
+    Dutch => ("nl", "Nederlands", "Dutch"),
+    Norwegian => ("nb", "Norsk bokmål", "Norwegian (Bokmål)"),
     Polish => ("pl", "Polski", "Polish"),
     Portuguese => ("pt-BR", "Português (BR)", "Portuguese (Brazil)"),
+    Finnish => ("fi", "Suomi", "Finnish"),
+    Swedish => ("sv", "Svenska", "Swedish"),
     Vietnamese => ("vi", "Tiếng Việt", "Vietnamese"),
     Turkish => ("tr", "Türkçe", "Turkish"),
+    Greek => ("el", "Ελληνικά", "Greek"),
     Bulgarian => ("bg", "Български", "Bulgarian"),
     Russian => ("ru", "Русский", "Russian"),
     Hebrew => ("he", "עברית", "Hebrew"),
@@ -77,7 +83,21 @@ languages! {
 
 impl Language {
     pub(crate) fn from_locale(locale: &str) -> Self {
-        let code = locale.split(['-', '_', '.']).next().unwrap_or_default();
+        let locale = locale
+            .split(['.', '@'])
+            .next()
+            .unwrap_or_default()
+            .replace('_', "-");
+        if let Some(&lang) = Self::ALL
+            .iter()
+            .find(|lang| lang.id().eq_ignore_ascii_case(&locale))
+        {
+            return lang;
+        }
+        let code = locale.split('-').next().unwrap_or_default();
+        if code.eq_ignore_ascii_case("no") {
+            return Self::Norwegian;
+        }
         Self::ALL
             .iter()
             .copied()
@@ -88,6 +108,10 @@ impl Language {
                     .eq_ignore_ascii_case(code)
             })
             .unwrap_or_default()
+    }
+
+    pub(crate) fn is_english(self) -> bool {
+        matches!(self, Self::English | Self::BritishEnglish)
     }
 
     pub(crate) fn activate(self) {
@@ -119,7 +143,7 @@ impl Language {
     pub(crate) fn picker(&mut self, ui: &mut egui::Ui) -> bool {
         ui.horizontal(|ui| {
             ui.strong(tr("Language"));
-            if *self != Self::English {
+            if !self.is_english() {
                 ui.weak("Language");
             }
         });
@@ -407,6 +431,34 @@ mod tests {
     }
 
     #[test]
+    fn region_and_language_fallbacks_keep_english_preferences_distinct() {
+        use Language::*;
+        for (locale, expected) in [
+            ("en_GB.UTF-8", BritishEnglish),
+            ("EN-gb", BritishEnglish),
+            ("en", English),
+            ("en-US", English),
+            ("en-AU", English),
+            ("el_GR", Greek),
+            ("nl-BE", Dutch),
+            ("sv-SE", Swedish),
+            ("nb-NO", Norwegian),
+            ("no_NO", Norwegian),
+            ("fi-FI", Finnish),
+        ] {
+            assert_eq!(Language::from_locale(locale), expected, "{locale}");
+        }
+        BritishEnglish.activate();
+        assert_eq!(tr("Light & Color"), "Light & Colour");
+        assert_eq!(native("Light && Color…"), "Light && Colour…");
+        Finnish.activate();
+        assert_eq!(count_label(1, false), "1 kuva");
+        assert_eq!(count_label(2, false), "2 kuvaa");
+        English.activate();
+        assert_eq!(tr("Light & Color"), "Light & Color");
+    }
+
+    #[test]
     fn all_catalogs_match_and_are_declared_in_the_windows_package() {
         let manifest =
             roxmltree::Document::parse(include_str!("../packaging/windows/msix/AppxManifest.xml"))
@@ -416,7 +468,7 @@ mod tests {
             .filter_map(|node| node.attribute("Language"))
             .collect();
         let baseline = Language::Turkish.catalog().unwrap();
-        assert_eq!(Language::ALL.len(), 17);
+        assert_eq!(Language::ALL.len(), 23);
         assert_eq!(Language::ALL.len(), resources.len());
         let mut seen = std::collections::HashSet::new();
         for &lang in Language::ALL {

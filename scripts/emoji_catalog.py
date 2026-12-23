@@ -33,10 +33,12 @@ languages = ['en'] + sorted(p.stem for p in (root / 'src/locales').glob('*.tsv')
 with tarfile.open(data / 'cldr.tgz') as cldr:
     dictionaries = {}
     for code in languages:
-        name = code.split('-')[0]
+        name = {'nb': 'no', 'en-GB': 'en-GB'}.get(code, code.split('-')[0])
         annotations = json.load(cldr.extractfile(
             f'package/annotations/{name}/annotations.json'))['annotations']['annotations']
         dictionaries[code] = {k.replace('\ufe0f', ''): v for k, v in annotations.items()}
+        if code == 'en-GB':
+            dictionaries[code] = {**dictionaries['en'], **dictionaries[code]}
 
 groups = []
 items = []

@@ -319,7 +319,7 @@ Hide Seyir	ซ่อน Seyir
 Close Window	ปิดหน้าต่าง
 Newest capture first. Photos without an EXIF date appear last.	รูปที่ถ่ายล่าสุดมาก่อน รูปที่ไม่มีวันที่ EXIF อยู่ท้ายสุด
 What’s new	มีอะไรใหม่
-Choose from 17 languages	เลือกได้จาก 17 ภาษา
+Choose from 23 languages	เลือกได้จาก 23 ภาษา
 Press T to show or hide thumbnails.	กด T เพื่อแสดงหรือซ่อนภาพย่อ
 Double-tap to zoom in or fit the photo.	แตะสองครั้งเพื่อซูมหรือดูเต็มรูป
 Large folders are sorted in the background.	จัดเรียงไฟล์ในโฟลเดอร์ขนาดใหญ่ในเบื้องหลัง
@@ -708,3 +708,6 @@ Shape	รูปร่าง
 Selection tint	สีเน้นพื้นที่ที่เลือก
 Empty selection	ไม่มีพื้นที่ที่เลือก
 Drag on the photo to select an area.	ลากบนรูปภาพเพื่อเลือกพื้นที่
+In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	ขณะแก้ไขพื้นที่ ให้เลือกเครื่องมือบนแถบลอยเพื่อเปิดการตั้งค่า ลากจุดจับเพื่อย้ายแถบ หรือดับเบิลคลิกเพื่อให้แถบติดตามพื้นที่ที่เลือกอีกครั้ง
+Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	เพิ่มใบหน้าที่สองในส่วนที่เลือก หรือลบใบหน้าออกจากพื้นหลัง ตรวจสอบสีของส่วนที่เลือกและเลิกทำทีละขั้นก่อนนำการเปลี่ยนแปลงทั้งหมดไปใช้
+Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	เลือกได้จาก 23 ตัวเลือกภาษา รวมถึงภาษากรีก ดัตช์ สวีเดน นอร์เวย์ (บุ๊กมอล) ฟินแลนด์ และอังกฤษ (สหราชอาณาจักร)

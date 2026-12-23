@@ -319,7 +319,7 @@ Hide Seyir	Seyir’i gizle
 Close Window	Pencereyi kapat
 Newest capture first. Photos without an EXIF date appear last.	Önce en yeni çekimler, en son EXIF tarihi olmayanlar.
 What’s new	Yenilikler
-Choose from 17 languages	17 dil arasından seçim yapın
+Choose from 23 languages	23 dil arasından seçim yapın
 Press T to show or hide thumbnails.	Küçük resimleri göstermek veya gizlemek için T tuşuna basın.
 Double-tap to zoom in or fit the photo.	Yakınlaştırmak veya resmi pencereye sığdırmak için iki kez dokunun.
 Large folders are sorted in the background.	Büyük klasörler arka planda sıralanır.
@@ -701,10 +701,13 @@ Insert your logo from a file and save it in My Stickers. Reuse it as a watermark
 Select photos in Quick Grid, then choose Batch export and Contact sheet. Print a page of thumbnails with file names so others can tell you which shots they like.	Hızlı ızgarada fotoğrafları seçip toplu dışa aktarmada Kontak baskı seçeneğini kullanın. Başkalarının beğendiği kareleri belirtmesi için küçük resimleri dosya adlarıyla yazdırın.
 Type a tool name such as Blur or Resize to open it directly. Use the arrow keys to move through the results and Enter to choose.	Bulanıklaştır veya Boyutlandır gibi bir araç adı yazın. Ok tuşlarıyla sonuçlara göz atıp Enter ile seçin.
 New	Yeni
-Add	Ekle
+Add	Seçime ekle
 Subtract	Çıkar
 Intersect	Kesiştir
 Shape	Şekil
 Selection tint	Seçimi renklendir
 Empty selection	Boş seçim
 Drag on the photo to select an area.	Bir alan seçmek için fotoğrafın üzerinde sürükleyin.
+In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Alan düzenlerken ayarları görmek için yüzen çubuktan bir araç seçin. Çubuğu taşımak için noktalı tutamacı sürükleyin. Seçimi yeniden izlemesi için tutamaca çift tıklayın.
+Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	Seçime ikinci bir yüz ekleyin veya arka plandan bir yüzü çıkarın. Seçim rengini kontrol edin ve tüm değişiklikleri uygulamadan önce adımları tek tek geri alın.
+Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	Yunanca, Felemenkçe, İsveççe, Norveççe (Bokmål), Fince ve İngilizce (Birleşik Krallık) dahil 23 dil seçeneğinden birini seçin.

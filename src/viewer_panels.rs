@@ -42,6 +42,7 @@ pub(crate) enum Glyph {
     SubtractSelection,
     IntersectSelection,
     Color,
+    Fill,
     Detail,
     Enhance,
     Greyscale,
@@ -333,6 +334,12 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
                     stroke,
                 );
             }
+        }
+        Glyph::Fill => {
+            line(&[(-8., 1.), (0., -7.), (7., 0.), (-1., 8.), (-8., 1.)]);
+            line(&[(-6., -8.), (0., -2.)]);
+            line(&[(-7., 1.), (6., 1.)]);
+            painter.circle_filled(pos(7., 6.), 1.8 * scale, ink);
         }
         Glyph::Color => {
             for center in [pos(0., -3.5), pos(-4., 3.), pos(4., 3.)] {

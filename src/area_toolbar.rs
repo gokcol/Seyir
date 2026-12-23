@@ -1,7 +1,20 @@
 //! Selection controls follow the active frame. Hover previews and the tint
 //! never enter composition history or the exported picture.
 use super::*;
-use crate::viewer::region_effect::{Mode, Shape};
+use crate::viewer::{
+    panel_ui,
+    region_effect::{Mode, Shape},
+};
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
+enum Panel {
+    #[default]
+    Closed,
+    Shape,
+    Adjust,
+    Insert,
+    Settings,
+}
 
 struct Tint {
     shape: Shape,
@@ -15,7 +28,9 @@ pub(super) struct Toolbar {
     show_tint: Option<bool>,
     hover: Option<(usize, Mode, f64)>,
     preview: Option<Vec<Area>>,
-    offset: Vec2,
+    panel: Panel,
+    focus_tool: bool,
+    manual: Option<Pos2>,
 }
 
 impl Toolbar {
@@ -23,142 +38,190 @@ impl Toolbar {
         self.hover = None;
         self.preview = None;
     }
+
+    pub(super) fn close_panel(&mut self) -> bool {
+        self.focus_tool = false;
+        std::mem::take(&mut self.panel) != Panel::Closed
+    }
+
+    pub(super) fn for_effect(&mut self, effect: &RegionEffect) {
+        self.clear_preview();
+        self.close_panel();
+        if effect.mode() != Mode::Select {
+            self.panel = Panel::Settings;
+        }
+    }
+
+    pub(super) fn after_paste(&mut self, effect: &RegionEffect) {
+        self.for_effect(effect);
+        if !effect.mode().insert() {
+            // A failed paste still needs somewhere to show the error.
+            self.panel = Panel::Insert;
+        }
+    }
+
+    fn toggle(&mut self, panel: Panel) {
+        self.panel = if self.panel == panel {
+            Panel::Closed
+        } else {
+            panel
+        };
+        self.focus_tool = false;
+    }
 }
 
-fn position(stage: Rect, selection: Rect, knob: Pos2, width: f32) -> Pos2 {
-    let box_rect = selection
-        .expand(10.)
-        .union(Rect::from_center_size(knob, Vec2::splat(28.)));
-    let x = (selection.center().x - width * 0.5)
-        .clamp(stage.left(), (stage.right() - width).max(stage.left()));
-    let y = if box_rect.top() - stage.top() >= 42. {
-        box_rect.top() - 42.
-    } else if stage.bottom() - box_rect.bottom() >= 42. {
-        box_rect.bottom()
+const GAP: f32 = 6.;
+const PANEL_WIDTH: f32 = 354.;
+
+fn position(stage: Rect, selection: Rect, knob: Pos2, bar: Vec2) -> Pos2 {
+    let obstacle = selection
+        .expand(12.)
+        .union(Rect::from_center_size(knob, Vec2::splat(32.)));
+    let mut x = selection.center().x - bar.x * 0.5;
+    // Align one end with the outside of the selection so its attached panel
+    // can open without obscuring the work or displacing the quick buttons.
+    if stage.right() - obstacle.right() >= PANEL_WIDTH {
+        x = x.max(obstacle.right() + PANEL_WIDTH - bar.x);
+    } else if obstacle.left() - stage.left() >= PANEL_WIDTH {
+        x = x.min(obstacle.left() - PANEL_WIDTH);
+    }
+    let y = if obstacle.top() - stage.top() >= bar.y {
+        obstacle.top() - bar.y
+    } else if stage.bottom() - obstacle.bottom() >= bar.y {
+        obstacle.bottom()
     } else if knob.y > stage.center().y {
         stage.top()
     } else {
-        stage.bottom() - 42.
+        stage.bottom() - bar.y
     };
-    pos2(x, y)
+    pos2(x, y).clamp(stage.min, (stage.max - bar).max(stage.min))
+}
+
+// Use a separate layer for the panel so empty space beside it remains
+// draggable photo. Grow up or down depending on room around the toolbar.
+fn panel_space(stage: Rect, bar: Rect, selection: Rect, knob: Pos2) -> (Rect, bool) {
+    let above = bar.top() - GAP - stage.top();
+    let below = stage.bottom() - bar.bottom() - GAP;
+    let obstacle = selection
+        .expand(12.)
+        .union(Rect::from_center_size(knob, Vec2::splat(32.)));
+    let right = stage.right() - obstacle.right();
+    let left = obstacle.left() - stage.left();
+    // When the selection is too wide, protect at least the rotation handle.
+    // Prefer the free space beyond the bar for a centered, wide selection.
+    let outside = left.max(right) < PANEL_WIDTH;
+    let up = if outside && bar.bottom() < selection.top() && above >= 135. {
+        true
+    } else if outside && bar.top() > selection.bottom() && below >= 135. {
+        false
+    } else {
+        above > below
+    };
+    let on_right = right >= PANEL_WIDTH || (outside && knob.x <= stage.center().x);
+    let width = PANEL_WIDTH.min((stage.width() * 0.5 - 16.).max(1.));
+    let preferred = if on_right {
+        (bar.right() - width).max(knob.x + 16.)
+    } else {
+        bar.left().min(knob.x - width - 16.)
+    };
+    let x = preferred.clamp(stage.left(), (stage.right() - width).max(stage.left()));
+    let top = if up { stage.top() } else { bar.bottom() + GAP };
+    let height = if up { above } else { below };
+    (Rect::from_min_size(pos2(x, top), vec2(width, height)), up)
+}
+
+fn shape_controls(ui: &mut egui::Ui, area: &mut Area) -> Option<Tool> {
+    let mut chosen = None;
+    for pair in Tool::ALL.chunks(2) {
+        ui.columns(2, |cols| {
+            for (&(tool, icon, name), col) in pair.iter().zip(cols) {
+                let selected = area.effect.shape.name() == name;
+                if col
+                    .add(ActionButton::row(icon, tr(name)).toggle(selected))
+                    .clicked()
+                {
+                    chosen = Some(tool);
+                }
+            }
+        });
+    }
+    area.effect.feather_control(ui);
+    chosen
+}
+
+fn shape_icon(shape: &Shape) -> Glyph {
+    match shape {
+        Shape::Rectangle => Glyph::Rectangle,
+        Shape::Ellipse => Glyph::Ellipse,
+        Shape::Polygon(_) => Glyph::Polygon,
+        Shape::Freehand(_) => Glyph::Rename,
+        Shape::Combined(_) => Glyph::AddSelection,
+    }
 }
 
 impl CropSelection {
-    pub(super) fn area_toolbar(&mut self, ui: &egui::Ui, stage: Rect, image: Rect, size: [u32; 2]) {
+    pub(super) fn area_toolbar(
+        &mut self,
+        ui: &egui::Ui,
+        stage: Rect,
+        image: Rect,
+        size: [u32; 2],
+    ) -> Option<CropAction> {
         let area = &self.areas[self.active];
         let ctx = ui.ctx();
         if !ui.is_enabled()
-            || self.drawing.is_some()
-            || self.ink.is_some()
             || self.drag.is_some()
             || self.vertex.is_some()
             || self.trim_editor.is_some()
             || self.clean
             || self.compare
-            || !area.visible
-            || area.effect.healing()
-            || area.effect.picking()
-            || egui::Popup::is_any_open(ctx)
         {
             self.toolbar.clear_preview();
-            return;
+            return None;
         }
 
-        let insert = area.effect.has_insert();
-        let tint = self
-            .toolbar
-            .show_tint
-            .unwrap_or(area.effect.mode() == Mode::Select);
+        let stage = stage.shrink(7.);
         let frame = from_image(image, area.world_bounds(size));
-        let stage = stage.shrink(4.);
-        let width = if insert { 316. } else { 386. };
-        let at = position(stage, frame, area.knob(image, size).1, width);
+        let knob = area.knob(image, size).1;
+        let draft = self.drawing.is_some() || self.ink.is_some();
+        let visible = area.visible;
+        let (name, initial) = if draft {
+            ("area-draft-tools", vec2(525., 110.))
+        } else if !visible {
+            ("area-hidden-tools", vec2(154., 42.))
+        } else {
+            ("area-context-tools", vec2(580., 42.))
+        };
+        let id = egui::Id::new(name);
+        let extent = egui::AreaState::load(ctx, id)
+            .and_then(|s| s.size)
+            .unwrap_or(initial);
+        let at = self.toolbar.manual.unwrap_or_else(|| {
+            if draft || area.effect.healing() {
+                // A draft's bounds change on every pointer move.
+                pos2(stage.center().x - extent.x * 0.5, stage.top() + GAP)
+            } else {
+                position(stage, frame, knob, extent)
+            }
+        });
         let mut hover = None;
-        egui::Area::new("area-context-tools".into())
+        let mut action = None;
+        let bar = egui::Area::new(id)
             .order(egui::Order::Middle)
-            .movable(false)
             .fade_in(false)
-            .default_size(vec2(width, 42.))
-            .fixed_pos(at + self.toolbar.offset)
+            .default_size(initial)
+            .fixed_pos(at)
             .constrain_to(stage)
             .show(ctx, |ui| {
+                ui.set_max_width(stage.width());
+                let origin = ui.min_rect().min;
                 theme::floating(ctx)
                     .inner_margin(5)
                     .corner_radius(12)
                     .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.x = 3.;
+                        ui.spacing_mut().item_spacing = vec2(3., 4.);
                         ui.horizontal(|ui| {
-                            for (mode, icon, label) in SelectionMode::ALL {
-                                if ui
-                                    .add(ActionButton::new(icon, label).compact(true))
-                                    .clicked()
-                                {
-                                    self.arm_selection(mode);
-                                }
-                            }
-                            if ui
-                                .add(
-                                    ActionButton::new(Glyph::Eye, "Selection tint")
-                                        .compact(true)
-                                        .toggle(tint),
-                                )
-                                .clicked()
-                            {
-                                self.toolbar.show_tint = Some(!tint);
-                            }
-                            ui.separator();
-                            if insert {
-                                if ui
-                                    .add(
-                                        ActionButton::new(Glyph::Copy, "Duplicate Area")
-                                            .compact(true),
-                                    )
-                                    .clicked()
-                                {
-                                    self.add_area(true);
-                                }
-                                if ui
-                                    .add(ActionButton::new(Glyph::Refresh, "Reset").compact(true))
-                                    .clicked()
-                                {
-                                    self.reset_area(ctx);
-                                }
-                                if ui
-                                    .add(ActionButton::new(Glyph::Trash, "Remove").compact(true))
-                                    .clicked()
-                                {
-                                    self.remove_area();
-                                }
-                            } else {
-                                for (mode, icon, label) in [
-                                    (Some(Mode::Blur), Glyph::Blur, "Blur"),
-                                    (Some(Mode::Pixelate), Glyph::Grid, "Pixelate"),
-                                    (Some(Mode::Light), Glyph::Light, "Shadows & Highlights"),
-                                    (Some(Mode::Fill), Glyph::Color, "Solid Fill"),
-                                    (None, Glyph::Plus, "Insert"),
-                                ] {
-                                    let effect = &mut self.areas[self.active].effect;
-                                    let selected = if effect.insert_controls() {
-                                        mode.is_none()
-                                    } else {
-                                        mode == Some(effect.mode())
-                                    };
-                                    let response = ui.add(
-                                        ActionButton::new(icon, label)
-                                            .compact(true)
-                                            .toggle(selected),
-                                    );
-                                    if response.clicked() {
-                                        effect.quick_tool(ctx, mode);
-                                    } else if response.hovered()
-                                        && mode != Some(effect.mode())
-                                        && !ui.input(|i| i.pointer.any_down())
-                                    {
-                                        hover = mode;
-                                    }
-                                }
-                            }
-                            let handle = crate::viewer::panel_ui::drag_grip(ui);
+                            let handle = panel_ui::drag_grip(ui);
                             let grip = ui
                                 .interact(
                                     handle.expand(3.),
@@ -166,20 +229,262 @@ impl CropSelection {
                                     egui::Sense::click_and_drag(),
                                 )
                                 .on_hover_text(tr("Drag to reposition."));
-                            crate::viewer::panel_ui::drag_cursor(ui, handle);
+                            panel_ui::drag_cursor(ui, handle);
                             if grip.dragged() {
-                                let min = stage.min;
-                                let max = (stage.max - vec2(width, 42.)).max(min);
-                                self.toolbar.offset =
-                                    (at + self.toolbar.offset + grip.drag_delta()).clamp(min, max)
-                                        - at;
+                                self.toolbar.manual = Some(
+                                    (origin + grip.drag_delta())
+                                        .clamp(stage.min, (stage.max - extent).max(stage.min)),
+                                );
                             } else if grip.double_clicked() {
-                                self.toolbar.offset = Vec2::ZERO;
+                                self.toolbar.manual = None;
+                            }
+                            if draft {
+                                ui.vertical(|ui| {
+                                    if self.ink.is_some() {
+                                        ui.set_width(410.);
+                                        self.pen_controls(ui);
+                                    } else {
+                                        ui.set_width(500.);
+                                        self.selection_controls(ui, size);
+                                    }
+                                });
+                            } else if !visible {
+                                if ui.add(ActionButton::new(Glyph::Eye, "Show Area")).clicked() {
+                                    self.areas[self.active].visible = true;
+                                }
+                            } else {
+                                (action, hover) = self.quick_buttons(ui);
                             }
                         });
                     });
-            });
+            })
+            .response
+            .rect;
+        if !draft && visible && action.is_none() && self.toolbar.panel != Panel::Closed {
+            let (space, up) = panel_space(stage, bar, frame, knob);
+            action = self.tool_panel(ctx, space, up);
+        }
+        if matches!(
+            action,
+            Some(
+                CropAction::Select(_) | CropAction::Polygon | CropAction::Trace | CropAction::Draw
+            )
+        ) {
+            self.toolbar.close_panel();
+        }
+        self.hover_tool(ctx, hover);
+        action
+    }
 
+    fn quick_buttons(&mut self, ui: &mut egui::Ui) -> (Option<CropAction>, Option<Mode>) {
+        let effect = &mut self.areas[self.active].effect;
+        let mut action = None;
+        let mut hover = None;
+        let tint = self
+            .toolbar
+            .show_tint
+            .unwrap_or(effect.mode() == Mode::Select);
+        ui.add_enabled_ui(!effect.healing(), |ui| {
+            for (mode, icon, label) in SelectionMode::ALL {
+                if ui
+                    .add(ActionButton::new(icon, label).compact(true))
+                    .clicked()
+                {
+                    action = Some(CropAction::Select(mode));
+                }
+            }
+            if ui
+                .add(
+                    ActionButton::new(shape_icon(&effect.shape), "Select Area")
+                        .compact(true)
+                        .dropdown()
+                        .toggle(self.toolbar.panel == Panel::Shape),
+                )
+                .clicked()
+            {
+                effect.stop_picking();
+                self.toolbar.toggle(Panel::Shape);
+            }
+            if ui
+                .add(
+                    ActionButton::new(Glyph::Eye, "Selection tint")
+                        .compact(true)
+                        .toggle(tint),
+                )
+                .clicked()
+            {
+                self.toolbar.show_tint = Some(!tint);
+            }
+        });
+        ui.separator();
+        for mode in [Mode::Blur, Mode::Pixelate, Mode::Light, Mode::Fill] {
+            let (icon, label) = mode.tool();
+            let selected = mode == effect.mode();
+            let response = ui.add(
+                ActionButton::new(icon, label)
+                    .compact(true)
+                    .toggle(selected),
+            );
+            if response.clicked() {
+                if selected {
+                    self.toolbar.toggle(Panel::Settings);
+                } else {
+                    effect.quick_tool(ui.ctx(), mode);
+                    self.toolbar.for_effect(effect);
+                }
+            } else if response.hovered()
+                && !selected
+                && !ui.input(|i| i.pointer.any_down())
+                && !egui::Popup::is_any_open(ui.ctx())
+            {
+                hover = Some(mode);
+            }
+        }
+        for (panel, icon, label) in [
+            (Panel::Adjust, Glyph::Filter, "Adjust"),
+            (Panel::Insert, Glyph::Plus, "Insert"),
+        ] {
+            let button = ActionButton::new(icon, label)
+                .dropdown()
+                .toggle(self.toolbar.panel == panel);
+            let compact = panel == Panel::Adjust || button.width(ui) + 37. > ui.available_width();
+            if ui.add(button.compact(compact)).clicked() {
+                effect.stop_picking();
+                self.toolbar.toggle(panel);
+            }
+            if panel == Panel::Adjust {
+                ui.separator();
+            }
+        }
+        if ui
+            .add(ActionButton::new(Glyph::Crop, "Crop Image").compact(true))
+            .clicked()
+        {
+            action = Some(CropAction::CropPhoto);
+        }
+        (action, hover)
+    }
+
+    fn tool_panel(&mut self, ctx: &egui::Context, space: Rect, up: bool) -> Option<CropAction> {
+        let panel = self.toolbar.panel;
+        let area = &mut self.areas[self.active];
+        let (icon, label) = match panel {
+            Panel::Closed => return None,
+            Panel::Adjust => (Glyph::Filter, "Adjust"),
+            Panel::Insert => (Glyph::Plus, "Insert"),
+            Panel::Shape => (shape_icon(&area.effect.shape), "Select Area"),
+            Panel::Settings => area.effect.mode().tool(),
+        };
+        let canvas = self
+            .photo_crop
+            .unwrap_or_else(|| Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)));
+        let mut action = None;
+        let mut close = false;
+        let mut settings = false;
+        let opening = std::mem::take(&mut self.toolbar.focus_tool);
+        egui::Area::new("area-tool-panel".into())
+            .order(egui::Order::Middle)
+            .fade_in(false)
+            .default_size(vec2(space.width(), 112.))
+            .pivot(if up {
+                egui::Align2::LEFT_BOTTOM
+            } else {
+                egui::Align2::LEFT_TOP
+            })
+            .fixed_pos(if up {
+                space.left_bottom()
+            } else {
+                space.left_top()
+            })
+            .constrain_to(space)
+            .show(ctx, |ui| {
+                ui.set_width(space.width());
+                ui.set_max_height(space.height());
+                theme::floating(ctx)
+                    .inner_margin(10)
+                    .corner_radius(12)
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing = vec2(5., 5.);
+                        ui.horizontal(|ui| {
+                            let (_, rect) = ui.allocate_space(Vec2::splat(18.));
+                            panel_ui::glyph(ui, rect, icon, ui.visuals().selection.stroke.color);
+                            ui.add(
+                                egui::Label::new(egui::RichText::new(tr(label)).strong())
+                                    .truncate(),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    close = ui
+                                        .add(ActionButton::new(Glyph::Close, "Close").compact(true))
+                                        .clicked();
+                                    if panel == Panel::Settings
+                                        && ui
+                                            .add(
+                                                ActionButton::new(Glyph::Refresh, "Reset")
+                                                    .compact(true),
+                                            )
+                                            .clicked()
+                                    {
+                                        area.effect.reset_tool(ctx);
+                                    }
+                                },
+                            );
+                        });
+                        let max_height = ui.available_height().max(35.);
+                        let key = (self.active, panel, label);
+                        egui::ScrollArea::vertical()
+                            .id_salt(("area-tools", key))
+                            .auto_shrink([false, true])
+                            .min_scrolled_height(0.)
+                            .max_height(max_height)
+                            .show(ui, |ui| {
+                                ui.push_id(key, |ui| match panel {
+                                    Panel::Closed => {}
+                                    Panel::Adjust | Panel::Insert => {
+                                        (settings, action) = area.effect.tool_menu(
+                                            ui,
+                                            panel == Panel::Insert,
+                                            &mut area.rect,
+                                            canvas,
+                                        );
+                                    }
+                                    Panel::Shape => {
+                                        if let Some(tool) = shape_controls(ui, area) {
+                                            match tool {
+                                                Tool::Rectangle => {
+                                                    area.effect.shape = Shape::Rectangle
+                                                }
+                                                Tool::Ellipse => area.effect.shape = Shape::Ellipse,
+                                                Tool::Polygon => action = Some(CropAction::Polygon),
+                                                Tool::Trace => action = Some(CropAction::Trace),
+                                            }
+                                            close = true;
+                                        }
+                                    }
+                                    Panel::Settings => {
+                                        action = area.effect.controls(
+                                            ui,
+                                            &mut area.rect,
+                                            canvas,
+                                            opening,
+                                        );
+                                    }
+                                })
+                            });
+                    });
+            });
+        if close {
+            area.effect.stop_picking();
+            self.toolbar.close_panel();
+        } else if settings {
+            self.toolbar.panel = Panel::Settings;
+            self.toolbar.focus_tool = true;
+        }
+        action
+    }
+
+    fn hover_tool(&mut self, ctx: &egui::Context, hover: Option<Mode>) {
         let now = ctx.input(|i| i.time);
         if let Some(mode) = hover {
             let since = match self.toolbar.hover {
@@ -194,7 +499,7 @@ impl CropSelection {
                 ctx.request_repaint_after(std::time::Duration::from_millis(220));
             } else if self.toolbar.preview.is_none() {
                 let mut preview = self.areas.clone();
-                preview[self.active].effect.quick_tool(ctx, Some(mode));
+                preview[self.active].effect.quick_tool(ctx, mode);
                 self.toolbar.preview = Some(preview);
             }
         } else {

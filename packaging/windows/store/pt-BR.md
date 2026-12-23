@@ -18,10 +18,9 @@ O Seyir trabalha com arquivos locais. Você não precisa criar uma conta nem env
 
 ## Novidades
 
-- O Seyir agora oferece 17 idiomas, incluindo português do Brasil. Escolha o idioma em Settings → Interface → Language. A mudança é imediata e fica salva para a próxima vez. Algumas mensagens continuam em inglês.
-- Mostre ou oculte miniaturas sem mudar o layout.
-- Toque duas vezes para ampliar e mais duas para ajustar à janela.
-- Navegue por pastas grandes com ordenação em segundo plano.
+- Ao editar uma área, escolha uma ferramenta na barra flutuante para abrir as opções. Arraste a alça pontilhada para mover a barra. Clique duas vezes nela para voltar a seguir a seleção.
+- Adicione outro rosto à seleção ou subtraia um rosto do fundo. Confira a cor da seleção e desfaça etapas individuais antes de aplicar tudo.
+- Escolha entre 23 opções de idioma, incluindo grego, holandês, sueco, norueguês bokmål, finlandês e inglês britânico.
 
 ## Legendas
 

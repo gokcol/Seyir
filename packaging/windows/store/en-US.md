@@ -18,10 +18,9 @@ Seyir works with your local files. No account or photo upload is required.
 
 ## What's new
 
-- Seyir now supports 17 interface languages. Choose English, Arabic, Bulgarian, Simplified Chinese, French, German, Hebrew, Italian, Japanese, Korean, Polish, Brazilian Portuguese, Russian, Spanish, Thai, Turkish or Vietnamese in Settings → Interface → Language. Your choice takes effect immediately and is remembered next time. Some messages remain in English.
-- Toggle thumbnails without changing your layout.
-- Double-tap a photo to zoom and again to fit.
-- Browse large folders with background sorting.
+- In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.
+- Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.
+- Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).
 
 ## Screenshot captions
 

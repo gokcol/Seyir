@@ -16,10 +16,9 @@ Sul touchscreen scorri per cambiare foto quando l’immagine è adattata alla fi
 
 ## Novità
 
-- Scegli tra 17 lingue in Settings → Interface → Language. Alcuni messaggi rimangono in inglese.
-- Mostra la pellicola senza cambiare disposizione.
-- Tocca due volte per ingrandire e altre due per rivedere l’intera foto.
-- Le cartelle grandi vengono ordinate in background.
+- Quando modifichi un’area, scegli uno strumento sulla barra mobile per aprirne le impostazioni. Trascina la maniglia a puntini per spostare la barra. Fai doppio clic per seguire di nuovo la selezione.
+- Aggiungi un secondo volto alla selezione o sottrai un volto dallo sfondo. Controlla la tinta e annulla i singoli passaggi prima di applicare tutto.
+- Scegli tra 23 opzioni di lingua, tra cui greco, olandese, svedese, norvegese bokmål, finlandese e inglese britannico.
 
 ## Didascalie delle schermate
 

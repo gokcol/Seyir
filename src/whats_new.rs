@@ -13,30 +13,25 @@ use std::{
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const TITLE: &str = "What’s new";
-const LANGUAGES: &str = "Choose from 17 languages";
+const LANGUAGES: &str = "Choose from 23 languages";
 const WELCOME_WIDTH: f32 = 536.;
 
 // Keep the heading identical to the command, then show how it helps on a real photo.
-const HIGHLIGHTS: [(Glyph, &str, &str); 5] = [
+const HIGHLIGHTS: [(Glyph, &str, &str); 4] = [
     (
-        Glyph::Winner,
-        "Best shot",
-        "In Quick Grid, move across a stack to preview a burst. Expand it and star the shot you want on the cover. Press H while viewing a photo to highlight crisp edges.",
+        Glyph::Filter,
+        "Edit Area",
+        "In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.",
     ),
     (
-        Glyph::Crop,
-        "Re-edit Areas…",
-        "Spotted a typo after Apply? Reopen the last group on the same photo before making another edit. Hold Clean preview to see the result without handles.",
+        Glyph::AddSelection,
+        "Select Area",
+        "Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.",
     ),
     (
-        Glyph::Smile,
-        "My Stickers",
-        "Insert your logo from a file and save it in My Stickers. Reuse it as a watermark on a collage or a whole batch of photos.",
-    ),
-    (
-        Glyph::Grid,
-        "Contact sheet",
-        "Select photos in Quick Grid, then choose Batch export and Contact sheet. Print a page of thumbnails with file names so others can tell you which shots they like.",
+        Glyph::Interface,
+        "Language",
+        "Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).",
     ),
     (
         Glyph::Keyboard,
@@ -435,7 +430,7 @@ mod tests {
                     .flat_map(|(_, title, body)| [title, body]),
             ) {
                 assert!(
-                    language == Language::English || tr(key) != key,
+                    language.is_english() || tr(key) != key,
                     "{language:?} {key}"
                 );
             }

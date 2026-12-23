@@ -5444,7 +5444,7 @@ mod tests {
             lang.activate();
             crate::theme::install_ui_font(&ctx, false);
             let title = tr("Settings");
-            assert!(lang == crate::i18n::Language::English || title != "Settings");
+            assert!(lang.is_english() || title != "Settings");
             let render = || egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,

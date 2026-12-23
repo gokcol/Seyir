@@ -319,7 +319,7 @@ Hide Seyir	Seyir ausblenden
 Close Window	Fenster schließen
 Newest capture first. Photos without an EXIF date appear last.	Neueste Aufnahmen zuerst, Fotos ohne EXIF-Datum zuletzt.
 What’s new	Neu in Seyir
-Choose from 17 languages	Aus 17 Sprachen wählen
+Choose from 23 languages	Aus 23 Sprachen wählen
 Press T to show or hide thumbnails.	Mit T blenden Sie Miniaturen ein oder aus.
 Double-tap to zoom in or fit the photo.	Doppeltippen vergrößert das Foto oder passt es ins Fenster ein.
 Large folders are sorted in the background.	Große Ordner werden im Hintergrund sortiert.
@@ -708,3 +708,6 @@ Shape	Form
 Selection tint	Auswahl einfärben
 Empty selection	Leere Auswahl
 Drag on the photo to select an area.	Ziehe auf dem Foto, um einen Bereich auszuwählen.
+In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Wählen Sie beim Bearbeiten eines Bereichs ein Werkzeug in der schwebenden Leiste, um seine Einstellungen zu öffnen. Ziehen Sie die Leiste am gepunkteten Griff. Ein Doppelklick darauf lässt sie wieder der Auswahl folgen.
+Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	Fügen Sie der Auswahl ein zweites Gesicht hinzu oder ziehen Sie ein Gesicht vom Hintergrund ab. Prüfen Sie die Tönung und machen Sie einzelne Schritte rückgängig, bevor Sie alles anwenden.
+Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	Wählen Sie aus 23 Sprachoptionen, darunter Griechisch, Niederländisch, Schwedisch, Norwegisch (Bokmål), Finnisch und britisches Englisch.

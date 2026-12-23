@@ -1,0 +1,713 @@
+&File	&Tiedosto
+&Edit	&Muokkaa
+&View	&Näytä
+&Slideshow	&Diaesitys
+&Help	&Ohje
+File	Tiedosto
+Open	Avaa
+Image…	Kuva…
+Folder…	Kansio…
+ZIP…	ZIP…
+Collage Project…	Kollaasiprojekti…
+Open Image…	Avaa kuva…
+Open Folder…	Avaa kansio…
+Open image	Avaa kuva
+Open image folder	Avaa kuvan kansio
+Allow folder access	Salli kansion käyttö
+Privacy & Support	Tietosuoja ja tuki
+or drop it here	tai pudota se tähän
+Opening image…	Avataan kuvaa…
+Recent Images	Viimeisimmät kuvat
+No recent images available	Ei viimeisimpiä kuvia
+Find in This Folder…	Etsi tästä kansiosta…
+Search filenames…	Etsi tiedostonimiä…
+Search folders…	Etsi kansioita…
+No matching folders	Ei vastaavia kansioita
+No matching images	Ei vastaavia kuvia
+Save Image	Tallenna kuva
+Save As…	Tallenna nimellä…
+Save	Tallenna
+Save Image As	Tallenna kuva nimellä
+Choose File…	Valitse tiedosto…
+Rename…	Nimeä uudelleen…
+Rename	Nimeä uudelleen
+Rename image	Nimeä kuva uudelleen
+Copy File to Folder…	Kopioi tiedosto kansioon…
+Move to…	Siirrä kohteeseen…
+Duplicate	Monista
+Move to Trash	Siirrä roskakoriin
+Undo Move to Trash	Kumoa roskakoriin siirto
+Print…	Tulosta…
+Quit Seyir	Lopeta Seyir
+Undo	Kumoa
+Redo	Tee uudelleen
+Revert to Original	Palauta alkuperäinen
+Edit image	Muokkaa kuvaa
+Copy	Kopioi
+Copy Image	Kopioi kuva
+Copy Resized…	Kopioi eri koossa…
+Crop…	Rajaa…
+Crop Image	Rajaa kuva
+Apply Crop	Käytä rajausta
+Aspect ratio	Kuvasuhde
+Free	Vapaa
+Square	Neliö
+Trim empty corners	Rajaa tyhjät kulmat
+Grid	Ruudukko
+Straighten	Suorista
+Resize Image…	Muuta kuvan kokoa…
+Resize Image	Muuta kuvan kokoa
+Apply Resize	Käytä uutta kokoa
+Scale	Mittakaava
+Width	Leveys
+Height	Korkeus
+On disk	Levyllä
+Original	Alkuperäinen
+Custom	Mukautettu
+Light && Color…	Valo && väri…
+Light & Color	Valo ja väri
+Auto Enhance	Automaattinen parannus
+Auto Greyscale	Automaattinen harmaasävy
+Copy adjustments	Kopioi säädöt
+Paste adjustments	Liitä säädöt
+Natural	Luonnollinen
+Vivid	Elävä
+Warm	Lämmin
+Cool	Viileä
+Mono	Yksivärinen
+Light	Vaalea
+Lighting	Valaistus
+Color	Väri
+Detail	Yksityiskohdat
+Brightness	Kirkkaus
+Contrast	Kontrasti
+Shadows	Varjot
+Highlights	Huippuvalot
+Warmth	Lämpö
+Tint	Sävy
+Saturation	Kylläisyys
+Vibrance	Eloisuus
+Sharpness	Terävyys
+Compare	Vertaa
+Apply	Käytä
+Reset	Nollaa
+Rotation	Kierto
+Reset rotation	Nollaa kierto
+Rotate Left 90°	Kierrä 90° vasemmalle
+Rotate Right 90°	Kierrä 90° oikealle
+90° left	90° vasemmalle
+90° right	90° oikealle
+Flip Horizontal	Peilaa vaakasuunnassa
+Flip Vertical	Peilaa pystysuunnassa
+Edit in Bediz	Muokkaa Bedizissä
+Copy and Open Bediz	Kopioi ja avaa Bediz
+End Compare	Lopeta vertailu
+Compare Side by Side	Vertaa rinnakkain
+Pause Animation	Keskeytä animaatio
+Play Animation	Toista animaatio
+Lock Zoom While Browsing	Lukitse zoomaus selatessa
+Unlock Zoom While Browsing	Vapauta zoomaus selatessa
+Fit Image	Sovita kuva
+Fit image · 0	Sovita kuva · 0
+Actual Pixels	Todelliset pikselit
+Actual pixels · 1	Todelliset pikselit · 1
+Zoom In	Lähennä
+Zoom Out	Loitonna
+Show Filmstrip	Näytä filminauha
+Hide Filmstrip	Piilota filminauha
+Show Folder Browser	Näytä kansioselain
+Hide Folder Browser	Piilota kansioselain
+Show Image Properties	Näytä kuvan ominaisuudet
+Hide Image Properties	Piilota kuvan ominaisuudet
+Image Properties	Kuvan ominaisuudet
+Image	Kuva
+Info	Tiedot
+Full Screen	Koko näyttö
+Exit Full Screen	Poistu koko näytöstä
+Full screen · F11	Koko näyttö · F11
+Exit full screen · F11	Poistu koko näytöstä · F11
+Start Slideshow	Aloita diaesitys
+Pause Slideshow	Keskeytä diaesitys
+Resume Slideshow	Jatka diaesitystä
+End Slideshow	Lopeta diaesitys
+Playback Settings…	Toistoasetukset…
+Show Menu Bar	Näytä valikkorivi
+Hide Menu Bar	Piilota valikkorivi
+Keyboard Shortcuts…	Pikanäppäimet…
+Keyboard Shortcuts	Pikanäppäimet
+More Tools	Lisää työkaluja
+Settings…	Asetukset…
+Settings	Asetukset
+Interface	Käyttöliittymä
+Playback	Toisto
+Updates	Päivitykset
+Language	Kieli
+Appearance	Ulkoasu
+System	Järjestelmä
+Dark	Tumma
+Layout	Asettelu
+Studio Desk	Studio
+Filmstrip	Filminauha
+Contact Sheet	Pinnakkaisarkki
+Focus Mode	Keskittymistila
+Tool Rail	Työkalupalkki
+Floating Controls	Kelluvat säätimet
+Thumbnail size	Pikkukuvien koko
+Small	Pieni
+Medium	Keskikokoinen
+Large	Suuri
+Panels	Paneelit
+Folder browser	Kansioselain
+Folder navigation	Kansioiden selaus
+Loop folder browsing	Selaa kansiota jatkuvasti
+Slideshow	Diaesitys
+Transition	Siirtymä
+Interval	Väli
+Loop	Toista
+Shuffle	Sekoita
+Instant	Heti
+Fade	Häivytys
+Slide	Liu'utus
+Wipe	Pyyhkäisy
+Push	Työntö
+Done	Valmis
+Close	Sulje
+Cancel	Peruuta
+Discard	Hylkää
+Unsaved changes	Tallentamattomia muutoksia
+Save your edits before leaving this image?	Tallennetaanko muutokset ennen kuvasta poistumista?
+Save a copy of your edits before moving the original to Trash?	Tallennetaanko muokattu kopio ennen alkuperäisen siirtämistä roskakoriin?
+Saving…	Tallennetaan…
+Check for Updates	Tarkista päivitykset
+Checking for updates…	Tarkistetaan päivityksiä…
+Seyir is up to date.	Seyir on ajan tasalla.
+Open Store Updates	Avaa Storen päivitykset
+Release notes	Julkaisutiedot
+Rate Seyir in Microsoft Store	Arvioi Seyir Microsoft Storessa
+Dismiss	Sulje
+Browse	Selaa
+Favourites	Suosikit
+Favourite folders	Suosikkikansiot
+Remove folder from Favourites	Poista kansio suosikeista
+Add folder to Favourites	Lisää kansio suosikkeihin
+Open favourite folders	Avaa suosikkikansiot
+Browse for folder…	Valitse kansio…
+Folder	Kansio
+Name	Nimi
+Newest	Uusin
+Newest first	Uusin ensin
+Date taken	Kuvauspäivä
+Refresh folder	Päivitä kansio
+Folder sort order	Kansion lajittelujärjestys
+First image	Ensimmäinen kuva
+Last image	Viimeinen kuva
+Next image	Seuraava kuva
+Previous image	Edellinen kuva
+Previous image · Left arrow	Edellinen kuva · Nuoli vasemmalle
+Next image · Right arrow	Seuraava kuva · Nuoli oikealle
+Toggle filmstrip	Näytä/piilota filminauha
+Previous / next	Edellinen / seuraava
+Image menu	Kuvavalikko
+View	Näytä
+Edit and save	Muokkaa ja tallenna
+Find in this folder	Etsi tästä kansiosta
+Fit / actual pixels	Sovita / todellinen koko
+Zoom in / out	Lähennä / loitonna
+Magnify under pointer	Suurenna osoittimen alta
+Exit comparison	Lopeta vertailu
+Play / pause animation	Toista / keskeytä animaatio
+Save as	Tallenna nimellä
+Print	Tulosta
+of	/
+image	kuva
+images	kuvaa
+folder	kansio
+folders	kansiota
+Find in This Folder	Etsi tästä kansiosta
+Max width	Enimmäisleveys
+Max height	Enimmäiskorkeus
+No favourite folders yet.	Ei vielä suosikkikansioita.
+Open a folder to browse its images.	Avaa kansio selataksesi kuvia.
+There are no images or folders to show.	Ei näytettäviä kuvia tai kansioita.
+Open an image to see its details.	Avaa kuva nähdäksesi sen tiedot.
+Apply the displayed edits to the original image?	Käytetäänkö näitä muutoksia alkuperäiseen kuvaan?
+Seyir will re-encode the original file. Some format-specific metadata may be lost.	Seyir koodaa alkuperäisen tiedoston uudelleen. Osa tiedostomuodon metatiedoista voi kadota.
+Save metadata	Tallenna metatiedot
+Save replaces the original and may remove format-specific metadata.	Tallennus korvaa alkuperäisen ja voi poistaa tiedostomuodon metatietoja.
+Pinned	Kiinnitetty
+Parent folder	Yläkansio
+Star a folder to save it here.	Merkitse kansio tähdellä tallentaaksesi sen tähän.
+Remove from Favourites	Poista suosikeista
+Save image as	Tallenna kuva nimellä
+Image info	Kuvan tiedot
+Reveal	Näytä
+Copy path	Kopioi polku
+Format	Muoto
+File size	Tiedoston koko
+Dimensions	Mitat
+Modified	Muokattu
+Metadata	Metatiedot
+Title	Otsikko
+Description	Kuvaus
+Author	Tekijä
+Copyright	Tekijänoikeus
+Keywords (comma separated)	Avainsanat (pilkulla erotettuina)
+Reading image info…	Luetaan kuvan tietoja…
+Saving metadata…	Tallennetaan metatietoja…
+Settings · Ctrl+,	Asetukset · Ctrl+,
+Settings · ⌘,	Asetukset · ⌘,
+Choose destination folder	Valitse kohdekansio
+Open original	Avaa alkuperäinen
+Open rendered PNG copy	Avaa muodostettu PNG-kopio
+Zoom	Zoomaus
+Side panels beside the canvas	Sivupaneelit kuva-alan vieressä
+Neighboring images beneath the canvas	Viereiset kuvat kuva-alan alla
+Thumbnail grid with a large preview	Pikkukuvaruudukko ja suuri esikatselu
+Large canvas with floating controls	Suuri kuva-ala ja kelluvat säätimet
+Vertical controls and a right-side folder	Pystysäätimet ja kansio oikealla
+Floating toolbar with a More Tools menu	Kelluva palkki ja Lisää työkaluja -valikko
+Save metadata first, then review the image edits. Discard drops both.	Tallenna ensin metatiedot ja tarkista sitten kuvan muutokset. Hylkää poistaa molemmat.
+Save the changes to this image’s metadata?	Tallennetaanko kuvan metatietojen muutokset?
+Pause	Keskeytä
+Play	Toista
+Replay	Toista uudelleen
+End Show	Lopeta esitys
+Applying adjustments…	Tehdään säätöjä…
+Hold to see the image before these adjustments	Pidä painettuna nähdäksesi kuvan ennen säätöjä
+Copy or paste adjustments	Kopioi tai liitä säädöt
+Drag to select an area.	Valitse alue vetämällä.
+A Seyir update is available in Microsoft Store.	Microsoft Storessa on päivitys Seyiriin.
+In-app update detection requires a Microsoft Store installation of Seyir.	Päivitysten tarkistaminen sovelluksessa edellyttää, että Seyir on asennettu Microsoft Storesta.
+Update source	Päivityslähde
+Reveal in Finder	Näytä Finderissa
+Reveal in Explorer	Näytä Resurssienhallinnassa
+Reset metadata	Palauta metatiedot
+Estimating…	Arvioidaan…
+Estimate unavailable	Arviota ei saatavilla
+Unavailable	Ei saatavilla
+Replace Original	Korvaa alkuperäinen
+Pause / resume	Keskeytä / jatka
+Space	Välilyönti
+Hold M	Pidä M painettuna
+View release	Näytä julkaisu
+Update available	Päivitys saatavilla
+Pixel type	Pikselityyppi
+ICC profile	ICC-profiili
+Camera make	Kameran merkki
+Camera model	Kameran malli
+Lens model	Objektiivin malli
+Software	Ohjelmisto
+Fit within both limits and preserve the aspect ratio	Sovita molempiin rajoihin ja säilytä kuvasuhde
+End Slideshow · Esc	Lopeta diaesitys · Esc
+Exit Full Screen · Esc	Poistu koko näytöstä · Esc
+EXIF modified	EXIF-muokkausaika
+EXIF artist	EXIF-tekijä
+EXIF copyright	EXIF-tekijänoikeus
+Image edit applied.	Muokkaus tehty.
+Image edit undone.	Muokkaus kumottu.
+Image edit redone.	Muokkaus tehty uudelleen.
+Image copied to clipboard.	Kuva kopioitu leikepöydälle.
+Image sent to printer.	Kuva lähetetty tulostimeen.
+Sent to Bediz.	Lähetetty Bediziin.
+Paste the copied image into Bediz.	Liitä kopioitu kuva Bediziin.
+Saved	Tallennettu
+Copied to	Kopioitu kohteeseen
+Moved to	Siirretty kohteeseen
+Moved to Trash	Siirretty roskakoriin
+About Seyir	Tietoja Seyiristä
+Hide Seyir	Piilota Seyir
+Close Window	Sulje ikkuna
+Newest capture first. Photos without an EXIF date appear last.	Uusin ensin. Kuvat ilman EXIF-päivää näytetään viimeisinä.
+What’s new	Uutta
+Choose from 23 languages	Valitse 23 kielivaihtoehdosta
+Press T to show or hide thumbnails.	Näytä tai piilota pikkukuvat painamalla T.
+Double-tap to zoom in or fit the photo.	Lähennä tai sovita kuva kaksoisnapauttamalla.
+Large folders are sorted in the background.	Suuret kansiot lajitellaan taustalla.
+Picks	Poiminnat
+Pick	Poimi
+Unpick	Poista poiminta
+Picked	Poimittu
+Show Picks Only	Näytä vain poiminnat
+Copy Picks to…	Kopioi poiminnat kohteeseen…
+Show All	Näytä kaikki
+Selection	Valinta
+Filter	Suodatin
+All	Kaikki
+Landscape	Vaaka
+Portrait	Pysty
+History	Historia
+Clear Recent Images	Tyhjennä viimeisimmät kuvat
+Private browsing	Yksityinen selaus
+End private browsing	Lopeta yksityinen selaus
+Swap sides	Vaihda puolia
+Keep winner	Pidä voittaja
+Hold to compare	Vertaa pitämällä painettuna
+Press P to pick photos as you browse.	Poimi kuvia selatessasi painamalla P.
+Press C to compare. Hold B for the pinned photo.	Vertaa painamalla C. Näytä kiinnitetty kuva pitämällä B painettuna.
+Double-click for actual pixels.	Kaksoisnapsauta nähdäksesi todellisen koon.
+Batch export…	Erävienti…
+Sharing	Jakaminen
+Email	Sähköposti
+Social media	Sosiaalinen media
+Target size	Tavoitekoko
+Auto size	Automaattinen koko
+Remove personal metadata	Poista henkilökohtaiset metatiedot
+Uses saved originals. Existing files are skipped.	Käyttää tallennettuja alkuperäisiä. Olemassa olevat tiedostot ohitetaan.
+Export several photos at once.	Vie useita kuvia kerralla.
+Play animated PNGs and open EXR and QOI images.	Toista animoituja PNG-kuvia ja avaa EXR- ja QOI-kuvia.
+Quick Grid	Pikaruudukko
+Smart Review	Älykäs arviointi
+End Review	Lopeta arviointi
+Show Rejected	Näytä hylätyt
+Info Overlay	Tietokerros
+Hide Info Overlay	Piilota tietokerros
+Always on Top	Aina päällimmäisenä
+Normal Window Level	Normaali ikkunataso
+Copy File Path	Kopioi tiedostopolku
+Set as Desktop Wallpaper…	Aseta työpöydän taustakuvaksi…
+Desktop wallpaper updated	Työpöydän taustakuva päivitetty
+Review complete	Arviointi valmis
+Rejected	Hylätty
+Reject	Hylkää
+Undo Review	Kumoa arviointi
+Before & After	Ennen ja jälkeen
+Retry	Yritä uudelleen
+Saved Edit	Tallennettu muokkaus
+Save Edited Version	Tallenna muokattu versio
+Restore Edited Version	Palauta muokattu versio
+Delete Saved Version	Poista tallennettu versio
+No saved edit	Ei tallennettua muokkausta
+Edited version saved	Muokattu versio tallennettu
+Saved edit deleted	Tallennettu muokkaus poistettu
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	Tallennettu muokkaus poistetaan pysyvästi. Alkuperäinen tiedosto ja näytön kuva säilyvät ennallaan.
+The saved edit changed. Try again.	Tallennettu muokkaus on muuttunut. Yritä uudelleen.
+Could not delete saved edit	Tallennetun muokkauksen poisto epäonnistui
+My presets	Omat esiasetukset
+Preset name	Esiasetuksen nimi
+Save preset	Tallenna esiasetus
+Remove	Poista
+Noise reduction	Kohinanpoisto
+Restore faded photo	Palauta haalistunut kuva
+Folder tools	Kansiotyökalut
+Find duplicates	Etsi kaksoiskappaleet
+Include subfolders	Sisällytä alikansiot
+Exact duplicates	Täsmälliset kaksoiskappaleet
+No exact duplicates	Ei täsmällisiä kaksoiskappaleita
+Skipped	Ohitettu
+Advanced search	Tarkennettu haku
+Year taken	Kuvausvuosi
+Minimum	Vähintään
+Move to top	Siirrä ylimmäksi
+Split comparison	Jaettu vertailu
+Edited	Muokattu
+Hold to preview	Esikatsele pitämällä painettuna
+No preview	Ei esikatselua
+Image viewer by Orhan Gökçöl	Kuvankatseluohjelma, tekijä Orhan Gökçöl
+Preview	Esikatselu
+Copy version	Kopioi versio
+Exposure	Valotus
+Whites	Valkoiset
+Blacks	Mustat
+Clarity	Selkeys
+Vignette	Vinjetointi
+Dehaze	Utuisuuden poisto
+Strength	Voimakkuus
+RGB histogram	RGB-histogrammi
+Landscape preset	Maisema-asetus
+Portrait preset	Muotokuva-asetus
+Golden Hour	Kultainen hetki
+Vintage	Vintage
+Dramatic	Dramaattinen
+Previous presets	Edelliset esiasetukset
+Next presets	Seuraavat esiasetukset
+Open ZIP…	Avaa ZIP…
+Read-only archive · Use Save As to export a copy.	Vain luettava arkisto · Vie kopio valitsemalla Tallenna nimellä.
+Open one archive at a time.	Avaa yksi arkisto kerrallaan.
+No supported images in this archive.	Arkistossa ei ole tuettuja kuvia.
+Password-protected ZIP files are not supported.	Salasanasuojattuja ZIP-tiedostoja ei tueta.
+Create Collage…	Luo kollaasi…
+Collage	Kollaasi
+Choose 2–64 photos	Valitse 2–64 kuvaa
+Choose 2–400 photos	Valitse 2–400 kuvaa
+Only the first 64 photos were added.	Vain 64 ensimmäistä kuvaa lisättiin.
+Only the first 400 photos were added.	Vain 400 ensimmäistä kuvaa lisättiin.
+Add photos…	Lisää kuvia…
+Remove from collage	Poista kollaasista
+Theme	Teema
+Background	Tausta
+Spacing	Välistys
+Reframe	Muuta rajausta
+Drag to reposition.	Siirrä vetämällä.
+Drag to swap. Double-click to reframe.	Vaihda paikkaa vetämällä. Muuta rajausta kaksoisnapsauttamalla.
+Spotlight	Valokeila
+Postcard	Postikortti
+Scrapbook	Leikekirja
+Clean White	Puhdas valkoinen
+Midnight	Keskiyö
+Warm Paper	Lämmin paperi
+Summer	Kesä
+More filters…	Lisää suodattimia…
+Y2K Flash	Y2K-salama
+Dream Glow	Unen hehku
+Cinematic	Elokuvamainen
+Matte	Matta
+Faded	Haalistunut
+Bold B&W	Vahva mustavalkoinen
+Choose a new filename.	Valitse uusi tiedostonimi.
+Choose a different title.	Valitse toinen otsikko.
+Choose a PNG or JPEG filename.	Valitse PNG- tai JPEG-tiedostonimi.
+Could not save image	Kuvan tallennus epäonnistui
+Keep editing	Jatka muokkausta
+Apply your changes before closing?	Käytetäänkö muutoksia ennen sulkemista?
+Save this collage before closing?	Tallennetaanko kollaasi ennen sulkemista?
+Mosaic	Mosaiikki
+Centerpiece	Keskipiste
+Pinwheel	Tuulihyrrä
+Panorama	Panoraama
+Columns	Sarakkeet
+Circles	Ympyrät
+Arches	Kaaret
+Sage	Salvia
+Rose	Ruusu
+Lavender	Laventeli
+Ocean	Valtameri
+Margin	Reunus
+Corners	Kulmat
+Shuffle photos	Sekoita kuvat
+All templates	Kaikki mallit
+Previous templates	Edelliset mallit
+Next templates	Seuraavat mallit
+Choose a template	Valitse malli
+Output size	Vientikoko
+Back to collage	Takaisin kollaasiin
+Create collages with 2–64 photos	Luo kollaaseja 2–64 kuvasta
+21 layouts and 9 themes	21 asettelua ja 9 teemaa
+7 new photo filters	7 uutta kuvasuodatinta
+Crop to 4:5 or 9:16	Rajaa suhteeseen 4:5 tai 9:16
+Open Picks	Avaa poiminnat
+No Picks yet	Ei vielä poimintoja
+From Clipboard	Leikepöydältä
+Clipboard image	Leikepöydän kuva
+No image on the clipboard	Leikepöydällä ei ole kuvaa
+Select	Valitse
+Select all	Valitse kaikki
+Clear selection	Tyhjennä valinta
+Select multiple photos	Valitse useita kuvia
+Batch filters	Eräsuodattimet
+Photo order	Kuvajärjestys
+Move earlier	Siirrä aiemmaksi
+Move later	Siirrä myöhemmäksi
+Replace photo…	Vaihda kuva…
+Drag thumbnails to reorder. Use ← and → to change templates.	Vaihda järjestystä vetämällä pikkukuvia. Vaihda mallia nuolilla ← ja →.
+Save Collage Project…	Tallenna kollaasiprojekti…
+Open Collage Project…	Avaa kollaasiprojekti…
+Includes full-resolution photos and their metadata.	Sisältää täysikokoiset kuvat ja niiden metatiedot.
+This collage project is damaged or unsupported.	Kollaasiprojekti on vioittunut tai sitä ei tueta.
+The project changed on disk. Save a copy with a new name.	Projekti on muuttunut levyllä. Tallenna kopio uudella nimellä.
+Choose a .seyir filename.	Valitse tiedostonimi, jonka pääte on .seyir.
+Show in Grid	Näytä ruudukossa
+Remove from Picks	Poista poiminnoista
+Press P while viewing a photo to add it here.	Lisää katsomasi kuva tähän painamalla P.
+Folder Library	Kansiokirjasto
+Folder Covers	Kansioiden kansikuvat
+Split View	Jaettu näkymä
+Sort by name	Lajittele nimen mukaan
+Pin to top	Kiinnitä ylimmäksi
+Unpin	Irrota
+Open folder	Avaa kansio
+Removed from Favourites	Poistettu suosikeista
+Folder unavailable	Kansio ei ole käytettävissä
+See all	Näytä kaikki
+Previous photos	Edelliset kuvat
+Next photos	Seuraavat kuvat
+Photo Wall	Kuvaseinä
+Heart	Sydän
+Circle	Ympyrä
+Diamond	Vinoneliö
+Hexagon	Kuusikulmio
+Scattered Prints	Hajallaan
+Photo Strips	Kuvanauhat
+Daisy	Päivänkakkara
+Milky Way	Linnunrata
+Space theme	Avaruusteema
+Design your own	Suunnittele oma
+Edit layout	Muokkaa asettelua
+Frames	Kehykset
+Rows	Rivit
+Merge	Yhdistä
+Split	Jaa
+Drag across cells to merge. Select a frame to split.	Yhdistä solut vetämällä niiden yli. Jaa kehys valitsemalla se.
+Save template	Tallenna malli
+My templates	Omat mallit
+Match frames to photos before export.	Sovita kehysten ja kuvien määrät ennen vientiä.
+Puzzle	Palapeli
+Clothesline	Pyykkinaru
+Frame text	Kehysteksti
+Caption or slogan	Kuvateksti tai iskulause
+Font	Fontti
+Bold	Lihavointi
+Italic	Kursivointi
+Underline	Alleviivaus
+Text color	Tekstin väri
+Effect color	Tehosteen väri
+Plain	Tavallinen
+Shadow	Varjo
+Outline	Ääriviiva
+Banner	Banneri
+Arch	Kaari
+Wave	Aalto
+Blow	Pullistus
+Explode	Räjähdys
+Text size	Tekstin koko
+Text position	Tekstin sijainti
+Remove text	Poista teksti
+Apply to selection	Käytä valintaan
+Drag text to move. Drag a corner to resize or the round handle to rotate.	Siirrä vetämällä tekstiä. Muuta kokoa kulmasta tai kierrä pyöreästä kahvasta.
+Fridge Magnets	Magneetit
+Save theme	Tallenna teema
+Copy style	Kopioi tyyli
+Paste style	Liitä tyyli
+Recover collage	Palauta kollaasi
+Cannot recover collage	Kollaasia ei voi palauttaa
+Stories	Tarinat
+Wallpaper	Taustakuva
+Quick Peek	Pikakatselu
+Back	Takaisin
+Forward	Eteenpäin
+Image-tinted background	Kuvan sävyinen tausta
+Smooth motion	Pehmeä liike
+Quick export…	Pikavienti…
+Edit Area	Muokkaa aluetta
+Blur && Pixelate…	Sumenna ja pikselöi…
+Blur	Sumenna
+Pixelate	Pikselöi
+Shadows && Highlights…	Varjot ja huippuvalot…
+Shadows & Highlights	Varjot ja huippuvalot
+Paste Image	Liitä kuva
+Opacity	Peittävyys
+Drag to move. Drag a corner to resize.	Siirrä vetämällä. Muuta kokoa vetämällä kulmasta.
+Draw horizon	Piirrä horisontti
+Film grain	Filmirakeisuus
+Find similar photos	Etsi samankaltaisia kuvia
+Similar photos	Samankaltaiset kuvat
+Group by date	Ryhmitä päivämäärän mukaan
+Off	Pois
+Day	Päivä
+Month	Kuukausi
+Year	Vuosi
+Photo Stacks	Kuvapinot
+Collections	Kokoelmat
+Add to collection	Lisää kokoelmaan
+Remove from collection	Poista kokoelmasta
+Delete collection	Poista kokoelma
+Resume Review	Jatka arviointia
+File → Open → Recent Images	Tiedosto → Avaa → Viimeisimmät kuvat
+File → Collage → Create Collage…	Tiedosto → Kollaasi → Luo kollaasi…
+Right-click → Collage	Napsauta oikealla → Kollaasi
+Folder tools in the sort menu	Kansiotyökalut lajitteluvalikossa
+Edit Area…	Muokkaa aluetta…
+Adjust	Säädä
+Insert	Lisää
+Areas	Alueet
+Add Area	Lisää alue
+Duplicate Area	Monista alue
+Previous Area	Edellinen alue
+Next Area	Seuraava alue
+Hide Area	Piilota alue
+Show Area	Näytä alue
+Move up	Siirrä ylös
+Move down	Siirrä alas
+Add Text	Lisää tekstiä
+Replace Color	Korvaa väri
+Black & White	Mustavalkoinen
+Sharpen	Terävöitä
+Solid Fill	Tasainen täyttö
+Pick Color	Poimi väri
+Tolerance	Toleranssi
+Click a color in the photo.	Napsauta väriä kuvassa.
+Crop Pasted Image	Rajaa liitetty kuva
+Paste SVG code here	Liitä SVG-koodi tähän
+Cannot preview this SVG.	SVG-kuvaa ei voi esikatsella.
+Emoji	Emoji
+Choose Emoji	Valitse emoji
+Search emoji…	Etsi emojia…
+No matches	Ei osumia
+Smileys & Emotion	Hymiöt ja tunteet
+People & Body	Ihmiset ja keho
+Animals & Nature	Eläimet ja luonto
+Food & Drink	Ruoka ja juoma
+Travel & Places	Matkat ja paikat
+Activities	Toiminta
+Objects	Esineet
+Symbols	Symbolit
+Flags	Liput
+Default	Oletus
+Mixed skin tones	Eri ihonsävyt
+Light skin tone	Vaalea ihonsävy
+Medium-light skin tone	Melko vaalea ihonsävy
+Medium skin tone	Keskivaalea ihonsävy
+Medium-dark skin tone	Melko tumma ihonsävy
+Dark skin tone	Tumma ihonsävy
+Watermark	Vesileima
+Paste Logo	Liitä logo
+Tile	Laatoita
+Healing Brush	Korjaussivellin
+Brush size	Siveltimen koko
+Undo stroke	Kumoa veto
+Select Area	Valitse alue
+Rectangle	Suorakulmio
+Ellipse	Ellipsi
+Polygon	Monikulmio
+Undo point	Kumoa piste
+Click to add points. Double-click to finish.	Lisää pisteitä napsauttamalla. Lopeta kaksoisnapsauttamalla.
+Item only	Vain kohde
+Draw	Piirrä
+Trace around an area and release to close the shape.	Piirrä alueen ympäri ja sulje muoto vapauttamalla.
+Category	Luokka
+Skin tone	Ihonsävy
+Right-click a photo or press and hold it. Choose Edit image → Edit Area. Under Select Area, use an ellipse to brighten a face or trace a roof with a polygon. Changes stay inside the shape.	Napsauta kuvaa oikealla tai paina pitkään. Valitse Muokkaa kuvaa → Muokkaa aluetta. Vaalenna kasvot ellipsillä tai seuraa katon reunoja monikulmiolla. Vain muodon sisäpuoli muuttuu.
+Blur a face, then choose Add Area to pixelate a license plate. Select either thumbnail to refine the effect before you apply both edits. One Undo reverses both.	Sumenna kasvot ja pikselöi rekisterikilpi lisäämällä toinen alue. Hienosäädä tehostetta valitsemalla pikkukuva. Voit kumota molemmat muutokset kerralla.
+To recolor a shirt, pick a color from the fabric and choose a replacement. Raise the tolerance to include darker folds while keeping the shading.	Poimi paidasta väri ja valitse uusi tilalle. Suurenna toleranssia, jotta tummat laskokset tulevat mukaan ja varjostus säilyy.
+Brush over a dust spot in the sky. Seyir blends in texture from nearby pixels. For a larger mark, try a few short strokes and undo just the last one if needed.	Sivele taivaan pölypilkkua. Seyir käyttää viereisten pikselien pintaa. Kokeile isoon tahraan lyhyitä vetoja ja kumoa tarvittaessa viimeinen.
+Add a caption, a logo or an SVG graphic. Drag the round handle to rotate it with the frame. Turn on Item only to tilt the insert while keeping the frame in place.	Lisää kuvateksti, logo tai SVG. Kierrä kohdetta kehyksineen pyöreästä kahvasta. Valitse Vain kohde pitääksesi kehyksen paikallaan.
+Browse 3,944 emoji offline. Choose a category to narrow the results. For people and gestures, use the hand icons to filter by skin tone without leaving the picker.	Selaa 3 944 emojia ilman verkkoa. Valitse luokka ja suodata ihmisiä sekä eleitä ihonsävyn mukaan käsikuvakkeilla.
+Paste a copied screenshot in the viewer to open it as a new image. In Edit Area, the same shortcut fits it into the selection. You can crop the screenshot separately.	Avaa kuvakaappaus uutena kuvana liittämällä se katseluikkunaan. Alueen muokkauksessa sama pikanäppäin sovittaa sen valintaan. Voit rajata sen erikseen.
+Choose File → Saved Edit to keep a local copy of your changes. When you reopen the photo, use the same menu to restore or delete that copy. The original file stays intact.	Tallenna paikallinen kopio valitsemalla Tiedosto → Tallennettu muokkaus. Kun avaat kuvan uudelleen, voit palauttaa tai poistaa kopion samasta valikosta. Alkuperäinen säilyy.
+Choose Draw under Select Area to trace a freehand selection. To draw on the photo, choose Draw under Insert. You can move, resize and rotate the finished drawing.	Tee vapaavalinta valitsemalla Valitse alue → Piirrä. Piirrä kuvaan valitsemalla Lisää → Piirrä. Voit siirtää ja kiertää piirrosta ja muuttaa sen kokoa.
+Best shot	Paras otos
+Focus check	Tarkennuksen tarkistus
+Hide focus check	Piilota tarkennuksen tarkistus
+Recently viewed	Viimeksi katsotut
+Re-edit Areas…	Muokkaa alueita uudelleen…
+Insert from file…	Lisää tiedostosta…
+My Stickers	Omat tarrat
+Save sticker	Tallenna tarra
+Feather	Reunan pehmennys
+Clean preview	Puhdas esikatselu
+Export presets	Vientiasetukset
+Images	Kuvat
+Contact sheet	Pinnakkaisarkki
+File names	Tiedostonimet
+Find a command…	Etsi komento…
+No results	Ei tuloksia
+Frame style	Kehyksen tyyli
+Border	Reuna
+Duplicate design…	Monista malli…
+Choose photos	Valitse kuvat
+Size	Koko
+In Quick Grid, move across a stack to preview a burst. Expand it and star the shot you want on the cover. Press H while viewing a photo to highlight crisp edges.	Esikatsele kuvasarjaa liikuttamalla osoitinta pikaruudukon pinon päällä. Avaa pino ja merkitse kansikuva tähdellä. Korosta terävät reunat painamalla H.
+Spotted a typo after Apply? Reopen the last group on the same photo before making another edit. Hold Clean preview to see the result without handles.	Huomasitko kirjoitusvirheen? Avaa viimeisin ryhmä uudelleen ennen seuraavaa muokkausta samaan kuvaan. Pidä Puhdas esikatselu painettuna nähdäksesi tuloksen ilman kahvoja.
+Insert your logo from a file and save it in My Stickers. Reuse it as a watermark on a collage or a whole batch of photos.	Lisää logo tiedostosta ja tallenna se omiin tarroihin. Käytä sitä vesileimana kollaasissa tai koko kuvaerässä.
+Select photos in Quick Grid, then choose Batch export and Contact sheet. Print a page of thumbnails with file names so others can tell you which shots they like.	Valitse kuvat pikaruudukossa ja sitten Erävienti ja Pinnakkaisarkki. Tulosta pikkukuvat tiedostonimineen, jotta muut voivat kertoa suosikkinsa.
+Type a tool name such as Blur or Resize to open it directly. Use the arrow keys to move through the results and Enter to choose.	Avaa työkalu kirjoittamalla sen nimi, kuten Sumenna tai Muuta kokoa. Selaa tuloksia nuolinäppäimillä ja valitse Enterillä.
+New	Uusi
+Add	Lisää valintaan
+Subtract	Vähennä
+Intersect	Leikkaus
+Shape	Muoto
+Selection tint	Valinnan väri
+Empty selection	Tyhjä valinta
+Drag on the photo to select an area.	Valitse alue vetämällä kuvassa.
+In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Avaa työkalun asetukset valitsemalla se alueen muokkauksen kelluvasta palkista. Siirrä palkkia vetämällä pistekahvasta. Kaksoisnapsauta kahvaa, niin palkki seuraa taas valintaa.
+Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	Lisää valintaan toiset kasvot tai vähennä kasvot taustasta. Tarkista valinnan väri ja kumoa yksittäisiä vaiheita ennen kaikkien muutosten käyttöönottoa.
+Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	Valitse 23 kielivaihtoehdosta. Mukana ovat nyt myös kreikka, hollanti, ruotsi, norjan bokmål, suomi ja brittienglanti.

@@ -49,11 +49,19 @@ pub(super) const TOOLS: [(Mode, Glyph, &str); 13] = [
     (Mode::Replace, Glyph::Color, "Replace Color"),
     (Mode::Mono, Glyph::Greyscale, "Black & White"),
     (Mode::Sharpen, Glyph::Detail, "Sharpen"),
-    (Mode::Fill, Glyph::Covers, "Solid Fill"),
+    (Mode::Fill, Glyph::Fill, "Solid Fill"),
     (Mode::Heal, Glyph::Enhance, "Healing Brush"),
 ];
 impl Mode {
-    fn insert(self) -> bool {
+    pub(crate) fn tool(self) -> (Glyph, &'static str) {
+        TOOLS
+            .iter()
+            .find(|(mode, _, _)| *mode == self)
+            .map(|(_, icon, label)| (*icon, *label))
+            .unwrap_or((Glyph::NewSelection, "Selection"))
+    }
+
+    pub(crate) fn insert(self) -> bool {
         matches!(
             self,
             Self::Paste | Self::Emoji | Self::Text | Self::Svg | Self::Watermark
@@ -389,7 +397,6 @@ pub(crate) struct RegionEffect {
     clipped: Option<(Input, egui::TextureHandle, Rect)>,
     inputs: Vec<Input>,
     brush: healing::Brush,
-    insert: bool,
     watermark: Watermark,
     source: Arc<RgbaImage>,
     settings: Settings,
@@ -406,7 +413,7 @@ pub(crate) struct RegionEffect {
 }
 
 impl RegionEffect {
-    // Ignore rendering caches, picker state and the Adjust/Insert tab. Rebuilding
+    // Ignore rendering caches and picker state. Rebuilding
     // a preview (including one affected by an earlier area) isn't an edit.
     pub(crate) fn same_edit(&self, other: &Self) -> bool {
         self.settings == other.settings
@@ -482,7 +489,6 @@ impl RegionEffect {
             clipped: None,
             inputs: Vec::new(),
             brush: healing::Brush::default(),
-            insert: mode.insert(),
             watermark: Watermark::default(),
             source: Arc::new(source),
             settings,
@@ -503,22 +509,15 @@ impl RegionEffect {
         self.settings.mode
     }
 
-    pub(crate) fn quick_tool(&mut self, ctx: &egui::Context, mode: Option<Mode>) {
+    pub(crate) fn quick_tool(&mut self, ctx: &egui::Context, mode: Mode) {
         self.stop_picking();
-        self.insert = mode.is_none();
-        if let Some(mode) = mode {
-            self.change(
-                ctx,
-                Settings {
-                    mode,
-                    ..self.settings
-                },
-            );
-        }
-    }
-
-    pub(crate) fn insert_controls(&self) -> bool {
-        self.insert
+        self.change(
+            ctx,
+            Settings {
+                mode,
+                ..self.settings
+            },
+        );
     }
 
     pub(crate) fn active(&self) -> bool {
@@ -555,7 +554,6 @@ impl RegionEffect {
         }
         self.paste = Some(Self::new_overlay(ctx, pixels));
         self.settings.mode = Mode::Paste;
-        self.insert = true;
         self.picking = false;
         self.paste_error = None;
         true
@@ -780,11 +778,8 @@ impl RegionEffect {
         {
             return (Glyph::Smile, emoji::description(*entry).to_owned());
         }
-        TOOLS
-            .iter()
-            .find(|(mode, _, _)| *mode == self.settings.mode)
-            .map(|(_, icon, label)| (*icon, tr(label).to_owned()))
-            .unwrap_or_else(|| (Glyph::Crop, tr("Selection").to_owned()))
+        let (icon, label) = self.mode().tool();
+        (icon, tr(label).to_owned())
     }
 
     pub(crate) fn fresh(&self) -> Self {
@@ -930,77 +925,143 @@ impl RegionEffect {
         );
     }
 
-    fn shape_menu(&mut self, ui: &mut egui::Ui) -> Option<crate::crop::CropAction> {
-        let current = match self.shape {
-            Shape::Rectangle => Glyph::Rectangle,
-            Shape::Ellipse => Glyph::Ellipse,
-            Shape::Polygon(_) => Glyph::Polygon,
-            Shape::Freehand(_) => Glyph::Rename,
-            Shape::Combined(_) => Glyph::AddSelection,
-        };
-        let button = ui
-            .add(ActionButton::new(current, "Select Area").dropdown())
-            .on_hover_text(tr(self.shape.name()));
+    // Reset the active tool without moving, uncropping or unmasking its area.
+    pub(crate) fn reset_tool(&mut self, ctx: &egui::Context) {
+        let mut next = self.settings;
+        let defaults = Settings::default();
+        match self.mode() {
+            Mode::Select | Mode::Mono => self.feather = 0,
+            Mode::Blur | Mode::Pixelate | Mode::Sharpen => next.strength = defaults.strength,
+            Mode::Light => {
+                next.shadows = 0;
+                next.highlights = 0;
+            }
+            Mode::Fill => next.fill = defaults.fill,
+            Mode::Replace => {
+                next.from = None;
+                next.target = defaults.target;
+                next.tolerance = defaults.tolerance;
+            }
+            Mode::Heal => self.brush.size = healing::Brush::default().size,
+            mode => {
+                if let Some(overlay) = self.overlay_mut() {
+                    overlay.opacity = if mode == Mode::Watermark { 30 } else { 100 };
+                }
+            }
+        }
+        self.change(ctx, next);
+    }
+
+    pub(crate) fn feather_control(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            let label = ui.label(tr("Feather"));
+            let width = (ui.available_width() - 68.).max(64.);
+            let feather = theme::adjustment_slider(
+                ui,
+                egui::Slider::new(&mut self.feather, 0..=100).suffix("%"),
+                width,
+            )
+            .labelled_by(label.id);
+            if theme::repeat_click(ui, &feather) {
+                self.feather = 0;
+            }
+        });
+    }
+
+    pub(crate) fn tool_menu(
+        &mut self,
+        ui: &mut egui::Ui,
+        insert: bool,
+        rect: &mut Rect,
+        canvas: Rect,
+    ) -> (bool, Option<crate::crop::CropAction>) {
+        use crate::crop::CropAction;
+        let current = self.mode();
+        let mut selected = None;
         let mut action = None;
-        egui::Popup::menu(&button)
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .show(|ui| {
-                ui.set_width(266.);
-                ui.strong(tr("Selection"));
-                for pair in crate::crop::SelectionMode::ALL.chunks(2) {
-                    ui.columns(2, |columns| {
-                        for (&(mode, icon, label), column) in pair.iter().zip(columns) {
-                            if column.add(ActionButton::row(icon, tr(label))).clicked() {
-                                action = Some(crate::crop::CropAction::Select(mode));
-                                column.close();
-                            }
-                        }
-                    });
+        let mut show_settings = false;
+        let mut tool = |ui: &mut egui::Ui, mode: Mode| {
+            let (icon, label) = mode.tool();
+            if ui
+                .add(ActionButton::row(icon, tr(label)).toggle(mode == current))
+                .clicked()
+            {
+                selected = Some(mode);
+            }
+        };
+        if insert {
+            ui.columns(2, |cols| {
+                if cols[0]
+                    .add(ActionButton::row(Glyph::Image, tr("Insert from file…")))
+                    .clicked()
+                {
+                    action = Some(CropAction::InsertFile);
                 }
-                ui.separator();
-                ui.strong(tr("Shape"));
-                for pair in [
-                    [(Glyph::Rectangle, "Rectangle"), (Glyph::Ellipse, "Ellipse")],
-                    [(Glyph::Polygon, "Polygon"), (Glyph::Rename, "Draw")],
-                ] {
-                    ui.columns(2, |columns| {
-                        for ((icon, label), column) in pair.into_iter().zip(columns) {
-                            if column
-                                .add(
-                                    ActionButton::row(icon, tr(label))
-                                        .toggle(self.shape.name() == label),
-                                )
-                                .clicked()
-                            {
-                                match icon {
-                                    Glyph::Rectangle => self.shape = Shape::Rectangle,
-                                    Glyph::Ellipse => self.shape = Shape::Ellipse,
-                                    Glyph::Polygon => {
-                                        action = Some(crate::crop::CropAction::Polygon)
-                                    }
-                                    _ => action = Some(crate::crop::CropAction::Trace),
-                                }
-                                self.stop_picking();
-                                column.close();
-                            }
-                        }
-                    });
+                tool(&mut cols[1], Mode::Paste);
+                tool(&mut cols[0], Mode::Text);
+                tool(&mut cols[1], Mode::Emoji);
+                tool(&mut cols[0], Mode::Watermark);
+                tool(&mut cols[0], Mode::Svg);
+                let sticker = || self.sticker_pixels();
+                let source = self.overlay().map(|_| &sticker as &dyn Fn() -> RgbaImage);
+                let mut error = None;
+                let pixels = super::stickers::picker(&mut cols[1], source, &mut error);
+                if error.is_some() {
+                    self.paste_error = error;
                 }
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.label(tr("Feather"));
-                    let width = (ui.available_width() - 64.).max(64.);
-                    let feather = theme::adjustment_slider(
-                        ui,
-                        egui::Slider::new(&mut self.feather, 0..=100).suffix("%"),
-                        width,
-                    );
-                    if theme::repeat_click(ui, &feather) {
-                        self.feather = 0;
-                    }
-                });
+                if let Some(pixels) = pixels {
+                    show_settings = self.paste(cols[1].ctx(), Ok(pixels));
+                }
+                if cols[1]
+                    .add(ActionButton::row(Glyph::Rename, tr("Draw")))
+                    .clicked()
+                {
+                    action = Some(CropAction::Draw);
+                }
             });
-        action
+        } else {
+            ui.columns(2, |cols| {
+                for (i, (mode, _, _)) in TOOLS
+                    .into_iter()
+                    .filter(|(mode, _, _)| !mode.insert())
+                    .enumerate()
+                {
+                    tool(&mut cols[i % 2], mode);
+                }
+            });
+        }
+        if let Some(mode) = selected {
+            if mode == Mode::Paste && (self.paste.is_none() || self.mode() == Mode::Paste) {
+                if self.mode() == Mode::Watermark {
+                    self.watermark.logo = false;
+                }
+                action = Some(CropAction::Paste);
+            } else {
+                if mode == Mode::Watermark && self.mode() != mode {
+                    *rect = self.watermark.position(canvas, egui::vec2(1., 1.));
+                }
+                self.quick_tool(ui.ctx(), mode);
+                if mode == Mode::Emoji && self.sticker.is_none() {
+                    self.set_emoji(ui.ctx(), 0);
+                }
+                show_settings = true;
+            }
+        }
+        if let Some(error) = &self.paste_error {
+            ui.colored_label(ui.visuals().error_fg_color, error);
+        }
+        (show_settings, action)
+    }
+
+    fn set_emoji(&mut self, ctx: &egui::Context, choice: usize) {
+        match emoji::render(choice, 768) {
+            Ok(img) => {
+                let sticker = Self::replace_overlay(ctx, img, self.sticker.as_ref().map(|s| &s.1));
+                self.sticker = Some((choice, sticker));
+                self.paste_error = None;
+            }
+            Err(error) => self.paste_error = Some(error),
+        }
     }
 
     pub(crate) fn controls(
@@ -1008,99 +1069,11 @@ impl RegionEffect {
         ui: &mut egui::Ui,
         rect: &mut Rect,
         canvas: Rect,
+        opening: bool,
     ) -> Option<crate::crop::CropAction> {
         use crate::crop::CropAction;
         let mut action = None;
         let mut next = self.settings;
-        ui.horizontal_wrapped(|ui| {
-            ui.strong(tr("Edit Area"));
-            if !self.healing() {
-                action = self.shape_menu(ui);
-                ui.separator();
-            }
-            if ui
-                .add(ActionButton::new(Glyph::Light, "Adjust").toggle(!self.insert))
-                .clicked()
-            {
-                self.insert = false;
-            }
-            if ui
-                .add(ActionButton::new(Glyph::Plus, "Insert").toggle(self.insert))
-                .clicked()
-            {
-                self.insert = true;
-                self.stop_picking();
-            }
-            if ui
-                .add(ActionButton::new(Glyph::Crop, "Crop Image"))
-                .clicked()
-            {
-                action = Some(CropAction::CropPhoto);
-            }
-        });
-        ui.horizontal_wrapped(|ui| {
-            let compact = ui.available_width() < 940. && !self.insert;
-            let short = ui.ctx().content_rect().height() < 500. && self.insert;
-            if self.insert {
-                if ui
-                    .add(ActionButton::new(Glyph::Image, "Insert from file…").compact(short))
-                    .clicked()
-                {
-                    self.stop_picking();
-                    action = Some(CropAction::InsertFile);
-                }
-                let sticker = || self.sticker_pixels();
-                let source = self.overlay().map(|_| &sticker as &dyn Fn() -> RgbaImage);
-                let mut error = None;
-                let selected = super::stickers::picker(ui, source, &mut error);
-                if error.is_some() {
-                    self.paste_error = error;
-                }
-                if let Some(pixels) = selected {
-                    self.paste(ui.ctx(), Ok(pixels));
-                    next = self.settings;
-                }
-            }
-            if self.insert
-                && ui
-                    .add(ActionButton::new(Glyph::Rename, "Draw").compact(short))
-                    .clicked()
-            {
-                self.stop_picking();
-                action = Some(CropAction::Draw);
-            }
-            for (mode, icon, title) in TOOLS {
-                if mode.insert() != self.insert {
-                    continue;
-                }
-
-                if ui
-                    .add(
-                        ActionButton::new(icon, title)
-                            .compact(
-                                (short && mode != next.mode && mode != Mode::Svg)
-                                    || compact
-                                        && !matches!(
-                                            mode,
-                                            Mode::Blur | Mode::Pixelate | Mode::Light
-                                        ),
-                            )
-                            .toggle(next.mode == mode),
-                    )
-                    .clicked()
-                {
-                    if mode == Mode::Paste && (self.paste.is_none() || next.mode == Mode::Paste) {
-                        if next.mode == Mode::Watermark {
-                            self.watermark.logo = false;
-                        }
-                        action = Some(CropAction::Paste);
-                    } else {
-                        next.mode = mode;
-                    }
-                }
-            }
-        });
-        ui.add_space(4.);
         let slider = |ui: &mut egui::Ui, label, value: &mut i32, min| {
             ui.horizontal(|ui| {
                 let name = ui.label(tr(label));
@@ -1121,8 +1094,8 @@ impl RegionEffect {
                 }
             });
         };
-        if next.mode == Mode::Select || self.insert != next.mode.insert() {
-            ui.label(tr("Drag to move. Drag a corner to resize."));
+        if matches!(next.mode, Mode::Select | Mode::Mono) {
+            self.feather_control(ui);
         } else if next.mode == Mode::Heal {
             ui.horizontal_wrapped(|ui| {
                 ui.label(tr("Brush size"));
@@ -1146,10 +1119,8 @@ impl RegionEffect {
                 }
             });
         } else if next.mode == Mode::Light {
-            ui.columns(2, |columns| {
-                slider(&mut columns[0], "Shadows", &mut next.shadows, -100);
-                slider(&mut columns[1], "Highlights", &mut next.highlights, -100);
-            });
+            slider(ui, "Shadows", &mut next.shadows, -100);
+            slider(ui, "Highlights", &mut next.highlights, -100);
         } else if next.mode == Mode::Replace {
             ui.horizontal_wrapped(|ui| {
                 if ui
@@ -1164,8 +1135,8 @@ impl RegionEffect {
                 ui.label("→");
                 ui.label(tr("Color"));
                 crate::theme::color_picker(ui, &mut next.target);
-                slider(ui, "Tolerance", &mut next.tolerance, 0);
             });
+            slider(ui, "Tolerance", &mut next.tolerance, 0);
         } else if next.mode == Mode::Fill {
             ui.horizontal(|ui| {
                 ui.label(tr("Color"));
@@ -1176,9 +1147,6 @@ impl RegionEffect {
             Mode::Paste | Mode::Emoji | Mode::Text | Mode::Svg | Mode::Watermark
         ) {
             let overlay = if next.mode == Mode::Watermark {
-                if self.settings.mode != Mode::Watermark {
-                    *rect = self.watermark.position(canvas, egui::vec2(1., 1.));
-                }
                 ui.horizontal_wrapped(|ui| {
                     ui.selectable_value(&mut self.watermark.logo, false, tr("Add Text"));
                     if ui
@@ -1239,7 +1207,7 @@ impl RegionEffect {
                         )
                     })
                     .inner;
-                if self.settings.mode != Mode::Svg {
+                if opening {
                     response.request_focus();
                 }
                 if response.changed() {
@@ -1281,19 +1249,9 @@ impl RegionEffect {
                 self.text.as_mut()
             } else if next.mode == Mode::Emoji {
                 let current = self.sticker.as_ref().map(|s| s.0);
-                let choice = emoji::picker(ui, current, self.settings.mode != Mode::Emoji);
+                let choice = emoji::picker(ui, current, opening);
                 if current != Some(choice) {
-                    match emoji::render(choice, 768) {
-                        Ok(img) => {
-                            let sticker = Self::replace_overlay(
-                                ui.ctx(),
-                                img,
-                                self.sticker.as_ref().map(|s| &s.1),
-                            );
-                            self.sticker = Some((choice, sticker));
-                        }
-                        Err(error) => self.paste_error = Some(error),
-                    }
+                    self.set_emoji(ui.ctx(), choice);
                 }
                 self.sticker.as_mut().map(|s| &mut s.1)
             } else {
@@ -1310,10 +1268,10 @@ impl RegionEffect {
                     }
                     ui.checkbox(&mut self.item_only, tr("Item only"))
                         .on_hover_text(format!("{} · {}", tr("Rotation"), tr("Item only")));
-                    slider(ui, "Opacity", &mut pasted.opacity, 0);
                 });
+                slider(ui, "Opacity", &mut pasted.opacity, 0);
             }
-        } else if next.mode != Mode::Mono {
+        } else {
             slider(ui, "Strength", &mut next.strength, 1);
         }
         self.change(ui.ctx(), next);

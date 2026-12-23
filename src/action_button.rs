@@ -84,7 +84,7 @@ impl<'a> ActionButton<'a> {
 
     pub(crate) fn width(self, ui: &Ui) -> f32 {
         if self.compact {
-            return 32.;
+            return if self.dropdown { 44. } else { 32. };
         }
         if self.row {
             return ui.available_width();
@@ -166,7 +166,15 @@ impl Widget for ActionButton<'_> {
             };
             ui.painter()
                 .rect(rect, 8, fill, stroke, egui::StrokeKind::Inside);
-            let center = if icon_only {
+            let center = if self.compact && self.dropdown {
+                glyph(
+                    ui,
+                    Rect::from_center_size(rect.right_center() - vec2(10., 0.), Vec2::splat(14.)),
+                    Glyph::Down,
+                    v.weak_text_color(),
+                );
+                rect.center() - vec2(7., 0.)
+            } else if icon_only {
                 rect.center()
             } else {
                 rect.left_center() + vec2(17., 0.)

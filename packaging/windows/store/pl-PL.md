@@ -16,10 +16,9 @@ Na ekranie dotykowym przesuwaj palcem między zdjęciami dopasowanymi do okna. S
 
 ## Co nowego
 
-- W Settings → Interface → Language możesz wybrać jeden z 17 języków. Niektóre komunikaty pozostają w języku angielskim.
-- Włączaj pasek miniatur bez zmiany układu.
-- Stuknij dwukrotnie, aby powiększyć, a następnie jeszcze dwa razy, aby zobaczyć całe zdjęcie.
-- Duże foldery są sortowane w tle.
+- Podczas edycji obszaru wybierz narzędzie na pływającym pasku, aby otworzyć jego ustawienia. Przeciągnij kropkowany uchwyt, aby przesunąć pasek. Kliknij go dwukrotnie, aby znów podążał za zaznaczeniem.
+- Dodaj drugą twarz do zaznaczenia lub odejmij twarz od tła. Sprawdź kolor zaznaczenia i cofnij pojedyncze kroki przed zastosowaniem wszystkich zmian.
+- Wybierz spośród 23 opcji językowych, w tym greckiego, niderlandzkiego, szwedzkiego, norweskiego (bokmål), fińskiego i angielskiego (Wielka Brytania).
 
 ## Podpisy zrzutów ekranu
 

@@ -1,0 +1,713 @@
+&File	&Αρχείο
+&Edit	&Επεξεργασία
+&View	&Προβολή
+&Slideshow	Προβολή &διαφανειών
+&Help	&Βοήθεια
+File	Αρχείο
+Open	Άνοιγμα
+Image…	Εικόνα…
+Folder…	Φάκελος…
+ZIP…	ZIP…
+Collage Project…	Έργο κολάζ…
+Open Image…	Άνοιγμα εικόνας…
+Open Folder…	Άνοιγμα φακέλου…
+Open image	Άνοιγμα εικόνας
+Open image folder	Άνοιγμα φακέλου εικόνας
+Allow folder access	Να επιτρέπεται η πρόσβαση στον φάκελο
+Privacy & Support	Απόρρητο και υποστήριξη
+or drop it here	ή σύρετέ τη εδώ
+Opening image…	Άνοιγμα εικόνας…
+Recent Images	Πρόσφατες εικόνες
+No recent images available	Δεν υπάρχουν πρόσφατες εικόνες
+Find in This Folder…	Εύρεση σε αυτόν τον φάκελο…
+Search filenames…	Αναζήτηση ονομάτων αρχείων…
+Search folders…	Αναζήτηση φακέλων…
+No matching folders	Δεν βρέθηκαν φάκελοι
+No matching images	Δεν βρέθηκαν εικόνες
+Save Image	Αποθήκευση εικόνας
+Save As…	Αποθήκευση ως…
+Save	Αποθήκευση
+Save Image As	Αποθήκευση εικόνας ως
+Choose File…	Επιλογή αρχείου…
+Rename…	Μετονομασία…
+Rename	Μετονομασία
+Rename image	Μετονομασία εικόνας
+Copy File to Folder…	Αντιγραφή αρχείου σε φάκελο…
+Move to…	Μετακίνηση σε…
+Duplicate	Δημιουργία αντιγράφου
+Move to Trash	Μετακίνηση στον Κάδο
+Undo Move to Trash	Αναίρεση μετακίνησης στον Κάδο
+Print…	Εκτύπωση…
+Quit Seyir	Τερματισμός Seyir
+Undo	Αναίρεση
+Redo	Επανάληψη
+Revert to Original	Επαναφορά στο πρωτότυπο
+Edit image	Επεξεργασία εικόνας
+Copy	Αντιγραφή
+Copy Image	Αντιγραφή εικόνας
+Copy Resized…	Αντιγραφή σε άλλο μέγεθος…
+Crop…	Περικοπή…
+Crop Image	Περικοπή εικόνας
+Apply Crop	Εφαρμογή περικοπής
+Aspect ratio	Αναλογία διαστάσεων
+Free	Ελεύθερη
+Square	Τετράγωνο
+Trim empty corners	Περικοπή κενών γωνιών
+Grid	Πλέγμα
+Straighten	Ευθυγράμμιση
+Resize Image…	Αλλαγή μεγέθους εικόνας…
+Resize Image	Αλλαγή μεγέθους εικόνας
+Apply Resize	Εφαρμογή αλλαγής μεγέθους
+Scale	Κλίμακα
+Width	Πλάτος
+Height	Ύψος
+On disk	Στον δίσκο
+Original	Πρωτότυπο
+Custom	Προσαρμογή
+Light && Color…	Φως && χρώμα…
+Light & Color	Φως και χρώμα
+Auto Enhance	Αυτόματη βελτίωση
+Auto Greyscale	Αυτόματη κλίμακα του γκρι
+Copy adjustments	Αντιγραφή ρυθμίσεων
+Paste adjustments	Επικόλληση ρυθμίσεων
+Natural	Φυσικό
+Vivid	Ζωντανό
+Warm	Θερμό
+Cool	Ψυχρό
+Mono	Μονόχρωμο
+Light	Φωτεινό
+Lighting	Φωτισμός
+Color	Χρώμα
+Detail	Λεπτομέρεια
+Brightness	Φωτεινότητα
+Contrast	Αντίθεση
+Shadows	Σκιές
+Highlights	Φωτεινοί τόνοι
+Warmth	Θερμότητα
+Tint	Χροιά
+Saturation	Κορεσμός
+Vibrance	Ζωντάνια
+Sharpness	Ευκρίνεια
+Compare	Σύγκριση
+Apply	Εφαρμογή
+Reset	Επαναφορά
+Rotation	Περιστροφή
+Reset rotation	Επαναφορά περιστροφής
+Rotate Left 90°	Περιστροφή 90° αριστερά
+Rotate Right 90°	Περιστροφή 90° δεξιά
+90° left	90° αριστερά
+90° right	90° δεξιά
+Flip Horizontal	Οριζόντια αναστροφή
+Flip Vertical	Κατακόρυφη αναστροφή
+Edit in Bediz	Επεξεργασία στο Bediz
+Copy and Open Bediz	Αντιγραφή και άνοιγμα του Bediz
+End Compare	Τέλος σύγκρισης
+Compare Side by Side	Σύγκριση δίπλα δίπλα
+Pause Animation	Παύση κίνησης
+Play Animation	Αναπαραγωγή κίνησης
+Lock Zoom While Browsing	Κλείδωμα ζουμ κατά την περιήγηση
+Unlock Zoom While Browsing	Ξεκλείδωμα ζουμ κατά την περιήγηση
+Fit Image	Προσαρμογή εικόνας
+Fit image · 0	Προσαρμογή εικόνας · 0
+Actual Pixels	Πραγματικά pixel
+Actual pixels · 1	Πραγματικά pixel · 1
+Zoom In	Μεγέθυνση
+Zoom Out	Σμίκρυνση
+Show Filmstrip	Εμφάνιση λωρίδας μικρογραφιών
+Hide Filmstrip	Απόκρυψη λωρίδας μικρογραφιών
+Show Folder Browser	Εμφάνιση περιήγησης φακέλων
+Hide Folder Browser	Απόκρυψη περιήγησης φακέλων
+Show Image Properties	Εμφάνιση ιδιοτήτων εικόνας
+Hide Image Properties	Απόκρυψη ιδιοτήτων εικόνας
+Image Properties	Ιδιότητες εικόνας
+Image	Εικόνα
+Info	Πληροφορίες
+Full Screen	Πλήρης οθόνη
+Exit Full Screen	Έξοδος από πλήρη οθόνη
+Full screen · F11	Πλήρης οθόνη · F11
+Exit full screen · F11	Έξοδος από πλήρη οθόνη · F11
+Start Slideshow	Έναρξη προβολής διαφανειών
+Pause Slideshow	Παύση προβολής διαφανειών
+Resume Slideshow	Συνέχιση προβολής διαφανειών
+End Slideshow	Τέλος προβολής διαφανειών
+Playback Settings…	Ρυθμίσεις αναπαραγωγής…
+Show Menu Bar	Εμφάνιση γραμμής μενού
+Hide Menu Bar	Απόκρυψη γραμμής μενού
+Keyboard Shortcuts…	Συντομεύσεις πληκτρολογίου…
+Keyboard Shortcuts	Συντομεύσεις πληκτρολογίου
+More Tools	Περισσότερα εργαλεία
+Settings…	Ρυθμίσεις…
+Settings	Ρυθμίσεις
+Interface	Περιβάλλον
+Playback	Αναπαραγωγή
+Updates	Ενημερώσεις
+Language	Γλώσσα
+Appearance	Εμφάνιση
+System	Σύστημα
+Dark	Σκούρο
+Layout	Διάταξη
+Studio Desk	Πάγκος εργασίας
+Filmstrip	Λωρίδα φιλμ
+Contact Sheet	Φύλλο επαφών
+Focus Mode	Λειτουργία εστίασης
+Tool Rail	Πλευρική γραμμή εργαλείων
+Floating Controls	Αιωρούμενα χειριστήρια
+Thumbnail size	Μέγεθος μικρογραφιών
+Small	Μικρό
+Medium	Μεσαίο
+Large	Μεγάλο
+Panels	Πλαίσια
+Folder browser	Περιήγηση φακέλων
+Folder navigation	Πλοήγηση φακέλων
+Loop folder browsing	Κυκλική περιήγηση στον φάκελο
+Slideshow	Προβολή διαφανειών
+Transition	Μετάβαση
+Interval	Διάστημα
+Loop	Επανάληψη
+Shuffle	Τυχαία σειρά
+Instant	Άμεση
+Fade	Σταδιακή εναλλαγή
+Slide	Ολίσθηση
+Wipe	Σάρωση
+Push	Ώθηση
+Done	Τέλος
+Close	Κλείσιμο
+Cancel	Ακύρωση
+Discard	Απόρριψη
+Unsaved changes	Μη αποθηκευμένες αλλαγές
+Save your edits before leaving this image?	Να αποθηκευτούν οι αλλαγές πριν φύγετε από αυτή την εικόνα;
+Save a copy of your edits before moving the original to Trash?	Να αποθηκευτεί ένα αντίγραφο με τις αλλαγές σας πριν μετακινηθεί το πρωτότυπο στον Κάδο;
+Saving…	Αποθήκευση…
+Check for Updates	Έλεγχος για ενημερώσεις
+Checking for updates…	Έλεγχος για ενημερώσεις…
+Seyir is up to date.	Έχετε την τελευταία έκδοση του Seyir.
+Open Store Updates	Άνοιγμα ενημερώσεων του Store
+Release notes	Σημειώσεις έκδοσης
+Rate Seyir in Microsoft Store	Βαθμολογήστε το Seyir στο Microsoft Store
+Dismiss	Απόκρυψη
+Browse	Περιήγηση
+Favourites	Αγαπημένα
+Favourite folders	Αγαπημένοι φάκελοι
+Remove folder from Favourites	Αφαίρεση φακέλου από τα Αγαπημένα
+Add folder to Favourites	Προσθήκη φακέλου στα Αγαπημένα
+Open favourite folders	Άνοιγμα αγαπημένων φακέλων
+Browse for folder…	Επιλογή φακέλου…
+Folder	Φάκελος
+Name	Όνομα
+Newest	Νεότερες
+Newest first	Πρώτα οι νεότερες
+Date taken	Ημερομηνία λήψης
+Refresh folder	Ανανέωση φακέλου
+Folder sort order	Σειρά ταξινόμησης φακέλου
+First image	Πρώτη εικόνα
+Last image	Τελευταία εικόνα
+Next image	Επόμενη εικόνα
+Previous image	Προηγούμενη εικόνα
+Previous image · Left arrow	Προηγούμενη εικόνα · Αριστερό βέλος
+Next image · Right arrow	Επόμενη εικόνα · Δεξί βέλος
+Toggle filmstrip	Εμφάνιση ή απόκρυψη μικρογραφιών
+Previous / next	Προηγούμενη / επόμενη
+Image menu	Μενού εικόνας
+View	Προβολή
+Edit and save	Επεξεργασία και αποθήκευση
+Find in this folder	Εύρεση σε αυτόν τον φάκελο
+Fit / actual pixels	Προσαρμογή / πραγματικά pixel
+Zoom in / out	Μεγέθυνση / σμίκρυνση
+Magnify under pointer	Μεγέθυνση κάτω από τον δείκτη
+Exit comparison	Έξοδος από τη σύγκριση
+Play / pause animation	Αναπαραγωγή / παύση κίνησης
+Save as	Αποθήκευση ως
+Print	Εκτύπωση
+of	από
+image	εικόνα
+images	εικόνες
+folder	φάκελος
+folders	φάκελοι
+Find in This Folder	Εύρεση σε αυτόν τον φάκελο
+Max width	Μέγιστο πλάτος
+Max height	Μέγιστο ύψος
+No favourite folders yet.	Δεν υπάρχουν ακόμη αγαπημένοι φάκελοι.
+Open a folder to browse its images.	Ανοίξτε έναν φάκελο για να δείτε τις εικόνες του.
+There are no images or folders to show.	Δεν υπάρχουν εικόνες ή φάκελοι για εμφάνιση.
+Open an image to see its details.	Ανοίξτε μια εικόνα για να δείτε τις λεπτομέρειές της.
+Apply the displayed edits to the original image?	Να εφαρμοστούν οι αλλαγές στην αρχική εικόνα;
+Seyir will re-encode the original file. Some format-specific metadata may be lost.	Το Seyir θα κωδικοποιήσει ξανά το αρχικό αρχείο. Ορισμένα μεταδεδομένα της μορφής ενδέχεται να χαθούν.
+Save metadata	Αποθήκευση μεταδεδομένων
+Save replaces the original and may remove format-specific metadata.	Η αποθήκευση αντικαθιστά το πρωτότυπο και ενδέχεται να αφαιρέσει μεταδεδομένα της μορφής.
+Pinned	Καρφιτσωμένη
+Parent folder	Γονικός φάκελος
+Star a folder to save it here.	Πατήστε το αστέρι σε έναν φάκελο για να τον αποθηκεύσετε εδώ.
+Remove from Favourites	Αφαίρεση από τα Αγαπημένα
+Save image as	Αποθήκευση εικόνας ως
+Image info	Στοιχεία εικόνας
+Reveal	Εμφάνιση στον φάκελο
+Copy path	Αντιγραφή διαδρομής
+Format	Μορφή
+File size	Μέγεθος αρχείου
+Dimensions	Διαστάσεις
+Modified	Τροποποίηση
+Metadata	Μεταδεδομένα
+Title	Τίτλος
+Description	Περιγραφή
+Author	Δημιουργός
+Copyright	Πνευματικά δικαιώματα
+Keywords (comma separated)	Λέξεις-κλειδιά (χωρισμένες με κόμμα)
+Reading image info…	Ανάγνωση στοιχείων εικόνας…
+Saving metadata…	Αποθήκευση μεταδεδομένων…
+Settings · Ctrl+,	Ρυθμίσεις · Ctrl+,
+Settings · ⌘,	Ρυθμίσεις · ⌘,
+Choose destination folder	Επιλογή φακέλου προορισμού
+Open original	Άνοιγμα πρωτοτύπου
+Open rendered PNG copy	Άνοιγμα αντιγράφου PNG με τις αλλαγές
+Zoom	Ζουμ
+Side panels beside the canvas	Πλευρικά πλαίσια δίπλα στον καμβά
+Neighboring images beneath the canvas	Γειτονικές εικόνες κάτω από τον καμβά
+Thumbnail grid with a large preview	Πλέγμα μικρογραφιών με μεγάλη προεπισκόπηση
+Large canvas with floating controls	Μεγάλος καμβάς με αιωρούμενα χειριστήρια
+Vertical controls and a right-side folder	Κατακόρυφα χειριστήρια και φάκελος δεξιά
+Floating toolbar with a More Tools menu	Αιωρούμενη γραμμή με μενού πρόσθετων εργαλείων
+Save metadata first, then review the image edits. Discard drops both.	Αποθηκεύστε πρώτα τα μεταδεδομένα και έπειτα ελέγξτε τις αλλαγές στην εικόνα. Η απόρριψη ακυρώνει και τα δύο.
+Save the changes to this image’s metadata?	Να αποθηκευτούν οι αλλαγές στα μεταδεδομένα αυτής της εικόνας;
+Pause	Παύση
+Play	Αναπαραγωγή
+Replay	Νέα αναπαραγωγή
+End Show	Τέλος προβολής
+Applying adjustments…	Εφαρμογή ρυθμίσεων…
+Hold to see the image before these adjustments	Κρατήστε πατημένο για να δείτε την εικόνα πριν από τις ρυθμίσεις
+Copy or paste adjustments	Αντιγραφή ή επικόλληση ρυθμίσεων
+Drag to select an area.	Σύρετε για να επιλέξετε περιοχή.
+A Seyir update is available in Microsoft Store.	Διατίθεται ενημέρωση του Seyir στο Microsoft Store.
+In-app update detection requires a Microsoft Store installation of Seyir.	Για έλεγχο ενημερώσεων από την εφαρμογή απαιτείται εγκατάσταση του Seyir από το Microsoft Store.
+Update source	Πηγή ενημερώσεων
+Reveal in Finder	Εμφάνιση στο Finder
+Reveal in Explorer	Εμφάνιση στην Εξερεύνηση
+Reset metadata	Επαναφορά μεταδεδομένων
+Estimating…	Εκτίμηση…
+Estimate unavailable	Δεν υπάρχει εκτίμηση
+Unavailable	Μη διαθέσιμο
+Replace Original	Αντικατάσταση πρωτοτύπου
+Pause / resume	Παύση / συνέχιση
+Space	Διάστημα
+Hold M	Κρατήστε πατημένο το M
+View release	Προβολή έκδοσης
+Update available	Διαθέσιμη ενημέρωση
+Pixel type	Τύπος pixel
+ICC profile	Προφίλ ICC
+Camera make	Κατασκευαστής μηχανής
+Camera model	Μοντέλο μηχανής
+Lens model	Μοντέλο φακού
+Software	Λογισμικό
+Fit within both limits and preserve the aspect ratio	Προσαρμογή και στα δύο όρια με διατήρηση της αναλογίας
+End Slideshow · Esc	Τέλος προβολής διαφανειών · Esc
+Exit Full Screen · Esc	Έξοδος από πλήρη οθόνη · Esc
+EXIF modified	Τροποποίηση EXIF
+EXIF artist	Δημιουργός EXIF
+EXIF copyright	Πνευματικά δικαιώματα EXIF
+Image edit applied.	Η αλλαγή εφαρμόστηκε.
+Image edit undone.	Η αλλαγή αναιρέθηκε.
+Image edit redone.	Η αλλαγή επαναλήφθηκε.
+Image copied to clipboard.	Η εικόνα αντιγράφηκε στο πρόχειρο.
+Image sent to printer.	Η εικόνα στάλθηκε στον εκτυπωτή.
+Sent to Bediz.	Στάλθηκε στο Bediz.
+Paste the copied image into Bediz.	Επικολλήστε την εικόνα στο Bediz.
+Saved	Αποθηκεύτηκε
+Copied to	Αντιγράφηκε σε
+Moved to	Μετακινήθηκε σε
+Moved to Trash	Μετακινήθηκε στον Κάδο
+About Seyir	Πληροφορίες για το Seyir
+Hide Seyir	Απόκρυψη του Seyir
+Close Window	Κλείσιμο παραθύρου
+Newest capture first. Photos without an EXIF date appear last.	Πρώτα οι νεότερες λήψεις. Οι φωτογραφίες χωρίς ημερομηνία EXIF εμφανίζονται τελευταίες.
+What’s new	Τι νέο υπάρχει
+Choose from 23 languages	Επιλέξτε ανάμεσα σε 23 γλώσσες
+Press T to show or hide thumbnails.	Πατήστε T για εμφάνιση ή απόκρυψη των μικρογραφιών.
+Double-tap to zoom in or fit the photo.	Πατήστε δύο φορές για μεγέθυνση ή προσαρμογή της φωτογραφίας.
+Large folders are sorted in the background.	Οι μεγάλοι φάκελοι ταξινομούνται στο παρασκήνιο.
+Picks	Επιλογές
+Pick	Επιλογή λήψης
+Unpick	Αποεπιλογή λήψης
+Picked	Επιλεγμένη
+Show Picks Only	Μόνο επιλεγμένες
+Copy Picks to…	Αντιγραφή επιλογών σε…
+Show All	Εμφάνιση όλων
+Selection	Επιλογή
+Filter	Φίλτρο
+All	Όλα
+Landscape	Οριζόντιες
+Portrait	Κατακόρυφες
+History	Ιστορικό
+Clear Recent Images	Εκκαθάριση πρόσφατων εικόνων
+Private browsing	Ιδιωτική περιήγηση
+End private browsing	Τέλος ιδιωτικής περιήγησης
+Swap sides	Αλλαγή πλευρών
+Keep winner	Διατήρηση καλύτερης
+Hold to compare	Κρατήστε για σύγκριση
+Press P to pick photos as you browse.	Πατήστε P για να επιλέγετε φωτογραφίες κατά την περιήγηση.
+Press C to compare. Hold B for the pinned photo.	Πατήστε C για σύγκριση. Κρατήστε πατημένο το B για την καρφιτσωμένη φωτογραφία.
+Double-click for actual pixels.	Κάντε διπλό κλικ για προβολή σε πραγματικά pixel.
+Batch export…	Μαζική εξαγωγή…
+Sharing	Κοινοποίηση
+Email	Ηλεκτρονικό ταχυδρομείο
+Social media	Κοινωνικά δίκτυα
+Target size	Μέγεθος στόχου
+Auto size	Αυτόματο μέγεθος
+Remove personal metadata	Αφαίρεση προσωπικών μεταδεδομένων
+Uses saved originals. Existing files are skipped.	Χρησιμοποιούνται τα αποθηκευμένα πρωτότυπα. Τα υπάρχοντα αρχεία παραλείπονται.
+Export several photos at once.	Εξαγωγή πολλών φωτογραφιών μαζί.
+Play animated PNGs and open EXR and QOI images.	Αναπαραγωγή κινούμενων PNG και άνοιγμα εικόνων EXR και QOI.
+Quick Grid	Γρήγορο πλέγμα
+Smart Review	Έξυπνη διαλογή
+End Review	Τέλος διαλογής
+Show Rejected	Εμφάνιση απορριφθεισών
+Info Overlay	Πληροφορίες πάνω στην εικόνα
+Hide Info Overlay	Απόκρυψη πληροφοριών
+Always on Top	Πάντα στο προσκήνιο
+Normal Window Level	Κανονική θέση παραθύρου
+Copy File Path	Αντιγραφή διαδρομής αρχείου
+Set as Desktop Wallpaper…	Ορισμός ως φόντου επιφάνειας εργασίας…
+Desktop wallpaper updated	Το φόντο ενημερώθηκε
+Review complete	Η διαλογή ολοκληρώθηκε
+Rejected	Απορρίφθηκε
+Reject	Απόρριψη λήψης
+Undo Review	Αναίρεση διαλογής
+Before & After	Πριν και μετά
+Retry	Νέα προσπάθεια
+Saved Edit	Αποθηκευμένη αλλαγή
+Save Edited Version	Αποθήκευση επεξεργασμένης έκδοσης
+Restore Edited Version	Επαναφορά επεξεργασμένης έκδοσης
+Delete Saved Version	Διαγραφή αποθηκευμένης έκδοσης
+No saved edit	Δεν υπάρχει αποθηκευμένη αλλαγή
+Edited version saved	Η επεξεργασμένη έκδοση αποθηκεύτηκε
+Saved edit deleted	Η αποθηκευμένη αλλαγή διαγράφηκε
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	Η αποθηκευμένη αλλαγή θα διαγραφεί οριστικά. Το αρχικό αρχείο και η εικόνα στην οθόνη θα μείνουν ως έχουν.
+The saved edit changed. Try again.	Η αποθηκευμένη έκδοση άλλαξε. Δοκιμάστε ξανά.
+Could not delete saved edit	Αδυναμία διαγραφής της αλλαγής
+My presets	Οι προρυθμίσεις μου
+Preset name	Όνομα προρύθμισης
+Save preset	Αποθήκευση προρύθμισης
+Remove	Αφαίρεση
+Noise reduction	Μείωση θορύβου
+Restore faded photo	Αποκατάσταση ξεθωριασμένης φωτογραφίας
+Folder tools	Εργαλεία φακέλου
+Find duplicates	Εύρεση διπλοτύπων
+Include subfolders	Συμπερίληψη υποφακέλων
+Exact duplicates	Ακριβή αντίγραφα
+No exact duplicates	Δεν υπάρχουν ακριβή αντίγραφα
+Skipped	Παραλείφθηκαν
+Advanced search	Σύνθετη αναζήτηση
+Year taken	Έτος λήψης
+Minimum	Ελάχιστο
+Move to top	Μετακίνηση στην κορυφή
+Split comparison	Διαιρεμένη σύγκριση
+Edited	Επεξεργασμένη
+Hold to preview	Κρατήστε για προεπισκόπηση
+No preview	Χωρίς προεπισκόπηση
+Image viewer by Orhan Gökçöl	Πρόγραμμα προβολής εικόνων του Orhan Gökçöl
+Preview	Προεπισκόπηση
+Copy version	Αντιγραφή έκδοσης
+Exposure	Έκθεση
+Whites	Λευκά
+Blacks	Μαύρα
+Clarity	Διαύγεια
+Vignette	Βινιέτα
+Dehaze	Αφαίρεση ομίχλης
+Strength	Ένταση
+RGB histogram	Ιστόγραμμα RGB
+Landscape preset	Προρύθμιση τοπίου
+Portrait preset	Προρύθμιση πορτρέτου
+Golden Hour	Χρυσή ώρα
+Vintage	Ρετρό
+Dramatic	Δραματικό
+Previous presets	Προηγούμενες προρυθμίσεις
+Next presets	Επόμενες προρυθμίσεις
+Open ZIP…	Άνοιγμα ZIP…
+Read-only archive · Use Save As to export a copy.	Αρχείο μόνο για ανάγνωση · Επιλέξτε «Αποθήκευση ως» για εξαγωγή αντιγράφου.
+Open one archive at a time.	Ανοίξτε ένα συμπιεσμένο αρχείο κάθε φορά.
+No supported images in this archive.	Δεν υπάρχουν υποστηριζόμενες εικόνες σε αυτό το αρχείο.
+Password-protected ZIP files are not supported.	Δεν υποστηρίζονται αρχεία ZIP με κωδικό πρόσβασης.
+Create Collage…	Δημιουργία κολάζ…
+Collage	Κολάζ
+Choose 2–64 photos	Επιλέξτε 2–64 φωτογραφίες
+Choose 2–400 photos	Επιλέξτε 2–400 φωτογραφίες
+Only the first 64 photos were added.	Προστέθηκαν μόνο οι πρώτες 64 φωτογραφίες.
+Only the first 400 photos were added.	Προστέθηκαν μόνο οι πρώτες 400 φωτογραφίες.
+Add photos…	Προσθήκη φωτογραφιών…
+Remove from collage	Αφαίρεση από το κολάζ
+Theme	Θέμα
+Background	Φόντο
+Spacing	Απόσταση
+Reframe	Αλλαγή κάδρου
+Drag to reposition.	Σύρετε για αλλαγή θέσης.
+Drag to swap. Double-click to reframe.	Σύρετε για εναλλαγή. Κάντε διπλό κλικ για αλλαγή κάδρου.
+Spotlight	Προβολέας
+Postcard	Καρτ ποστάλ
+Scrapbook	Λεύκωμα
+Clean White	Καθαρό λευκό
+Midnight	Μεσάνυχτα
+Warm Paper	Ζεστό χαρτί
+Summer	Καλοκαίρι
+More filters…	Περισσότερα φίλτρα…
+Y2K Flash	Φλας Y2K
+Dream Glow	Ονειρική λάμψη
+Cinematic	Κινηματογραφικό
+Matte	Ματ
+Faded	Ξεθωριασμένο
+Bold B&W	Έντονο ασπρόμαυρο
+Choose a new filename.	Επιλέξτε νέο όνομα αρχείου.
+Choose a different title.	Επιλέξτε διαφορετικό τίτλο.
+Choose a PNG or JPEG filename.	Επιλέξτε όνομα αρχείου PNG ή JPEG.
+Could not save image	Αδυναμία αποθήκευσης εικόνας
+Keep editing	Συνέχιση επεξεργασίας
+Apply your changes before closing?	Να εφαρμοστούν οι αλλαγές πριν το κλείσιμο;
+Save this collage before closing?	Να αποθηκευτεί το κολάζ πριν το κλείσιμο;
+Mosaic	Μωσαϊκό
+Centerpiece	Κεντρική εικόνα
+Pinwheel	Ανεμόμυλος
+Panorama	Πανόραμα
+Columns	Στήλες
+Circles	Κύκλοι
+Arches	Καμάρες
+Sage	Φασκόμηλο
+Rose	Ροζ
+Lavender	Λεβάντα
+Ocean	Ωκεανός
+Margin	Περιθώριο
+Corners	Γωνίες
+Shuffle photos	Ανακάτεμα φωτογραφιών
+All templates	Όλα τα πρότυπα
+Previous templates	Προηγούμενα πρότυπα
+Next templates	Επόμενα πρότυπα
+Choose a template	Επιλογή προτύπου
+Output size	Μέγεθος εξόδου
+Back to collage	Επιστροφή στο κολάζ
+Create collages with 2–64 photos	Δημιουργήστε κολάζ με 2–64 φωτογραφίες
+21 layouts and 9 themes	21 διατάξεις και 9 θέματα
+7 new photo filters	7 νέα φίλτρα φωτογραφιών
+Crop to 4:5 or 9:16	Περικοπή σε 4:5 ή 9:16
+Open Picks	Άνοιγμα επιλογών
+No Picks yet	Καμία επιλεγμένη λήψη ακόμη
+From Clipboard	Από το πρόχειρο
+Clipboard image	Εικόνα από το πρόχειρο
+No image on the clipboard	Δεν υπάρχει εικόνα στο πρόχειρο
+Select	Επιλογή
+Select all	Επιλογή όλων
+Clear selection	Καθαρισμός επιλογής
+Select multiple photos	Επιλογή πολλών φωτογραφιών
+Batch filters	Μαζική εφαρμογή φίλτρων
+Photo order	Σειρά φωτογραφιών
+Move earlier	Πιο πριν
+Move later	Πιο μετά
+Replace photo…	Αντικατάσταση φωτογραφίας…
+Drag thumbnails to reorder. Use ← and → to change templates.	Σύρετε τις μικρογραφίες για αλλαγή σειράς. Με τα ← και → αλλάζετε πρότυπο.
+Save Collage Project…	Αποθήκευση έργου κολάζ…
+Open Collage Project…	Άνοιγμα έργου κολάζ…
+Includes full-resolution photos and their metadata.	Περιλαμβάνει φωτογραφίες πλήρους ανάλυσης και τα μεταδεδομένα τους.
+This collage project is damaged or unsupported.	Το έργο κολάζ είναι κατεστραμμένο ή δεν υποστηρίζεται.
+The project changed on disk. Save a copy with a new name.	Το έργο άλλαξε στον δίσκο. Αποθηκεύστε αντίγραφο με νέο όνομα.
+Choose a .seyir filename.	Επιλέξτε όνομα αρχείου με κατάληξη .seyir.
+Show in Grid	Προβολή σε πλέγμα
+Remove from Picks	Αφαίρεση από τις επιλογές
+Press P while viewing a photo to add it here.	Πατήστε P όταν βλέπετε μια φωτογραφία για να την προσθέσετε εδώ.
+Folder Library	Βιβλιοθήκη φακέλων
+Folder Covers	Εξώφυλλα φακέλων
+Split View	Διαιρεμένη προβολή
+Sort by name	Ταξινόμηση κατά όνομα
+Pin to top	Καρφίτσωμα στην κορυφή
+Unpin	Ξεκαρφίτσωμα
+Open folder	Άνοιγμα φακέλου
+Removed from Favourites	Αφαιρέθηκε από τα Αγαπημένα
+Folder unavailable	Μη διαθέσιμος φάκελος
+See all	Προβολή όλων
+Previous photos	Προηγούμενες φωτογραφίες
+Next photos	Επόμενες φωτογραφίες
+Photo Wall	Τοίχος φωτογραφιών
+Heart	Καρδιά
+Circle	Κύκλος
+Diamond	Ρόμβος
+Hexagon	Εξάγωνο
+Scattered Prints	Σκόρπιες λήψεις
+Photo Strips	Φωτολωρίδες
+Daisy	Μαργαρίτα
+Milky Way	Γαλαξίας
+Space theme	Διάστημα
+Design your own	Δική σας σχεδίαση
+Edit layout	Επεξεργασία διάταξης
+Frames	Πλαίσια
+Rows	Γραμμές
+Merge	Συγχώνευση
+Split	Διαίρεση
+Drag across cells to merge. Select a frame to split.	Σύρετε πάνω από κελιά για συγχώνευση. Επιλέξτε πλαίσιο για διαίρεση.
+Save template	Αποθήκευση προτύπου
+My templates	Τα πρότυπά μου
+Match frames to photos before export.	Αντιστοιχίστε τα πλαίσια στις φωτογραφίες πριν από την εξαγωγή.
+Puzzle	Παζλ
+Clothesline	Απλώστρα
+Frame text	Κείμενο πλαισίου
+Caption or slogan	Λεζάντα ή σύνθημα
+Font	Γραμματοσειρά
+Bold	Έντονα
+Italic	Πλάγια
+Underline	Υπογράμμιση
+Text color	Χρώμα κειμένου
+Effect color	Χρώμα εφέ
+Plain	Απλό
+Shadow	Σκιά
+Outline	Περίγραμμα
+Banner	Πανό
+Arch	Τόξο
+Wave	Κύμα
+Blow	Διόγκωση
+Explode	Έκρηξη
+Text size	Μέγεθος κειμένου
+Text position	Θέση κειμένου
+Remove text	Αφαίρεση κειμένου
+Apply to selection	Εφαρμογή στην επιλογή
+Drag text to move. Drag a corner to resize or the round handle to rotate.	Σύρετε το κείμενο για μετακίνηση, μια γωνία για αλλαγή μεγέθους ή τη στρογγυλή λαβή για περιστροφή.
+Fridge Magnets	Μαγνητάκια
+Save theme	Αποθήκευση θέματος
+Copy style	Αντιγραφή στυλ
+Paste style	Επικόλληση στυλ
+Recover collage	Ανάκτηση κολάζ
+Cannot recover collage	Αδυναμία ανάκτησης κολάζ
+Stories	Ιστορίες
+Wallpaper	Ταπετσαρία
+Quick Peek	Γρήγορη ματιά
+Back	Πίσω
+Forward	Εμπρός
+Image-tinted background	Φόντο στα χρώματα της εικόνας
+Smooth motion	Ομαλή κίνηση
+Quick export…	Γρήγορη εξαγωγή…
+Edit Area	Επεξεργασία περιοχής
+Blur && Pixelate…	Θόλωση && ψηφίδωση…
+Blur	Θόλωση
+Pixelate	Ψηφίδωση
+Shadows && Highlights…	Σκιές && φωτεινοί τόνοι…
+Shadows & Highlights	Σκιές και φωτεινοί τόνοι
+Paste Image	Επικόλληση εικόνας
+Opacity	Αδιαφάνεια
+Drag to move. Drag a corner to resize.	Σύρετε για μετακίνηση. Σύρετε μια γωνία για αλλαγή μεγέθους.
+Draw horizon	Σχεδίαση ορίζοντα
+Film grain	Κόκκος φιλμ
+Find similar photos	Εύρεση παρόμοιων φωτογραφιών
+Similar photos	Παρόμοιες φωτογραφίες
+Group by date	Ομαδοποίηση κατά ημερομηνία
+Off	Ανενεργή
+Day	Ημέρα
+Month	Μήνας
+Year	Έτος
+Photo Stacks	Στοίβες φωτογραφιών
+Collections	Συλλογές
+Add to collection	Προσθήκη στη συλλογή
+Remove from collection	Αφαίρεση από τη συλλογή
+Delete collection	Διαγραφή συλλογής
+Resume Review	Συνέχιση διαλογής
+File → Open → Recent Images	Αρχείο → Άνοιγμα → Πρόσφατες εικόνες
+File → Collage → Create Collage…	Αρχείο → Κολάζ → Δημιουργία κολάζ…
+Right-click → Collage	Δεξί κλικ → Κολάζ
+Folder tools in the sort menu	Εργαλεία φακέλου στο μενού ταξινόμησης
+Edit Area…	Επεξεργασία περιοχής…
+Adjust	Ρύθμιση
+Insert	Εισαγωγή
+Areas	Περιοχές
+Add Area	Προσθήκη περιοχής
+Duplicate Area	Αντίγραφο περιοχής
+Previous Area	Προηγούμενη περιοχή
+Next Area	Επόμενη περιοχή
+Hide Area	Απόκρυψη περιοχής
+Show Area	Εμφάνιση περιοχής
+Move up	Μετακίνηση πάνω
+Move down	Μετακίνηση κάτω
+Add Text	Προσθήκη κειμένου
+Replace Color	Αντικατάσταση χρώματος
+Black & White	Ασπρόμαυρο
+Sharpen	Όξυνση
+Solid Fill	Συμπαγές χρώμα
+Pick Color	Δειγματοληψία χρώματος
+Tolerance	Ανοχή
+Click a color in the photo.	Κάντε κλικ σε ένα χρώμα στη φωτογραφία.
+Crop Pasted Image	Περικοπή επικολλημένης εικόνας
+Paste SVG code here	Επικολλήστε εδώ τον κώδικα SVG
+Cannot preview this SVG.	Δεν είναι δυνατή η προεπισκόπηση του SVG.
+Emoji	Emoji
+Choose Emoji	Επιλογή emoji
+Search emoji…	Αναζήτηση emoji…
+No matches	Κανένα αποτέλεσμα
+Smileys & Emotion	Πρόσωπα και συναισθήματα
+People & Body	Άνθρωποι και σώμα
+Animals & Nature	Ζώα και φύση
+Food & Drink	Φαγητό και ποτό
+Travel & Places	Ταξίδια και τόποι
+Activities	Δραστηριότητες
+Objects	Αντικείμενα
+Symbols	Σύμβολα
+Flags	Σημαίες
+Default	Προεπιλογή
+Mixed skin tones	Διάφοροι τόνοι δέρματος
+Light skin tone	Ανοιχτός τόνος
+Medium-light skin tone	Μέτρια ανοιχτός τόνος
+Medium skin tone	Μεσαίος τόνος
+Medium-dark skin tone	Μέτρια σκούρος τόνος
+Dark skin tone	Σκούρος τόνος
+Watermark	Υδατογράφημα
+Paste Logo	Επικόλληση λογότυπου
+Tile	Παράθεση
+Healing Brush	Πινέλο διόρθωσης
+Brush size	Μέγεθος πινέλου
+Undo stroke	Αναίρεση πινελιάς
+Select Area	Επιλογή περιοχής
+Rectangle	Ορθογώνιο
+Ellipse	Έλλειψη
+Polygon	Πολύγωνο
+Undo point	Αναίρεση σημείου
+Click to add points. Double-click to finish.	Κάντε κλικ για προσθήκη σημείων και διπλό κλικ για ολοκλήρωση.
+Item only	Μόνο το στοιχείο
+Draw	Σχεδίαση
+Trace around an area and release to close the shape.	Σχεδιάστε γύρω από μια περιοχή και αφήστε για να κλείσει το σχήμα.
+Category	Κατηγορία
+Skin tone	Τόνος δέρματος
+Right-click a photo or press and hold it. Choose Edit image → Edit Area. Under Select Area, use an ellipse to brighten a face or trace a roof with a polygon. Changes stay inside the shape.	Κάντε δεξί κλικ σε μια φωτογραφία ή πατήστε παρατεταμένα. Επιλέξτε Επεξεργασία εικόνας → Επεξεργασία περιοχής. Στην Επιλογή περιοχής, φωτίστε ένα πρόσωπο με μια έλλειψη ή σχεδιάστε το περίγραμμα μιας στέγης με πολύγωνο. Οι αλλαγές μένουν μέσα στο σχήμα.
+Blur a face, then choose Add Area to pixelate a license plate. Select either thumbnail to refine the effect before you apply both edits. One Undo reverses both.	Θολώστε ένα πρόσωπο και επιλέξτε Προσθήκη περιοχής για να καλύψετε μια πινακίδα με ψηφίδες. Επιλέξτε μια μικρογραφία για να ρυθμίσετε το εφέ πριν εφαρμόσετε και τις δύο αλλαγές. Μία αναίρεση τις ακυρώνει μαζί.
+To recolor a shirt, pick a color from the fabric and choose a replacement. Raise the tolerance to include darker folds while keeping the shading.	Για να αλλάξετε το χρώμα ενός πουκαμίσου, πάρτε δείγμα από το ύφασμα και επιλέξτε νέο χρώμα. Αυξήστε την ανοχή για να συμπεριλάβετε τις πιο σκούρες πτυχές διατηρώντας τη σκίαση.
+Brush over a dust spot in the sky. Seyir blends in texture from nearby pixels. For a larger mark, try a few short strokes and undo just the last one if needed.	Περάστε το πινέλο πάνω από μια κηλίδα στον ουρανό. Το Seyir χρησιμοποιεί την υφή των γειτονικών pixel. Για μεγαλύτερα σημάδια, δοκιμάστε σύντομες πινελιές και αναιρέστε μόνο την τελευταία αν χρειαστεί.
+Add a caption, a logo or an SVG graphic. Drag the round handle to rotate it with the frame. Turn on Item only to tilt the insert while keeping the frame in place.	Προσθέστε λεζάντα, λογότυπο ή γραφικό SVG. Σύρετε τη στρογγυλή λαβή για περιστροφή μαζί με το πλαίσιο. Επιλέξτε «Μόνο το στοιχείο» για να γείρετε το στοιχείο χωρίς να μετακινήσετε το πλαίσιο.
+Browse 3,944 emoji offline. Choose a category to narrow the results. For people and gestures, use the hand icons to filter by skin tone without leaving the picker.	Περιηγηθείτε σε 3.944 emoji εκτός σύνδεσης. Περιορίστε τα αποτελέσματα με μια κατηγορία. Για πρόσωπα και χειρονομίες, φιλτράρετε κατά τόνο δέρματος με τα εικονίδια χεριών.
+Paste a copied screenshot in the viewer to open it as a new image. In Edit Area, the same shortcut fits it into the selection. You can crop the screenshot separately.	Επικολλήστε ένα στιγμιότυπο οθόνης στην προβολή για να το ανοίξετε ως νέα εικόνα. Στην Επεξεργασία περιοχής η ίδια συντόμευση το προσαρμόζει στην επιλογή. Μπορείτε να το περικόψετε ξεχωριστά.
+Choose File → Saved Edit to keep a local copy of your changes. When you reopen the photo, use the same menu to restore or delete that copy. The original file stays intact.	Επιλέξτε Αρχείο → Αποθηκευμένη αλλαγή για να κρατήσετε τοπικό αντίγραφο των αλλαγών σας. Όταν ανοίξετε ξανά τη φωτογραφία, επαναφέρετε ή διαγράψτε το αντίγραφο από το ίδιο μενού. Το πρωτότυπο παραμένει ανέπαφο.
+Choose Draw under Select Area to trace a freehand selection. To draw on the photo, choose Draw under Insert. You can move, resize and rotate the finished drawing.	Στην Επιλογή περιοχής επιλέξτε Σχεδίαση για ελεύθερο περίγραμμα. Για να ζωγραφίσετε στη φωτογραφία, επιλέξτε Σχεδίαση στην Εισαγωγή. Μπορείτε να μετακινήσετε, να αλλάξετε μέγεθος και να περιστρέψετε το σχέδιο.
+Best shot	Καλύτερη λήψη
+Focus check	Έλεγχος εστίασης
+Hide focus check	Απόκρυψη ελέγχου εστίασης
+Recently viewed	Πρόσφατες προβολές
+Re-edit Areas…	Νέα επεξεργασία περιοχών…
+Insert from file…	Εισαγωγή από αρχείο…
+My Stickers	Τα αυτοκόλλητά μου
+Save sticker	Αποθήκευση αυτοκόλλητου
+Feather	Απαλά άκρα
+Clean preview	Καθαρή προεπισκόπηση
+Export presets	Προρυθμίσεις εξαγωγής
+Images	Εικόνες
+Contact sheet	Φύλλο επαφών
+File names	Ονόματα αρχείων
+Find a command…	Εύρεση εντολής…
+No results	Κανένα αποτέλεσμα
+Frame style	Στυλ πλαισίου
+Border	Περίγραμμα
+Duplicate design…	Αντιγραφή σχεδίου…
+Choose photos	Επιλογή φωτογραφιών
+Size	Μέγεθος
+In Quick Grid, move across a stack to preview a burst. Expand it and star the shot you want on the cover. Press H while viewing a photo to highlight crisp edges.	Στο Γρήγορο πλέγμα, περάστε πάνω από μια στοίβα για να δείτε τις διαδοχικές λήψεις. Ανοίξτε τη και επισημάνετε με αστέρι το εξώφυλλο. Πατήστε H σε μια φωτογραφία για να τονίσετε τις ευκρινείς ακμές.
+Spotted a typo after Apply? Reopen the last group on the same photo before making another edit. Hold Clean preview to see the result without handles.	Εντοπίσατε λάθος μετά την εφαρμογή; Ανοίξτε ξανά την τελευταία ομάδα στην ίδια φωτογραφία πριν από άλλη αλλαγή. Κρατήστε πατημένη την Καθαρή προεπισκόπηση για να δείτε το αποτέλεσμα χωρίς λαβές.
+Insert your logo from a file and save it in My Stickers. Reuse it as a watermark on a collage or a whole batch of photos.	Εισαγάγετε το λογότυπό σας από αρχείο και αποθηκεύστε το στα αυτοκόλλητά σας. Χρησιμοποιήστε το ξανά ως υδατογράφημα σε κολάζ ή σε πολλές φωτογραφίες.
+Select photos in Quick Grid, then choose Batch export and Contact sheet. Print a page of thumbnails with file names so others can tell you which shots they like.	Επιλέξτε φωτογραφίες στο Γρήγορο πλέγμα και μετά Μαζική εξαγωγή και Φύλλο επαφών. Εκτυπώστε μικρογραφίες με ονόματα αρχείων για να σας πουν οι άλλοι ποιες λήψεις προτιμούν.
+Type a tool name such as Blur or Resize to open it directly. Use the arrow keys to move through the results and Enter to choose.	Πληκτρολογήστε το όνομα ενός εργαλείου, όπως Θόλωση ή Αλλαγή μεγέθους, για να το ανοίξετε απευθείας. Μετακινηθείτε με τα βέλη και επιλέξτε με Enter.
+New	Νέα
+Add	Προσθήκη
+Subtract	Αφαίρεση από επιλογή
+Intersect	Τομή
+Shape	Σχήμα
+Selection tint	Χρωματισμός επιλογής
+Empty selection	Κενή επιλογή
+Drag on the photo to select an area.	Σύρετε πάνω στη φωτογραφία για να επιλέξετε περιοχή.
+In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Στην Επεξεργασία περιοχής, επιλέξτε εργαλείο στην αιωρούμενη γραμμή για να δείτε τις ρυθμίσεις του. Σύρετε τη λαβή με τις τελείες για μετακίνηση ή κάντε διπλό κλικ για να ακολουθεί ξανά την επιλογή.
+Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	Προσθέστε ένα δεύτερο πρόσωπο στην επιλογή ή αφαιρέστε ένα πρόσωπο από το φόντο. Ελέγξτε την απόχρωση και αναιρέστε επιμέρους βήματα πριν από την εφαρμογή.
+Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	Επιλέξτε ανάμεσα σε 23 γλώσσες, όπως ελληνικά, ολλανδικά, σουηδικά, νορβηγικά (Bokmål), φινλανδικά και αγγλικά Ηνωμένου Βασιλείου.

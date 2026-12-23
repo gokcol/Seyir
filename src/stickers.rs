@@ -129,7 +129,11 @@ pub(super) fn picker(
     error: &mut Option<String>,
 ) -> Option<RgbaImage> {
     let mut selected = None;
-    let button = ui.add(ActionButton::new(Glyph::Star(true), "My Stickers").dropdown());
+    let button = if ui.layout().main_dir().is_vertical() {
+        ui.add(ActionButton::row(Glyph::Star(true), tr("My Stickers")))
+    } else {
+        ui.add(ActionButton::new(Glyph::Star(true), "My Stickers").dropdown())
+    };
     egui::Popup::menu(&button)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {

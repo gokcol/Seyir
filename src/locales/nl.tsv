@@ -1,0 +1,713 @@
+&File	&Bestand
+&Edit	&Bewerken
+&View	Beel&d
+&Slideshow	&Diavoorstelling
+&Help	&Help
+File	Bestand
+Open	Openen
+Image…	Afbeelding…
+Folder…	Map…
+ZIP…	ZIP…
+Collage Project…	Collageproject…
+Open Image…	Afbeelding openen…
+Open Folder…	Map openen…
+Open image	Afbeelding openen
+Open image folder	Afbeeldingsmap openen
+Allow folder access	Maptoegang toestaan
+Privacy & Support	Privacy en ondersteuning
+or drop it here	of sleep deze hierheen
+Opening image…	Afbeelding openen…
+Recent Images	Recente afbeeldingen
+No recent images available	Geen recente afbeeldingen
+Find in This Folder…	Zoeken in deze map…
+Search filenames…	Bestandsnamen zoeken…
+Search folders…	Mappen zoeken…
+No matching folders	Geen mappen gevonden
+No matching images	Geen afbeeldingen gevonden
+Save Image	Afbeelding opslaan
+Save As…	Opslaan als…
+Save	Opslaan
+Save Image As	Afbeelding opslaan als
+Choose File…	Bestand kiezen…
+Rename…	Naam wijzigen…
+Rename	Naam wijzigen
+Rename image	Afbeeldingsnaam wijzigen
+Copy File to Folder…	Bestand naar map kopiëren…
+Move to…	Verplaatsen naar…
+Duplicate	Dupliceren
+Move to Trash	Naar prullenbak
+Undo Move to Trash	Verplaatsing naar prullenbak ongedaan maken
+Print…	Afdrukken…
+Quit Seyir	Seyir afsluiten
+Undo	Ongedaan maken
+Redo	Opnieuw
+Revert to Original	Origineel herstellen
+Edit image	Afbeelding bewerken
+Copy	Kopiëren
+Copy Image	Afbeelding kopiëren
+Copy Resized…	Kopiëren op ander formaat…
+Crop…	Bijsnijden…
+Crop Image	Afbeelding bijsnijden
+Apply Crop	Bijsnijden toepassen
+Aspect ratio	Beeldverhouding
+Free	Vrij
+Square	Vierkant
+Trim empty corners	Lege hoeken wegsnijden
+Grid	Raster
+Straighten	Rechtzetten
+Resize Image…	Afbeeldingsgrootte wijzigen…
+Resize Image	Afbeeldingsgrootte wijzigen
+Apply Resize	Grootte toepassen
+Scale	Schaal
+Width	Breedte
+Height	Hoogte
+On disk	Op schijf
+Original	Origineel
+Custom	Aangepast
+Light && Color…	Licht && kleur…
+Light & Color	Licht en kleur
+Auto Enhance	Automatisch verbeteren
+Auto Greyscale	Automatische grijstinten
+Copy adjustments	Aanpassingen kopiëren
+Paste adjustments	Aanpassingen plakken
+Natural	Natuurlijk
+Vivid	Levendig
+Warm	Warm
+Cool	Koel
+Mono	Mono
+Light	Licht
+Lighting	Belichting
+Color	Kleur
+Detail	Detail
+Brightness	Helderheid
+Contrast	Contrast
+Shadows	Schaduwen
+Highlights	Hooglichten
+Warmth	Warmte
+Tint	Tint
+Saturation	Verzadiging
+Vibrance	Levendigheid
+Sharpness	Scherpte
+Compare	Vergelijken
+Apply	Toepassen
+Reset	Herstellen
+Rotation	Rotatie
+Reset rotation	Rotatie herstellen
+Rotate Left 90°	90° linksom draaien
+Rotate Right 90°	90° rechtsom draaien
+90° left	90° linksom
+90° right	90° rechtsom
+Flip Horizontal	Horizontaal spiegelen
+Flip Vertical	Verticaal spiegelen
+Edit in Bediz	Bewerken in Bediz
+Copy and Open Bediz	Kopiëren en Bediz openen
+End Compare	Vergelijking stoppen
+Compare Side by Side	Naast elkaar vergelijken
+Pause Animation	Animatie pauzeren
+Play Animation	Animatie afspelen
+Lock Zoom While Browsing	Zoom vergrendelen bij bladeren
+Unlock Zoom While Browsing	Zoom ontgrendelen bij bladeren
+Fit Image	Afbeelding passend maken
+Fit image · 0	Passend maken · 0
+Actual Pixels	Werkelijke pixels
+Actual pixels · 1	Werkelijke pixels · 1
+Zoom In	Inzoomen
+Zoom Out	Uitzoomen
+Show Filmstrip	Filmstrip tonen
+Hide Filmstrip	Filmstrip verbergen
+Show Folder Browser	Mappenbrowser tonen
+Hide Folder Browser	Mappenbrowser verbergen
+Show Image Properties	Afbeeldingseigenschappen tonen
+Hide Image Properties	Afbeeldingseigenschappen verbergen
+Image Properties	Afbeeldingseigenschappen
+Image	Afbeelding
+Info	Info
+Full Screen	Volledig scherm
+Exit Full Screen	Volledig scherm verlaten
+Full screen · F11	Volledig scherm · F11
+Exit full screen · F11	Volledig scherm verlaten · F11
+Start Slideshow	Diavoorstelling starten
+Pause Slideshow	Diavoorstelling pauzeren
+Resume Slideshow	Diavoorstelling hervatten
+End Slideshow	Diavoorstelling beëindigen
+Playback Settings…	Afspeelinstellingen…
+Show Menu Bar	Menubalk tonen
+Hide Menu Bar	Menubalk verbergen
+Keyboard Shortcuts…	Sneltoetsen…
+Keyboard Shortcuts	Sneltoetsen
+More Tools	Meer hulpmiddelen
+Settings…	Instellingen…
+Settings	Instellingen
+Interface	Interface
+Playback	Afspelen
+Updates	Updates
+Language	Taal
+Appearance	Uiterlijk
+System	Systeem
+Dark	Donker
+Layout	Indeling
+Studio Desk	Studio
+Filmstrip	Filmstrip
+Contact Sheet	Contactvel
+Focus Mode	Focusmodus
+Tool Rail	Gereedschapsbalk
+Floating Controls	Zwevende bediening
+Thumbnail size	Miniatuurgrootte
+Small	Klein
+Medium	Middelgroot
+Large	Groot
+Panels	Panelen
+Folder browser	Mapverkenner
+Folder navigation	Mapnavigatie
+Loop folder browsing	Doorlopend bladeren
+Slideshow	Diavoorstelling
+Transition	Overgang
+Interval	Interval
+Loop	Herhalen
+Shuffle	Willekeurig
+Instant	Direct
+Fade	Vervagen
+Slide	Schuiven
+Wipe	Vegen
+Push	Duwen
+Done	Klaar
+Close	Sluiten
+Cancel	Annuleren
+Discard	Verwerpen
+Unsaved changes	Niet-opgeslagen wijzigingen
+Save your edits before leaving this image?	Wijzigingen opslaan voordat je deze afbeelding verlaat?
+Save a copy of your edits before moving the original to Trash?	Een bewerkte kopie opslaan voordat het origineel naar de prullenbak gaat?
+Saving…	Opslaan…
+Check for Updates	Zoeken naar updates
+Checking for updates…	Zoeken naar updates…
+Seyir is up to date.	Seyir is up-to-date.
+Open Store Updates	Store-updates openen
+Release notes	Versieopmerkingen
+Rate Seyir in Microsoft Store	Seyir beoordelen in Microsoft Store
+Dismiss	Sluiten
+Browse	Bladeren
+Favourites	Favorieten
+Favourite folders	Favoriete mappen
+Remove folder from Favourites	Map uit favorieten verwijderen
+Add folder to Favourites	Map aan favorieten toevoegen
+Open favourite folders	Favoriete mappen openen
+Browse for folder…	Map kiezen…
+Folder	Map
+Name	Naam
+Newest	Nieuwste
+Newest first	Nieuwste eerst
+Date taken	Opnamedatum
+Refresh folder	Map vernieuwen
+Folder sort order	Sorteervolgorde map
+First image	Eerste afbeelding
+Last image	Laatste afbeelding
+Next image	Volgende afbeelding
+Previous image	Vorige afbeelding
+Previous image · Left arrow	Vorige afbeelding · Pijl-links
+Next image · Right arrow	Volgende afbeelding · Pijl-rechts
+Toggle filmstrip	Filmstrip tonen/verbergen
+Previous / next	Vorige / volgende
+Image menu	Afbeeldingsmenu
+View	Weergave
+Edit and save	Bewerken en opslaan
+Find in this folder	Zoeken in deze map
+Fit / actual pixels	Passend / ware grootte
+Zoom in / out	In- / uitzoomen
+Magnify under pointer	Vergroten onder aanwijzer
+Exit comparison	Vergelijking sluiten
+Play / pause animation	Animatie afspelen / pauzeren
+Save as	Opslaan als
+Print	Afdrukken
+of	van
+image	afbeelding
+images	afbeeldingen
+folder	map
+folders	mappen
+Find in This Folder	Zoeken in deze map
+Max width	Max. breedte
+Max height	Max. hoogte
+No favourite folders yet.	Nog geen favoriete mappen.
+Open a folder to browse its images.	Open een map om de afbeeldingen te bekijken.
+There are no images or folders to show.	Geen afbeeldingen of mappen om te tonen.
+Open an image to see its details.	Open een afbeelding om de details te bekijken.
+Apply the displayed edits to the original image?	De getoonde wijzigingen toepassen op het origineel?
+Seyir will re-encode the original file. Some format-specific metadata may be lost.	Seyir codeert het origineel opnieuw. Sommige formaatspecifieke metadata kunnen verloren gaan.
+Save metadata	Metadata opslaan
+Save replaces the original and may remove format-specific metadata.	Opslaan vervangt het origineel en kan formaatspecifieke metadata verwijderen.
+Pinned	Vastgezet
+Parent folder	Bovenliggende map
+Star a folder to save it here.	Markeer een map met een ster om deze hier op te slaan.
+Remove from Favourites	Uit favorieten verwijderen
+Save image as	Afbeelding opslaan als
+Image info	Afbeeldingsinfo
+Reveal	Tonen
+Copy path	Pad kopiëren
+Format	Indeling
+File size	Bestandsgrootte
+Dimensions	Afmetingen
+Modified	Gewijzigd
+Metadata	Metadata
+Title	Titel
+Description	Beschrijving
+Author	Auteur
+Copyright	Auteursrecht
+Keywords (comma separated)	Trefwoorden (met komma’s gescheiden)
+Reading image info…	Afbeeldingsinfo lezen…
+Saving metadata…	Metadata opslaan…
+Settings · Ctrl+,	Instellingen · Ctrl+,
+Settings · ⌘,	Instellingen · ⌘,
+Choose destination folder	Doelmap kiezen
+Open original	Origineel openen
+Open rendered PNG copy	Gerenderde PNG-kopie openen
+Zoom	Zoomen
+Side panels beside the canvas	Zijpanelen naast het canvas
+Neighboring images beneath the canvas	Aangrenzende afbeeldingen onder het canvas
+Thumbnail grid with a large preview	Miniatuurraster met groot voorbeeld
+Large canvas with floating controls	Groot canvas met zwevende bediening
+Vertical controls and a right-side folder	Verticale bediening en een map rechts
+Floating toolbar with a More Tools menu	Zwevende werkbalk met het menu Meer hulpmiddelen
+Save metadata first, then review the image edits. Discard drops both.	Sla eerst de metadata op en controleer de wijzigingen. Verwerpen verwijdert beide.
+Save the changes to this image’s metadata?	Wijzigingen in de metadata van deze afbeelding opslaan?
+Pause	Pauzeren
+Play	Afspelen
+Replay	Opnieuw afspelen
+End Show	Voorstelling stoppen
+Applying adjustments…	Aanpassingen toepassen…
+Hold to see the image before these adjustments	Ingedrukt houden voor de afbeelding vóór deze aanpassingen
+Copy or paste adjustments	Aanpassingen kopiëren of plakken
+Drag to select an area.	Sleep om een gebied te selecteren.
+A Seyir update is available in Microsoft Store.	Er is een update voor Seyir in Microsoft Store.
+In-app update detection requires a Microsoft Store installation of Seyir.	Om updates in de app te zoeken, moet Seyir via Microsoft Store zijn geïnstalleerd.
+Update source	Updatebron
+Reveal in Finder	Tonen in Finder
+Reveal in Explorer	Tonen in Verkenner
+Reset metadata	Metadata herstellen
+Estimating…	Schatten…
+Estimate unavailable	Geen schatting beschikbaar
+Unavailable	Niet beschikbaar
+Replace Original	Origineel vervangen
+Pause / resume	Pauzeren / hervatten
+Space	Spatiebalk
+Hold M	M ingedrukt houden
+View release	Versie bekijken
+Update available	Update beschikbaar
+Pixel type	Pixeltype
+ICC profile	ICC-profiel
+Camera make	Cameramerk
+Camera model	Cameramodel
+Lens model	Objectiefmodel
+Software	Software
+Fit within both limits and preserve the aspect ratio	Binnen beide grenzen passen met behoud van verhoudingen
+End Slideshow · Esc	Diavoorstelling beëindigen · Esc
+Exit Full Screen · Esc	Volledig scherm verlaten · Esc
+EXIF modified	EXIF gewijzigd
+EXIF artist	EXIF-maker
+EXIF copyright	EXIF-auteursrecht
+Image edit applied.	Bewerking toegepast.
+Image edit undone.	Bewerking ongedaan gemaakt.
+Image edit redone.	Bewerking opnieuw uitgevoerd.
+Image copied to clipboard.	Afbeelding naar klembord gekopieerd.
+Image sent to printer.	Afbeelding naar printer verzonden.
+Sent to Bediz.	Verzonden naar Bediz.
+Paste the copied image into Bediz.	Plak de gekopieerde afbeelding in Bediz.
+Saved	Opgeslagen
+Copied to	Gekopieerd naar
+Moved to	Verplaatst naar
+Moved to Trash	Verplaatst naar prullenbak
+About Seyir	Over Seyir
+Hide Seyir	Seyir verbergen
+Close Window	Venster sluiten
+Newest capture first. Photos without an EXIF date appear last.	Nieuwste opname eerst. Foto’s zonder EXIF-datum komen achteraan.
+What’s new	Nieuw in deze versie
+Choose from 23 languages	Kies uit 23 talen
+Press T to show or hide thumbnails.	Druk op T om miniaturen te tonen of te verbergen.
+Double-tap to zoom in or fit the photo.	Dubbeltik om in te zoomen of de foto passend te maken.
+Large folders are sorted in the background.	Grote mappen worden op de achtergrond gesorteerd.
+Picks	Keuzes
+Pick	Kiezen
+Unpick	Keuze opheffen
+Picked	Gekozen
+Show Picks Only	Alleen keuzes tonen
+Copy Picks to…	Keuzes kopiëren naar…
+Show All	Alles tonen
+Selection	Selectie
+Filter	Filter
+All	Alles
+Landscape	Liggend
+Portrait	Staand
+History	Geschiedenis
+Clear Recent Images	Recente afbeeldingen wissen
+Private browsing	Privé bladeren
+End private browsing	Privé bladeren stoppen
+Swap sides	Kanten wisselen
+Keep winner	Winnaar houden
+Hold to compare	Vasthouden om te vergelijken
+Press P to pick photos as you browse.	Druk tijdens het bladeren op P om foto’s te kiezen.
+Press C to compare. Hold B for the pinned photo.	Druk op C om te vergelijken. Houd B ingedrukt voor de vastgezette foto.
+Double-click for actual pixels.	Dubbelklik voor ware grootte.
+Batch export…	Groep exporteren…
+Sharing	Delen
+Email	E-mail
+Social media	Sociale media
+Target size	Doelgrootte
+Auto size	Automatische grootte
+Remove personal metadata	Persoonlijke metadata verwijderen
+Uses saved originals. Existing files are skipped.	Gebruikt opgeslagen originelen. Bestaande bestanden worden overgeslagen.
+Export several photos at once.	Exporteer meerdere foto’s tegelijk.
+Play animated PNGs and open EXR and QOI images.	Speel bewegende PNG’s af en open EXR- en QOI-afbeeldingen.
+Quick Grid	Snelraster
+Smart Review	Slim beoordelen
+End Review	Beoordeling stoppen
+Show Rejected	Afgewezen tonen
+Info Overlay	Info over afbeelding
+Hide Info Overlay	Info verbergen
+Always on Top	Altijd bovenaan
+Normal Window Level	Normaal vensterniveau
+Copy File Path	Bestandspad kopiëren
+Set as Desktop Wallpaper…	Als bureaubladachtergrond instellen…
+Desktop wallpaper updated	Achtergrond bijgewerkt
+Review complete	Beoordeling voltooid
+Rejected	Afgewezen
+Reject	Afwijzen
+Undo Review	Beoordeling ongedaan maken
+Before & After	Voor en na
+Retry	Opnieuw proberen
+Saved Edit	Opgeslagen bewerking
+Save Edited Version	Bewerkte versie opslaan
+Restore Edited Version	Bewerkte versie herstellen
+Delete Saved Version	Opgeslagen versie verwijderen
+No saved edit	Geen opgeslagen bewerking
+Edited version saved	Bewerkte versie opgeslagen
+Saved edit deleted	Opgeslagen bewerking verwijderd
+This permanently deletes the saved edit. The original file and the image on screen stay unchanged.	De opgeslagen bewerking wordt voorgoed verwijderd. Het origineel en de afbeelding op het scherm blijven ongewijzigd.
+The saved edit changed. Try again.	De opgeslagen bewerking is gewijzigd. Probeer opnieuw.
+Could not delete saved edit	Opgeslagen bewerking verwijderen mislukt
+My presets	Mijn voorinstellingen
+Preset name	Naam voorinstelling
+Save preset	Voorinstelling opslaan
+Remove	Verwijderen
+Noise reduction	Ruisonderdrukking
+Restore faded photo	Verbleekte foto herstellen
+Folder tools	Mapgereedschap
+Find duplicates	Duplicaten zoeken
+Include subfolders	Inclusief submappen
+Exact duplicates	Exacte duplicaten
+No exact duplicates	Geen exacte duplicaten
+Skipped	Overgeslagen
+Advanced search	Geavanceerd zoeken
+Year taken	Opnamejaar
+Minimum	Minimum
+Move to top	Naar boven verplaatsen
+Split comparison	Gesplitst vergelijken
+Edited	Bewerkt
+Hold to preview	Vasthouden voor voorbeeld
+No preview	Geen voorbeeld
+Image viewer by Orhan Gökçöl	Afbeeldingsviewer van Orhan Gökçöl
+Preview	Voorbeeld
+Copy version	Versie kopiëren
+Exposure	Belichting
+Whites	Witte tinten
+Blacks	Zwarte tinten
+Clarity	Helderheid van details
+Vignette	Vignettering
+Dehaze	Nevel verwijderen
+Strength	Sterkte
+RGB histogram	RGB-histogram
+Landscape preset	Landschapsprofiel
+Portrait preset	Portretprofiel
+Golden Hour	Gouden uur
+Vintage	Vintage
+Dramatic	Dramatisch
+Previous presets	Vorige voorinstellingen
+Next presets	Volgende voorinstellingen
+Open ZIP…	ZIP openen…
+Read-only archive · Use Save As to export a copy.	Alleen-lezenarchief · Gebruik Opslaan als voor een kopie.
+Open one archive at a time.	Open één archief tegelijk.
+No supported images in this archive.	Geen ondersteunde afbeeldingen in dit archief.
+Password-protected ZIP files are not supported.	ZIP-bestanden met wachtwoord worden niet ondersteund.
+Create Collage…	Collage maken…
+Collage	Collage
+Choose 2–64 photos	Kies 2–64 foto’s
+Choose 2–400 photos	Kies 2–400 foto’s
+Only the first 64 photos were added.	Alleen de eerste 64 foto’s zijn toegevoegd.
+Only the first 400 photos were added.	Alleen de eerste 400 foto’s zijn toegevoegd.
+Add photos…	Foto’s toevoegen…
+Remove from collage	Uit collage verwijderen
+Theme	Thema
+Background	Achtergrond
+Spacing	Tussenruimte
+Reframe	Kader aanpassen
+Drag to reposition.	Sleep om te verplaatsen.
+Drag to swap. Double-click to reframe.	Sleep om te wisselen. Dubbelklik om het kader aan te passen.
+Spotlight	Schijnwerper
+Postcard	Ansichtkaart
+Scrapbook	Plakboek
+Clean White	Helder wit
+Midnight	Middernacht
+Warm Paper	Warm papier
+Summer	Zomer
+More filters…	Meer filters…
+Y2K Flash	Y2K-flits
+Dream Glow	Droomgloed
+Cinematic	Filmisch
+Matte	Mat
+Faded	Verbleekt
+Bold B&W	Krachtig zwart-wit
+Choose a new filename.	Kies een nieuwe bestandsnaam.
+Choose a different title.	Kies een andere titel.
+Choose a PNG or JPEG filename.	Kies een PNG- of JPEG-bestandsnaam.
+Could not save image	Afbeelding opslaan mislukt
+Keep editing	Verder bewerken
+Apply your changes before closing?	Wijzigingen toepassen vóór het sluiten?
+Save this collage before closing?	Collage opslaan vóór het sluiten?
+Mosaic	Mozaïek
+Centerpiece	Middelpunt
+Pinwheel	Windmolentje
+Panorama	Panorama
+Columns	Kolommen
+Circles	Cirkels
+Arches	Bogen
+Sage	Salie
+Rose	Roos
+Lavender	Lavendel
+Ocean	Oceaan
+Margin	Marge
+Corners	Hoeken
+Shuffle photos	Foto’s schudden
+All templates	Alle sjablonen
+Previous templates	Vorige sjablonen
+Next templates	Volgende sjablonen
+Choose a template	Kies een sjabloon
+Output size	Uitvoergrootte
+Back to collage	Terug naar collage
+Create collages with 2–64 photos	Maak collages met 2–64 foto’s
+21 layouts and 9 themes	21 indelingen en 9 thema’s
+7 new photo filters	7 nieuwe fotofilters
+Crop to 4:5 or 9:16	Bijsnijden tot 4:5 of 9:16
+Open Picks	Keuzes openen
+No Picks yet	Nog geen keuzes
+From Clipboard	Van klembord
+Clipboard image	Afbeelding op klembord
+No image on the clipboard	Geen afbeelding op het klembord
+Select	Selecteren
+Select all	Alles selecteren
+Clear selection	Selectie wissen
+Select multiple photos	Meerdere foto’s selecteren
+Batch filters	Groepsfilters
+Photo order	Fotovolgorde
+Move earlier	Naar voren
+Move later	Naar achteren
+Replace photo…	Foto vervangen…
+Drag thumbnails to reorder. Use ← and → to change templates.	Sleep miniaturen om de volgorde te wijzigen. Wissel van sjabloon met ← en →.
+Save Collage Project…	Collageproject opslaan…
+Open Collage Project…	Collageproject openen…
+Includes full-resolution photos and their metadata.	Bevat foto’s in volledige resolutie en de bijbehorende metadata.
+This collage project is damaged or unsupported.	Dit collageproject is beschadigd of wordt niet ondersteund.
+The project changed on disk. Save a copy with a new name.	Het project is op schijf gewijzigd. Sla een kopie op onder een nieuwe naam.
+Choose a .seyir filename.	Kies een bestandsnaam met .seyir.
+Show in Grid	In raster tonen
+Remove from Picks	Uit keuzes verwijderen
+Press P while viewing a photo to add it here.	Druk tijdens het bekijken op P om een foto hier toe te voegen.
+Folder Library	Mappenbibliotheek
+Folder Covers	Mapomslagen
+Split View	Gesplitste weergave
+Sort by name	Sorteren op naam
+Pin to top	Bovenaan vastzetten
+Unpin	Losmaken
+Open folder	Map openen
+Removed from Favourites	Uit favorieten verwijderd
+Folder unavailable	Map niet beschikbaar
+See all	Alles bekijken
+Previous photos	Vorige foto’s
+Next photos	Volgende foto’s
+Photo Wall	Fotowand
+Heart	Hart
+Circle	Cirkel
+Diamond	Ruit
+Hexagon	Zeshoek
+Scattered Prints	Losse foto’s
+Photo Strips	Fotostrips
+Daisy	Madeliefje
+Milky Way	Melkweg
+Space theme	Ruimtethema
+Design your own	Zelf ontwerpen
+Edit layout	Indeling bewerken
+Frames	Kaders
+Rows	Rijen
+Merge	Samenvoegen
+Split	Splitsen
+Drag across cells to merge. Select a frame to split.	Sleep over cellen om ze samen te voegen. Selecteer een kader om het te splitsen.
+Save template	Sjabloon opslaan
+My templates	Mijn sjablonen
+Match frames to photos before export.	Stem het aantal kaders af op het aantal foto’s vóór het exporteren.
+Puzzle	Puzzel
+Clothesline	Waslijn
+Frame text	Kadertekst
+Caption or slogan	Bijschrift of slogan
+Font	Lettertype
+Bold	Vet
+Italic	Cursief
+Underline	Onderstrepen
+Text color	Tekstkleur
+Effect color	Effectkleur
+Plain	Eenvoudig
+Shadow	Schaduw
+Outline	Omtrek
+Banner	Banner
+Arch	Boog
+Wave	Golf
+Blow	Opblazen
+Explode	Explosie
+Text size	Tekstgrootte
+Text position	Tekstpositie
+Remove text	Tekst verwijderen
+Apply to selection	Toepassen op selectie
+Drag text to move. Drag a corner to resize or the round handle to rotate.	Sleep de tekst om deze te verplaatsen, een hoek voor de grootte of de ronde greep om te draaien.
+Fridge Magnets	Koelkastmagneten
+Save theme	Thema opslaan
+Copy style	Stijl kopiëren
+Paste style	Stijl plakken
+Recover collage	Collage herstellen
+Cannot recover collage	Collage herstellen mislukt
+Stories	Verhalen
+Wallpaper	Achtergrond
+Quick Peek	Snelle blik
+Back	Terug
+Forward	Vooruit
+Image-tinted background	Achtergrond in afbeeldingskleur
+Smooth motion	Soepele beweging
+Quick export…	Snel exporteren…
+Edit Area	Gebied bewerken
+Blur && Pixelate…	Vervagen en pixeleren…
+Blur	Vervagen
+Pixelate	Pixeleren
+Shadows && Highlights…	Schaduwen en hooglichten…
+Shadows & Highlights	Schaduwen en hooglichten
+Paste Image	Afbeelding plakken
+Opacity	Dekking
+Drag to move. Drag a corner to resize.	Sleep om te verplaatsen. Sleep een hoek om de grootte te wijzigen.
+Draw horizon	Horizon tekenen
+Film grain	Filmkorrel
+Find similar photos	Vergelijkbare foto’s zoeken
+Similar photos	Vergelijkbare foto’s
+Group by date	Groeperen op datum
+Off	Uit
+Day	Dag
+Month	Maand
+Year	Jaar
+Photo Stacks	Fotostapels
+Collections	Verzamelingen
+Add to collection	Aan verzameling toevoegen
+Remove from collection	Uit verzameling verwijderen
+Delete collection	Verzameling verwijderen
+Resume Review	Beoordeling hervatten
+File → Open → Recent Images	Bestand → Openen → Recente afbeeldingen
+File → Collage → Create Collage…	Bestand → Collage → Collage maken…
+Right-click → Collage	Rechtsklik → Collage
+Folder tools in the sort menu	Mapgereedschap in het sorteermenu
+Edit Area…	Gebied bewerken…
+Adjust	Aanpassen
+Insert	Invoegen
+Areas	Gebieden
+Add Area	Gebied toevoegen
+Duplicate Area	Gebied dupliceren
+Previous Area	Vorig gebied
+Next Area	Volgend gebied
+Hide Area	Gebied verbergen
+Show Area	Gebied tonen
+Move up	Omhoog
+Move down	Omlaag
+Add Text	Tekst toevoegen
+Replace Color	Kleur vervangen
+Black & White	Zwart-wit
+Sharpen	Verscherpen
+Solid Fill	Effen vulling
+Pick Color	Kleur kiezen
+Tolerance	Tolerantie
+Click a color in the photo.	Klik op een kleur in de foto.
+Crop Pasted Image	Geplakte afbeelding bijsnijden
+Paste SVG code here	Plak hier SVG-code
+Cannot preview this SVG.	Geen voorbeeld van deze SVG mogelijk.
+Emoji	Emoji
+Choose Emoji	Emoji kiezen
+Search emoji…	Emoji zoeken…
+No matches	Geen overeenkomsten
+Smileys & Emotion	Smileys en emoties
+People & Body	Mensen en lichaam
+Animals & Nature	Dieren en natuur
+Food & Drink	Eten en drinken
+Travel & Places	Reizen en plaatsen
+Activities	Activiteiten
+Objects	Voorwerpen
+Symbols	Symbolen
+Flags	Vlaggen
+Default	Standaard
+Mixed skin tones	Gemengde huidtinten
+Light skin tone	Lichte huidtint
+Medium-light skin tone	Lichtgetinte huid
+Medium skin tone	Gemiddelde huidtint
+Medium-dark skin tone	Donkergetinte huid
+Dark skin tone	Donkere huidtint
+Watermark	Watermerk
+Paste Logo	Logo plakken
+Tile	Tegelen
+Healing Brush	Retoucheerpenseel
+Brush size	Penseelgrootte
+Undo stroke	Streek ongedaan maken
+Select Area	Gebied selecteren
+Rectangle	Rechthoek
+Ellipse	Ellips
+Polygon	Veelhoek
+Undo point	Punt ongedaan maken
+Click to add points. Double-click to finish.	Klik voor punten. Dubbelklik om af te ronden.
+Item only	Alleen object
+Draw	Tekenen
+Trace around an area and release to close the shape.	Trek een lijn rond een gebied en laat los om de vorm te sluiten.
+Category	Categorie
+Skin tone	Huidtint
+Right-click a photo or press and hold it. Choose Edit image → Edit Area. Under Select Area, use an ellipse to brighten a face or trace a roof with a polygon. Changes stay inside the shape.	Klik met rechts of houd de foto ingedrukt. Kies Afbeelding bewerken → Gebied bewerken. Selecteer een ellips om een gezicht op te lichten of volg een dak met een veelhoek. Alleen het gebied binnen de vorm verandert.
+Blur a face, then choose Add Area to pixelate a license plate. Select either thumbnail to refine the effect before you apply both edits. One Undo reverses both.	Vervaag een gezicht en voeg een gebied toe om een kenteken te pixeleren. Kies een miniatuur om het effect te verfijnen. Pas beide toe en maak ze samen ongedaan.
+To recolor a shirt, pick a color from the fabric and choose a replacement. Raise the tolerance to include darker folds while keeping the shading.	Kies een kleur uit een shirt en een vervangende kleur. Verhoog de tolerantie voor donkere plooien met behoud van schaduwen.
+Brush over a dust spot in the sky. Seyir blends in texture from nearby pixels. For a larger mark, try a few short strokes and undo just the last one if needed.	Strijk over een stofje in de lucht. Seyir gebruikt de textuur eromheen. Probeer voor grotere vlekken korte streken en maak zo nodig de laatste ongedaan.
+Add a caption, a logo or an SVG graphic. Drag the round handle to rotate it with the frame. Turn on Item only to tilt the insert while keeping the frame in place.	Voeg een bijschrift, logo of SVG toe. Draai met de ronde greep ook het kader mee. Kies Alleen object om het kader te laten staan.
+Browse 3,944 emoji offline. Choose a category to narrow the results. For people and gestures, use the hand icons to filter by skin tone without leaving the picker.	Blader offline door 3.944 emoji. Kies een categorie en filter mensen en gebaren op huidtint met de handpictogrammen.
+Paste a copied screenshot in the viewer to open it as a new image. In Edit Area, the same shortcut fits it into the selection. You can crop the screenshot separately.	Plak een schermafbeelding om deze als nieuwe afbeelding te openen. In Gebied bewerken past dezelfde sneltoets de opname in de selectie. Je kunt deze apart bijsnijden.
+Choose File → Saved Edit to keep a local copy of your changes. When you reopen the photo, use the same menu to restore or delete that copy. The original file stays intact.	Kies Bestand → Opgeslagen bewerking om wijzigingen lokaal te bewaren. Open de foto opnieuw om de kopie in dit menu te herstellen of te verwijderen. Het origineel blijft intact.
+Choose Draw under Select Area to trace a freehand selection. To draw on the photo, choose Draw under Insert. You can move, resize and rotate the finished drawing.	Kies Tekenen onder Gebied selecteren voor een vrije selectie. Kies Tekenen onder Invoegen om op de foto te tekenen. Verplaats, draai of schaal daarna je tekening.
+Best shot	Beste opname
+Focus check	Scherptecontrole
+Hide focus check	Scherptecontrole verbergen
+Recently viewed	Onlangs bekeken
+Re-edit Areas…	Gebieden opnieuw bewerken…
+Insert from file…	Invoegen uit bestand…
+My Stickers	Mijn stickers
+Save sticker	Sticker opslaan
+Feather	Rand verzachten
+Clean preview	Schoon voorbeeld
+Export presets	Exportprofielen
+Images	Afbeeldingen
+Contact sheet	Contactvel
+File names	Bestandsnamen
+Find a command…	Opdracht zoeken…
+No results	Geen resultaten
+Frame style	Kaderstijl
+Border	Rand
+Duplicate design…	Ontwerp dupliceren…
+Choose photos	Foto’s kiezen
+Size	Grootte
+In Quick Grid, move across a stack to preview a burst. Expand it and star the shot you want on the cover. Press H while viewing a photo to highlight crisp edges.	Beweeg in het snelraster over een stapel voor een voorbeeld van de reeks. Vouw deze uit en geef de omslagfoto een ster. Druk tijdens het bekijken op H om scherpe randen te markeren.
+Spotted a typo after Apply? Reopen the last group on the same photo before making another edit. Hold Clean preview to see the result without handles.	Typefout ontdekt na het toepassen? Open de laatste groep vóór een volgende bewerking op dezelfde foto. Houd Schoon voorbeeld ingedrukt om het resultaat zonder grepen te zien.
+Insert your logo from a file and save it in My Stickers. Reuse it as a watermark on a collage or a whole batch of photos.	Voeg je logo in uit een bestand en bewaar het bij Mijn stickers. Gebruik het opnieuw als watermerk op een collage of een hele groep foto’s.
+Select photos in Quick Grid, then choose Batch export and Contact sheet. Print a page of thumbnails with file names so others can tell you which shots they like.	Kies foto’s in het snelraster en kies Groep exporteren en Contactvel. Druk miniaturen met bestandsnamen af zodat anderen hun favoriete opnamen kunnen doorgeven.
+Type a tool name such as Blur or Resize to open it directly. Use the arrow keys to move through the results and Enter to choose.	Typ de naam van een hulpmiddel zoals Vervagen of Formaat wijzigen om het direct te openen. Gebruik de pijltoetsen en kies met Enter.
+New	Nieuw
+Add	Toevoegen
+Subtract	Aftrekken
+Intersect	Doorsnede
+Shape	Vorm
+Selection tint	Selectiekleur
+Empty selection	Lege selectie
+Drag on the photo to select an area.	Sleep op de foto om een gebied te selecteren.
+In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Kies in Gebied bewerken een hulpmiddel op de zwevende balk om de instellingen te openen. Sleep de stippen om de balk te verplaatsen. Dubbelklik erop om de selectie weer te volgen.
+Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	Voeg een tweede gezicht aan de selectie toe of trek een gezicht van de achtergrond af. Controleer de selectiekleur en maak losse stappen ongedaan voordat je alles toepast.
+Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	Kies uit 23 taalopties, waaronder Grieks, Nederlands, Zweeds, Noors (Bokmål), Fins en Brits Engels.

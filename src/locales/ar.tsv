@@ -319,7 +319,7 @@ Hide Seyir	إخفاء Seyir
 Close Window	إغلاق النافذة
 Newest capture first. Photos without an EXIF date appear last.	الأحدث أولا ثم الصور بلا تاريخ EXIF.
 What’s new	ما الجديد
-Choose from 17 languages	اختر من بين 17 لغة
+Choose from 23 languages	اختر من بين 23 لغة
 Press T to show or hide thumbnails.	اضغط على T لإظهار المصغرات أو إخفائها.
 Double-tap to zoom in or fit the photo.	انقر مرتين للتكبير أو عرض الصورة كاملة.
 Large folders are sorted in the background.	يتم فرز المجلدات الكبيرة في الخلفية.
@@ -708,3 +708,6 @@ Shape	الشكل
 Selection tint	تظليل التحديد
 Empty selection	التحديد فارغ
 Drag on the photo to select an area.	اسحب على الصورة لتحديد منطقة.
+In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	عند تعديل منطقة، اختر أداة من الشريط العائم لفتح إعداداتها. اسحب المقبض المنقّط لنقل الشريط، وانقر عليه مرتين ليتبع التحديد مجددًا.
+Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	أضف وجهًا ثانيًا إلى التحديد أو استبعد وجهًا من الخلفية. راجع التظليل وتراجع عن خطوات منفردة قبل تطبيق المجموعة.
+Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	اختر من بين 23 خيارًا للغة، منها اليونانية والهولندية والسويدية والنرويجية (بوكمول) والفنلندية والإنجليزية البريطانية.

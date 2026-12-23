@@ -583,7 +583,7 @@ impl Session {
                     for (tab, name, icon) in [
                         (
                             Tab::Light,
-                            if crate::i18n::current() == crate::i18n::Language::English {
+                            if crate::i18n::current().is_english() {
                                 "Light"
                             } else {
                                 "Lighting"
@@ -810,7 +810,7 @@ impl Session {
 pub(in crate::viewer) fn preset_label(name: &str) -> &str {
     // Paper orientation and photographic looks have different names in many languages.
     match name {
-        "Landscape" | "Portrait" if crate::i18n::current() != crate::i18n::Language::English => {
+        "Landscape" | "Portrait" if !crate::i18n::current().is_english() => {
             tr(if name == "Landscape" {
                 "Landscape preset"
             } else {

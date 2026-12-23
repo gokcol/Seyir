@@ -319,7 +319,7 @@ Hide Seyir	Ẩn Seyir
 Close Window	Đóng cửa sổ
 Newest capture first. Photos without an EXIF date appear last.	Ảnh mới nhất trước. Ảnh thiếu ngày EXIF ở cuối.
 What’s new	Điểm mới
-Choose from 17 languages	Chọn trong 17 ngôn ngữ
+Choose from 23 languages	Chọn trong 23 ngôn ngữ
 Press T to show or hide thumbnails.	Nhấn T để hiện hoặc ẩn ảnh thu nhỏ.
 Double-tap to zoom in or fit the photo.	Chạm hai lần để phóng to hoặc xem toàn ảnh.
 Large folders are sorted in the background.	Các thư mục lớn được sắp xếp trong nền.
@@ -708,3 +708,6 @@ Shape	Hình dạng
 Selection tint	Tô màu vùng chọn
 Empty selection	Vùng chọn trống
 Drag on the photo to select an area.	Kéo trên ảnh để chọn một vùng.
+In Edit Area, choose a tool on the floating bar to open its settings. Drag the dotted grip to move the bar. Double-click the grip to follow the selection again.	Khi sửa vùng, chọn công cụ trên thanh nổi để mở phần cài đặt. Kéo tay nắm có chấm để di chuyển thanh. Nhấp đúp vào đó để thanh đi theo vùng chọn trở lại.
+Add a second face to the selection or subtract a face from the background. Check the tint and undo individual steps before applying the group.	Thêm khuôn mặt thứ hai vào vùng chọn hoặc loại một khuôn mặt khỏi nền. Kiểm tra màu vùng chọn và hoàn tác từng bước trước khi áp dụng tất cả.
+Choose from 23 language options, including Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB).	Chọn trong 23 tùy chọn ngôn ngữ, gồm tiếng Hy Lạp, Hà Lan, Thụy Điển, Na Uy (Bokmål), Phần Lan và tiếng Anh (Anh).

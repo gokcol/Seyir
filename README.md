@@ -2,9 +2,14 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
-## What’s new in Seyir 3.4.0 (build 55)
+## What’s new in Seyir 3.4.1 (build 56)
 
+- **Edit Area** gives the photo the space previously used by the fixed top controls. Use the four quick effects or open **Adjust** for the full list. **Select Area** holds the shapes and feathering. **Insert** holds photos, text, emoji, stickers, SVG, watermarks and the drawing pen.
+- Drag the dotted grip to place the toolbar. Double-click the grip to follow the selection again. Close the small panel to see more of the photo. Select a thumbnail below to return to that area's settings. The bottom strip keeps Undo, Redo, Cancel and Apply together.
 - In **Edit Area**, combine shapes with **New**, **Add**, **Subtract** and **Intersect**. Use the floating toolbar to preview adjustments and the selection tint to see which pixels will change. Undo and redo individual edits before applying the whole group.
+- The interface, What’s New guide and offline emoji search now support Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB). Choose your preference in **Settings → Interface → Language**.
+
+## What’s new in Seyir 3.4.0 (build 54)
 
 - **Edit Area** keeps the photo steady as you switch adjustments. The preview stays visible until Apply finishes, and the viewer restores your zoom and position for edits that keep the image dimensions.
 
@@ -128,7 +133,7 @@ To build a standalone local Mac preview, run `sh scripts/preview-macos.sh`. The 
 - Animated GIF, PNG and WebP images play automatically. Press **Space** to pause or resume. During a slideshow, Space controls the show. Editing works on the displayed frame. Use **Save As…** to export it as a still image.
 - Hold **M** over a photo for a temporary 3× magnifier. Press **Z** or choose **View → Lock Zoom While Browsing** to keep your zoom level as you move between images. Each photo starts centered. Fit mode fits each new image to the window.
 - Press **T** or choose **View → Show Filmstrip** to show the folder’s images beneath the canvas without switching layouts. Press T again to hide them. Floating Controls also offers this command under **More Tools**. The strip starts hidden and remembers your choice. In the dedicated Filmstrip layout, T controls the existing folder strip. Full screen and slideshow hide it temporarily.
-- **Settings → Interface → Language** changes the main controls and menus immediately and remembers your choice. On first launch, Seyir uses a supported system language and falls back to English. Other languages include Arabic, Bulgarian, Simplified Chinese, French, German, Hebrew, Italian, Japanese, Korean, Polish, Brazilian Portuguese, Russian, Spanish, Thai, Turkish and Vietnamese. Some diagnostic messages and system dialogs may remain in English.
+- **Settings → Interface → Language** changes the main controls and menus immediately and remembers your choice. On first launch, Seyir uses a supported system language and falls back to English. The 23 options are English, English (GB), Arabic, Bulgarian, Simplified Chinese, Dutch, Finnish, French, German, Greek, Hebrew, Italian, Japanese, Korean, Norwegian Bokmål, Polish, Brazilian Portuguese, Russian, Spanish, Swedish, Thai, Turkish and Vietnamese. Some diagnostic messages and system dialogs may remain in English.
 - **Settings → Interface → Thumbnail size** sets Small, Medium, or Large previews in the folder browser, Filmstrip, and Contact Sheet.
 - Double-click to switch between **Fit** and **1:1** at the pointer. Hold the middle mouse button for a temporary close-up. Zoom from 10% to 1000% with the toolbar or scroll over the image. Drag to pan along any axis where the image extends beyond the viewing area. Each axis stays centered when it fits. Click **Rotate** to turn the image 90° clockwise. Right-click the image and choose **Edit image** for Crop, Resize Image, Light & Color, flips, and Edit in Bediz. Its **Rotation** section groups quarter turns with the fine-angle and reset controls.
 - **Edit image → Crop…** offers Free, Original, Square, 4:3, 16:9, 4:5 and 9:16 framing. Drag a corner to resize the crop or drag inside to reposition it. Use **Straighten** with the grid to level the image. Turn on **Trim empty corners** to keep the crop inside the rotated image. **Apply Crop** commits the rotation and crop together.
@@ -153,7 +158,7 @@ To build a standalone local Mac preview, run `sh scripts/preview-macos.sh`. The 
 
 Open **Settings** from **More Tools**, or with **⌘+,** on macOS or **Ctrl+,** on Windows. **Interface → Appearance** offers **System** (the default), **Light**, and **Dark**. System follows the operating system as it changes. The choice applies immediately and is remembered across launches. **Interface** also switches among six layouts and controls the folder and properties panels. **Floating Controls** provides an icon-only dock. Open **More Tools** with the **☰** button at the right end of the toolbar or floating dock. In **Tool Rail**, look just below the Seyir logo. Hover over the button for a short tip. Image Properties starts off by default. **Playback** sets folder and slideshow transitions independently, along with the slideshow interval and looping.
 
-After an update, the start screen shows **What’s new** once in your selected language. Opening a photo directly leaves the card for your next visit to the start screen. You can close it with × or revisit the highlights in **Settings → Updates**. Select **Choose from 17 languages** to go to the language picker.
+After an update, the start screen shows **What’s new** once in your selected language. Opening a photo directly leaves the card for your next visit to the start screen. You can close it with × or revisit the highlights in **Settings → Updates**. Select **Choose from 23 languages** to go to the language picker.
 
 **Settings → Updates** shows the installed version and checks for newer releases. macOS checks GitHub Releases. Windows uses Microsoft Store update detection, which requires a Store-installed MSIX package.
 
