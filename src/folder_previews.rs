@@ -15,7 +15,7 @@ struct Scanner<T> {
 }
 
 impl<T: Send + 'static> Scanner<T> {
-    fn new(ctx: &egui::Context, scan: fn(&Path) -> T) -> Self {
+    fn new(ctx: &egui::Context, scan: impl Fn(&Path) -> T + Send + 'static) -> Self {
         let (tx, replies) = mpsc::channel();
         let ctx = ctx.clone();
         let worker = work::Latest::start(move |path: PathBuf| {
@@ -132,6 +132,7 @@ pub(super) struct Preview {
     pub folder: Option<PathBuf>,
     scanner: Option<Scanner<Listing>>,
     listing: Option<Listing>,
+    show_hidden: bool,
     pending: Option<PathBuf>,
 }
 
@@ -149,10 +150,21 @@ impl Preview {
         }
     }
 
-    fn entries(&mut self, ctx: &egui::Context, folder: &Path) -> Option<&Listing> {
+    fn entries(
+        &mut self,
+        ctx: &egui::Context,
+        folder: &Path,
+        show_hidden: bool,
+    ) -> Option<&Listing> {
+        if self.show_hidden != show_hidden {
+            self.show_hidden = show_hidden;
+            self.scanner = None;
+            self.pending = None;
+            self.listing = None;
+        }
         let scanner = self.scanner.get_or_insert_with(|| {
-            Scanner::new(ctx, |path| {
-                work::scan_directory(path, work::Sort::Name, || false)
+            Scanner::new(ctx, move |path| {
+                work::scan_directory(path, work::Sort::Name, show_hidden, || false)
             })
         });
         for (path, listing) in scanner.replies.try_iter() {
@@ -221,7 +233,11 @@ impl Viewer {
             {
                 self.store.access.restore(&folder);
             }
-            match self.favourites.preview.entries(ui.ctx(), &folder) {
+            match self
+                .favourites
+                .preview
+                .entries(ui.ctx(), &folder, self.show_hidden_folders)
+            {
                 None => {
                     ui.spinner();
                     return;

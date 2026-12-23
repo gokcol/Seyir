@@ -8,6 +8,8 @@ pub(crate) use action_button::ActionButton;
 #[derive(Clone, Copy)]
 pub(crate) enum Glyph {
     Folder,
+    Drive,
+    Home,
     Picks,
     Star(bool),
     Image,
@@ -78,6 +80,29 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
         painter.line(points.iter().map(|&(x, y)| pos(x, y)).collect(), stroke);
     };
     match kind {
+        Glyph::Drive => {
+            line(&[(-8., 2.), (-5.5, -6.), (5.5, -6.), (8., 2.)]);
+            painter.rect_stroke(
+                Rect::from_min_max(pos(-8., 1.), pos(8., 7.)),
+                2,
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+            painter.circle_filled(pos(4.5, 4.), scale, ink);
+        }
+        Glyph::Home => {
+            line(&[(-9., 0.), (0., -8.), (9., 0.)]);
+            line(&[
+                (-6.5, -2.),
+                (-6.5, 7.),
+                (-2., 7.),
+                (-2., 2.),
+                (2., 2.),
+                (2., 7.),
+                (6.5, 7.),
+                (6.5, -2.),
+            ]);
+        }
         Glyph::NewSelection => {
             for x in [-1., 1.] {
                 for y in [-1., 1.] {

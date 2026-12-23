@@ -584,9 +584,9 @@ impl Viewer {
         if view == View::Filmstrip {
             scroll = scroll.max_height(244.);
         } else if inline && !split {
-            // Leave room for sorting and at least one file in the active folder.
+            // Keep the path, sorting and the first file visible below favourites.
             let stride = row_height + 3.;
-            let slots = ((ui.available_height() - 100.) / stride).floor().max(1.);
+            let slots = ((ui.available_height() - 132.) / stride).floor().max(1.);
             scroll = scroll.max_height(slots * stride - 3.);
         }
         if reset {

@@ -38,6 +38,9 @@ mod focus_check;
 mod folder_find;
 #[path = "folder_memory.rs"]
 mod folder_memory;
+#[path = "folder_nav.rs"]
+mod folder_nav;
+use folder_nav::Visit;
 #[path = "viewer_edit.rs"]
 mod image_edit;
 #[path = "light_color.rs"]
@@ -396,6 +399,7 @@ pub struct Viewer {
     decode: Latest<FolderRequest>,
     folders: Latest<browse::Scan>,
     browse: browse::Browse,
+    show_hidden_folders: bool,
     tools: view_tools::Tools,
     extras: navigation::Extras,
     local: local_edits::LocalEdits,
@@ -519,24 +523,29 @@ impl Viewer {
             // this works for sandboxed and aliased directories without opening a
             // recursive watch on the user's home folder. A new token forces a rescan.
             let mut previous = None;
-            Latest::start(move |(token, path, sort, scope, picks): browse::Scan| {
-                let stamp = path.metadata().ok().and_then(|m| m.modified().ok());
-                if stamp.is_some() && previous == Some((token, stamp)) {
-                    return;
-                }
-                previous = Some((token, stamp));
-                let cancelled = || generation.load(std::sync::atomic::Ordering::Relaxed) != token;
-                let result = scope.scan(&path, sort, &picks, cancelled);
-                if !cancelled() {
-                    #[cfg(mac_app_store)]
-                    if result.is_err() && scope.selection.is_none() && store_browser::denied(&path)
-                    {
-                        post(Reply::FolderDenied(token));
+            Latest::start(
+                move |(token, path, sort, scope, picks, show_hidden): browse::Scan| {
+                    let stamp = path.metadata().ok().and_then(|m| m.modified().ok());
+                    if stamp.is_some() && previous == Some((token, stamp)) {
                         return;
                     }
-                    post(Reply::Folder(token, result));
-                }
-            })
+                    previous = Some((token, stamp));
+                    let cancelled =
+                        || generation.load(std::sync::atomic::Ordering::Relaxed) != token;
+                    let result = scope.scan(&path, sort, &picks, show_hidden, cancelled);
+                    if !cancelled() {
+                        #[cfg(mac_app_store)]
+                        if result.is_err()
+                            && scope.selection.is_none()
+                            && store_browser::denied(&path)
+                        {
+                            post(Reply::FolderDenied(token));
+                            return;
+                        }
+                        post(Reply::Folder(token, result));
+                    }
+                },
+            )
         };
         let nearby = Latest::start(move |paths: Vec<PathBuf>| {
             for path in paths {
@@ -587,6 +596,7 @@ impl Viewer {
             menu_bar: None,
             incoming,
             browse: browse::Browse::load(),
+            show_hidden_folders: preferences.show_hidden_folders,
             tools: Default::default(),
             extras: navigation::Extras::load(),
             local: local_edits::LocalEdits::new(post(tx.clone(), ctx.clone())),
@@ -1046,11 +1056,15 @@ impl Viewer {
     }
 
     fn open_folder(&mut self, path: PathBuf) {
+        self.visit_folder(path, Visit::Open);
+    }
+
+    fn visit_folder(&mut self, path: PathBuf, visit: Visit) {
         #[cfg(mac_app_store)]
         {
             self.store.access.restore(&path);
             if !crate::archive::is_archive(&path) && store_browser::denied(&path) {
-                self.request_access(path, store_browser::Request::Browse);
+                self.request_access(path, store_browser::Request::Browse(visit));
                 return;
             }
         }
@@ -1068,8 +1082,8 @@ impl Viewer {
             self.focus_strip = true;
             return;
         }
-        if !self.guard_edits(Destination::Folder(path.clone())) {
-            self.load_folder(path);
+        if !self.guard_edits(Destination::Folder(path.clone(), visit)) {
+            self.finish_folder_visit(path, visit);
         }
     }
 
@@ -1087,6 +1101,9 @@ impl Viewer {
     }
 
     fn index_folder(&mut self, path: PathBuf) {
+        if !self.browse.private {
+            self.browse.trail.record(&path);
+        }
         self.restore_folder_view(&path);
         self.favourites.return_to_browse();
         self.end_review();
@@ -1127,6 +1144,7 @@ impl Viewer {
                 self.sort,
                 self.browse.scope.clone(),
                 self.scan_picks(),
+                self.show_hidden_folders,
             ));
         }
     }
@@ -1317,6 +1335,7 @@ impl Viewer {
             appearance: self.appearance,
             folder: self.folder_preference,
             folder_covers: self.favourites.covers,
+            show_hidden_folders: self.show_hidden_folders,
             favourites_collapsed: self.favourites.collapsed,
             image_info: self
                 .tools
@@ -2973,7 +2992,7 @@ impl Viewer {
         });
     }
 
-    fn folder_actions(&mut self, ui: &mut egui::Ui) -> Option<PathBuf> {
+    fn folder_actions(&mut self, ui: &mut egui::Ui) -> Option<(PathBuf, Visit)> {
         let parent = if self.browse.scope.all_picks {
             self.file
                 .as_deref()
@@ -2991,14 +3010,38 @@ impl Viewer {
         let mut refresh = false;
         // Leave room for the other controls when embedded in the filmstrip.
         let inline = ui.layout().is_horizontal();
+        let browse = !self.browse.scope.all_picks;
+        if browse && !inline {
+            open_folder = self
+                .path_bar(ui, ui.available_width())
+                .map(|p| (p, Visit::Open));
+        }
+        let narrow = browse && !inline && ui.available_width() < 188.;
         ui.scope(|ui| {
             ui.spacing_mut().interact_size.y = 28.;
             ui.visuals_mut().widgets.inactive.corner_radius = egui::CornerRadius::same(8);
             let picks = !inline && self.browse.scope.all_picks && !self.entries.is_empty();
-            if picks {
-                ui.spacing_mut().item_spacing.x = 3.;
+            if picks || browse {
+                ui.spacing_mut().item_spacing.x = if narrow { 1. } else { 3. };
             }
             ui.horizontal(|ui| {
+                if browse {
+                    for (visit, icon, title) in [
+                        (Visit::Back, Glyph::Previous, "Back"),
+                        (Visit::Forward, Glyph::Next, "Forward"),
+                    ] {
+                        let target = self.history_target(visit);
+                        if ui
+                            .add_enabled_ui(target.is_some(), |ui| {
+                                panel_ui::browser_action(ui, icon, title)
+                            })
+                            .inner
+                            .clicked()
+                        {
+                            open_folder = target.map(|p| (p.to_owned(), visit));
+                        }
+                    }
+                }
                 if ui
                     .add_enabled_ui(parent.is_some(), |ui| {
                         panel_ui::browser_action(ui, Glyph::Up, "Parent folder")
@@ -3006,13 +3049,17 @@ impl Viewer {
                     .inner
                     .clicked()
                 {
-                    open_folder = parent;
+                    open_folder = parent.map(|p| (p, Visit::Open));
                 }
                 let controls = picks.then(|| picks_panel::Controls::new(ui, self));
                 let buttons = controls
                     .as_ref()
                     .map_or(28. + ui.spacing().item_spacing.x, |c| c.width);
-                let width = (ui.available_width() - buttons).max(61.);
+                let width = if narrow {
+                    ui.available_width().max(38.)
+                } else {
+                    (ui.available_width() - buttons).max(61.)
+                };
                 // ComboBox width is a minimum. Bound its layout too so translated
                 // sort labels always leave room for the controls on the right.
                 let width = if inline { width.min(116.) } else { width };
@@ -3051,6 +3098,14 @@ impl Viewer {
                                 self.start_filter();
                                 ui.close();
                             }
+                            if narrow
+                                && ui
+                                    .add(ActionButton::new(Glyph::Refresh, "Refresh folder"))
+                                    .clicked()
+                            {
+                                refresh = true;
+                                ui.close();
+                            }
                             if !self.browse.scope.all_picks {
                                 if ui
                                     .add(
@@ -3078,11 +3133,12 @@ impl Viewer {
                         .response
                         .on_hover_text(tr("Folder sort order"));
                 });
-                refresh = if let Some(controls) = controls {
-                    controls.show(ui, self)
-                } else {
-                    panel_ui::browser_action(ui, Glyph::Refresh, "Refresh folder").clicked()
-                };
+                if let Some(controls) = controls {
+                    refresh = controls.show(ui, self);
+                } else if !narrow {
+                    refresh =
+                        panel_ui::browser_action(ui, Glyph::Refresh, "Refresh folder").clicked();
+                }
             });
         });
         if refresh || before != self.sort {
@@ -3106,6 +3162,10 @@ impl Viewer {
             return;
         }
         ui.add_space(if compact { 4. } else { 9. });
+        if let Some((path, visit)) = self.folder_actions(ui) {
+            self.visit_folder(path, visit);
+            return;
+        }
         #[cfg(mac_app_store)]
         if self.access_panel(ui) {
             return;
@@ -3113,10 +3173,6 @@ impl Viewer {
         #[cfg(not(mac_app_store))]
         if self.folder.is_none() {
             crate::i18n::paragraph(ui, "Open a folder to browse its images.", true);
-            return;
-        }
-        if let Some(parent) = self.folder_actions(ui) {
-            self.open_folder(parent);
             return;
         }
         ui.add_space(if compact { 2. } else { 5. });
@@ -3312,8 +3368,8 @@ impl Viewer {
     }
 
     fn folder_grid(&mut self, ui: &mut egui::Ui) {
-        if let Some(parent) = self.folder_actions(ui) {
-            self.open_folder(parent);
+        if let Some((path, visit)) = self.folder_actions(ui) {
+            self.visit_folder(path, visit);
         } else {
             self.thumbnail_contents(ui, true);
         }
@@ -3328,22 +3384,19 @@ impl Viewer {
             ui.add_space(9.);
             self.folder_grid(ui);
         } else {
-            let name = self.folder.as_deref().map(path_name).unwrap_or_default();
             let actions = ui.horizontal(|ui| {
-                let name_width = (ui.available_width() - 328.).max(56.);
-                ui.add_sized(
-                    [name_width, 28.],
-                    egui::Label::new(RichText::new(&name).strong()).truncate(),
-                )
-                .on_hover_text(&name);
                 if !self.browse.scope.all_picks {
+                    let width = (ui.available_width() - 404.).max(90.);
+                    if let Some(path) = self.path_bar(ui, width) {
+                        return Some((path, Visit::Open));
+                    }
                     self.favourite_star(ui);
                     self.favourites_menu(ui);
                 }
                 self.folder_actions(ui)
             });
-            if let Some(parent) = actions.inner {
-                self.open_folder(parent);
+            if let Some((path, visit)) = actions.inner {
+                self.visit_folder(path, visit);
                 return;
             }
             self.thumbnail_contents(ui, false);
@@ -4052,9 +4105,9 @@ impl Viewer {
                 egui::vec2(
                     218.,
                     if !self.favourites.folders().is_empty() {
-                        252.
+                        282.
                     } else {
-                        160.
+                        207.
                     },
                 )
                 .min(max_size),
@@ -6035,7 +6088,19 @@ mod tests {
         );
         assert!(stage.contains_rect(after));
 
-        frame(vec![egui::Event::PointerMoved(after.center())]);
+        // The panel center can be in the path bar after shrinking it.
+        // Exercise scrolling over the actual first row instead.
+        let first_row = frame(vec![])
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == "image 00.png" => {
+                    Some(t.pos + t.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .expect("first file is visible after resizing");
+        frame(vec![egui::Event::PointerMoved(first_row)]);
         frame(vec![egui::Event::MouseWheel {
             unit: egui::MouseWheelUnit::Point,
             delta: egui::vec2(0., -400.),

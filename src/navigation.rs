@@ -17,6 +17,19 @@ impl Trail {
         self.entries.push(path.to_owned());
         self.cursor = self.entries.len() - 1;
     }
+    pub(super) fn adjacent(&self, forward: bool) -> Option<&Path> {
+        self.index(forward).map(|i| self.entries[i].as_path())
+    }
+
+    // Apply only after the unsaved-edits and folder-access prompts have succeeded.
+    pub(super) fn follow(&mut self, forward: bool, target: &Path) {
+        if let Some(i) = self.index(forward)
+            && self.entries[i] == target
+        {
+            self.cursor = i;
+        }
+    }
+
     fn index(&self, forward: bool) -> Option<usize> {
         if forward {
             (self.cursor + 1 < self.entries.len()).then_some(self.cursor + 1)

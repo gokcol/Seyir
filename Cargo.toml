@@ -45,7 +45,7 @@ objc2 = "=0.6.4"
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSWindow", "NSEvent", "NSPasteboard", "NSDragging", "NSDraggingSession", "NSDraggingItem", "NSScreen", "NSWorkspace", "NSAppearance", "NSApplication", "NSCell", "NSControl", "NSImage", "NSImageView", "NSPrintInfo", "NSPrintOperation", "NSResponder", "NSView", "objc2-core-graphics"] }
 objc2-core-foundation = "=0.3.2"
 objc2-core-graphics = "=0.3.2"
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSObject", "NSString", "NSDictionary", "NSFileManager", "NSURL", "NSError"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSObject", "NSString", "NSArray", "NSDictionary", "NSFileManager", "NSURL", "NSError"] }
 objc2-image-io = { version = "=0.3.2", default-features = false, features = ["std", "CGImageSource", "CGImageProperties", "objc2-core-graphics"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]

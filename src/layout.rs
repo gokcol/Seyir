@@ -72,6 +72,7 @@ pub(crate) struct Preferences {
     pub appearance: egui::ThemePreference,
     pub folder: Option<bool>,
     pub folder_covers: bool,
+    pub show_hidden_folders: bool,
     pub favourites_collapsed: bool,
     pub image_info: bool,
     pub strip: bool,
@@ -109,6 +110,7 @@ impl Default for Preferences {
             appearance: egui::ThemePreference::System,
             folder: None,
             folder_covers: false,
+            show_hidden_folders: false,
             favourites_collapsed: false,
             image_info: false,
             strip: false,
@@ -210,6 +212,7 @@ impl Preferences {
                 }
                 "strip" => preferences.strip = value == "true",
                 "folder" => preferences.folder = show_or_hide(value),
+                "show-hidden-folders" => preferences.show_hidden_folders = value == "true",
                 "folder-covers" => preferences.folder_covers = value == "true",
                 "favourites-collapsed" => preferences.favourites_collapsed = value == "true",
                 "image-info" => preferences.image_info = show_or_hide(value).unwrap_or(false),
@@ -269,6 +272,11 @@ impl Preferences {
         writeln!(replacement, "language={}", self.language.id())?;
         writeln!(replacement, "strip={}", self.strip)?;
         writeln!(replacement, "folder-covers={}", self.folder_covers)?;
+        writeln!(
+            replacement,
+            "show-hidden-folders={}",
+            self.show_hidden_folders
+        )?;
         writeln!(
             replacement,
             "favourites-collapsed={}",
@@ -488,6 +496,7 @@ mod tests {
                 appearance: eframe::egui::ThemePreference::Dark,
                 folder: Some(false),
                 folder_covers: true,
+                show_hidden_folders: true,
                 favourites_collapsed: true,
                 image_info: true,
                 strip: true,

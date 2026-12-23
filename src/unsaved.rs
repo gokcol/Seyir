@@ -6,7 +6,7 @@ use std::path::PathBuf;
 pub(super) enum Destination {
     Paste(std::sync::Arc<super::Decoded>),
     Image(PathBuf, TransitionStyle, bool),
-    Folder(PathBuf),
+    Folder(PathBuf, super::Visit),
     Travel(bool),
     Resume,
     Scope(super::browse::Scope, Option<PathBuf>),
@@ -212,7 +212,7 @@ impl Viewer {
             Some(Destination::Image(path, style, forward)) => self.load_file(path, style, forward),
             Some(Destination::Resume) => self.resume_review(),
             Some(Destination::Travel(forward)) => self.finish_travel(forward),
-            Some(Destination::Folder(path)) => self.load_folder(path),
+            Some(Destination::Folder(path, visit)) => self.finish_folder_visit(path, visit),
             Some(Destination::Scope(scope, first)) => {
                 // A filter may leave this file in view. Resolve the previous draft
                 // before the scan decides which matching image to display.

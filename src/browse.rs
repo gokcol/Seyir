@@ -136,6 +136,7 @@ impl Scope {
         path: &Path,
         sort: work::Sort,
         picks: &HashSet<PathBuf>,
+        show_hidden: bool,
         cancelled: impl Fn() -> bool,
     ) -> Result<Vec<Entry>, String> {
         let mut entries = if self.all_picks {
@@ -184,7 +185,7 @@ impl Scope {
                 })
                 .collect()
         } else {
-            work::scan_folder(path, sort, &cancelled)?
+            work::scan_folder(path, sort, show_hidden, &cancelled)?
         };
         let filter = &self.filter;
         let query = filter.name.trim().to_lowercase();
@@ -207,10 +208,12 @@ impl Scope {
     }
 }
 
-pub(super) type Scan = (u64, PathBuf, work::Sort, Scope, Arc<HashSet<PathBuf>>);
+pub(super) type Scan = (u64, PathBuf, work::Sort, Scope, Arc<HashSet<PathBuf>>, bool);
 
 #[derive(Default)]
 pub(super) struct Browse {
+    pub(super) trail: super::navigation::Trail,
+    pub(super) locations: super::folder_nav::Locations,
     pub(super) sets: super::collections::Collections,
     pub(super) scope: Scope,
     pub(super) picks: Arc<HashSet<PathBuf>>,
@@ -453,6 +456,12 @@ impl Viewer {
             .or(self.folder.clone())
         {
             self.folder = Some(folder);
+        }
+        if !self.browse.private
+            && !self.browse.scope.all_picks
+            && let Some(folder) = &self.folder
+        {
+            self.browse.trail.record(folder);
         }
         self.refresh_folder();
         if let Some(path) = first
@@ -727,6 +736,7 @@ impl Viewer {
         });
     }
     pub(super) fn clear_recents(&mut self) {
+        self.browse.trail = Default::default();
         self.extras.trail = Default::default();
         self.forget_review();
         if let Err(e) = self.recents.clear() {
@@ -803,7 +813,9 @@ mod tests {
         v.entries = v
             .browse
             .scope
-            .scan(dir.path(), work::Sort::Name, &v.browse.picks, || false)
+            .scan(dir.path(), work::Sort::Name, &v.browse.picks, false, || {
+                false
+            })
             .unwrap();
         assert!(v.entries[0].directory);
         v.loop_browsing = false;
@@ -1018,7 +1030,7 @@ mod tests {
         let mut scope = Scope::default();
         let picks = HashSet::from([a.clone(), c.clone()]);
         let scan = |s: &Scope| {
-            s.scan(dir.path(), work::Sort::Name, &picks, || false)
+            s.scan(dir.path(), work::Sort::Name, &picks, false, || false)
                 .unwrap()
                 .into_iter()
                 .map(|e| e.path)

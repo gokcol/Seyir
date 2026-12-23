@@ -196,13 +196,14 @@ pub fn display_name(name: &OsStr) -> String {
 
 #[cfg(test)]
 pub fn folder(path: &Path) -> Result<Vec<Entry>, String> {
-    scan_folder(path, Sort::Name, || false)
+    scan_folder(path, Sort::Name, false, || false)
 }
 
 /// Scan and sort once on the indexing worker. Superseded jobs never reach the UI.
 pub fn scan_folder(
     path: &Path,
     order: Sort,
+    show_hidden: bool,
     cancelled: impl Fn() -> bool,
 ) -> Result<Vec<Entry>, String> {
     if crate::archive::is_archive(path) {
@@ -214,13 +215,39 @@ pub fn scan_folder(
         return Ok(entries);
     }
     crate::archive::leave();
-    scan_directory(path, order, cancelled)
+    scan_directory(path, order, show_hidden, cancelled)
+}
+
+// The switch controls folder visibility only. Keep individual image
+// eligibility and explicitly opened paths independent of it.
+fn hidden_folder(entry: &fs::DirEntry) -> bool {
+    if entry.file_name().as_encoded_bytes().starts_with(b".") {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_HIDDEN;
+        entry
+            .metadata()
+            .is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_HIDDEN.0 != 0)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::macos::fs::MetadataExt;
+        entry
+            .metadata()
+            .is_ok_and(|m| m.st_flags() & libc::UF_HIDDEN != 0)
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    false
 }
 
 // An independent preview of a favourite must not evict the open archive.
 pub(crate) fn scan_directory(
     path: &Path,
     order: Sort,
+    show_hidden: bool,
     cancelled: impl Fn() -> bool,
 ) -> Result<Vec<Entry>, String> {
     let folders = fs::read_dir(path).map_err(|error| format!("Cannot open folder: {error}"))?;
@@ -235,8 +262,7 @@ pub(crate) fn scan_directory(
         };
         // Keep folder browsing shallow. Links to files and folders are resolved on demand.
         let directory = kind.is_dir() || (kind.is_symlink() && path.is_dir());
-        let name = entry.file_name();
-        if directory && name.as_encoded_bytes().starts_with(b".") {
+        if directory && !show_hidden && hidden_folder(&entry) {
             continue;
         }
         if !directory && !(decode::recognized_path(&path) && (kind.is_file() || path.is_file())) {
@@ -244,7 +270,7 @@ pub(crate) fn scan_directory(
         }
         entries.push(Entry {
             path,
-            name: display_name(&name),
+            name: display_name(&entry.file_name()),
             taken: None,
             directory,
             archive_member: false,
@@ -394,10 +420,10 @@ mod tests {
         let by_name = folder(dir.path()).unwrap();
         assert_eq!(by_name[0].name, "z2.png");
         assert!(by_name.iter().all(|entry| entry.modified.is_none()));
-        let by_date = scan_folder(dir.path(), Sort::Modified, || false).unwrap();
+        let by_date = scan_folder(dir.path(), Sort::Modified, false, || false).unwrap();
         assert!(by_date.iter().all(|entry| entry.modified.is_some()));
         assert!(
-            scan_folder(dir.path(), Sort::Taken, || true)
+            scan_folder(dir.path(), Sort::Taken, false, || true)
                 .unwrap()
                 .is_empty()
         );

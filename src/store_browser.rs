@@ -6,7 +6,7 @@ use eframe::egui;
 use std::path::{Path, PathBuf};
 
 pub(super) enum Request {
-    Browse,
+    Browse(super::Visit),
     Navigate(bool),
     Grid,
     Favourite,
@@ -80,7 +80,7 @@ impl Viewer {
             self.refresh_folder();
         }
         match action {
-            Request::Browse => self.open_folder(expected),
+            Request::Browse(visit) => self.visit_folder(expected, visit),
             Request::Navigate(forward) => {
                 self.store.after_scan = Some((self.folder_request, image, forward));
             }
@@ -104,7 +104,7 @@ impl Viewer {
         };
         if panel_ui::dialog_button(ui, panel_ui::Glyph::Folder, label, true).clicked() {
             if let Some(folder) = &self.folder {
-                self.request_access(folder.clone(), Request::Browse);
+                self.request_access(folder.clone(), Request::Browse(super::Visit::Open));
             } else {
                 self.pick(PickKind::Folder);
             }

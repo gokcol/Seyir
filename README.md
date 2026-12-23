@@ -2,8 +2,9 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
-## What’s new in Seyir 3.5.0 (build 59)
+## What’s new in Seyir 3.5.0 (build 60)
 
+- In **Browse**, use **Back**, **Forward**, **Up** or the clickable folder path. Open **Locations** to jump to a connected drive or turn on **Show Hidden Folders**.
 - Open **☰** or right-click a photo to find **Edit Image**, **Collage** and **Manage Images** in the same order. **Copy Image** stays one click away on the right-click menu. **Collage → Recent Projects** reopens saved projects.
 - **Quick Jump** lets you scan a folder without opening every picture. Hover over the filename and photo count, then drag along the preview bar. Release to open the photo. In full screen, move to the lower left to reveal the count. Quick Grid shows the current date as you scroll through date groups.
 - Choose **View → Fit Width** for long pages or **Fit Height** for panoramas. **F9** opens a borderless window. Move to the bottom edge for the usual toolbar, or to the top for a drag handle and exit button. **Esc** returns to your previous layout.
@@ -130,6 +131,8 @@ To build a standalone local Mac preview, run `sh scripts/preview-macos.sh`. The 
 - Choose **File → Open** in the native menu bar or **More Tools → File → Open** in the viewer. Select **Image…**, **Folder…**, **ZIP…**, **Collage Project…**, **From Clipboard** or **Recent Images**. You can also drop an image into the window or open it from Finder or Explorer. The folder browser starts at your home folder and follows the parent of the image you open.
 - Open **☰ More Tools** or right-click a photo for **Edit Image**, **Collage** and **Manage Images**. Choose **View** for zoom, **Fit Image** and **Actual Pixels**. Find saved versions under **Edit Image → Saved Edit** when available.
 - Under **Collage**, choose **Create Collage…** to pick photos, **Create from Picks…** to use Picks in the current list, or **Create from Selection…** to use checked Picks or photos opened together. **Photo Wall** uses the same selection or asks for photos. Use **Open Collage Project…** or **Recent Projects** to continue a saved project. The native menu bar still offers **File → Collage**.
+- **Browse** has its own Back and Forward history for folders visited in this window. Use **↑** to move up one level or click a folder in the path. On a narrow panel, **…** reveals earlier folders. Private browsing pauses folder history.
+- Use **Locations** (the drive icon on narrow panels) to jump to Home, Desktop, Documents, Pictures, Downloads, external drives and mounted network shares. Reopen it to refresh the list. **Locations → Show Hidden Folders** toggles hidden directories and remembers your choice. **Open Folder…** opens the system picker.
 - In **Browse**, click the star beside the current folder name to save it. **Favourites** appears above the folder contents once you save a folder. Click the heading to collapse it. Seyir remembers that choice across launches.
 - Up to three favourites appear here, with pinned folders first. Use **…** on a folder to pin, unpin or remove it. **Undo** restores the last removed favourite. For a larger collection, choose **See all** to search and sort the full library, then **Done** to return. Filmstrip has a compact Favourites menu.
 - Choose **Folder Covers** beside the Favourites heading for previews of up to three images per folder. Seyir remembers the view and pins across launches.
