@@ -356,11 +356,7 @@ impl Plan {
     }
 
     pub(super) fn scene(&self, template: Template) -> Scene {
-        let n = if self.photos.is_empty() {
-            DEFAULT_COUNT
-        } else {
-            self.photos.len()
-        };
+        let n = self.frame_count();
         let large = n > DEFAULT_COUNT;
         let size = self.size();
         let short = size.min_elem();
@@ -388,7 +384,7 @@ impl Plan {
             area.max.y -= h;
         }
         // A single remaining photo fills the preview while the user adds more.
-        if self.photos.len() == 1 && (template != Template::Custom || self.design.is_none()) {
+        if n == 1 && (template != Template::Custom || self.design.is_none()) {
             scene.slots.push(rounded(area));
             return scene;
         }
@@ -618,7 +614,11 @@ impl Plan {
         }
         let look = self.look();
         let mut cached_text = None;
-        for (i, (photo, slot)) in self.photos.iter().zip(scene.slots).enumerate() {
+        for (i, slot) in scene.slots.into_iter().enumerate() {
+            let Some(index) = self.photo_index(i) else {
+                continue;
+            };
+            let photo = &self.photos[index];
             let frame = slot;
             let piece = scene.puzzle.get(i);
             let slot = piece.map_or(slot, |p| p.bounds);

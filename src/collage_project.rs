@@ -88,6 +88,12 @@ fn safe_name(name: &str) -> bool {
 
 pub(super) fn valid(plan: &Plan) -> bool {
     (1..=plan.limit()).contains(&plan.photos.len())
+        && plan.frame_count() <= plan.limit()
+        && plan.empty_frames.windows(2).all(|pair| pair[0] < pair[1])
+        && plan
+            .empty_frames
+            .last()
+            .is_none_or(|&i| i < plan.frame_count())
         && plan
             .design
             .as_ref()

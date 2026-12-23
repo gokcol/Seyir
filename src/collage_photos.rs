@@ -76,11 +76,20 @@ impl Editor {
             return;
         }
         let mut first = self.selected;
+        let keep_frames =
+            !self.plan.empty_frames.is_empty() || self.plan.template == Template::Custom;
         for i in (0..self.plan.photos.len()).rev() {
             if self.marked(i) {
-                self.plan.photos.remove(i);
+                if keep_frames {
+                    self.plan.vacate(i);
+                } else {
+                    self.plan.photos.remove(i);
+                }
                 first = i;
             }
+        }
+        if self.plan.photos.is_empty() {
+            self.plan.empty_frames.clear();
         }
         self.select_one(first.min(self.plan.photos.len().saturating_sub(1)));
         self.message = None;
@@ -208,7 +217,7 @@ impl Editor {
                 } else {
                     all.len() - 1
                 };
-                self.plan.template = all[(index + step) % all.len()];
+                self.plan.choose_template(all[(index + step) % all.len()]);
                 self.reframing = false;
             }
         }

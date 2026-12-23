@@ -15,6 +15,8 @@ use std::{collections::HashMap, path::PathBuf, sync::mpsc};
 mod art;
 #[path = "collage_design.rs"]
 mod design;
+#[path = "collage_drop.rs"]
+mod drop_files;
 #[path = "collage_extras.rs"]
 mod extras;
 #[path = "collage_finish.rs"]
@@ -95,6 +97,10 @@ struct Plan {
     #[serde(default)]
     design: Option<design::Design>,
     photos: Vec<Photo>,
+    // A targeted drop can leave gaps. Keep photo order dense for the sidebar,
+    // history, and project assets, with only the vacant frame numbers stored.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    empty_frames: Vec<usize>,
     template: Template,
     theme: Theme,
     background: [u8; 3],
@@ -116,6 +122,7 @@ impl Default for Plan {
             wall: false,
             design: None,
             photos: vec![],
+            empty_frames: vec![],
             template: Template::Grid,
             theme,
             background: theme.palette().0,
@@ -170,6 +177,9 @@ impl Plan {
             self.long_edge = 6000;
         } else {
             self.long_edge = self.long_edge.min(3600);
+            if self.frame_count() > LIMIT {
+                self.empty_frames.clear();
+            }
             if self.design.as_ref().is_some_and(|d| !d.fits_collage()) {
                 self.design = None;
             }
@@ -191,16 +201,7 @@ impl Plan {
         self.margin = self.spacing;
     }
     fn add(&mut self, paths: Vec<PathBuf>) -> bool {
-        for path in paths {
-            if self.photos.iter().any(|p| p.path == path) {
-                continue;
-            }
-            if self.photos.len() == self.limit() {
-                return false;
-            }
-            self.photos.push(Photo::new(path));
-        }
-        true
+        self.add_at(paths, None)
     }
 }
 
@@ -419,6 +420,7 @@ pub(super) struct Editor {
     focused_slider: Option<egui::Id>,
     reframing: bool,
     dragged: Option<usize>,
+    drop_point: Option<egui::Pos2>,
     jpeg: bool,
     document: Option<project::Document>,
     completed_project: Option<PathBuf>,
@@ -433,7 +435,7 @@ pub(super) struct Editor {
 enum Action {
     #[default]
     None,
-    Add,
+    Add(Option<usize>),
     Replace,
     DuplicateDesign,
     Save,
@@ -470,6 +472,7 @@ impl Editor {
             focused_slider: None,
             reframing: false,
             dragged: None,
+            drop_point: None,
             jpeg: false,
             document: None,
             completed_project: None,
@@ -575,9 +578,9 @@ impl Editor {
             && self.preview.as_ref().is_some_and(|p| p.error.is_none())
     }
 
-    pub(super) fn add(&mut self, paths: Vec<PathBuf>) {
+    pub(super) fn add(&mut self, paths: Vec<PathBuf>, frame: Option<usize>) {
         let previous = self.plan.clone();
-        self.message = (!self.plan.add(paths)).then(|| Err(self.plan.overflow()));
+        self.place_photos(paths, frame);
         if self.plan != previous {
             self.history.push(previous);
         }
@@ -662,15 +665,14 @@ impl Editor {
         }
         let slots: Vec<_> = scene.slots.into_iter().map(map).collect();
         for (i, &rect) in slots.iter().enumerate() {
+            let index = self.plan.photo_index(i);
+            let photo = index.map(|idx| &self.plan.photos[idx]);
+            let loaded = index.and_then(|idx| self.texture(idx).zip(photo));
             let corners = self.rounding(template, rect);
             if let Some(piece) = scene.puzzle.get_mut(i) {
                 piece.project(paper.min, scale);
-                let texture = self.texture(i).map(|t| {
-                    (
-                        t.id(),
-                        self.plan.photos[i].uv(t.size_vec2(), piece.bounds.size()),
-                    )
-                });
+                let texture =
+                    loaded.map(|(t, photo)| (t.id(), photo.uv(t.size_vec2(), piece.bounds.size())));
                 let shade = if texture.is_some() {
                     Color32::WHITE
                 } else {
@@ -680,15 +682,15 @@ impl Editor {
                 piece.paint(ui.painter(), texture, shade, Color32::from_rgb(r, g, b));
                 continue;
             }
-            let style = self.plan.photos.get(i).map(|p| p.style).unwrap_or_default();
+            let style = photo.map(|p| p.style).unwrap_or_default();
             let painter = ui.painter().with_clip_rect(paper);
             style.paint_shadow(&painter, rect, corners, template.tilted().then_some(i));
             if template.tilted() {
                 shapes::paint_print(ui.painter(), rect, i);
                 let angle = shapes::tilt(i);
-                if let Some(texture) = self.texture(i) {
+                if let Some((texture, photo)) = loaded {
                     egui::Image::new(texture)
-                        .uv(self.plan.photos[i].uv(texture.size_vec2(), rect.size()))
+                        .uv(photo.uv(texture.size_vec2(), rect.size()))
                         .rotate(angle, Vec2::splat(0.5))
                         .paint_at(ui, rect);
                 } else {
@@ -701,8 +703,8 @@ impl Editor {
                 style.paint_border(&painter, rect, corners, Some(i));
                 continue;
             }
-            if let Some(texture) = self.texture(i) {
-                let uv = self.plan.photos[i].uv(texture.size_vec2(), rect.size());
+            if let Some((texture, photo)) = loaded {
+                let uv = photo.uv(texture.size_vec2(), rect.size());
                 if corners == egui::CornerRadius::ZERO {
                     ui.painter().image(texture.id(), rect, uv, Color32::WHITE);
                 } else {
@@ -716,7 +718,7 @@ impl Editor {
                 ui.painter()
                     .rect_filled(rect, corners, color.gamma_multiply(0.2));
                 if rect.size().min_elem() > 42. {
-                    let icon = if i >= self.plan.photos.len() {
+                    let icon = if photo.is_none() {
                         Glyph::Image
                     } else {
                         Glyph::Refresh
@@ -737,7 +739,11 @@ impl Editor {
         });
         let mut captions = Vec::new();
         if let Some(preview) = self.preview.as_ref().filter(|p| !p.lettering.is_empty()) {
-            for (i, (slot, photo)) in slots.iter().zip(&self.plan.photos).enumerate() {
+            for (i, slot) in slots.iter().enumerate() {
+                let Some(index) = self.plan.photo_index(i) else {
+                    continue;
+                };
+                let photo = &self.plan.photos[index];
                 if !photo.text.visible() {
                     continue;
                 }
@@ -752,7 +758,7 @@ impl Editor {
                     0.
                 };
                 let caption =
-                    handles::Caption::new(i, area, *extent, &photo.text, tilt, slot.center());
+                    handles::Caption::new(index, area, *extent, &photo.text, tilt, slot.center());
                 caption.paint(ui, texture);
                 captions.push(caption);
             }
@@ -811,19 +817,8 @@ impl Editor {
             pieces,
             captions,
         } = self.paint(ui, self.plan.template, bounds.shrink(8.));
-        if self.plan.template == Template::Custom && self.designer.editing {
-            self.design_canvas(ui, &slots);
-            return;
-        }
-        // One gesture owner for the preview. A handle can extend outside its
-        // photo and a puzzle tab can cross the boundary of the adjacent cell.
-        let response = ui.interact(
-            bounds,
-            ui.id().with("collage-canvas"),
-            Sense::click_and_drag(),
-        );
         let tilted = self.plan.template.tilted();
-        let photo_at = |p: egui::Pos2| {
+        let frame_at = |p: egui::Pos2| {
             if cutout.is_some_and(|m| !m.contains(p)) {
                 return None;
             }
@@ -839,20 +834,40 @@ impl Editor {
                 r.contains(local)
             })
         };
-        if ui.is_enabled()
+        let file_drag = ui.is_enabled()
+            && ui.input(|i| !i.raw.hovered_files.is_empty() || !i.raw.dropped_files.is_empty());
+        if !file_drag && self.plan.template == Template::Custom && self.designer.editing {
+            self.design_canvas(ui, &slots);
+            return;
+        }
+        // Keep the canvas registered even on the drop frame so an immediate
+        // second gesture can grab the photo that just landed.
+        let response = ui.interact(
+            bounds,
+            ui.id().with("collage-canvas"),
+            Sense::click_and_drag(),
+        );
+        let drop_target = if file_drag {
+            self.drop_point
+                .or_else(|| ui.input(|i| i.pointer.latest_pos()))
+                .and_then(frame_at)
+        } else {
+            None
+        };
+        if let Some(frame) = drop_target
             && ui.ctx().current_pass_index() == 0
-            && let Some(slot) = ui
-                .input(|i| i.pointer.hover_pos().or(i.pointer.latest_pos()))
-                .and_then(photo_at)
-            && slot < self.plan.photos.len()
-            && let Some(path) = ui.input(|i| i.raw.dropped_files.first()?.path.clone())
+            && ui.input(|i| !i.raw.dropped_files.is_empty())
         {
-            if decode::recognized_path(&path) {
-                self.select_one(slot);
-                self.substitute(path);
-            } else {
-                self.message = Some(Err(tr("Open image").into()));
-            }
+            let files = ui.input(|i| {
+                i.raw
+                    .dropped_files
+                    .iter()
+                    .filter_map(|f| f.path.clone())
+                    .collect()
+            });
+            self.drop_photos(frame, files);
+            ui.ctx().request_repaint();
+            self.paint_mask(ui, cutout);
             return;
         }
         let selected = self.selected;
@@ -897,22 +912,21 @@ impl Editor {
                     self.text_drag = Some(drag);
                 }
                 ui.ctx().request_repaint();
-            } else if let Some(i) = photo_at(start) {
-                if i >= self.plan.photos.len() {
-                    if response.clicked() {
-                        *action = Action::Add;
+            } else if let Some(frame) = frame_at(start) {
+                match self.plan.photo_index(frame) {
+                    None if response.clicked() => *action = Action::Add(Some(frame)),
+                    None => (),
+                    Some(i) if drag_start => {
+                        let pan = self.selected == i && self.reframing;
+                        self.select_one(i);
+                        self.reframing = pan;
+                        self.dragged = Some(i);
                     }
-                } else if drag_start {
-                    let pan = self.selected == i && self.reframing;
-                    self.select_one(i);
-                    self.reframing = pan;
-                    self.dragged = Some(i);
-                } else {
-                    self.photo_click(i, &response);
+                    Some(i) => self.photo_click(i, &response),
                 }
             }
         }
-        let target = pointer.and_then(photo_at);
+        let target = pointer.and_then(frame_at);
         if let Some(drag) = self.text_drag {
             if !down || !ui.is_enabled() {
                 self.text_drag = None;
@@ -924,28 +938,33 @@ impl Editor {
                 && let Some(tex) = self.texture(i)
             {
                 let size = tex.size_vec2();
-                let frame = pieces.get(i).map_or(slots[i], |p| p.bounds);
+                let slot = self.plan.frame_of(i);
+                let frame = pieces.get(slot).map_or(slots[slot], |p| p.bounds);
                 let mut delta = response.drag_delta();
                 if tilted {
-                    delta = egui::emath::Rot2::from_angle(-shapes::tilt(i)) * delta;
+                    delta = egui::emath::Rot2::from_angle(-shapes::tilt(slot)) * delta;
                 }
                 self.plan.photos[i].pan(size, frame.size(), delta);
             }
             if !down {
                 if !self.reframing
                     && response.drag_stopped()
-                    && let Some(j) = target
-                    && j < self.plan.photos.len()
+                    && let Some(frame) = target
                 {
-                    self.plan.photos.swap(i, j);
-                    self.selected = j;
+                    self.selected = if let Some(j) = self.plan.photo_index(frame) {
+                        self.plan.photos.swap(i, j);
+                        j
+                    } else {
+                        self.plan.move_to_empty(i, frame)
+                    };
                 }
                 self.dragged = None;
             }
         } else if let Some((caption, part)) = over_caption {
             ui.ctx().set_cursor_icon(caption.cursor(part));
-        } else if let Some(i) = hovered.and_then(photo_at) {
-            if let Some(photo) = self.plan.photos.get(i) {
+        } else if let Some(frame) = hovered.and_then(frame_at) {
+            if let Some(i) = self.plan.photo_index(frame) {
+                let photo = &self.plan.photos[i];
                 response
                     .on_hover_cursor(if self.reframing && self.selected == i {
                         egui::CursorIcon::Move
@@ -959,22 +978,21 @@ impl Editor {
                     .on_hover_text(tr("Add photos…"));
             }
         }
-        let hover = if let Some(drag) = self.text_drag {
-            Some(drag.caption.index)
+        let hover = if file_drag {
+            drop_target
+        } else if let Some(drag) = self.text_drag {
+            Some(self.plan.frame_of(drag.caption.index))
         } else if let Some((caption, _)) = over_caption {
-            Some(caption.index)
+            Some(self.plan.frame_of(caption.index))
         } else if self.dragged.is_some() {
             target
         } else {
-            hovered.and_then(photo_at)
+            hovered.and_then(frame_at)
         };
-        for (i, rect) in slots
-            .iter()
-            .copied()
-            .enumerate()
-            .take(self.plan.photos.len())
-        {
-            if hover != Some(i) && !self.marked(i) {
+        for (i, rect) in slots.iter().copied().enumerate() {
+            if hover != Some(i)
+                && (file_drag || !self.plan.photo_index(i).is_some_and(|idx| self.marked(idx)))
+            {
                 continue;
             }
             if let Some(piece) = pieces.get(i) {
@@ -1402,7 +1420,7 @@ impl Editor {
                             .add_enabled(self.plan.photos.len() < self.plan.limit(), add)
                             .clicked()
                         {
-                            action = Action::Add;
+                            action = Action::Add(None);
                         }
                     });
                 });
@@ -1760,7 +1778,7 @@ impl Viewer {
             action = Action::Project;
         }
         match action {
-            Action::Add => self.pick(PickKind::CollagePhotos),
+            Action::Add(frame) => self.pick(PickKind::CollagePhotos(frame)),
             Action::Replace => self.pick(PickKind::CollageReplace),
             Action::DuplicateDesign => self.pick(PickKind::DesignPhotos),
             Action::Open => self.pick(PickKind::CollageOpen),

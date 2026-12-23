@@ -226,7 +226,7 @@ impl Editor {
             .clicked()
         {
             if let Some(t) = template {
-                self.plan.template = t;
+                self.plan.choose_template(t);
                 self.designer.editing = t == Template::Custom;
                 self.strip_view = None;
             }

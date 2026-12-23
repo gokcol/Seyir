@@ -197,11 +197,28 @@ enum PickKind {
     Batch,
     CollageOpen,
     CollageProject,
-    CollagePhotos,
+    CollagePhotos(Option<usize>),
     DesignPhotos,
     InsertFile,
     CollageReplace,
     CollageSave,
+}
+
+impl PickKind {
+    fn images_only(&self) -> bool {
+        matches!(
+            self,
+            Self::Image
+                | Self::CollagePhotos(_)
+                | Self::CollageReplace
+                | Self::DesignPhotos
+                | Self::InsertFile
+        )
+    }
+}
+
+fn image_input(path: &Path) -> bool {
+    decode::recognized_path(path) && path.is_file()
 }
 
 struct Picker {
@@ -1367,10 +1384,10 @@ impl Viewer {
         let archive = matches!(kind, PickKind::Archive);
         let insert = matches!(kind, PickKind::InsertFile);
         let replace = matches!(kind, PickKind::CollageReplace);
-        let image = matches!(
-            kind,
-            PickKind::Image | PickKind::CollagePhotos | PickKind::DesignPhotos
-        );
+        let image = kind.images_only();
+        if image {
+            dialog = dialog.add_filter(crate::i18n::native("Images"), decode::EXTENSIONS);
+        }
         let folder_title = if matches!(kind, PickKind::Destination | PickKind::Batch) {
             "Choose destination folder"
         } else {
@@ -1439,6 +1456,13 @@ impl Viewer {
         let wake = Waker::from(Arc::new(Repaint(ctx.clone())));
         if let Poll::Ready(path) = picker.file.as_mut().poll(&mut Context::from_waker(&wake)) {
             let kind = self.picker.take().expect("active picker").kind;
+            // A native dialog may allow a typed filename outside its filter.
+            let path = path.map(|mut paths| {
+                if kind.images_only() {
+                    paths.retain(|p| image_input(p));
+                }
+                paths
+            });
             if let Some(paths) = path.filter(|p| !p.is_empty()) {
                 let path = paths[0].clone();
                 match kind {
@@ -1468,9 +1492,9 @@ impl Viewer {
                             editor.duplicate_design(paths);
                         }
                     }
-                    PickKind::CollagePhotos => {
+                    PickKind::CollagePhotos(frame) => {
                         if let Some(editor) = &mut self.collage {
-                            editor.add(paths);
+                            editor.add(paths, frame);
                         }
                     }
                     PickKind::InsertFile => {
@@ -3782,6 +3806,9 @@ impl eframe::App for Viewer {
         self.show_organizer(ctx);
         self.show_collections(ctx);
         self.show_batch(ctx);
+        if let Some(editor) = &mut self.collage {
+            editor.track_file_drag(ctx, frame);
+        }
         self.show_collage(ctx);
         self.show_filter(ctx);
         self.show_folder_find(ctx);

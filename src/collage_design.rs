@@ -151,12 +151,15 @@ impl Design {
 impl Plan {
     pub(super) fn design(&self) -> Design {
         self.design.clone().unwrap_or_else(|| {
-            Design::for_count(if self.photos.len() < 2 {
+            Design::for_count(if self.frame_count() < 2 {
                 DEFAULT_COUNT
             } else {
-                self.photos.len()
+                self.frame_count()
             })
         })
+    }
+    pub(super) fn custom_count(&self) -> usize {
+        self.design().frames.len()
     }
     pub(super) fn frames_match(&self) -> bool {
         self.template != Template::Custom || self.design().frames.len() == self.photos.len()
@@ -306,6 +309,9 @@ impl Editor {
                                         self.plan.set_wall(true);
                                         self.plan.template = Template::Custom;
                                     }
+                                    if self.plan.frame_count() != item.frames.len() {
+                                        self.plan.empty_frames.clear();
+                                    }
                                     self.plan.design = Some(item.clone());
                                     self.designer.selected = None;
                                     ui.close();
@@ -434,6 +440,9 @@ impl Editor {
         }
         if d != old {
             self.designer.selected = None;
+            if self.plan.frame_count() != d.frames.len() {
+                self.plan.empty_frames.clear();
+            }
             self.plan.design = Some(d);
         }
         ui.separator();

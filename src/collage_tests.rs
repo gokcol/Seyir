@@ -799,7 +799,7 @@ fn replacing_or_removing_to_empty_never_loses_the_originals() {
     press(&mut editor, &ctx, Key::Backspace, Modifiers::NONE);
     assert!(editor.plan.photos.is_empty());
     assert!(!editor.ready());
-    editor.add(paths.clone());
+    editor.add(paths.clone(), None);
     assert_eq!(editor.plan.photos.len(), 2);
     press(&mut editor, &ctx, Key::A, Modifiers::COMMAND);
     press(&mut editor, &ctx, Key::Delete, Modifiers::NONE);
@@ -1193,6 +1193,193 @@ fn wait_editor(editor: &mut Editor) {
     }
 }
 
+#[test]
+fn image_pickers_skip_non_images_without_changing_the_document() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = samples(root.path());
+    let log = root.path().join("staple.log");
+    let folder = root.path().join("folder.jpg");
+    std::fs::write(&log, "not an image").unwrap();
+    std::fs::create_dir(&folder).unwrap();
+    let ctx = egui::Context::default();
+    let mut viewer = Viewer::new(
+        &eframe::CreationContext::_new_kittest(ctx.clone()),
+        Default::default(),
+    );
+    let pick = |v: &mut Viewer, kind: PickKind, files| {
+        assert!(kind.images_only());
+        v.picker = Some(Picker {
+            kind,
+            file: Box::pin(std::future::ready(Some(files))),
+        });
+        v.poll_picker(&ctx);
+        assert!(v.picker.is_none());
+    };
+    for kind in [PickKind::Archive, PickKind::Folder, PickKind::CollageOpen] {
+        assert!(!kind.images_only());
+    }
+    pick(
+        &mut viewer,
+        PickKind::Image,
+        vec![log.clone(), folder.clone()],
+    );
+    assert!(!viewer.loading && viewer.file.is_none() && !viewer.error);
+    pick(
+        &mut viewer,
+        PickKind::Image,
+        vec![log.clone(), paths[0].clone()],
+    );
+    assert_eq!(viewer.file.as_ref(), Some(&paths[0]));
+    viewer.collage_from(&ctx, vec![]);
+    pick(
+        &mut viewer,
+        PickKind::CollagePhotos(Some(6)),
+        vec![folder, paths[0].clone(), log.clone()],
+    );
+    for kind in [
+        PickKind::CollageReplace,
+        PickKind::DesignPhotos,
+        PickKind::CollagePhotos(None),
+    ] {
+        pick(&mut viewer, kind, vec![log.clone()]);
+    }
+    let editor = viewer.collage.as_mut().unwrap();
+    wait_editor(editor);
+    assert!(editor.project_ready() && editor.message.is_none());
+    assert_eq!(editor.plan.photo_index(6), Some(0));
+    assert_eq!(editor.plan.photos[0].path, paths[0]);
+}
+
+#[test]
+fn frame_positions_survive_custom_layout_deletion_and_full_photo_walls() {
+    let root = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let paths = samples(root.path());
+    let mut editor = Editor::new(&ctx, vec![]);
+    editor.add(vec![paths[0].clone()], Some(7));
+    wait_editor(&mut editor);
+    for template in Template::ALL {
+        editor.plan.choose_template(template);
+        editor_frame(&mut editor, &ctx, vec![]);
+        assert_eq!(editor.plan.scene(template).slots.len(), DEFAULT_COUNT);
+        assert_eq!(editor.plan.photo_index(7), Some(0));
+    }
+    editor.plan.design = Some(design::Design::for_count(6));
+    editor.plan.choose_template(Template::Custom);
+    editor.add(vec![paths[1].clone()], Some(5));
+    assert_eq!(editor.plan.photo_index(0), Some(0));
+    assert_eq!(editor.plan.photo_index(5), Some(1));
+    editor.select_one(0);
+    press(&mut editor, &ctx, egui::Key::Delete, Modifiers::NONE);
+    assert_eq!(editor.plan.photo_index(0), None);
+    assert_eq!(editor.plan.photo_index(5), Some(0));
+    editor.add(vec![paths[0].clone()], None);
+    assert_eq!(editor.plan.photo_index(0), Some(0));
+    assert_eq!(editor.plan.photo_index(5), Some(1));
+
+    let mut plan = Plan::default();
+    plan.set_wall(true);
+    plan.design = Some(design::Design::for_count(WALL_LIMIT));
+    plan.choose_template(Template::Custom);
+    assert!(plan.add_at(vec!["start.png".into()], Some(WALL_LIMIT - 1)));
+    assert!(project::valid(&plan));
+    assert!(plan.add((1..WALL_LIMIT).map(|i| format!("{i}.png").into()).collect()));
+    assert!(plan.empty_frames.is_empty() && plan.frames_match());
+    assert_eq!(plan.photos.last().unwrap().path, PathBuf::from("start.png"));
+    assert!(!plan.add(vec!["extra.png".into()]));
+    assert!(project::valid(&plan));
+    plan.empty_frames.push(0);
+    assert!(!project::valid(&plan));
+}
+
+#[test]
+fn native_drops_fill_the_target_then_wrap_without_overwriting_and_undo_as_one() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = samples(root.path());
+    let third = root.path().join("third.PNG");
+    std::fs::copy(&paths[0], &third).unwrap();
+    let log = root.path().join("staple.log");
+    std::fs::write(&log, "log").unwrap();
+    let ctx = egui::Context::default();
+    let mut editor = Editor::new(&ctx, vec![]);
+    editor.plan.long_edge = 1200;
+    editor.baseline = editor.plan.clone();
+    for _ in 0..3 {
+        editor_frame(&mut editor, &ctx, vec![]);
+    }
+    let out = editor_frame(&mut editor, &ctx, vec![]);
+    let center = out
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            Shape::Rect(r) if r.rect.size() == vec2(739., 507.) => Some(r.rect.center()),
+            _ => None,
+        })
+        .expect("collage canvas");
+    let drop_files = |editor: &mut Editor, point, paths: Vec<PathBuf>, locked| {
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1060., 790.))),
+            events: vec![Event::PointerMoved(Pos2::ZERO)],
+            dropped_files: paths
+                .into_iter()
+                .map(|path| egui::DroppedFile {
+                    path: Some(path),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        // During a native drag the last egui pointer event may be stale.
+        editor.drop_point = Some(point);
+        let _ = ctx.run(raw, |ctx| {
+            editor.show(ctx, locked, false);
+        });
+        editor.drop_point = None;
+    };
+    let bottom_right = center + vec2(158., 158.);
+    drop_files(&mut editor, center, paths.clone(), true);
+    drop_files(&mut editor, Pos2::ZERO, paths.clone(), false);
+    drop_files(&mut editor, center, vec![log.clone()], false);
+    assert!(editor.plan.photos.is_empty() && !editor.changed());
+    drop_files(&mut editor, bottom_right, vec![paths[0].clone()], false);
+    assert_eq!(editor.plan.photo_index(8), Some(0));
+    assert_eq!(editor.plan.frame_count(), 9);
+    let first = editor.plan.clone();
+    drop_files(
+        &mut editor,
+        center + vec2(0., 158.),
+        vec![log, paths[1].clone(), third.clone()],
+        false,
+    );
+    wait_editor(&mut editor);
+    assert!(editor.ready());
+    assert_eq!(editor.plan.photos[0].path, third);
+    assert_eq!(editor.plan.photos[1].path, paths[1]);
+    assert_eq!(editor.plan.photos[2].path, paths[0]);
+    assert_eq!(editor.plan.photo_index(7), Some(1));
+    assert_eq!(editor.plan.photo_index(8), Some(2));
+    assert!(editor.step_history(false) && editor.plan == first);
+    assert!(editor.step_history(true));
+    let plan = editor.plan.clone();
+    let rendered = plan.render().unwrap();
+    assert_eq!(rendered[(600, 1000)].0, [23, 80, 217, 255]);
+    assert_eq!(rendered[(1000, 1000)].0, [245, 34, 15, 255]);
+    assert_eq!(&rendered[(600, 600)].0[..3], &plan.background);
+    let project = root.path().join("partly-filled.seyir");
+    project::save(project.clone(), plan.clone(), false, None).unwrap();
+    let opened = project::open(project).unwrap();
+    assert_eq!(opened.plan.empty_frames, plan.empty_frames);
+    assert!(opened.plan.render().unwrap() == rendered);
+    drop_files(&mut editor, bottom_right, vec![paths[1].clone()], false);
+    assert_eq!(editor.plan.photos[2].path, paths[1]);
+    assert_eq!(editor.plan.empty_frames, plan.empty_frames);
+    assert!(editor.step_history(false) && editor.plan == plan);
+    edit_gesture(&mut editor, &ctx, bottom_right, center, Modifiers::NONE);
+    assert_eq!(editor.plan.photo_index(8), None);
+    assert_eq!(editor.plan.photo_index(4), Some(1));
+    assert_eq!(editor.plan.photos[1].path, paths[0]);
+}
+
 // Exercise the actual cascading menu, including hovering between levels.
 fn collage_command(ctx: &egui::Context, v: &mut Viewer, commands: &[&str]) -> FullOutput {
     let mut frame = |events| {
@@ -1267,7 +1454,7 @@ fn create_collage_lets_me_choose_a_layout_before_adding_photos() {
         frame(&mut v, vec![Event::PointerMoved(add), button(add, true)]);
         frame(&mut v, vec![button(add, false)]);
         let picker = v.picker.as_mut().expect("Add photos opens the picker");
-        assert!(matches!(picker.kind, PickKind::CollagePhotos));
+        assert!(matches!(picker.kind, PickKind::CollagePhotos(None)));
         let count = selection.as_ref().map_or(0, Vec::len);
         picker.file = Box::pin(std::future::ready(selection));
         v.poll_picker(&ctx);
