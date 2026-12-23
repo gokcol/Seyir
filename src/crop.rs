@@ -3,15 +3,22 @@
 mod area_draw;
 #[path = "area_editor.rs"]
 mod area_editor;
+#[path = "area_history.rs"]
+mod area_history;
 #[path = "area_rotation.rs"]
 mod area_rotation;
+#[path = "area_selection.rs"]
+mod area_selection;
+#[path = "area_toolbar.rs"]
+mod area_toolbar;
 use crate::{
     canvas, theme,
     viewer::panel_ui::{ActionButton, Glyph, dialog_button, dialog_title},
 };
 use crate::{i18n::tr, viewer::region_effect::RegionEffect};
-use area_editor::PolygonDraft;
 use area_rotation::{rotate_point, turned};
+pub(crate) use area_selection::SelectionMode;
+use area_selection::{SelectionDraft, Tool};
 use eframe::egui::{self, Color32, CursorIcon, Pos2, Rect, Stroke, Vec2, pos2, vec2};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,9 +34,11 @@ pub(crate) enum CropAction {
     InsertFile,
     CropPaste,
     CropPhoto,
+    Select(SelectionMode),
     Polygon,
     Trace,
     Draw,
+    UndoStroke,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -100,8 +109,11 @@ pub(crate) struct CropSelection {
     trim: bool,
     horizon: bool,
     areas: Vec<Area>,
+    history: area_history::History,
     active: usize,
-    drawing: Option<PolygonDraft>,
+    drawing: Option<SelectionDraft>,
+    toolbar: area_toolbar::Toolbar,
+    last_polygon_click: Option<(Pos2, f64)>,
     ink: Option<area_draw::Ink>,
     vertex: Option<usize>,
     reveal: Option<usize>,
@@ -169,8 +181,11 @@ impl CropSelection {
             trim: false,
             horizon: false,
             areas: Vec::new(),
+            history: Default::default(),
             active: 0,
             drawing: None,
+            toolbar: Default::default(),
+            last_polygon_click: None,
             ink: None,
             vertex: None,
             reveal: None,
@@ -194,6 +209,7 @@ impl CropSelection {
     }
 
     pub(crate) fn set_effect(&mut self, effect: RegionEffect) {
+        self.history = Default::default();
         self.areas = vec![Area {
             visible: true,
             rect: Self::default_area(),
@@ -248,6 +264,14 @@ impl CropSelection {
         self.activate(self.areas.len() - 1);
     }
 
+    fn reset_area(&mut self, ctx: &egui::Context) {
+        self.drag = None;
+        let area = &mut self.areas[self.active];
+        area.rect = Self::default_area();
+        area.effect.shape = Default::default();
+        area.effect.reset(ctx);
+    }
+
     fn remove_area(&mut self) {
         if self.areas.len() == 1 {
             self.areas[0] = Area {
@@ -282,6 +306,7 @@ impl CropSelection {
             self.areas[self.active]
                 .effect
                 .pick(ctx, [pixel[0], pixel[1], pixel[2]]);
+            self.record_history(ctx);
             ctx.request_repaint();
         }
     }
@@ -338,9 +363,14 @@ impl CropSelection {
     }
 
     pub(crate) fn paste(&mut self, ctx: &egui::Context, result: Result<image::RgbaImage, String>) {
-        if self.accepts_paste() && self.areas[self.active].effect.paste(ctx, result) {
+        if !self.accepts_paste() {
+            return;
+        }
+        self.begin_history();
+        if self.areas[self.active].effect.paste(ctx, result) {
             self.areas[self.active].visible = true;
             self.drag = None;
+            self.record_history(ctx);
         }
     }
 
@@ -451,7 +481,7 @@ impl CropSelection {
                 .find_map(|a| a.bounds(frame.size))
                 .or_else(|| self.photo_crop.and_then(|r| pixel_bounds(r, frame.size)));
             // Never offer to apply just the older areas over an unfinished drawing.
-            if self.ink.as_ref().is_some_and(area_draw::Ink::pending) {
+            if self.ink.as_ref().is_some_and(area_draw::Ink::pending) || self.drawing.is_some() {
                 return (true, None);
             }
             return (apply.is_some(), apply);
@@ -690,6 +720,22 @@ impl CropSelection {
         size: [u32; 2],
         applying: bool,
     ) -> Option<CropAction> {
+        if applying {
+            return self.area_ui(ctx, texture, size, true);
+        }
+        self.begin_history();
+        let action = self.area_ui(ctx, texture, size, false);
+        self.record_history(ctx);
+        action
+    }
+
+    fn area_ui(
+        &mut self,
+        ctx: &egui::Context,
+        texture: egui::TextureId,
+        size: [u32; 2],
+        applying: bool,
+    ) -> Option<CropAction> {
         let popup = egui::Popup::is_any_open(ctx);
         let size_oriented = self.frame(size).size;
         let was_drawing = self.drawing.is_some();
@@ -702,7 +748,14 @@ impl CropSelection {
                 ui.set_opacity(opacity);
             }
         };
-        let mut action = egui::TopBottomPanel::top("area-settings")
+        // Only the pen editor uses a different layout. Keep the same panel
+        // measurements while combining shapes so targets don't shift.
+        let settings_id = if was_inking {
+            "area-draft-settings"
+        } else {
+            "area-settings"
+        };
+        let mut action = egui::TopBottomPanel::top(settings_id)
             .frame(theme::bar(
                 ctx,
                 if ctx.content_rect().height() < 500. {
@@ -719,7 +772,11 @@ impl CropSelection {
                     return None;
                 }
                 if was_drawing {
-                    self.polygon_controls(ui, size_oriented);
+                    ui.set_min_height(
+                        ui.available_height()
+                            .min(ctx.content_rect().height() * 0.44),
+                    );
+                    self.selection_controls(ui, size_oriented);
                     return None;
                 }
                 // Reserve the same space for the selection hint, sliders and color
@@ -735,6 +792,8 @@ impl CropSelection {
                 egui::ScrollArea::vertical()
                     .id_salt(("area-tools", self.active, insert))
                     .auto_shrink([false, insert])
+                    // A compact tool must not cap the height of the next one.
+                    .min_scrolled_height(height)
                     .max_height(height)
                     .show(ui, |ui| {
                         ui.push_id(self.active, |ui| {
@@ -756,8 +815,21 @@ impl CropSelection {
                     .inner
             })
             .inner;
-        if matches!(action, Some(CropAction::Polygon | CropAction::Trace)) {
-            self.start_polygon(action == Some(CropAction::Trace));
+        if action == Some(CropAction::UndoStroke) {
+            self.stroke_removed(ctx);
+            action = None;
+        } else if let Some(CropAction::Select(mode)) = action {
+            self.arm_selection(mode);
+            action = None;
+        } else if matches!(action, Some(CropAction::Polygon | CropAction::Trace)) {
+            self.start_selection(
+                SelectionMode::New,
+                if action == Some(CropAction::Trace) {
+                    Tool::Trace
+                } else {
+                    Tool::Polygon
+                },
+            );
             action = None;
         } else if action == Some(CropAction::Draw) {
             self.ink = Some(area_draw::Ink::default());
@@ -765,8 +837,12 @@ impl CropSelection {
             self.vertex = None;
             action = None;
         }
-        let (_, bounds) = self.pending_crop(size);
-        egui::TopBottomPanel::bottom("area-actions")
+        let actions_id = if self.ink.is_some() {
+            "area-draft-actions"
+        } else {
+            "area-actions"
+        };
+        egui::TopBottomPanel::bottom(actions_id)
             .frame(theme::bar(
                 ctx,
                 if ctx.content_rect().height() < 500. {
@@ -776,20 +852,37 @@ impl CropSelection {
                 },
             ))
             .show(ctx, |ui| {
-                if self.drawing.is_some() || self.ink.is_some() {
+                if self.ink.is_some() {
                     return;
                 }
                 freeze(ui);
+                if self.drawing.is_some() {
+                    ui.set_min_height(
+                        ui.available_height()
+                            .min(ctx.content_rect().height() * 0.32),
+                    );
+                    self.selection_actions(ui, size_oriented);
+                    return;
+                }
                 // The first area already has a selection. Showing its thumbnail
                 // from the start avoids resizing the photo on the first effect.
-                if self.actions(ui, size_oriented) {
-                    action = Some(CropAction::CropPhoto);
-                }
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.;
+                    self.history_buttons(ui, "Undo");
+                    ui.separator();
+                    if self.actions(ui, size_oriented) {
+                        action = Some(CropAction::CropPhoto);
+                    }
+                });
+                let (_, bounds) = self.pending_crop(size);
                 let compact = ui.available_width() < 940.;
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.;
                     self.area_list(ui);
-                    if ui.add(ActionButton::new(Glyph::Plus, "Add Area")).clicked() {
+                    if ui
+                        .add(ActionButton::new(Glyph::Plus, "Add Area").active(true))
+                        .clicked()
+                    {
                         self.add_area(false);
                     }
                     if ui
@@ -835,11 +928,7 @@ impl CropSelection {
                         .add(ActionButton::new(Glyph::Refresh, "Reset").compact(true))
                         .clicked()
                     {
-                        self.drag = None;
-                        let area = &mut self.areas[self.active];
-                        area.rect = Self::default_area();
-                        area.effect.shape = Default::default();
-                        area.effect.reset(ctx);
+                        self.reset_area(ctx);
                     }
                     if dialog_button(ui, Glyph::Close, "Cancel", false).clicked() {
                         action = Some(CropAction::Cancel);
@@ -888,7 +977,7 @@ impl CropSelection {
             return None;
         }
         if was_drawing && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.stop_polygon(true);
+            self.stop_selection(true);
             return None;
         }
         if !popup && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
@@ -1093,7 +1182,7 @@ impl CropSelection {
             }
         } else if self.is_area_editor()
             && (self.rotation_input(ui, &interaction, image, frame.size)
-                || self.polygon_input(ui, &interaction, image, frame.size))
+                || self.selection_input(ui, &interaction, image, frame.size))
         {
             // The point editor owns this gesture until the last vertex is released.
         } else if self.horizon {
@@ -1246,24 +1335,12 @@ impl CropSelection {
         egui::Image::new((texture, source_size))
             .rotate(self.angle().to_radians(), vec2(0.5, 0.5))
             .paint_at(ui, Rect::from_center_size(image.center(), source_size));
-        self.prepare_areas(ui.ctx(), frame.size);
-        if self.compare || picking {
-            return;
-        }
-        for (index, area) in self.areas.iter().enumerate() {
-            if self
-                .drawing
-                .as_ref()
-                .is_some_and(|draft| draft.points.len() < 3)
-                && index == self.active
-            {
-                continue;
+        if self.is_area_editor() {
+            self.area_toolbar(ui, stage, image, frame.size);
+            if self.compare || picking {
+                return;
             }
-            let rect = from_image(image, area.fitted(frame.size));
-            if !area.visible {
-                continue;
-            }
-            area.effect.paint(painter, image, rect);
+            self.paint_areas(ui, image, frame.size, interaction.hover_pos());
         }
         if self.clean && self.drawing.is_none() && self.ink.is_none() {
             if let Some(trim) = self.photo_crop {
@@ -1317,7 +1394,8 @@ impl CropSelection {
                     }
                     return;
                 }
-                if !self.areas[self.active].visible {
+                if !self.areas[self.active].visible || self.areas[self.active].effect.shape.empty()
+                {
                     return;
                 }
                 // Selection belongs to the active area, even after a finger lifts

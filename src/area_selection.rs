@@ -1,0 +1,576 @@
+//! A draft always combines with the selection as it was at pointer-down.
+//! Keep geometry in vector form until the preview or full-size render needs a mask.
+use super::*;
+use crate::viewer::region_effect::Shape;
+use i_overlay::{
+    core::{fill_rule::FillRule, overlay_rule::OverlayRule},
+    float::single::SingleFloatOverlay,
+};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum SelectionMode {
+    New,
+    Add,
+    Subtract,
+    Intersect,
+}
+
+impl SelectionMode {
+    pub(crate) const ALL: [(Self, Glyph, &'static str); 4] = [
+        (Self::New, Glyph::NewSelection, "New"),
+        (Self::Add, Glyph::AddSelection, "Add"),
+        (Self::Subtract, Glyph::SubtractSelection, "Subtract"),
+        (Self::Intersect, Glyph::IntersectSelection, "Intersect"),
+    ];
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Tool {
+    Rectangle,
+    Ellipse,
+    Polygon,
+    Trace,
+}
+
+impl Tool {
+    pub(super) const ALL: [(Self, Glyph, &'static str); 4] = [
+        (Self::Rectangle, Glyph::Rectangle, "Rectangle"),
+        (Self::Ellipse, Glyph::Ellipse, "Ellipse"),
+        (Self::Polygon, Glyph::Polygon, "Polygon"),
+        (Self::Trace, Glyph::Rename, "Draw"),
+    ];
+
+    pub(super) fn is_box(self) -> bool {
+        matches!(self, Self::Rectangle | Self::Ellipse)
+    }
+}
+
+#[derive(Clone, PartialEq)]
+pub(super) struct SelectionDraft {
+    pub(super) points: Vec<Pos2>,
+    pub(super) mode: SelectionMode,
+    pub(super) tool: Tool,
+    initial: Shape,
+    rotation: f32,
+    rect: Rect,
+}
+
+type Paths = Vec<Vec<[f64; 2]>>;
+
+fn mapped(shape: &Shape, map: impl Fn(Pos2) -> Pos2) -> Paths {
+    shape
+        .contours()
+        .into_iter()
+        .map(|path| {
+            path.into_iter()
+                .map(|p| {
+                    let p = map(p);
+                    [f64::from(p.x), f64::from(p.y)]
+                })
+                .collect()
+        })
+        .collect()
+}
+
+fn overlay(a: &Paths, b: &Paths, rule: OverlayRule) -> Paths {
+    a.overlay(b, rule, FillRule::EvenOdd)
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
+impl SelectionDraft {
+    fn restore(&self, area: &mut Area) {
+        area.rect = self.rect;
+        area.effect.shape = self.initial.clone();
+        area.effect.rotation = self.rotation;
+    }
+
+    // The operand is in photo coordinates, including for a rotated insert.
+    pub(super) fn update(&self, area: &mut Area, size: [u32; 2]) {
+        self.restore(area);
+        let (shape, bounds) = if self.tool.is_box() {
+            let [a, b] = self.points.as_slice() else {
+                return;
+            };
+            let rect = Rect::from_two_pos(*a, *b);
+            if !rect.is_positive() {
+                return;
+            }
+            (
+                if self.tool == Tool::Ellipse {
+                    Shape::Ellipse
+                } else {
+                    Shape::Rectangle
+                },
+                rect,
+            )
+        } else {
+            let Some((Shape::Polygon(points), rect)) = Shape::polygon(&self.points) else {
+                return;
+            };
+            let shape = if self.tool == Tool::Trace {
+                Shape::Freehand(points)
+            } else {
+                Shape::Polygon(points)
+            };
+            (shape, rect)
+        };
+
+        let fixed = area.effect.has_insert();
+        if self.mode == SelectionMode::New && !fixed {
+            area.effect.shape = shape;
+            area.rect = bounds;
+            area.effect.rotation = 0.;
+            return;
+        }
+        let original = area.fitted(size);
+        let subject = mapped(&self.initial, |p| {
+            if fixed {
+                p
+            } else {
+                area.map_point(size, original.min + p.to_vec2() * original.size(), false)
+            }
+        });
+        let operand = mapped(&shape, |p| {
+            let at = bounds.min + p.to_vec2() * bounds.size();
+            if fixed {
+                ((area.map_point(size, at, true) - original.min) / original.size()).to_pos2()
+            } else {
+                at
+            }
+        });
+        // Preserve editable vertices for a new polygon within a pasted item.
+        if fixed
+            && self.mode == SelectionMode::New
+            && self.tool == Tool::Polygon
+            && operand[0].iter().flatten().all(|v| (0.0..=1.0).contains(v))
+        {
+            area.effect.shape = Shape::Polygon(
+                operand[0]
+                    .iter()
+                    .map(|&[x, y]| pos2(x as f32, y as f32))
+                    .collect(),
+            );
+            return;
+        }
+        let mut result = match self.mode {
+            SelectionMode::New => operand,
+            SelectionMode::Add => overlay(&subject, &operand, OverlayRule::Union),
+            SelectionMode::Subtract => overlay(&subject, &operand, OverlayRule::Difference),
+            SelectionMode::Intersect => overlay(&subject, &operand, OverlayRule::Intersect),
+        };
+        // Clip crossing edges geometrically. Clamping individual vertices would
+        // distort ellipses or create spurious edges across a rotated photograph.
+        if result
+            .iter()
+            .flatten()
+            .flatten()
+            .any(|v| !(0.0..=1.0).contains(v))
+        {
+            result = overlay(
+                &result,
+                &mapped(&Shape::Rectangle, |p| p),
+                OverlayRule::Intersect,
+            );
+        }
+        // Keep the original shape, rotation and undo branch on a no-op.
+        if self.mode != SelectionMode::New
+            && overlay(&subject, &result, OverlayRule::Xor).is_empty()
+        {
+            return;
+        }
+        let mut paths: Vec<Vec<Pos2>> = result
+            .into_iter()
+            .map(|path| {
+                path.into_iter()
+                    .map(|[x, y]| pos2(x as f32, y as f32))
+                    .collect()
+            })
+            .collect();
+        if !fixed && !paths.is_empty() {
+            let mut rect = Rect::NOTHING;
+            for &p in paths.iter().flatten() {
+                rect.extend_with(p);
+            }
+            if rect.is_positive() {
+                for p in paths.iter_mut().flatten() {
+                    *p = ((*p - rect.min) / rect.size()).to_pos2();
+                }
+                area.rect = rect;
+                area.effect.rotation = 0.;
+            } else {
+                paths.clear();
+            }
+        }
+        area.effect.shape = Shape::Combined(paths.into());
+    }
+}
+
+impl CropSelection {
+    pub(super) fn arm_selection(&mut self, mode: SelectionMode) {
+        let tool = if matches!(self.areas[self.active].effect.shape, Shape::Ellipse) {
+            Tool::Ellipse
+        } else {
+            Tool::Rectangle
+        };
+        self.start_selection(mode, tool);
+    }
+
+    pub(super) fn selection_controls(&mut self, ui: &mut egui::Ui, size: [u32; 2]) {
+        let draft = self.drawing.as_ref().unwrap();
+        let mut mode = draft.mode;
+        let mut tool = draft.tool;
+        let has_points = !draft.points.is_empty();
+        ui.set_max_width(ui.available_width().min(628.));
+        let accent = ui.visuals().selection.stroke.color;
+        egui::Frame::new()
+            .inner_margin(3)
+            .corner_radius(10)
+            .fill(ui.visuals().window_fill().lerp_to_gamma(accent, 0.06))
+            .show(ui, |ui| {
+                ui.columns(4, |columns| {
+                    for ((item, icon, label), column) in SelectionMode::ALL.into_iter().zip(columns)
+                    {
+                        if column
+                            .add(ActionButton::row(icon, tr(label)).toggle(mode == item))
+                            .clicked()
+                        {
+                            mode = item;
+                        }
+                    }
+                });
+            });
+        ui.columns(4, |columns| {
+            for ((item, icon, label), column) in Tool::ALL.into_iter().zip(columns) {
+                if column
+                    .add_enabled(
+                        !has_points || item == tool,
+                        ActionButton::row(icon, tr(label)).toggle(tool == item),
+                    )
+                    .clicked()
+                {
+                    tool = item;
+                }
+            }
+        });
+        if mode != draft.mode || tool != draft.tool {
+            let draft = self.drawing.as_mut().unwrap();
+            draft.mode = mode;
+            draft.tool = tool;
+            self.last_polygon_click = None;
+            self.update_selection(size);
+            if !has_points {
+                self.history.reset_draft();
+            }
+        }
+        let hint = match tool {
+            Tool::Trace => "Trace around an area and release to close the shape.",
+            Tool::Polygon => "Click to add points. Double-click to finish.",
+            _ => "Drag on the photo to select an area.",
+        };
+        ui.label(egui::RichText::new(tr(hint)).weak());
+    }
+
+    pub(super) fn selection_actions(&mut self, ui: &mut egui::Ui, size: [u32; 2]) {
+        let draft = self.drawing.as_ref().unwrap();
+        let polygon = draft.tool == Tool::Polygon;
+        let mode = draft.mode;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.;
+            if polygon {
+                self.history_buttons(ui, "Undo point");
+            } else {
+                ui.strong(tr("Selection"));
+            }
+            ui.separator();
+            ui.add_enabled_ui(false, |ui| self.actions(ui, size));
+        });
+        ui.horizontal(|ui| {
+            let (_, icon, label) = SelectionMode::ALL
+                .into_iter()
+                .find(|(item, _, _)| *item == mode)
+                .unwrap();
+            let (_, rect) = ui.allocate_space(Vec2::splat(20.));
+            crate::viewer::panel_ui::glyph(ui, rect, icon, ui.visuals().selection.stroke.color);
+            ui.strong(tr(label));
+            ui.separator();
+            if self.areas[self.active].effect.shape.empty() {
+                ui.colored_label(ui.visuals().warn_fg_color, tr("Empty selection"));
+            } else {
+                ui.label(format!("{} {}", tr("Edit Area"), self.active + 1));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if polygon {
+                    let valid = Shape::polygon(&self.drawing.as_ref().unwrap().points).is_some();
+                    if ui.input(|i| i.key_pressed(egui::Key::Backspace)) {
+                        self.step_area(ui.ctx(), false);
+                    } else if ui
+                        .add_enabled_ui(valid, |ui| dialog_button(ui, Glyph::Check, "Done", true))
+                        .inner
+                        .clicked()
+                        || (valid && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+                    {
+                        self.stop_selection(false);
+                    }
+                }
+                if dialog_button(ui, Glyph::Close, "Cancel", false).clicked() {
+                    self.stop_selection(true);
+                }
+            });
+        });
+    }
+
+    pub(super) fn start_selection(&mut self, mode: SelectionMode, tool: Tool) {
+        let area = &mut self.areas[self.active];
+        area.effect.stop_picking();
+        self.last_polygon_click = None;
+        self.drawing = Some(SelectionDraft {
+            points: Vec::new(),
+            mode,
+            tool,
+            initial: area.effect.shape.clone(),
+            rotation: area.effect.rotation,
+            rect: area.rect,
+        });
+        self.drag = None;
+        self.vertex = None;
+    }
+
+    pub(super) fn stop_selection(&mut self, cancel: bool) {
+        if let Some(draft) = self.drawing.take()
+            && cancel
+        {
+            draft.restore(&mut self.areas[self.active]);
+        }
+        self.last_polygon_click = None;
+        self.drag = None;
+    }
+
+    pub(super) fn update_selection(&mut self, size: [u32; 2]) {
+        if let Some(draft) = &self.drawing {
+            draft.update(&mut self.areas[self.active], size);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::viewer::region_effect::Mode;
+    use image::{Rgba, RgbaImage};
+
+    const SIZE: [u32; 2] = [160, 120];
+
+    fn editor(ctx: &egui::Context) -> CropSelection {
+        let mut editor = CropSelection::new(0.);
+        editor
+            .set_effect(RegionEffect::new(ctx, &RgbaImage::new(160, 120), 0., Mode::Fill).unwrap());
+        editor.begin_history();
+        editor
+    }
+
+    fn select(
+        editor: &mut CropSelection,
+        ctx: &egui::Context,
+        mode: SelectionMode,
+        tool: Tool,
+        points: &[Pos2],
+    ) {
+        editor.start_selection(mode, tool);
+        editor.record_history(ctx);
+        editor
+            .drawing
+            .as_mut()
+            .unwrap()
+            .points
+            .extend_from_slice(points);
+        editor.update_selection(SIZE);
+        editor.stop_selection(false);
+        editor.record_history(ctx);
+    }
+
+    #[test]
+    fn edit_area_selection_islands_holes_and_empty_intersection_round_trip() {
+        let ctx = egui::Context::default();
+        let mut e = editor(&ctx);
+        let before = RgbaImage::from_pixel(160, 120, Rgba([247, 7, 112, 255]));
+        select(
+            &mut e,
+            &ctx,
+            SelectionMode::New,
+            Tool::Rectangle,
+            &[pos2(0.05, 0.1), pos2(0.5, 0.9)],
+        );
+        select(
+            &mut e,
+            &ctx,
+            SelectionMode::Add,
+            Tool::Ellipse,
+            &[pos2(0.6, 0.15), pos2(0.95, 0.85)],
+        );
+        select(
+            &mut e,
+            &ctx,
+            SelectionMode::Subtract,
+            Tool::Polygon,
+            &[pos2(0.15, 0.4), pos2(0.45, 0.4), pos2(0.3, 0.8)],
+        );
+        select(
+            &mut e,
+            &ctx,
+            SelectionMode::Intersect,
+            Tool::Trace,
+            &[pos2(0., 0.3), pos2(1., 0.3), pos2(1., 1.), pos2(0., 1.)],
+        );
+        let image = e.apply_areas(before.clone());
+        let area = &e.areas[0];
+        let tint = area.effect.shape.tint_image([144, 72]);
+        for (x, y, inside) in [
+            (20, 50, true),
+            (45, 60, false),
+            (115, 60, true),
+            (115, 30, false),
+            (86, 60, false),
+            (148, 102, false),
+        ] {
+            let p = pos2((x as f32 + 0.5) / 160., (y as f32 + 0.5) / 120.);
+            assert_eq!(area.contains(SIZE, p), inside, "hit at {x} {y}");
+            assert_eq!(image[(x, y)] != before[(x, y)], inside, "pixels at {x} {y}");
+            let t = (p - area.rect.min) / area.rect.size();
+            if (0.0..1.0).contains(&t.x) && (0.0..1.0).contains(&t.y) {
+                assert_eq!(
+                    tint[((t.x * 144.) as usize, (t.y * 72.) as usize)].a() > 128,
+                    inside
+                );
+            }
+        }
+        assert_eq!(e.areas.len(), 1);
+        select(
+            &mut e,
+            &ctx,
+            SelectionMode::Intersect,
+            Tool::Rectangle,
+            &[pos2(0., 0.), pos2(0.5, 0.1)],
+        );
+        assert!(e.areas[0].effect.shape.empty());
+        assert_eq!(e.pending_crop(SIZE), (false, None));
+        assert_eq!(e.apply_areas(before.clone()), before);
+        e.step_area(&ctx, false);
+        assert_eq!(e.apply_areas(before.clone()), image);
+        e.step_area(&ctx, true);
+        select(
+            &mut e,
+            &ctx,
+            SelectionMode::Add,
+            Tool::Rectangle,
+            &[pos2(0.1, 0.1), pos2(0.9, 0.9)],
+        );
+        assert!(e.areas[0].contains(SIZE, pos2(0.5, 0.5)));
+        select(
+            &mut e,
+            &ctx,
+            SelectionMode::Subtract,
+            Tool::Rectangle,
+            &[pos2(0., 0.), pos2(1., 1.)],
+        );
+        assert_eq!(e.apply_areas(before.clone()), before);
+    }
+
+    #[test]
+    fn edit_area_selection_clips_rotated_inserts_without_reframing() {
+        let ctx = egui::Context::default();
+        let mut e = editor(&ctx);
+        e.paste(
+            &ctx,
+            Ok(RgbaImage::from_fn(60, 36, |x, y| {
+                Rgba([x as u8, y as u8, 163, 255])
+            })),
+        );
+        e.areas[0].effect.rotation = 34.;
+        e.record_history(&ctx);
+        let original_rect = e.areas[0].fitted(SIZE);
+        let photo = RgbaImage::new(160, 120);
+        let original = e.apply_areas(photo.clone());
+        select(
+            &mut e,
+            &ctx,
+            SelectionMode::Subtract,
+            Tool::Ellipse,
+            &[pos2(0.44, 0.44), pos2(0.56, 0.56)],
+        );
+        let cut = e.apply_areas(photo.clone());
+        assert_eq!(cut[(80, 60)][3], 0);
+        assert_eq!(cut[(65, 51)], original[(65, 51)]);
+        assert_eq!(cut[(65, 51)][3], 255);
+        assert_eq!(e.areas[0].effect.rotation, 34.);
+        assert_eq!(e.areas[0].fitted(SIZE), original_rect);
+        select(
+            &mut e,
+            &ctx,
+            SelectionMode::Add,
+            Tool::Rectangle,
+            &[pos2(0., 0.), pos2(1., 1.)],
+        );
+        assert_eq!(e.apply_areas(photo.clone()), original);
+        e.step_area(&ctx, false);
+        assert_eq!(e.apply_areas(photo), cut);
+    }
+
+    #[test]
+    fn edit_area_selection_many_overlaps_keep_masks_independent() {
+        let ctx = egui::Context::default();
+        let mut e = editor(&ctx);
+        let base = RgbaImage::new(160, 120);
+        for i in 0..64 {
+            if i != 0 {
+                e.add_area(true);
+            }
+            let area = &mut e.areas[i];
+            area.rect = CropSelection::default_area().translate(vec2(0.001 * i as f32, 0.));
+            area.effect.rotation = (i * 7) as f32;
+            area.effect.shape = Shape::Rectangle;
+            area.effect.paste(
+                &ctx,
+                Ok(RgbaImage::from_pixel(8, 6, Rgba([i as u8, 163, 55, 180]))),
+            );
+            select(
+                &mut e,
+                &ctx,
+                SelectionMode::Subtract,
+                Tool::Ellipse,
+                &[pos2(0.42, 0.4), pos2(0.58, 0.6)],
+            );
+        }
+        let before = e.apply_areas(base.clone());
+        assert_eq!(before[(80, 60)][3], 0);
+        let active = 23;
+        e.activate(active);
+        e.record_history(&ctx);
+        for n in 0..40 {
+            let x = 0.445 + (n % 10) as f32 * 0.01;
+            let y = 0.45 + (n / 10) as f32 * 0.022;
+            select(
+                &mut e,
+                &ctx,
+                SelectionMode::Add,
+                Tool::Rectangle,
+                &[pos2(x, y), pos2(x + 0.018, y + 0.034)],
+            );
+        }
+        e.prepare_areas(&ctx, SIZE);
+        let after = e.apply_areas(base.clone());
+        assert_eq!(after[(80, 60)], Rgba([active as u8, 163, 55, 180]));
+        for (i, a) in e.areas.iter().enumerate() {
+            assert_eq!(a.contains(SIZE, pos2(0.5, 0.5)), i == active);
+        }
+        for _ in 0..40 {
+            e.step_area(&ctx, false);
+        }
+        assert_eq!(e.apply_areas(base.clone()), before);
+        for _ in 0..40 {
+            e.step_area(&ctx, true);
+        }
+        assert_eq!(e.apply_areas(base), after);
+    }
+}

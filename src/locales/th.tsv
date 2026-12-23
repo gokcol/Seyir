@@ -700,3 +700,11 @@ Spotted a typo after Apply? Reopen the last group on the same photo before makin
 Insert your logo from a file and save it in My Stickers. Reuse it as a watermark on a collage or a whole batch of photos.	แทรกโลโก้จากไฟล์แล้วบันทึกในสติกเกอร์ของฉัน ใช้โลโก้เป็นลายน้ำในภาพตัดปะหรือรูปภาพทั้งชุดได้
 Select photos in Quick Grid, then choose Batch export and Contact sheet. Print a page of thumbnails with file names so others can tell you which shots they like.	เลือกรูปภาพในตารางด่วน แล้วเลือกแผ่นรวมภาพในการส่งออกเป็นชุด พิมพ์ภาพย่อพร้อมชื่อไฟล์เพื่อให้ผู้อื่นระบุภาพที่ชอบได้ง่าย
 Type a tool name such as Blur or Resize to open it directly. Use the arrow keys to move through the results and Enter to choose.	พิมพ์ชื่อเครื่องมือ เช่น เบลอ หรือปรับขนาด ใช้ปุ่มลูกศรเพื่อเลื่อนดูผลลัพธ์แล้วกด Enter เพื่อเลือก
+New	สร้างใหม่
+Add	เพิ่ม
+Subtract	ลบออก
+Intersect	ส่วนที่ซ้อนกัน
+Shape	รูปร่าง
+Selection tint	สีเน้นพื้นที่ที่เลือก
+Empty selection	ไม่มีพื้นที่ที่เลือก
+Drag on the photo to select an area.	ลากบนรูปภาพเพื่อเลือกพื้นที่

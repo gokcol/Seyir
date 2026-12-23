@@ -2,14 +2,6 @@
 use super::*;
 use crate::viewer::region_effect::Shape;
 
-pub(super) struct PolygonDraft {
-    pub(super) points: Vec<Pos2>,
-    freehand: bool,
-    initial: Shape,
-    rotation: f32,
-    rect: Rect,
-}
-
 impl Area {
     pub(super) fn contains(&self, size: [u32; 2], p: Pos2) -> bool {
         self.visible
@@ -53,84 +45,7 @@ impl Area {
 }
 
 impl CropSelection {
-    pub(super) fn start_polygon(&mut self, freehand: bool) {
-        let area = &mut self.areas[self.active];
-        self.drawing = Some(PolygonDraft {
-            points: Vec::new(),
-            freehand,
-            initial: area.effect.shape.clone(),
-            rotation: area.effect.rotation,
-            rect: area.rect,
-        });
-        if area.effect.paste_ratio().is_none() {
-            area.effect.rotation = 0.;
-        }
-        self.drag = None;
-        self.vertex = None;
-    }
-
-    pub(super) fn stop_polygon(&mut self, cancel: bool) {
-        if let Some(draft) = self.drawing.take()
-            && cancel
-        {
-            let area = &mut self.areas[self.active];
-            area.rect = draft.rect;
-            area.effect.shape = draft.initial;
-            area.effect.rotation = draft.rotation;
-        }
-        self.drag = None;
-    }
-
-    fn update_polygon(&mut self, size: [u32; 2]) {
-        let draft = self.drawing.as_ref().unwrap();
-        let area = &mut self.areas[self.active];
-        if !area.set_vertices(&draft.points, size) {
-            area.effect.shape = draft.initial.clone();
-            area.rect = draft.rect;
-        } else if draft.freehand
-            && let Shape::Polygon(points) = &mut area.effect.shape
-        {
-            area.effect.shape = Shape::Freehand(std::mem::take(points));
-        }
-    }
-
-    pub(super) fn polygon_controls(&mut self, ui: &mut egui::Ui, size: [u32; 2]) {
-        let draft = self.drawing.as_ref().unwrap();
-        if draft.freehand {
-            ui.horizontal_wrapped(|ui| {
-                ui.strong(tr("Draw"));
-                ui.label(tr("Trace around an area and release to close the shape."));
-                if ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked() {
-                    self.stop_polygon(true);
-                }
-            });
-            return;
-        }
-        let valid = Shape::polygon(&draft.points).is_some();
-        let has_point = !draft.points.is_empty();
-        ui.horizontal_wrapped(|ui| {
-            ui.strong(tr("Polygon"));
-            ui.label(tr("Click to add points. Double-click to finish."));
-            if ui
-                .add_enabled(has_point, ActionButton::new(Glyph::Undo, "Undo point"))
-                .clicked()
-                || ui.input(|i| i.key_pressed(egui::Key::Backspace))
-            {
-                self.drawing.as_mut().unwrap().points.pop();
-                self.update_polygon(size);
-            } else if ui
-                .add_enabled(valid, ActionButton::new(Glyph::Check, "Done"))
-                .clicked()
-                || (valid && ui.input(|i| i.key_pressed(egui::Key::Enter)))
-            {
-                self.stop_polygon(false);
-            } else if ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked() {
-                self.stop_polygon(true);
-            }
-        });
-    }
-
-    pub(super) fn polygon_input(
+    pub(super) fn selection_input(
         &mut self,
         ui: &egui::Ui,
         response: &egui::Response,
@@ -154,7 +69,7 @@ impl CropSelection {
             if response.hovered() {
                 ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
             }
-            if draft.freehand {
+            if draft.tool != Tool::Polygon {
                 let interrupted = ui.input(|i| {
                     i.multi_touch().is_some()
                         || i.events.iter().any(|e| {
@@ -168,19 +83,22 @@ impl CropSelection {
                         })
                 });
                 if interrupted {
-                    self.stop_polygon(true);
+                    self.stop_selection(true);
                     return true;
                 }
                 if response.drag_started_by(egui::PointerButton::Primary)
                     && let Some(p) = ui.input(|i| i.pointer.press_origin())
                 {
                     draft.points.clear();
-                    draft.points.push(normalized(p));
+                    draft.points.push(to_image(image, p));
                 }
                 if !draft.points.is_empty() && (response.dragged() || response.drag_stopped()) {
                     if let Some(pos) = response.interact_pointer_pos() {
-                        let point = normalized(pos);
-                        if draft
+                        let point = to_image(image, pos);
+                        if draft.tool.is_box() {
+                            draft.points.truncate(1);
+                            draft.points.push(point);
+                        } else if draft
                             .points
                             .last()
                             .is_none_or(|p| screen(*p).distance(screen(point)) >= 2.)
@@ -188,15 +106,22 @@ impl CropSelection {
                             draft.points.push(point);
                         }
                     }
-                    let done = response.drag_stopped();
-                    let valid = Shape::polygon(&draft.points).is_some();
-                    self.update_polygon(size);
-                    if done {
-                        if valid {
-                            self.stop_polygon(false);
-                        } else {
-                            self.drawing.as_mut().unwrap().points.clear();
-                        }
+                    let done = response.drag_stopped_by(egui::PointerButton::Primary);
+                    let valid = if draft.tool.is_box() {
+                        draft.points.len() == 2
+                            && Rect::from_two_pos(screen(draft.points[0]), screen(draft.points[1]))
+                                .size()
+                                .min_elem()
+                                >= 2.
+                    } else {
+                        Shape::polygon(&draft.points).is_some()
+                    };
+                    if done && !valid {
+                        draft.points.clear();
+                    }
+                    self.update_selection(size);
+                    if done && valid {
+                        self.stop_selection(false);
                     }
                     ui.ctx().request_repaint();
                 }
@@ -205,13 +130,21 @@ impl CropSelection {
             if response.clicked()
                 && let Some(pos) = response.interact_pointer_pos()
             {
-                let point = normalized(pos);
+                let point = to_image(image, pos);
                 let first = draft
                     .points
                     .first()
                     .is_some_and(|p| screen(*p).distance(pos) < 9.);
-                let close = first && Shape::polygon(&draft.points).is_some();
-                if !close
+                // egui counts rapid clicks anywhere in the window. Only two
+                // clicks at the same spot in this draft should finish it.
+                let now = ui.input(|i| i.time);
+                let delay = ui.ctx().options(|o| o.input_options.max_double_click_delay);
+                let repeat = self
+                    .last_polygon_click
+                    .replace((pos, now))
+                    .is_some_and(|(last, time)| now - time < delay && last.distance(pos) < 7.);
+                let done = (first || repeat) && Shape::polygon(&draft.points).is_some();
+                if !done
                     && draft
                         .points
                         .last()
@@ -219,11 +152,9 @@ impl CropSelection {
                 {
                     draft.points.push(point);
                 }
-                let done =
-                    close || (response.double_clicked() && Shape::polygon(&draft.points).is_some());
-                self.update_polygon(size);
+                self.update_selection(size);
                 if done {
-                    self.stop_polygon(false);
+                    self.stop_selection(false);
                 }
                 ui.ctx().request_repaint();
             }
@@ -266,8 +197,29 @@ impl CropSelection {
             .map(|p| image.min + p.to_vec2() * image.size())
             .collect();
         let painter = ui.painter();
-        let ink = ui.visuals().selection.stroke.color;
-        if !draft.freehand {
+        let ink = if draft.mode == SelectionMode::Subtract {
+            ui.visuals().error_fg_color
+        } else {
+            ui.visuals().selection.stroke.color
+        };
+        if draft.tool.is_box() {
+            if let [a, b] = points.as_slice() {
+                let shape = if draft.tool == Tool::Ellipse {
+                    Shape::Ellipse
+                } else {
+                    Shape::Rectangle
+                };
+                let rect = Rect::from_two_pos(*a, *b);
+                shape.outline(
+                    painter,
+                    rect,
+                    Stroke::new(3_f32, Color32::from_black_alpha(150)),
+                );
+                shape.outline(painter, rect, Stroke::new(1.5_f32, ink));
+            }
+            return;
+        }
+        if draft.tool == Tool::Polygon {
             for (idx, p) in points.iter().enumerate() {
                 painter.circle(
                     *p,

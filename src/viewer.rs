@@ -2116,7 +2116,32 @@ impl Viewer {
             || self.light_color.is_some()
     }
 
+    fn history_shortcut(ctx: &egui::Context) -> Option<crate::chrome::EditAction> {
+        ctx.input_mut(|input| {
+            let consume = |input: &mut egui::InputState, modifiers, key| {
+                input.consume_key(egui::Modifiers::COMMAND | modifiers, key)
+                    || input.consume_key(egui::Modifiers::CTRL | modifiers, key)
+            };
+            if consume(input, egui::Modifiers::SHIFT, egui::Key::Z)
+                || consume(input, egui::Modifiers::NONE, egui::Key::Y)
+            {
+                Some(crate::chrome::EditAction::Redo)
+            } else if consume(input, egui::Modifiers::NONE, egui::Key::Z) {
+                Some(crate::chrome::EditAction::Undo)
+            } else {
+                None
+            }
+        })
+    }
+
     fn shortcuts(&mut self, ctx: &egui::Context) {
+        if self.area_history_available(ctx)
+            && !native_menu::text_focused(ctx)
+            && let Some(action) = Self::history_shortcut(ctx)
+        {
+            self.apply_image_edit(ctx, action);
+            return;
+        }
         if self.can_paste_into_area()
             && !native_menu::text_focused(ctx)
             && !egui::Popup::is_any_open(ctx)
@@ -2236,26 +2261,13 @@ impl Viewer {
             self.toggle_zoom_lock();
             return;
         }
-        if !self.settings_open && !text_focused && self.can_transform_image() {
-            let history_action = ctx.input_mut(|input| {
-                let consume = |input: &mut egui::InputState, modifiers, key| {
-                    input.consume_key(egui::Modifiers::COMMAND | modifiers, key)
-                        || input.consume_key(egui::Modifiers::CTRL | modifiers, key)
-                };
-                if consume(input, egui::Modifiers::SHIFT, egui::Key::Z)
-                    || consume(input, egui::Modifiers::NONE, egui::Key::Y)
-                {
-                    Some(crate::chrome::EditAction::Redo)
-                } else if consume(input, egui::Modifiers::NONE, egui::Key::Z) {
-                    Some(crate::chrome::EditAction::Undo)
-                } else {
-                    None
-                }
-            });
-            if let Some(action) = history_action {
-                self.apply_image_edit(ctx, action);
-                return;
-            }
+        if !self.settings_open
+            && !text_focused
+            && self.can_transform_image()
+            && let Some(action) = Self::history_shortcut(ctx)
+        {
+            self.apply_image_edit(ctx, action);
+            return;
         }
         if !self.settings_open
             && !text_focused
@@ -4807,8 +4819,14 @@ impl Viewer {
             }
             EditAction::FlipHorizontal => self.flip_image(ctx, true),
             EditAction::FlipVertical => self.flip_image(ctx, false),
-            EditAction::Undo => self.step_edit_history(false),
-            EditAction::Redo => self.step_edit_history(true),
+            EditAction::Undo | EditAction::Redo => {
+                let redo = matches!(action, EditAction::Redo);
+                if let Some(crop) = &mut self.crop {
+                    crop.selection.step_area(ctx, redo);
+                } else {
+                    self.step_edit_history(redo);
+                }
+            }
             EditAction::Revert => self.tools.reset = self.image_edit_tools().can_revert,
             EditAction::OpenInBediz { rendered } => self.edit(ctx, rendered),
             EditAction::CopyToBediz => self.copy(ctx, true),

@@ -1,6 +1,6 @@
 //! Frame manipulation in display coordinates. The image may be non-square.
 use super::*;
-use crate::viewer::{panel_ui::glyph, region_effect::Shape};
+use crate::viewer::panel_ui::glyph;
 use egui::emath::Rot2;
 
 pub(super) fn turned(rect: Rect, angle: f32) -> [Pos2; 4] {
@@ -38,21 +38,13 @@ impl Area {
             return;
         }
         let rot = Rot2::from_angle(angle.to_radians());
-        let points = match &self.effect.shape {
-            Shape::Rectangle => turned(rect, angle).to_vec(),
-            Shape::Ellipse => (0..96)
-                .map(|n| {
-                    let offset =
-                        Vec2::angled(n as f32 * std::f32::consts::TAU / 96.) * rect.size() * 0.5;
-                    rect.center() + rot * offset
-                })
-                .collect(),
-            Shape::Polygon(points) | Shape::Freehand(points) => points
+        for path in self.effect.shape.contours() {
+            let points = path
                 .iter()
                 .map(|p| rect.center() + rot * ((p.to_vec2() - Vec2::splat(0.5)) * rect.size()))
-                .collect(),
-        };
-        painter.add(egui::Shape::closed_line(points, stroke));
+                .collect();
+            painter.add(egui::Shape::closed_line(points, stroke));
+        }
     }
 
     pub(super) fn knob(&self, image: Rect, size: [u32; 2]) -> (Pos2, Pos2) {

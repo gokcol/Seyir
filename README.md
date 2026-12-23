@@ -2,7 +2,9 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
-## What’s new in Seyir 3.4.0 (build 54)
+## What’s new in Seyir 3.4.0 (build 55)
+
+- In **Edit Area**, combine shapes with **New**, **Add**, **Subtract** and **Intersect**. Use the floating toolbar to preview adjustments and the selection tint to see which pixels will change. Undo and redo individual edits before applying the whole group.
 
 - **Edit Area** keeps the photo steady as you switch adjustments. The preview stays visible until Apply finishes, and the viewer restores your zoom and position for edits that keep the image dimensions.
 
@@ -22,11 +24,14 @@ Seyir is a native image viewer for macOS and Windows. Open one image and use the
 
 - Choose **Edit → Edit Area…** or right-click an image and choose **Edit image → Edit Area…**. Under **Adjust**, blur, pixelate, adjust shadows and highlights, replace a sampled color, convert to black and white, sharpen, fill, or use the Healing Brush for small spots.
 - Open **Select Area** and choose **Rectangle**, **Ellipse** or **Polygon** to limit an effect or trim an insert. Click to add polygon points. Double-click, press Enter or click the first point to close the shape. Drag individual points to refine it. The strip above **Apply** shows a live thumbnail for each area. Select a thumbnail to return to that edit.
+- Use **Select Area** or the floating toolbar to combine shapes within the active area. **New** replaces the selection, **Add** extends it, **Subtract** cuts holes, and **Intersect** keeps only the overlap. Choose a rectangle, ellipse, polygon or freehand outline. For example, add two ellipses to blur multiple faces together, or subtract a face from a background adjustment. Each completed shape is one undo step. **Add Area** still creates an independent edit with its own settings.
+- The tint shows which parts of the photo will change. Toggle it with the eye on the floating toolbar. The toolbar follows the selection. Drag its dotted grip to reposition it. Hover over an adjustment to preview it, or use the controls on an insert to duplicate, reset or remove it. **Clean preview** hides the tint and controls. A selection with no overlap is empty. Use **Undo**, **Add** or **New** to recover it.
 - On a touchscreen, hold one finger on the photo for about half a second, lift it, then tap **Edit image → Edit Area…**. The active area keeps its outline and handles while you adjust a setting or move focus away. The guides stay out of the saved photo.
 - Drag the round rotation handle to turn the selection and its contents together. **Item only** keeps the frame fixed while turning the insert. For adjustments, rotation moves the mask and leaves the photo upright. Hold Shift to snap to 15° increments or double-click the handle to reset the angle.
 - With a mouse, trackpad or touchscreen, choose **Select Area → Draw** to trace a selection and release to close it. Choose **Insert → Draw** for a pen with color, brush size and stroke undo. Choose **Done** to turn the strokes into one movable, resizable insert.
 - Under **Insert**, paste an image, add styled text, search 3,944 emoji, paste SVG code, or place a text or logo watermark. Use the **Category** and **Skin tone** icons in the emoji picker to narrow the results without leaving the picker. Adjust opacity or crop a pasted picture independently. Choose **Crop Image** to trim the final composition.
 - Choose **Add Area** for each new effect. Use **Areas** to select, reorder, hide, duplicate, or remove entries. Drag corners to resize. Hold Alt or Option while moving to bypass snapping. Hold **Compare** to see the original. **Apply** combines all visible areas in one undo step. Individual areas remain editable until Apply.
+- In **Edit Area**, use **Undo** and **Redo** beside the thumbnails or the usual shortcuts (Mac **⌘Z / ⇧⌘Z**, Windows **Ctrl+Z / Ctrl+Y**). Each drag, slider adjustment or brush stroke counts once. While drawing, undo individual points or strokes. After **Done**, undo the whole shape or drawing in one step. **Apply** keeps the batch together in the viewer’s history.
 - While **Edit Area** is open, **⌘V / Ctrl+V** fits a clipboard image into the selected area, preserving proportions and transparency. In text and SVG fields the same shortcut pastes text.
 - **File → Saved Edit** shows the commands that apply to the current photo. Save an edited copy, restore it later or delete the saved version without changing the original file.
 - **File → Open → From Clipboard** opens a clipboard image in its own right with **⌘V / Ctrl+V**.

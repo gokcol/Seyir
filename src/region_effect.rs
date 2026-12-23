@@ -209,7 +209,17 @@ struct PastedImage {
     opacity: i32,
 }
 
-#[derive(Clone, Default)]
+impl PartialEq for PastedImage {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.pixels, &other.pixels)
+            && self.ink == other.ink
+            && self.crop == other.crop
+            && self.angle == other.angle
+            && self.opacity == other.opacity
+    }
+}
+
+#[derive(Clone, Default, PartialEq)]
 struct Watermark {
     logo: bool,
     tiled: bool,
@@ -396,6 +406,60 @@ pub(crate) struct RegionEffect {
 }
 
 impl RegionEffect {
+    // Ignore rendering caches, picker state and the Adjust/Insert tab. Rebuilding
+    // a preview (including one affected by an earlier area) isn't an edit.
+    pub(crate) fn same_edit(&self, other: &Self) -> bool {
+        self.settings == other.settings
+            && self.feather == other.feather
+            && self.rotation == other.rotation
+            && self.item_only == other.item_only
+            && self.shape == other.shape
+            && self.brush.same_edit(&other.brush)
+            && self.watermark == other.watermark
+            && self.paste == other.paste
+            && self.label == other.label
+            && self.text == other.text
+            && self.markup == other.markup
+            && self.svg == other.svg
+            && self.sticker == other.sticker
+    }
+
+    pub(crate) fn history_copy(&self) -> Self {
+        let mut copy = self.clone();
+        copy.clipped = None;
+        copy.paste_error = None;
+        copy.picking = false;
+        copy
+    }
+
+    // Each immutable bitmap has a matching texture. Count a shared pair once,
+    // even when the same insert is moved many times or duplicated.
+    pub(crate) fn history_bytes(
+        &self,
+        seen: &mut std::collections::HashSet<egui::TextureId>,
+    ) -> usize {
+        let mut bytes = self.markup.len();
+        if seen.insert(self.texture.id()) {
+            bytes += self.texture.byte_size() + self.filtered.as_raw().len();
+        }
+        for image in [
+            self.paste.as_ref(),
+            self.text.as_ref(),
+            self.svg.as_ref(),
+            self.sticker.as_ref().map(|(_, image)| image),
+            self.watermark.text.as_ref(),
+            self.watermark.image.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if seen.insert(image.texture.id()) {
+                bytes += image.texture.byte_size() + image.pixels.as_raw().len();
+            }
+        }
+        bytes
+    }
+
     pub(crate) fn new(
         ctx: &egui::Context,
         pixels: &RgbaImage,
@@ -435,11 +499,32 @@ impl RegionEffect {
         })
     }
 
+    pub(crate) fn mode(&self) -> Mode {
+        self.settings.mode
+    }
+
+    pub(crate) fn quick_tool(&mut self, ctx: &egui::Context, mode: Option<Mode>) {
+        self.stop_picking();
+        self.insert = mode.is_none();
+        if let Some(mode) = mode {
+            self.change(
+                ctx,
+                Settings {
+                    mode,
+                    ..self.settings
+                },
+            );
+        }
+    }
+
     pub(crate) fn insert_controls(&self) -> bool {
         self.insert
     }
 
     pub(crate) fn active(&self) -> bool {
+        if self.shape.empty() && !self.healing() {
+            return false;
+        }
         match self.settings.mode {
             Mode::Select => false,
             Mode::Heal => self.brush.active(),
@@ -674,6 +759,9 @@ impl RegionEffect {
     }
 
     pub(crate) fn description(&self) -> (Glyph, String) {
+        if self.shape.empty() && !self.healing() {
+            return (Glyph::NewSelection, tr("Empty selection").to_owned());
+        }
         if self.settings.mode == Mode::Paste && self.paste.as_ref().is_some_and(|p| p.ink) {
             return (Glyph::Rename, tr("Draw").to_owned());
         }
@@ -769,6 +857,10 @@ impl RegionEffect {
         self.settings.mode == Mode::Watermark && self.watermark.tiled
     }
 
+    pub(crate) fn has_insert(&self) -> bool {
+        self.overlay().is_some()
+    }
+
     pub(crate) fn paste_ratio(&self) -> Option<f32> {
         if self.tiled() {
             return None;
@@ -844,6 +936,7 @@ impl RegionEffect {
             Shape::Ellipse => Glyph::Ellipse,
             Shape::Polygon(_) => Glyph::Polygon,
             Shape::Freehand(_) => Glyph::Rename,
+            Shape::Combined(_) => Glyph::AddSelection,
         };
         let button = ui
             .add(ActionButton::new(current, "Select Area").dropdown())
@@ -852,48 +945,60 @@ impl RegionEffect {
         egui::Popup::menu(&button)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
-                ui.set_width(194.);
-                ui.label(tr("Feather"));
-                let feather = theme::adjustment_slider(
-                    ui,
-                    egui::Slider::new(&mut self.feather, 0..=100).suffix("%"),
-                    125.,
-                );
-                if theme::repeat_click(ui, &feather) {
-                    self.feather = 0;
-                }
-                ui.separator();
-                for (icon, name) in [
-                    (Glyph::Rectangle, "Rectangle"),
-                    (Glyph::Ellipse, "Ellipse"),
-                    (Glyph::Polygon, "Polygon"),
-                ] {
-                    if ui
-                        .add(ActionButton::row(icon, tr(name)).toggle(self.shape.name() == name))
-                        .clicked()
-                    {
-                        match icon {
-                            Glyph::Rectangle => self.shape = Shape::Rectangle,
-                            Glyph::Ellipse => self.shape = Shape::Ellipse,
-                            _ => {
-                                self.stop_picking();
-                                action = Some(crate::crop::CropAction::Polygon);
+                ui.set_width(266.);
+                ui.strong(tr("Selection"));
+                for pair in crate::crop::SelectionMode::ALL.chunks(2) {
+                    ui.columns(2, |columns| {
+                        for (&(mode, icon, label), column) in pair.iter().zip(columns) {
+                            if column.add(ActionButton::row(icon, tr(label))).clicked() {
+                                action = Some(crate::crop::CropAction::Select(mode));
+                                column.close();
                             }
                         }
-                        ui.close();
+                    });
+                }
+                ui.separator();
+                ui.strong(tr("Shape"));
+                for pair in [
+                    [(Glyph::Rectangle, "Rectangle"), (Glyph::Ellipse, "Ellipse")],
+                    [(Glyph::Polygon, "Polygon"), (Glyph::Rename, "Draw")],
+                ] {
+                    ui.columns(2, |columns| {
+                        for ((icon, label), column) in pair.into_iter().zip(columns) {
+                            if column
+                                .add(
+                                    ActionButton::row(icon, tr(label))
+                                        .toggle(self.shape.name() == label),
+                                )
+                                .clicked()
+                            {
+                                match icon {
+                                    Glyph::Rectangle => self.shape = Shape::Rectangle,
+                                    Glyph::Ellipse => self.shape = Shape::Ellipse,
+                                    Glyph::Polygon => {
+                                        action = Some(crate::crop::CropAction::Polygon)
+                                    }
+                                    _ => action = Some(crate::crop::CropAction::Trace),
+                                }
+                                self.stop_picking();
+                                column.close();
+                            }
+                        }
+                    });
+                }
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label(tr("Feather"));
+                    let width = (ui.available_width() - 64.).max(64.);
+                    let feather = theme::adjustment_slider(
+                        ui,
+                        egui::Slider::new(&mut self.feather, 0..=100).suffix("%"),
+                        width,
+                    );
+                    if theme::repeat_click(ui, &feather) {
+                        self.feather = 0;
                     }
-                }
-                if ui
-                    .add(
-                        ActionButton::row(Glyph::Rename, tr("Draw"))
-                            .toggle(matches!(self.shape, Shape::Freehand(_))),
-                    )
-                    .clicked()
-                {
-                    self.stop_picking();
-                    action = Some(crate::crop::CropAction::Trace);
-                    ui.close();
-                }
+                });
             });
         action
     }
@@ -1037,6 +1142,7 @@ impl RegionEffect {
                     .clicked()
                 {
                     self.brush.undo();
+                    action = Some(CropAction::UndoStroke);
                 }
             });
         } else if next.mode == Mode::Light {

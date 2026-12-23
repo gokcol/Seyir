@@ -3,12 +3,14 @@
 use super::*;
 use resvg::tiny_skia::{LineCap, LineJoin, Paint, PathBuilder, Pixmap, Transform};
 
+#[derive(Clone, PartialEq)]
 struct StrokePath {
     points: Vec<Pos2>,
     rgb: [u8; 3],
     width: f32,
 }
 
+#[derive(Clone, PartialEq)]
 pub(super) struct Ink {
     strokes: Vec<StrokePath>,
     width: f32,
@@ -28,6 +30,10 @@ impl Default for Ink {
 }
 
 impl Ink {
+    pub(super) fn stroke_count(&self) -> usize {
+        self.strokes.len()
+    }
+
     pub(super) fn pending(&self) -> bool {
         !self.strokes.is_empty()
     }
@@ -180,10 +186,10 @@ impl Ink {
 
 impl CropSelection {
     pub(super) fn pen_controls(&mut self, ui: &mut egui::Ui, size: [u32; 2]) {
-        let ink = self.ink.as_mut().unwrap();
         let mut accept = false;
         let mut cancel = false;
         ui.horizontal_wrapped(|ui| {
+            let ink = self.ink.as_mut().unwrap();
             ui.strong(tr("Draw"));
             ui.label(tr("Color"));
             crate::theme::color_picker(ui, &mut ink.rgb);
@@ -196,20 +202,18 @@ impl CropSelection {
             if theme::repeat_click(ui, &pen) {
                 ink.width = 6.;
             }
-            if ui
-                .add_enabled(ink.pending(), ActionButton::new(Glyph::Undo, "Undo stroke"))
-                .clicked()
-            {
-                ink.strokes.pop();
-            }
+            self.history_buttons(ui, "Undo stroke");
             accept = ui
-                .add_enabled(ink.pending(), ActionButton::new(Glyph::Check, "Done"))
+                .add_enabled(
+                    self.ink.as_ref().unwrap().pending(),
+                    ActionButton::new(Glyph::Check, "Done"),
+                )
                 .clicked();
             cancel = ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked();
         });
         if cancel {
             self.ink = None;
-        } else if accept && let Some((rect, pixels)) = ink.rasterize(size) {
+        } else if accept && let Some((rect, pixels)) = self.ink.as_ref().unwrap().rasterize(size) {
             self.ink = None;
             if self.areas[self.active].effect.active() {
                 self.add_area(false);
@@ -266,6 +270,19 @@ mod tests {
                 },
             )
         }
+        fn photo(&mut self) -> Rect {
+            self.frame(vec![])
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Mesh(m) if m.texture_id == egui::TextureId::Managed(12345) => {
+                        Some(m.calc_bounds())
+                    }
+                    _ => None,
+                })
+                .unwrap()
+        }
+
         fn label(&mut self, name: &str) -> Option<Pos2> {
             self.frame(vec![]);
             self.frame(vec![])
@@ -294,6 +311,208 @@ mod tests {
     }
 
     #[test]
+    fn edit_area_selection_toolbar_touch_and_hover_are_preview_only() {
+        for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
+            let mut ed = Editor::new();
+            theme::set_appearance(&ed.ctx, theme);
+            theme::apply(&ed.ctx, crate::layout::Layout::StudioDesk);
+            ed.frame(vec![]);
+            let photo = ed.photo();
+            let toolbar = egui::AreaState::load(&ed.ctx, "area-context-tools".into())
+                .unwrap()
+                .rect();
+            assert!(
+                !toolbar.intersects(from_image(photo, ed.crop.areas[0].rect)),
+                "{toolbar:?} {photo:?}"
+            );
+            let at = |x| pos2(toolbar.left() + x, toolbar.center().y);
+            let photo_blank = RgbaImage::new(400, 300);
+            let before = ed.crop.apply_areas(photo_blank.clone());
+            let on_blur = at(207.);
+            ed.frame(vec![Event::PointerMoved(on_blur)]);
+            let out = ed.input(egui::RawInput {
+                time: Some(ed.ctx.input(|i| i.time) + 0.4),
+                ..Default::default()
+            });
+            assert!(ed.crop.areas[0].effect.mode() == Mode::Fill);
+            assert_eq!(ed.crop.apply_areas(photo_blank.clone()), before);
+            assert!(!ed.crop.can_step_area(false));
+            assert!(out.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Mesh(m)
+                if m.texture_id != egui::TextureId::Managed(12345)
+                && m.texture_id != egui::TextureId::default() && m.calc_bounds().contains(photo.center()))));
+            ed.trace(&[at(162.)]); // tint toggle
+            let tinted = ed.frame(vec![]);
+            assert!(tinted.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Mesh(m)
+                if m.vertices.iter().all(|v| v.color.a() < 100) && m.calc_bounds().contains(photo.center()))));
+            assert_eq!(ed.crop.apply_areas(photo_blank.clone()), before);
+            assert!(!ed.crop.can_step_area(false));
+            ed.trace(&[at(92.)]); // Subtract
+            assert_eq!(
+                ed.crop.drawing.as_ref().unwrap().mode,
+                SelectionMode::Subtract
+            );
+            ed.frame(vec![]);
+            assert_eq!(ed.photo(), photo);
+            ed.tap("Ellipse");
+            let p = photo.center();
+            ed.frame(primary_touch(TouchPhase::Start, p - vec2(60., 44.)));
+            ed.frame(primary_touch(TouchPhase::Move, p + vec2(60., 44.)));
+            assert!(!ed.crop.areas[0].contains([400, 300], pos2(0.5, 0.5)));
+            ed.frame(primary_touch(TouchPhase::End, p + vec2(60., 44.)));
+            assert!(ed.crop.drawing.is_none());
+            assert_eq!(ed.crop.apply_areas(photo_blank.clone())[(200, 150)][3], 0);
+            ed.crop.step_area(&ed.ctx, false);
+            assert_eq!(ed.crop.apply_areas(photo_blank), before);
+            assert!(!ed.crop.can_step_area(false));
+            ed.frame(vec![]);
+            let grip = toolbar.right_center() - vec2(12., 0.);
+            ed.trace(&[grip, grip + vec2(40., 10.), grip + vec2(70., 10.)]);
+            ed.frame(vec![]);
+            let moved = egui::AreaState::load(&ed.ctx, "area-context-tools".into())
+                .unwrap()
+                .rect();
+            assert!((moved.left() - toolbar.left()).abs() > 30.);
+            assert!(!ed.crop.can_step_area(false));
+            let on_blur = on_blur + (moved.center() - toolbar.center());
+            ed.trace(&[on_blur]);
+            assert!(ed.crop.areas[0].effect.mode() == Mode::Blur);
+            assert!(!ed.crop.can_step_area(true));
+        }
+    }
+
+    #[test]
+    fn edit_area_selection_menu_all_languages_can_change_tool_and_cancel() {
+        for &language in crate::i18n::Language::ALL {
+            language.activate();
+            let mut ed = Editor::new();
+            ed.tap(tr("Select Area"));
+            ed.tap(tr("Subtract"));
+            assert_eq!(
+                ed.crop.drawing.as_ref().unwrap().mode,
+                SelectionMode::Subtract
+            );
+            ed.tap(tr("Intersect"));
+            ed.tap(tr("Polygon"));
+            assert_eq!(
+                ed.crop.drawing.as_ref().unwrap().mode,
+                SelectionMode::Intersect
+            );
+            assert!(ed.crop.drawing.as_ref().unwrap().tool == Tool::Polygon);
+            ed.tap(tr("Cancel"));
+            assert!(ed.crop.drawing.is_none());
+            assert!(!ed.crop.can_step_area(false));
+        }
+        crate::i18n::Language::English.activate();
+    }
+
+    #[test]
+    fn edit_area_polygon_keeps_rapid_distinct_points_with_many_overlapping_areas() {
+        for touch in [false, true] {
+            let mut ed = Editor::new();
+            for i in 1..48 {
+                ed.crop.add_area(true);
+                ed.crop.areas[i].rect =
+                    CropSelection::default_area().translate(vec2(i as f32 * 0.001, 0.));
+            }
+            let active = 15;
+            ed.crop.activate(active);
+            let before = ed.crop.areas.clone();
+            ed.tap("Select Area");
+            ed.tap("Polygon");
+            ed.frame(vec![]);
+            let point = |ed: &mut Editor, pos| {
+                if touch {
+                    ed.trace(&[pos]);
+                } else {
+                    ed.frame(vec![Event::PointerMoved(pos)]);
+                    for pressed in [true, false] {
+                        ed.frame(vec![Event::PointerButton {
+                            pos,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: egui::Modifiers::NONE,
+                        }]);
+                    }
+                }
+            };
+            let start = pos2(370., 260.);
+            point(&mut ed, start);
+            // Pause to choose the next corner, then place two different points quickly.
+            ed.input(egui::RawInput {
+                time: Some(ed.ctx.input(|i| i.time) + 1.),
+                ..Default::default()
+            });
+            point(&mut ed, pos2(595., 252.));
+            point(&mut ed, pos2(644., 439.));
+            assert!(
+                ed.crop.drawing.is_some(),
+                "third point closed an unfinished polygon (touch={touch})"
+            );
+            point(&mut ed, pos2(402., 461.));
+            assert_eq!(ed.crop.drawing.as_ref().unwrap().points.len(), 4);
+            ed.tap("Undo point");
+            assert_eq!(ed.crop.drawing.as_ref().unwrap().points.len(), 3);
+            ed.crop.step_area(&ed.ctx, true);
+            assert_eq!(ed.crop.drawing.as_ref().unwrap().points.len(), 4);
+            if touch {
+                point(&mut ed, start);
+            } else {
+                // Finish by double-clicking the final point, with a little jitter.
+                point(&mut ed, pos2(402., 461.));
+                point(&mut ed, pos2(405., 461.));
+            }
+            assert!(ed.crop.drawing.is_none());
+            assert_eq!(ed.crop.active, active);
+            assert_eq!(ed.crop.areas[active].vertices([400, 300]).len(), 4);
+            ed.crop.step_area(&ed.ctx, false);
+            assert!(!ed.crop.can_step_area(false));
+            assert!(matches!(
+                ed.crop.areas[active].effect.shape,
+                Shape::Rectangle
+            ));
+            ed.crop.step_area(&ed.ctx, true);
+            assert_eq!(ed.crop.areas[active].vertices([400, 300]).len(), 4);
+            let image = ed
+                .frame(vec![])
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Mesh(m) if m.texture_id == egui::TextureId::Managed(12345) => {
+                        Some(m.calc_bounds())
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            let vertices = ed.crop.areas[active].vertices([400, 300]);
+            let corner = image.min + vertices[0].to_vec2() * image.size();
+            ed.trace(&[
+                corner,
+                corner + vec2(10., 8.),
+                corner + vec2(21., 16.),
+                corner + vec2(32., 17.),
+            ]);
+            let moved = ed.crop.areas[active].vertices([400, 300]);
+            assert!(
+                moved[0].distance(vertices[0]) > 0.02,
+                "touch={touch} active={} image={image:?} corner={corner:?} vertices={vertices:?} moved={moved:?}",
+                ed.crop.active
+            );
+            assert_eq!(ed.crop.active, active);
+            ed.crop.step_area(&ed.ctx, false);
+            assert_eq!(ed.crop.areas[active].vertices([400, 300]), vertices);
+            ed.crop.step_area(&ed.ctx, true);
+            assert_eq!(ed.crop.areas[active].vertices([400, 300]), moved);
+            assert_eq!(ed.crop.areas.len(), before.len());
+            for (i, (a, b)) in ed.crop.areas.iter().zip(&before).enumerate() {
+                if i != active {
+                    assert_eq!(a.rect, b.rect);
+                    assert!(a.effect.same_edit(&b.effect));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn edit_area_touch_trace_and_ink_are_separate_and_can_undo_strokes() {
         let mut ed = Editor::new();
         ed.tap("Select Area");
@@ -314,11 +533,18 @@ mod tests {
         assert!(ed.crop.ink.as_ref().unwrap().pending());
         ed.tap("Undo stroke");
         assert!(!ed.crop.ink.as_ref().unwrap().pending());
+        ed.crop.step_area(&ed.ctx, true);
+        assert!(ed.crop.ink.as_ref().unwrap().pending());
+        ed.crop.step_area(&ed.ctx, false);
         ed.trace(&[pos2(392., 310.), pos2(530., 418.), pos2(617., 326.)]);
         ed.tap("Done");
         assert!(ed.crop.ink.is_none());
         assert_eq!(ed.crop.areas.len(), 2);
         assert_eq!(ed.crop.areas[1].effect.description().1, "Draw");
+        ed.crop.step_area(&ed.ctx, false);
+        assert!(ed.crop.ink.is_none() && ed.crop.areas.len() == 1);
+        ed.crop.step_area(&ed.ctx, true);
+        assert_eq!(ed.crop.areas.len(), 2);
         ed.crop.areas[0].visible = false;
         let out = ed.crop.apply_areas(RgbaImage::new(400, 300));
         assert!(out.pixels().any(|p| p[0] == 237 && p[3] > 240));
@@ -437,6 +663,29 @@ mod tests {
     }
 
     #[test]
+    fn edit_area_caption_typing_and_history_buttons() {
+        let mut ed = Editor::new();
+        ed.tap("Insert");
+        ed.tap("Add Text");
+        ed.tap("Caption or slogan");
+        ed.frame(vec![Event::Text("Sea".into())]);
+        ed.frame(vec![Event::Text("side".into())]);
+        assert_eq!(ed.crop.areas[0].effect.description().1, "Seaside");
+        let strip = ed.label("1  Seaside").unwrap();
+        // The two fixed buttons at the leading edge remain available even
+        // while the thumbnails are scrolled.
+        ed.trace(&[pos2(24., strip.y)]);
+        assert_eq!(ed.crop.areas[0].effect.description().1, "Add Text");
+        assert!(ed.crop.can_step_area(true));
+        ed.trace(&[pos2(60., strip.y)]);
+        assert_eq!(ed.crop.areas[0].effect.description().1, "Seaside");
+        ed.crop.step_area(&ed.ctx, false);
+        ed.crop.step_area(&ed.ctx, false);
+        assert_eq!(ed.crop.areas[0].effect.description().1, "Solid Fill");
+        assert!(!ed.crop.can_step_area(false));
+    }
+
+    #[test]
     fn edit_area_handle_turns_ellipse_and_keeps_photo_coordinates() {
         let mut ed = Editor::new();
         ed.crop.areas[0].rect = Rect::from_center_size(pos2(0.5, 0.5), vec2(0.5, 0.2));
@@ -464,6 +713,11 @@ mod tests {
         );
         assert!(a.contains([400, 300], pos2(0.5, 0.28)));
         assert!(!a.contains([400, 300], pos2(0.28, 0.5)));
+        ed.crop.step_area(&ed.ctx, false);
+        assert_eq!(ed.crop.areas[0].effect.rotation, 0.);
+        assert!(!ed.crop.can_step_area(false));
+        ed.crop.step_area(&ed.ctx, true);
+        assert!((ed.crop.areas[0].effect.rotation - 90.).abs() < 0.2);
         let photo = RgbaImage::from_fn(400, 300, |x, y| Rgba([x as u8, y as u8, 0, 255]));
         let out = ed.crop.apply_areas(photo.clone());
         assert_eq!(photo[(120, 150)], out[(120, 150)]);

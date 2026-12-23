@@ -284,6 +284,16 @@ impl Viewer {
             .is_some_and(|crop| crop.selection.is_area_editor())
     }
 
+    pub(super) fn area_history_available(&self, ctx: &egui::Context) -> bool {
+        self.crop
+            .as_ref()
+            .is_some_and(|c| c.import.is_none() && c.selection.is_area_editor())
+            && self.picker.is_none()
+            && self.preview_exit.is_none()
+            && !egui::Popup::is_any_open(ctx)
+            && !ctx.input(|i| i.pointer.primary_down())
+    }
+
     pub(super) fn applying_areas(&self) -> bool {
         self.edit_history.applying.is_some()
     }
@@ -1365,6 +1375,36 @@ mod tests {
                 )),
             );
         }
+        let selection = |v: &Viewer, redo| v.crop.as_ref().unwrap().selection.can_step_area(redo);
+        // Two effects, three Add Area commands and two pastes.
+        for _ in 0..7 {
+            assert!(selection(&v, false));
+            key(&mut v, &ctx, egui::Modifiers::CTRL, egui::Key::Z);
+        }
+        assert!(!selection(&v, false));
+        assert!(
+            !v.crop
+                .as_ref()
+                .unwrap()
+                .selection
+                .pending_crop([100, 100])
+                .0
+        );
+        for i in 0..7 {
+            assert!(selection(&v, true));
+            if i % 2 == 0 {
+                key(&mut v, &ctx, egui::Modifiers::CTRL, egui::Key::Y);
+            } else {
+                key(
+                    &mut v,
+                    &ctx,
+                    egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+                    egui::Key::Z,
+                );
+            }
+        }
+        assert!(!selection(&v, true));
+        assert!(!v.edit_history.can_undo());
         click_dialog(&mut v, &ctx, Viewer::show_crop, "Apply");
         settle(&mut v, &ctx);
         let out = &v.picture.as_ref().unwrap().0.pixels;

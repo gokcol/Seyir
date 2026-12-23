@@ -82,6 +82,7 @@ impl Command {
         }
         v.native_commands_available()
             || (matches!(self, Self::PasteImage) && v.can_paste_into_area())
+            || (matches!(self, Self::Undo | Self::Redo) && v.region_editor_open())
     }
 
     fn label(self, viewer: &Viewer, ctx: &egui::Context) -> &'static str {
@@ -236,6 +237,13 @@ impl Command {
             Self::SaveAs => picture && !v.saving_image,
             Self::Print => picture && !v.printing,
             Self::Manage(action) => v.can_manage_file(action),
+            Self::Undo | Self::Redo if v.region_editor_open() => {
+                !editing_text
+                    && v.area_history_available(ctx)
+                    && v.crop.as_ref().is_some_and(|crop| {
+                        crop.selection.can_step_area(matches!(self, Self::Redo))
+                    })
+            }
             Self::Undo => !editing_text && v.can_transform_image() && v.edit_history.can_undo(),
             Self::Redo => !editing_text && v.can_transform_image() && v.edit_history.can_redo(),
             Self::Copy | Self::CopyResized => !editing_text && picture && !v.copying,
@@ -904,6 +912,19 @@ mod tests {
         assert_eq!(viewer.canvas.angle, 0.);
         Command::Redo.run(&mut viewer, &ctx);
         assert_eq!(viewer.canvas.angle, -90.);
+        Command::EditArea.run(&mut viewer, &ctx);
+        assert!(Command::Undo.available(&viewer));
+        assert!(!Command::Undo.enabled(&viewer, &ctx, false));
+        viewer.paste_into_area(&ctx, Ok(image::RgbaImage::new(3, 2)));
+        assert!(Command::Undo.enabled(&viewer, &ctx, false));
+        assert!(!Command::Undo.enabled(&viewer, &ctx, true));
+        Command::Undo.run(&mut viewer, &ctx);
+        assert!(!Command::Undo.enabled(&viewer, &ctx, false));
+        assert!(Command::Redo.enabled(&viewer, &ctx, false));
+        Command::Redo.run(&mut viewer, &ctx);
+        assert!(!Command::Redo.enabled(&viewer, &ctx, false));
+        assert_eq!(viewer.canvas.angle, -90.);
+        viewer.finish_preview_exit(&ctx, false);
         Command::Crop.run(&mut viewer, &ctx);
         assert!(viewer.crop.is_some());
         assert!(!viewer.native_commands_available());

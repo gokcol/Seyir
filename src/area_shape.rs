@@ -1,6 +1,6 @@
 //! Shape geometry lives in area-local coordinates. The preview and full-sized
 //! renderer use the same antialiased paths, including concave polygons.
-use eframe::egui::{self, Pos2, Rect, Stroke, Vec2, pos2, vec2};
+use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, pos2, vec2};
 use resvg::tiny_skia::{self, FillRule, Mask, PathBuilder, Transform};
 
 /// Rotate in pixels, before converting back to normalized image coordinates.
@@ -50,6 +50,8 @@ pub(crate) enum Shape {
     Ellipse,
     Polygon(Vec<Pos2>),
     Freehand(Vec<Pos2>),
+    // Even-odd rings describe holes and disjoint islands in a single area.
+    Combined(std::sync::Arc<[Vec<Pos2>]>),
 }
 
 impl Shape {
@@ -76,12 +78,33 @@ impl Shape {
         Some((Self::Polygon(vertices), bounds))
     }
 
+    pub(crate) fn empty(&self) -> bool {
+        matches!(self, Self::Combined(paths) if paths.is_empty())
+    }
+
+    pub(crate) fn contours(&self) -> Vec<Vec<Pos2>> {
+        match self {
+            Self::Rectangle => vec![vec![pos2(0., 0.), pos2(1., 0.), pos2(1., 1.), pos2(0., 1.)]],
+            Self::Ellipse => vec![
+                (0..192)
+                    .map(|i| {
+                        pos2(0.5, 0.5) + Vec2::angled(i as f32 * std::f32::consts::TAU / 192.) * 0.5
+                    })
+                    .collect(),
+            ],
+            Self::Polygon(v) | Self::Freehand(v) => vec![v.clone()],
+            Self::Combined(paths) => paths.to_vec(),
+        }
+    }
+
     pub(crate) fn name(&self) -> &'static str {
         match self {
             Self::Rectangle => "Rectangle",
             Self::Ellipse => "Ellipse",
             Self::Polygon(_) => "Polygon",
             Self::Freehand(_) => "Draw",
+            Self::Combined(_) if self.empty() => "Empty selection",
+            Self::Combined(_) => "Selection",
         }
     }
 
@@ -90,22 +113,28 @@ impl Shape {
             return false;
         }
         let p = ((point - rect.min) / rect.size()).to_pos2();
+        let contains = |vertices: &[Pos2]| {
+            let mut inside = false;
+            let Some(mut prev) = vertices.last().copied() else {
+                return false;
+            };
+            for &v in vertices {
+                if (v.y > p.y) != (prev.y > p.y)
+                    && p.x < prev.x + (v.x - prev.x) * (p.y - prev.y) / (v.y - prev.y)
+                {
+                    inside = !inside;
+                }
+                prev = v;
+            }
+            inside
+        };
         match self {
             Self::Rectangle => true,
             Self::Ellipse => (p - pos2(0.5, 0.5)).length_sq() <= 0.25,
-            Self::Polygon(vertices) | Self::Freehand(vertices) => {
-                let mut inside = false;
-                let mut prev = vertices[vertices.len() - 1];
-                for &v in vertices {
-                    if (prev.y > p.y) != (v.y > p.y)
-                        && p.x < prev.x + (v.x - prev.x) * (p.y - prev.y) / (v.y - prev.y)
-                    {
-                        inside = !inside;
-                    }
-                    prev = v;
-                }
-                inside
-            }
+            Self::Polygon(vertices) | Self::Freehand(vertices) => contains(vertices),
+            Self::Combined(paths) => paths
+                .iter()
+                .fold(false, |inside, path| inside ^ contains(path)),
         }
     }
 
@@ -121,14 +150,28 @@ impl Shape {
                     stroke,
                 ));
             }
-            Self::Polygon(vertices) | Self::Freehand(vertices) => {
-                let points = vertices
-                    .iter()
-                    .map(|p| rect.min + p.to_vec2() * rect.size())
-                    .collect();
-                painter.add(egui::Shape::closed_line(points, stroke));
+            _ => {
+                for contour in self.contours() {
+                    let points = contour
+                        .iter()
+                        .map(|p| rect.min + p.to_vec2() * rect.size())
+                        .collect();
+                    painter.add(egui::Shape::closed_line(points, stroke));
+                }
             }
         }
+    }
+
+    pub(crate) fn tint_image(&self, [w, h]: [u32; 2]) -> egui::ColorImage {
+        let frame = Placement::new([0, 0, w, h], 0., [w, h]);
+        let coverage = self.coverage(&frame);
+        let mut pixels = Vec::with_capacity((w * h) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                pixels.push(Color32::from_white_alpha(coverage.at(x, y)));
+            }
+        }
+        egui::ColorImage::new([w as usize, h as usize], pixels)
     }
 
     pub(super) fn coverage(&self, frame: &Placement) -> Coverage {
@@ -143,17 +186,19 @@ impl Shape {
             Self::Ellipse => {
                 tiny_skia::Rect::from_xywh(0., 0., dims.x, dims.y).and_then(PathBuilder::from_oval)
             }
-            Self::Polygon(vertices) | Self::Freehand(vertices) => {
+            _ => {
                 let mut builder = PathBuilder::new();
-                for (idx, v) in vertices.iter().enumerate() {
-                    let Vec2 { x, y } = v.to_vec2() * dims;
-                    if idx == 0 {
-                        builder.move_to(x, y);
-                    } else {
-                        builder.line_to(x, y);
+                for vertices in self.contours() {
+                    for (idx, v) in vertices.iter().enumerate() {
+                        let Vec2 { x, y } = v.to_vec2() * dims;
+                        if idx == 0 {
+                            builder.move_to(x, y);
+                        } else {
+                            builder.line_to(x, y);
+                        }
                     }
+                    builder.close();
                 }
-                builder.close();
                 builder.finish()
             }
         };

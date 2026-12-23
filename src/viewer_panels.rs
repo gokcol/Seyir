@@ -37,6 +37,10 @@ pub(crate) enum Glyph {
     Rectangle,
     Ellipse,
     Polygon,
+    NewSelection,
+    AddSelection,
+    SubtractSelection,
+    IntersectSelection,
     Color,
     Detail,
     Enhance,
@@ -73,6 +77,28 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
         painter.line(points.iter().map(|&(x, y)| pos(x, y)).collect(), stroke);
     };
     match kind {
+        Glyph::NewSelection => {
+            for x in [-1., 1.] {
+                for y in [-1., 1.] {
+                    line(&[(x * 3., y * 7.), (x * 7., y * 7.), (x * 7., y * 3.)]);
+                }
+            }
+        }
+        Glyph::AddSelection | Glyph::SubtractSelection | Glyph::IntersectSelection => {
+            let a = Rect::from_min_max(pos(-8., -8.), pos(3., 3.));
+            let b = Rect::from_min_max(pos(-3., -3.), pos(8., 8.));
+            if matches!(kind, Glyph::IntersectSelection) {
+                painter.rect_filled(a.intersect(b), 1., ink);
+                painter.rect_stroke(b, 2., stroke, egui::StrokeKind::Inside);
+            } else {
+                painter.rect_filled(a, 2., ink.gamma_multiply(0.20));
+                line(&[(1., 6.), (9., 6.)]);
+                if matches!(kind, Glyph::AddSelection) {
+                    line(&[(5., 2.), (5., 10.)]);
+                }
+            }
+            painter.rect_stroke(a, 2., stroke, egui::StrokeKind::Inside);
+        }
         Glyph::Swap => {
             line(&[(-8., -3.5), (7.5, -3.5), (4., -7.)]);
             line(&[(8., 3.5), (-7.5, 3.5), (-4., 7.)]);

@@ -2,7 +2,7 @@
 use eframe::egui::{Pos2, Vec2, vec2};
 use image::RgbaImage;
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 struct Stroke {
     radius: f32,
     points: Vec<Pos2>,
@@ -26,6 +26,10 @@ impl Default for Brush {
 }
 
 impl Brush {
+    pub fn same_edit(&self, other: &Self) -> bool {
+        self.size == other.size && self.strokes == other.strokes
+    }
+
     pub fn active(&self) -> bool {
         !self.strokes.is_empty()
     }
