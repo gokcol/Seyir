@@ -190,7 +190,7 @@ impl CropSelection {
         } else if !visible {
             ("area-hidden-tools", vec2(154., 42.))
         } else {
-            ("area-context-tools", vec2(580., 42.))
+            ("area-context-tools", vec2(490., 42.))
         };
         let id = egui::Id::new(name);
         let extent = egui::AreaState::load(ctx, id)
@@ -204,7 +204,6 @@ impl CropSelection {
                 position(stage, frame, knob, extent)
             }
         });
-        let mut hover = None;
         let mut action = None;
         let bar = egui::Area::new(id)
             .order(egui::Order::Middle)
@@ -253,7 +252,7 @@ impl CropSelection {
                                     self.areas[self.active].visible = true;
                                 }
                             } else {
-                                (action, hover) = self.quick_buttons(ui);
+                                action = self.quick_buttons(ui);
                             }
                         });
                     });
@@ -263,6 +262,8 @@ impl CropSelection {
         if !draft && visible && action.is_none() && self.toolbar.panel != Panel::Closed {
             let (space, up) = panel_space(stage, bar, frame, knob);
             action = self.tool_panel(ctx, space, up);
+        } else {
+            self.toolbar.clear_preview();
         }
         if matches!(
             action,
@@ -272,14 +273,12 @@ impl CropSelection {
         ) {
             self.toolbar.close_panel();
         }
-        self.hover_tool(ctx, hover);
         action
     }
 
-    fn quick_buttons(&mut self, ui: &mut egui::Ui) -> (Option<CropAction>, Option<Mode>) {
+    fn quick_buttons(&mut self, ui: &mut egui::Ui) -> Option<CropAction> {
         let effect = &mut self.areas[self.active].effect;
         let mut action = None;
-        let mut hover = None;
         let tint = self
             .toolbar
             .show_tint
@@ -317,52 +316,25 @@ impl CropSelection {
             }
         });
         ui.separator();
-        for mode in [Mode::Blur, Mode::Pixelate, Mode::Light, Mode::Fill] {
-            let (icon, label) = mode.tool();
-            let selected = mode == effect.mode();
-            let response = ui.add(
-                ActionButton::new(icon, label)
-                    .compact(true)
-                    .toggle(selected),
-            );
-            if response.clicked() {
-                if selected {
-                    self.toolbar.toggle(Panel::Settings);
-                } else {
-                    effect.quick_tool(ui.ctx(), mode);
-                    self.toolbar.for_effect(effect);
-                }
-            } else if response.hovered()
-                && !selected
-                && !ui.input(|i| i.pointer.any_down())
-                && !egui::Popup::is_any_open(ui.ctx())
+        let adjust = ActionButton::new(Glyph::Filter, "Adjust").dropdown();
+        let insert = ActionButton::new(Glyph::Plus, "Insert").dropdown();
+        let crop = ActionButton::new(Glyph::Crop, "Crop Image").compact(true);
+        let compact =
+            adjust.width(ui) + insert.width(ui) + crop.width(ui) + 2. * ui.spacing().item_spacing.x
+                > ui.available_width();
+        for (panel, button) in [(Panel::Adjust, adjust), (Panel::Insert, insert)] {
+            if ui
+                .add(button.compact(compact).toggle(self.toolbar.panel == panel))
+                .clicked()
             {
-                hover = Some(mode);
-            }
-        }
-        for (panel, icon, label) in [
-            (Panel::Adjust, Glyph::Filter, "Adjust"),
-            (Panel::Insert, Glyph::Plus, "Insert"),
-        ] {
-            let button = ActionButton::new(icon, label)
-                .dropdown()
-                .toggle(self.toolbar.panel == panel);
-            let compact = panel == Panel::Adjust || button.width(ui) + 37. > ui.available_width();
-            if ui.add(button.compact(compact)).clicked() {
                 effect.stop_picking();
                 self.toolbar.toggle(panel);
             }
-            if panel == Panel::Adjust {
-                ui.separator();
-            }
         }
-        if ui
-            .add(ActionButton::new(Glyph::Crop, "Crop Image").compact(true))
-            .clicked()
-        {
+        if ui.add(crop).clicked() {
             action = Some(CropAction::CropPhoto);
         }
-        (action, hover)
+        action
     }
 
     fn tool_panel(&mut self, ctx: &egui::Context, space: Rect, up: bool) -> Option<CropAction> {
@@ -379,6 +351,7 @@ impl CropSelection {
             .photo_crop
             .unwrap_or_else(|| Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)));
         let mut action = None;
+        let mut hover = None;
         let mut close = false;
         let mut settings = false;
         let opening = std::mem::take(&mut self.toolbar.focus_tool);
@@ -442,7 +415,7 @@ impl CropSelection {
                                 ui.push_id(key, |ui| match panel {
                                     Panel::Closed => {}
                                     Panel::Adjust | Panel::Insert => {
-                                        (settings, action) = area.effect.tool_menu(
+                                        (settings, action, hover) = area.effect.tool_menu(
                                             ui,
                                             panel == Panel::Insert,
                                             &mut area.rect,
@@ -481,6 +454,7 @@ impl CropSelection {
             self.toolbar.panel = Panel::Settings;
             self.toolbar.focus_tool = true;
         }
+        self.hover_tool(ctx, hover);
         action
     }
 

@@ -2,9 +2,9 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
-## What’s new in Seyir 3.4.1 (build 56)
+## What’s new in Seyir 3.4.1 (build 57)
 
-- **Edit Area** gives the photo the space previously used by the fixed top controls. Use the four quick effects or open **Adjust** for the full list. **Select Area** holds the shapes and feathering. **Insert** holds photos, text, emoji, stickers, SVG, watermarks and the drawing pen.
+- **Edit Area** gives the photo the space previously used by the fixed top controls. Open **Adjust** on the floating toolbar to choose an effect. Hover over Blur, Pixelate or Solid Fill to preview the result before clicking. **Select Area** holds the shapes and feathering. **Insert** holds photos, text, emoji, stickers, SVG, watermarks and the drawing pen.
 - Drag the dotted grip to place the toolbar. Double-click the grip to follow the selection again. Close the small panel to see more of the photo. Select a thumbnail below to return to that area's settings. The bottom strip keeps Undo, Redo, Cancel and Apply together.
 - In **Edit Area**, combine shapes with **New**, **Add**, **Subtract** and **Intersect**. Use the floating toolbar to preview adjustments and the selection tint to see which pixels will change. Undo and redo individual edits before applying the whole group.
 - The interface, What’s New guide and offline emoji search now support Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB). Choose your preference in **Settings → Interface → Language**.

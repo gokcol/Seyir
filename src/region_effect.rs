@@ -974,19 +974,26 @@ impl RegionEffect {
         insert: bool,
         rect: &mut Rect,
         canvas: Rect,
-    ) -> (bool, Option<crate::crop::CropAction>) {
+    ) -> (bool, Option<crate::crop::CropAction>, Option<Mode>) {
         use crate::crop::CropAction;
         let current = self.mode();
         let mut selected = None;
+        let mut hover = None;
         let mut action = None;
         let mut show_settings = false;
         let mut tool = |ui: &mut egui::Ui, mode: Mode| {
             let (icon, label) = mode.tool();
-            if ui
-                .add(ActionButton::row(icon, tr(label)).toggle(mode == current))
-                .clicked()
-            {
+            let response = ui.add(ActionButton::row(icon, tr(label)).toggle(mode == current));
+            if response.clicked() {
                 selected = Some(mode);
+            } else if !insert
+                && mode != current
+                && !matches!(mode, Mode::Heal | Mode::Replace)
+                && response.hovered()
+                && !ui.input(|i| i.pointer.any_down())
+                && !egui::Popup::is_any_open(ui.ctx())
+            {
+                hover = Some(mode);
             }
         };
         if insert {
@@ -1050,7 +1057,7 @@ impl RegionEffect {
         if let Some(error) = &self.paste_error {
             ui.colored_label(ui.visuals().error_fg_color, error);
         }
-        (show_settings, action)
+        (show_settings, action, hover)
     }
 
     fn set_emoji(&mut self, ctx: &egui::Context, choice: usize) {

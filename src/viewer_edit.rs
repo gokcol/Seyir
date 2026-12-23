@@ -1343,6 +1343,11 @@ mod tests {
         assert!(!v.can_reedit());
     }
 
+    fn choose_area_adjustment(v: &mut Viewer, ctx: &egui::Context, label: &str) {
+        click_dialog(v, ctx, Viewer::show_crop, "Adjust");
+        click_dialog(v, ctx, Viewer::show_crop, label);
+    }
+
     #[test]
     fn edit_area_mixed_batch_with_two_pastes_is_one_history_step() {
         use crate::chrome::EditAction;
@@ -1363,9 +1368,9 @@ mod tests {
             super::super::load_texture(&ctx, "base", &original.pixels),
         ));
         v.apply_image_edit(&ctx, EditAction::EditArea);
-        for label in ["Blur", "Add Area", "Pixelate"] {
-            click_dialog(&mut v, &ctx, Viewer::show_crop, label);
-        }
+        choose_area_adjustment(&mut v, &ctx, "Blur");
+        click_dialog(&mut v, &ctx, Viewer::show_crop, "Add Area");
+        choose_area_adjustment(&mut v, &ctx, "Pixelate");
         for value in [100, 200] {
             click_dialog(&mut v, &ctx, Viewer::show_crop, "Add Area");
             v.paste_into_area(
@@ -1508,7 +1513,7 @@ mod tests {
         frame(&mut v, vec![]);
         let selected = photo_rect(&frame(&mut v, vec![]), id);
         for label in ["Blur", "Shadows & Highlights", "Pixelate"] {
-            click_dialog(&mut v, &ctx, Viewer::show_crop, label);
+            choose_area_adjustment(&mut v, &ctx, label);
             assert_eq!(photo_rect(&frame(&mut v, vec![]), id), selected, "{label}");
         }
         click_dialog(&mut v, &ctx, Viewer::show_crop, "Apply");
@@ -1551,14 +1556,14 @@ mod tests {
         ));
         v.canvas.rotate_by(90.);
         v.apply_image_edit(&ctx, EditAction::EditArea);
-        click_dialog(&mut v, &ctx, Viewer::show_crop, "Shadows & Highlights");
+        choose_area_adjustment(&mut v, &ctx, "Shadows & Highlights");
         let size = [120, 80];
         let pending = |v: &Viewer| v.crop.as_ref().unwrap().selection.pending_crop(size);
         assert_eq!(pending(&v), (false, None));
-        click_dialog(&mut v, &ctx, Viewer::show_crop, "Blur");
+        choose_area_adjustment(&mut v, &ctx, "Blur");
         let before = pending(&v);
         assert!(before.0);
-        click_dialog(&mut v, &ctx, Viewer::show_crop, "Pixelate");
+        choose_area_adjustment(&mut v, &ctx, "Pixelate");
         assert_eq!(pending(&v), before);
         assert!(Arc::ptr_eq(&v.picture.as_ref().unwrap().0, &source));
         click_dialog(&mut v, &ctx, Viewer::show_crop, "Cancel");
@@ -1566,7 +1571,7 @@ mod tests {
         click_dialog(&mut v, &ctx, Viewer::show_crop, "Discard");
         assert!(!v.region_editor_open() && !v.edit_history.can_undo());
         v.apply_image_edit(&ctx, EditAction::EditArea);
-        click_dialog(&mut v, &ctx, Viewer::show_crop, "Pixelate");
+        choose_area_adjustment(&mut v, &ctx, "Pixelate");
         click_dialog(&mut v, &ctx, Viewer::show_crop, "Apply");
         assert!(!v.region_editor_open());
         settle(&mut v, &ctx);

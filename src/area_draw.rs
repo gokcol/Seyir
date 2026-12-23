@@ -422,6 +422,7 @@ mod tests {
                 assert!(ed.crop.areas[0].effect.mode() == Mode::Sharpen);
                 ed.tap("Close");
                 assert!(ed.label("Strength").is_none());
+                ed.tap("Adjust");
                 ed.tap("Shadows & Highlights");
                 assert!(ed.label("Shadows").is_some() && ed.label("Highlights").is_some());
                 assert_eq!(ed.photo(), photo);
@@ -478,8 +479,32 @@ mod tests {
             );
             let photo_blank = RgbaImage::new(400, 300);
             let before = ed.crop.apply_areas(photo_blank.clone());
+            let original = ed.frame(vec![]);
+            for name in ["Blur", "Pixelate", "Shadows & Highlights", "Solid Fill"] {
+                assert!(command_position(&original, name).is_none(), "{name}");
+            }
+            let effect_texture = |out: &egui::FullOutput| {
+                out.shapes
+                    .iter()
+                    .find_map(|s| match &s.shape {
+                        egui::Shape::Mesh(m)
+                            if m.texture_id != egui::TextureId::Managed(12345)
+                                && m.texture_id != egui::TextureId::default()
+                                && m.calc_bounds().contains(photo.center()) =>
+                        {
+                            Some(m.texture_id)
+                        }
+                        _ => None,
+                    })
+                    .unwrap()
+            };
+            let original_texture = effect_texture(&original);
+            ed.tap("Adjust");
             let on_blur = ed.label("Blur").unwrap();
-            ed.frame(vec![Event::PointerMoved(on_blur)]);
+            assert_eq!(
+                effect_texture(&ed.frame(vec![Event::PointerMoved(on_blur)])),
+                original_texture
+            );
             let out = ed.input(egui::RawInput {
                 time: Some(ed.ctx.input(|i| i.time) + 0.4),
                 ..Default::default()
@@ -487,9 +512,10 @@ mod tests {
             assert!(ed.crop.areas[0].effect.mode() == Mode::Fill);
             assert_eq!(ed.crop.apply_areas(photo_blank.clone()), before);
             assert!(!ed.crop.can_step_area(false));
-            assert!(out.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Mesh(m)
-                if m.texture_id != egui::TextureId::Managed(12345)
-                && m.texture_id != egui::TextureId::default() && m.calc_bounds().contains(photo.center()))));
+            assert_ne!(effect_texture(&out), original_texture);
+            let restored = ed.frame(vec![Event::PointerMoved(toolbar.center())]);
+            assert_eq!(effect_texture(&restored), original_texture);
+            assert!(!ed.crop.can_step_area(false));
             ed.tap("Selection tint");
             let tinted = ed.frame(vec![]);
             assert!(tinted.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Mesh(m)
@@ -523,11 +549,49 @@ mod tests {
                 .rect();
             assert!((moved.left() - toolbar.left()).abs() > 30.);
             assert!(!ed.crop.can_step_area(false));
-            let on_blur = on_blur + (moved.center() - toolbar.center());
-            ed.trace(&[on_blur]);
+            ed.tap("Adjust");
+            ed.tap("Blur");
             assert!(ed.crop.areas[0].effect.mode() == Mode::Blur);
             assert!(!ed.crop.can_step_area(true));
         }
+    }
+
+    #[test]
+    fn edit_area_adjust_undo_redo_keeps_slider_drags_separate_from_tool_changes() {
+        let mut ed = Editor::new();
+        ed.tap("Adjust");
+        ed.tap("Shadows & Highlights");
+        let neutral = ed.crop.areas[0].effect.history_copy();
+        assert!(neutral.mode() == Mode::Light && !neutral.active());
+        let y = ed.label("Shadows").unwrap().y;
+        let x = egui::AreaState::load(&ed.ctx, "area-tool-panel".into())
+            .unwrap()
+            .rect()
+            .center()
+            .x;
+        ed.trace(&[pos2(x, y), pos2(x + 25., y), pos2(x + 55., y)]);
+        let adjusted = ed.crop.areas[0].effect.history_copy();
+        assert!(adjusted.active());
+
+        ed.tap("Undo");
+        assert!(ed.crop.areas[0].effect.same_edit(&neutral));
+        ed.tap("Undo");
+        assert!(ed.crop.areas[0].effect.mode() == Mode::Fill);
+        assert!(!ed.crop.can_step_area(false));
+
+        // Looking at another tool must leave the redo branch intact.
+        ed.tap("Adjust");
+        let pos = ed.label("Pixelate").unwrap();
+        ed.frame(vec![Event::PointerMoved(pos)]);
+        ed.input(egui::RawInput {
+            time: Some(ed.ctx.input(|i| i.time) + 0.4),
+            ..Default::default()
+        });
+        ed.tap("Redo");
+        assert!(ed.crop.areas[0].effect.same_edit(&neutral));
+        ed.tap("Redo");
+        assert!(ed.crop.areas[0].effect.same_edit(&adjusted));
+        assert!(!ed.crop.can_step_area(true));
     }
 
     #[test]
