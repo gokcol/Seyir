@@ -2,7 +2,7 @@
 
 ## Kort beskrivelse
 
-Bla i bildemapper, sammenlign to bilder side om side og gjør raske endringer uten å importere biblioteket.
+Bla i bildemapper, sammenlign bilder, rediger et valgt område eller lag en kollasj av favorittene.
 
 ## Beskrivelse
 
@@ -10,7 +10,13 @@ Bla i bildemapper, sammenlign to bilder side om side og gjør raske endringer ut
 
 Trykk på C for å feste et bilde til venstre. Bla til høyre og zoom inn for å sammenligne samme detalj i begge bildene.
 
+Ligger et ansikt i skyggen mens himmelen allerede ser fin ut? Marker ansiktet i Rediger område og lysne skyggene. Legg til enda et ansikt eller trekk fra en del av bakgrunnen. Den flytende linjen følger utvalget.
+
+Slør et ansikt, pikseler et bilskilt eller erstatt en farge. Fjern en liten flekk med reparasjonspenselen. Legg til tekst, klistremerker eller vannmerke og angre enkelttrinn før du bruker alle endringene.
+
 Høyreklikk for å beskjære, rette opp, endre størrelse eller justere lys og farge. Hold Sammenlign inne for å se originalen. Lagre en kopi for å beholde begge versjonene.
+
+Lag en kollasj av utvalgte bilder. Dra bilder mellom rammer, legg til tekst og lagre prosjektet for å fortsette senere.
 
 På en berøringsskjerm kan du sveipe mellom tilpassede bilder, dobbelttrykke for å zoome eller trykke og holde for å åpne bildemenyen.
 
@@ -25,6 +31,6 @@ Seyir bruker lokale filer. Du trenger ingen konto og behøver ikke laste opp bil
 ## Bildetekster til skjermbilder
 
 1. Bla i bilder i nærheten med bildestripen.
-2. Fest et bilde og sammenlign med et annet ved samme forstørrelse.
-3. Forhåndsvis lys og farge i den flytende paletten.
-4. Velg et bilde på kontaktarket for en større forhåndsvisning.
+2. Bytt farge på solen i ellipsen uten å endre himmelen.
+3. Forhåndsvis et forhåndsvalg og finjuster metning og glød.
+4. Ordne seks bilder på klessnoren og lagre et redigerbart kollasjprosjekt.

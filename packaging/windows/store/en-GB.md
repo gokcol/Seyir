@@ -2,19 +2,25 @@
 
 ## Short description
 
-Browse a folder of photos, compare two shots side by side, and make quick edits without importing your library.
+Browse photos by folder, compare two shots, and edit just the part you choose. Adjust light and colour, blur a face or turn your favourites into a collage.
 
 ## Description
 
-Open a photo and use the arrow keys to see the rest of the folder. Press T to bring up a strip of thumbnails. Press it again when you want the whole window back.
+Open a picture from File Explorer or drop it into Seyir. Use the arrow keys to browse the folder, press T for thumbnails, or start a slideshow. Your files stay on your device. No account or photo upload is required.
 
-Choosing between two shots? Press C to pin one on the left. Browse on the right, then zoom in to inspect the same detail in both.
+Press C to pin one shot on the left and browse on the right. Zoom into both photos to check the same detail. Press P to mark the ones you want to keep.
 
-Right-click a photo to crop, straighten, resize or adjust the light and colour. Hold Compare to check the original. Save a copy to keep both versions.
+A face is in shadow but the sky looks right. Choose Edit Area, draw around the face and lift the shadows. Add another shape to include a second person, or subtract part of the background. The floating toolbar stays by the selection while you work.
+
+Blur a face, pixelate a number plate or replace a colour. Retouch a small spot with the Healing Brush. Add a caption, sticker or watermark, then hold Compare to see the original. Undo individual steps before applying the group.
+
+Right-click to crop, straighten or resize. Try a preset in Light & Colour, then fine-tune warmth, contrast and vibrance. Save a copy to keep both versions.
+
+Turn your picks into a collage. Drag photos between frames, add text and save the project to finish later.
 
 On a touchscreen, swipe between photos at Fit zoom, double-tap to look closer, or press and hold for the image menu.
 
-Seyir works with your local files. No account or photo upload is required.
+Browse images in ZIP files, check metadata, print a contact sheet or export a batch of photos. Switch between 23 language options in Settings → Interface → Language.
 
 ## What's new
 
@@ -25,6 +31,6 @@ Seyir works with your local files. No account or photo upload is required.
 ## Screenshot captions
 
 1. Browse nearby photos with the optional filmstrip.
-2. Pin one image and compare another at the same zoom.
-3. Preview light and colour adjustments in the floating palette.
-4. Pick an image from the contact sheet to see a larger preview.
+2. Replace the colour of the sun inside an elliptical selection, leaving the sky untouched.
+3. Preview a preset and fine-tune saturation and vibrance in Light & Colour.
+4. Rearrange six photos in the Clothesline template and save an editable collage project.
