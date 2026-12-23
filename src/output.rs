@@ -15,7 +15,7 @@ use std::{
     path::Path,
 };
 
-const MAX_SIDE: u32 = 32_768;
+pub(crate) const MAX_SIDE: u32 = 32_768;
 const MAX_PIXELS: u64 = 64 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -62,13 +62,28 @@ pub(crate) fn preview_dimensions(
     size: Size,
 ) -> Result<(u32, u32), String> {
     let (width, height) = canvas::oriented_size(source.dimensions(), angle);
-    if width == 0 || height == 0 {
-        return Err("Cannot output an empty image.".into());
-    }
     let (w, h) = (u64::from(width), u64::from(height));
     if w * h > 100_000_000 {
         return Err("The rotated result is too large. Reset rotation and try again.".into());
     }
+    let (w, h) = scaled_dimensions((width, height), size)?;
+    if size != Size::Original
+        && (w > MAX_SIDE || h > MAX_SIDE || u64::from(w) * u64::from(h) > MAX_PIXELS)
+    {
+        return Err("The output is too large. Choose a smaller size.".into());
+    }
+    Ok((w, h))
+}
+
+/// Also used to keep the linked dimension fields editable above the pixel budget.
+pub(crate) fn scaled_dimensions(
+    (width, height): (u32, u32),
+    size: Size,
+) -> Result<(u32, u32), String> {
+    if width == 0 || height == 0 {
+        return Err("Cannot output an empty image.".into());
+    }
+    let (w, h) = (u64::from(width), u64::from(height));
     let dims = match size {
         Size::Original => return Ok((width, height)),
         Size::Percent(percent) if percent > 0 => {
@@ -85,11 +100,8 @@ pub(crate) fn preview_dimensions(
         }
         _ => return Err("Enter a size greater than zero.".into()),
     };
-    let (w, h) = (dims.0.max(1), dims.1.max(1));
-    if w > u64::from(MAX_SIDE) || h > u64::from(MAX_SIDE) || w * h > MAX_PIXELS {
-        return Err("The output is too large. Choose a smaller size.".into());
-    }
-    Ok((w as u32, h as u32))
+    let side = |value: u64| value.clamp(1, u64::from(u32::MAX)) as u32;
+    Ok((side(dims.0), side(dims.1)))
 }
 
 pub(crate) fn render(source: &RgbaImage, angle: f32, size: Size) -> Result<RgbaImage, String> {
@@ -99,14 +111,22 @@ pub(crate) fn render(source: &RgbaImage, angle: f32, size: Size) -> Result<RgbaI
         return Ok(image);
     }
 
-    // Filter premultiplied color so transparent borders cannot bleed into visible pixels.
+    premultiply(&mut image);
+    Ok(resize_premultiplied(&image, dimensions))
+}
+
+// Filter premultiplied color so transparent borders cannot bleed into visible pixels.
+fn premultiply(image: &mut RgbaImage) {
     for pixel in image.pixels_mut() {
         let alpha = u16::from(pixel[3]);
         for channel in &mut pixel.0[..3] {
             *channel = ((u16::from(*channel) * alpha + 127) / 255) as u8;
         }
     }
-    let mut scaled = imageops::resize(&image, dimensions.0, dimensions.1, FilterType::Lanczos3);
+}
+
+fn resize_premultiplied(image: &RgbaImage, dimensions: (u32, u32)) -> RgbaImage {
+    let mut scaled = imageops::resize(image, dimensions.0, dimensions.1, FilterType::Lanczos3);
     for pixel in scaled.pixels_mut() {
         let alpha = u16::from(pixel[3]);
         for channel in &mut pixel.0[..3] {
@@ -114,7 +134,81 @@ pub(crate) fn render(source: &RgbaImage, angle: f32, size: Size) -> Result<RgbaI
             *channel = unscaled.checked_div(alpha).unwrap_or(0).min(255) as u8;
         }
     }
-    Ok(scaled)
+    scaled
+}
+
+/// Find a proportional, undoable resize for a normal Save As in the indicated
+/// format. Every candidate uses the same original pixels and codec as Apply.
+/// Unlike a sharing export, this never changes JPEG quality or flattens PNGs.
+pub(crate) fn fit_file_size(
+    source: &RgbaImage,
+    angle: f32,
+    format: Format,
+    limit: u64,
+    cancelled: impl Fn() -> bool,
+) -> Result<(Size, u64), String> {
+    let mut image = render(source, angle, Size::Original)?;
+    let edge = image.width().max(image.height());
+    let mut high = edge.min(MAX_SIDE);
+    let mut low = 1;
+    let mut next = high;
+    let mut best = None;
+    let mut prepared = false;
+    // Size on disk is not linear in the number of pixels. Use the last
+    // measurement to predict the next edge, then refine within known bounds.
+    // Keep only verified fits, even for images with non-monotone compression.
+    let mut refinements = 0;
+    while low <= high {
+        if cancelled() {
+            return Err("Cancelled".into());
+        }
+        let size = Sharing::preset(next, image.dimensions());
+        let Ok(dims) = preview_dimensions(&image, 0., size) else {
+            high = next - 1;
+            next = low.midpoint(high);
+            continue;
+        };
+        let bytes = if size == Size::Original {
+            encoded_len(&image, format)?
+        } else {
+            if !prepared {
+                premultiply(&mut image);
+                prepared = true;
+            }
+            let scaled = resize_premultiplied(&image, dims);
+            if cancelled() {
+                return Err("Cancelled".into());
+            }
+            encoded_len(&scaled, format)?
+        };
+        if bytes <= limit {
+            best = Some((size, bytes));
+            low = next + 1;
+            if bytes as f64 >= limit as f64 * 0.97 {
+                break;
+            }
+        } else {
+            high = next - 1;
+        }
+        if low > high {
+            break;
+        }
+        let predicted = (next as f64 * (limit as f64 / bytes as f64).sqrt()) as u32;
+        if best.is_some() {
+            refinements += 1;
+            if refinements > 2 {
+                break;
+            }
+            next = if (low..=high).contains(&predicted) {
+                predicted
+            } else {
+                low.midpoint(high)
+            };
+        } else {
+            next = predicted.clamp(1, (next * 9 / 10).max(1));
+        }
+    }
+    best.ok_or_else(|| "Increase the target size.".into())
 }
 
 /// Count the same encoded stream as Save As without retaining it or writing a file.
@@ -571,6 +665,49 @@ fn encode_error(error: impl std::fmt::Display) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resize_byte_limit_matches_real_exports_in_each_format() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut rng = fastrand::Rng::with_seed(1234);
+        let source = RgbaImage::from_fn(160, 108, |_, _| {
+            image::Rgba([rng.u8(..), rng.u8(..), rng.u8(..), rng.u8(..)])
+        });
+        for (ext, format, angle) in [
+            ("png", Format::Png, 90.),
+            ("jpg", Format::Jpeg, 0.),
+            ("webp", Format::WebP, 17.),
+        ] {
+            let oriented = canvas::oriented_size(source.dimensions(), angle);
+            let full = render(&source, angle, Size::Original).unwrap();
+            let full_len = encoded_len(&full, format).unwrap();
+            assert_eq!(
+                fit_file_size(&source, angle, format, full_len, || false).unwrap(),
+                (Size::Original, full_len),
+            );
+            let limit = 6_000;
+            let (size, bytes) = fit_file_size(&source, angle, format, limit, || false).unwrap();
+            let resized = render(&source, angle, size).unwrap();
+            assert!(bytes <= limit && bytes > limit / 2, "{ext}: {bytes}");
+            assert!(resized.width() < oriented.0 && resized.height() < oriented.1);
+            let ratio = oriented.0 as f32 / oriented.1 as f32;
+            assert!((resized.width() as f32 - resized.height() as f32 * ratio).abs() <= 1.);
+            let copy = temp.path().join(format!("copy.{ext}"));
+            save_as(&copy, &resized, 0., Size::Original, false).unwrap();
+            assert_eq!(copy.metadata().unwrap().len(), bytes);
+            if format != Format::Jpeg {
+                assert!(
+                    image::open(copy)
+                        .unwrap()
+                        .to_rgba8()
+                        .pixels()
+                        .any(|px| px[3] < 255)
+                );
+            }
+        }
+        assert!(fit_file_size(&source, 0., Format::Png, 1, || false).is_err());
+        assert!(fit_file_size(&source, 0., Format::Png, 1000, || true).is_err());
+    }
 
     #[test]
     fn resize_uses_rotated_dimensions_and_does_not_bleed_transparent_rgb() {

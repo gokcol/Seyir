@@ -27,6 +27,7 @@ pub(crate) enum Glyph {
     Close,
     Crop,
     Resize,
+    Percent,
     Interface,
     Keyboard,
     Play,
@@ -430,6 +431,12 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
                 painter.add(mesh);
             }
             painter.add(egui::Shape::closed_line(points, stroke));
+        }
+        Glyph::Percent => {
+            line(&[(-6., 7.), (6., -7.)]);
+            for offset in [-4.5, 4.5] {
+                painter.circle_stroke(pos(offset, offset), 2.4 * scale, stroke);
+            }
         }
         Glyph::Resize => {
             line(&[(-7., -2.), (-7., -7.), (-2., -7.)]);

@@ -7,112 +7,11 @@ use super::{
 use crate::i18n::tr;
 use crate::theme;
 use eframe::egui::{self, Align2, FontId, Rect, RichText, Sense, Stroke, Ui, Vec2, vec2};
-use std::{
-    sync::{Arc, mpsc},
-    time::{Duration, Instant},
-};
+use std::sync::Arc;
 
-fn file_size(bytes: u64) -> String {
-    match bytes {
-        1..=99 => "<0.1 KB".into(),
-        0 | 100..=999_949 => format!("{:.1} KB", bytes as f64 / 1_000.),
-        _ => format!("{:.2} MB", bytes as f64 / 1_000_000.),
-    }
-}
-
-enum Measurement {
-    Disk(String),
-    Estimate(Size, String),
-}
-
-pub(super) struct FileSizes {
-    worker: super::Latest<Option<Size>>,
-    results: mpsc::Receiver<Measurement>,
-    disk: String,
-    estimate: String,
-    requested: Option<Size>,
-    due: Option<Instant>,
-}
-
-impl FileSizes {
-    fn new(ctx: &egui::Context, image: &ExportImage) -> Self {
-        let ctx = ctx.clone();
-        let (send, results) = mpsc::channel();
-        let source = image.source.clone();
-        let angle = image.angle;
-        let format = output::Format::from_path(&image.path).unwrap_or(output::Format::Png);
-        let mut path = Some(image.path.clone());
-        let worker = super::Latest::start(move |job: Option<Size>| {
-            if let Some(path) = path.take() {
-                let disk = crate::archive::byte_len(&path)
-                    .map(file_size)
-                    .unwrap_or_else(|| "Unavailable".into());
-                if send.send(Measurement::Disk(disk)).is_err() {
-                    return;
-                }
-                ctx.request_repaint();
-            }
-            let Some(size) = job else { return };
-            let name = match format {
-                output::Format::Jpeg => "JPEG",
-                output::Format::Png => "PNG",
-                output::Format::WebP => "WebP",
-            };
-            let result = output::render(&source.pixels, angle, size)
-                .and_then(|image| output::encoded_len(&image, format))
-                .map(|bytes| format!("≈ {} · {name}", file_size(bytes)))
-                .unwrap_or_else(|_| "Estimate unavailable".into());
-            if send.send(Measurement::Estimate(size, result)).is_ok() {
-                ctx.request_repaint();
-            }
-        });
-        worker.submit(None);
-        Self {
-            worker,
-            results,
-            disk: "…".into(),
-            estimate: String::new(),
-            requested: None,
-            due: None,
-        }
-    }
-
-    fn update(&mut self, ctx: &egui::Context, request: Option<Size>) {
-        if self.requested != request {
-            self.requested = request;
-            self.estimate = tr("Estimating…").into();
-            self.due = request.map(|_| Instant::now() + Duration::from_millis(220));
-            // Discard any queued request while the slider is still moving.
-            self.worker.submit(None);
-        }
-        for measurement in self.results.try_iter() {
-            match measurement {
-                Measurement::Disk(value) => self.disk = value,
-                Measurement::Estimate(size, value) if Some(size) == request => {
-                    self.estimate = value;
-                    self.due = None;
-                }
-                _ => {}
-            }
-        }
-        if let Some(due) = self.due {
-            if let Some(delay) = due.checked_duration_since(Instant::now()) {
-                ctx.request_repaint_after(delay);
-            } else {
-                self.worker.submit(request);
-                self.due = None;
-            }
-        }
-    }
-
-    fn proposed(&self) -> &str {
-        if self.requested.is_some() {
-            &self.estimate
-        } else {
-            &self.disk
-        }
-    }
-}
+#[path = "resize_estimate.rs"]
+mod estimate;
+use estimate::{FileSizes, Request};
 
 impl ExportOptions {
     pub(super) fn show(&mut self, ui: &mut Ui) -> bool {
@@ -121,7 +20,8 @@ impl ExportOptions {
             ExportKind::Copy => ("Copy Image", "Copy", Glyph::Copy),
             ExportKind::SaveAs => ("Save Image As", "Choose File…", Glyph::Export),
         };
-        ui.set_width(360.);
+        let resize = matches!(self.kind, ExportKind::Resize);
+        ui.set_width(if resize { 404. } else { 360. });
         let compact =
             ui.ctx().content_rect().height() < 520. && matches!(self.kind, ExportKind::SaveAs);
         ui.spacing_mut().item_spacing = vec2(6., if compact { 5. } else { 9. });
@@ -140,8 +40,6 @@ impl ExportOptions {
         }
         let pixels = &self.image.source.pixels;
         let current = canvas::oriented_size(pixels.dimensions(), self.image.angle);
-        // Reserve the preview first, then paint it with this frame's input.
-        let resize = matches!(self.kind, ExportKind::Resize);
         let save = matches!(self.kind, ExportKind::SaveAs);
         if save {
             super::sharing::recipes(ui, &mut self.size, &mut self.ext, &mut self.sharing);
@@ -191,49 +89,31 @@ impl ExportOptions {
                 ui.weak(format!("JPEG ≤ {kb} KB · {}", tr("Auto size")));
             }
         }
-        let height = if resize {
-            146.
-        } else if compact {
-            80.
+        let enabled = if resize {
+            let panel = self
+                .resize
+                .get_or_insert_with(|| ResizePanel::new(ui.ctx(), &self.image));
+            panel.show(ui, &self.image, &self.texture, current, &mut self.size)
         } else {
-            128.
+            let height = if compact { 80. } else { 128. };
+            let (preview, summary) =
+                ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+            presets(ui, &mut self.size, current);
+            size_controls(ui, &mut self.size);
+            let result = output::preview_dimensions(pixels, self.image.angle, self.size);
+            self.comparison(ui, preview, current, &result);
+            summary.widget_info(|| {
+                let label = match &result {
+                    Ok((width, height)) => format!(
+                        "{} by {} pixels to {width} by {height} pixels",
+                        current.0, current.1
+                    ),
+                    Err(message) => message.clone(),
+                };
+                egui::WidgetInfo::labeled(egui::WidgetType::Label, true, label)
+            });
+            result.is_ok()
         };
-        let (preview, summary) =
-            ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-        presets(ui, &mut self.size, current);
-        size_controls(ui, &mut self.size);
-        let result = output::preview_dimensions(pixels, self.image.angle, self.size);
-        if resize {
-            let sizes = self
-                .file_sizes
-                .get_or_insert_with(|| FileSizes::new(ui.ctx(), &self.image));
-            let changed =
-                self.image.angle != 0. || !Arc::ptr_eq(&self.image.original, &self.image.source);
-            let estimate = result
-                .as_ref()
-                .is_ok_and(|&dims| dims != current || changed);
-            sizes.update(ui.ctx(), estimate.then_some(self.size));
-        }
-        self.comparison(ui, preview, current, &result);
-        summary.widget_info(|| {
-            let label = match &result {
-                Ok((width, height)) => format!(
-                    "{} by {} pixels to {width} by {height} pixels",
-                    current.0, current.1
-                ),
-                Err(message) => message.clone(),
-            };
-            let label = match &self.file_sizes {
-                Some(sizes) if result.is_ok() => format!(
-                    "{label}, on disk {}, proposed {}",
-                    sizes.disk,
-                    sizes.proposed()
-                ),
-                _ => label,
-            };
-            egui::WidgetInfo::labeled(egui::WidgetType::Label, true, label)
-        });
-        let enabled = result.is_ok_and(|dims| !resize || dims != current);
         ui.separator();
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let apply = ui
@@ -272,23 +152,6 @@ impl ExportOptions {
             Stroke::new(1.7_f32, accent),
         );
 
-        if let Some(sizes) = &self.file_sizes {
-            let caption = |area: Rect, text: &str| {
-                painter.text(
-                    area.center_bottom() - vec2(0., 15.),
-                    Align2::CENTER_CENTER,
-                    text,
-                    FontId::proportional(11.5),
-                    v.weak_text_color(),
-                );
-            };
-            caption(left, &format!("{} · {}", tr("On disk"), tr(&sizes.disk)));
-            if result.is_ok() {
-                caption(right, tr(sizes.proposed()));
-            }
-            left.max.y -= 18.;
-        }
-        let right = right.with_max_y(left.bottom());
         // Both previews use the same scale and the existing GPU texture.
         let target = result.as_ref().copied().unwrap_or(current);
         let longest = vec2(
@@ -331,6 +194,396 @@ impl ExportOptions {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Mode {
+    Percentage,
+    Dimensions,
+    FileSize,
+}
+
+pub(super) struct ResizePanel {
+    mode: Mode,
+    manual: Size,
+    target_kb: u32,
+    megabytes: bool,
+    sizes: FileSizes,
+}
+
+impl ResizePanel {
+    fn new(ctx: &egui::Context, image: &ExportImage) -> Self {
+        Self {
+            mode: Mode::Percentage,
+            manual: Size::Original,
+            target_kb: 1000,
+            megabytes: true,
+            sizes: FileSizes::new(ctx, image),
+        }
+    }
+
+    fn show(
+        &mut self,
+        ui: &mut Ui,
+        image: &ExportImage,
+        texture: &egui::TextureHandle,
+        current: (u32, u32),
+        size: &mut Size,
+    ) -> bool {
+        let (preview, summary) =
+            ui.allocate_exact_size(vec2(ui.available_width(), 142.), Sense::hover());
+        ui.columns(3, |cols| {
+            for (col, (mode, icon, label)) in cols.iter_mut().zip([
+                (Mode::Percentage, Glyph::Percent, "By Percentage"),
+                (Mode::Dimensions, Glyph::Resize, "By Dimensions"),
+                (Mode::FileSize, Glyph::Drive, "By File Size"),
+            ]) {
+                if panel_ui::dialog_tab(col, icon, label, self.mode == mode).clicked() {
+                    self.mode = mode;
+                }
+            }
+        });
+        // Separate widget IDs keep keyboard edits and focus local to each mode.
+        ui.push_id(self.mode, |ui| {
+            ui.set_min_height(56.);
+            ui.spacing_mut().interact_size.y = 29.;
+            ui.spacing_mut().item_spacing.y = 4.;
+            match self.mode {
+                Mode::Percentage => percentage(ui, &mut self.manual, current),
+                Mode::Dimensions => dimensions(ui, &mut self.manual, current),
+                Mode::FileSize => self.file_target(ui),
+            }
+        });
+        let pixels = &image.source.pixels;
+        let edited = image.angle != 0. || !Arc::ptr_eq(&image.original, &image.source);
+        let result =
+            if self.mode == Mode::FileSize && !edited && self.sizes.original_fits(self.target_kb) {
+                // An existing, highly compressed file can be smaller than a fresh
+                // encoding. Don't offer to shrink it when it already meets the limit.
+                self.sizes.update(ui.ctx(), None);
+                *size = Size::Original;
+                Some(Ok(current))
+            } else if self.mode == Mode::FileSize {
+                self.sizes
+                    .update(ui.ctx(), Some(Request::LimitKb(self.target_kb)));
+                // Clear the previous size immediately. The close confirmation and
+                // the regular Apply button must use the same verified result.
+                *size = self.sizes.fitted().unwrap_or(Size::Original);
+                self.sizes
+                    .fitted()
+                    .map(|s| output::preview_dimensions(pixels, image.angle, s))
+            } else {
+                *size = self.manual;
+                let result = output::preview_dimensions(pixels, image.angle, *size);
+                let measure = result.as_ref().is_ok_and(|&dims| dims != current || edited);
+                self.sizes
+                    .update(ui.ctx(), measure.then_some(Request::Pixels(*size)));
+                Some(result)
+            };
+        let target = result.as_ref().and_then(|r| r.as_ref().ok().copied());
+        let error = result.as_ref().and_then(|r| r.as_ref().err());
+        let original = format!("{} × {} px", current.0, current.1);
+        let disk = format!("{} · {}", tr("On disk"), self.sizes.disk());
+        let output = target
+            .map(|(w, h)| format!("{w} × {h} px"))
+            .unwrap_or_default();
+        let mut status = self.sizes.proposed();
+        if self.mode == Mode::FileSize && target == Some(current) && self.sizes.fitted().is_none() {
+            status = tr("Already fits").into();
+        } else if target == Some(current) && self.sizes.fitted().is_some() {
+            let unchanged = if self.mode == Mode::FileSize {
+                "Already fits"
+            } else {
+                "No change"
+            };
+            status = format!("{} · {status}", tr(unchanged));
+        }
+        let label = error.map_or_else(|| status.as_str(), |e| tr(e));
+        summary.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::WidgetType::Label,
+                true,
+                format!(
+                    "{original}, {disk}, {} {output}, {label}",
+                    tr("Output size")
+                ),
+            )
+        });
+
+        let v = ui.visuals();
+        let painter = ui.painter();
+        let ink = v.text_color();
+        let accent = v.selection.stroke.color;
+        let muted = v.weak_text_color();
+        let photo = preview.with_max_x(preview.left() + 146.);
+        painter.rect_filled(photo, 12, v.panel_fill.lerp_to_gamma(ink, 0.045));
+        paint_preview(ui, photo, image, texture, current, target);
+        let x = photo.right() + 16.;
+        let width = preview.right() - x;
+        let line = |y, text: &str, font, color| {
+            painter.text(
+                egui::pos2(x, preview.top() + y),
+                Align2::LEFT_CENTER,
+                text,
+                FontId::proportional(theme::caption_size(ui, text, font, width)),
+                color,
+            );
+        };
+        line(12., tr("Original"), 12., muted);
+        line(33., &original, 15., ink);
+        line(54., &disk, 12., muted);
+        painter.hline(x..=preview.right(), preview.center().y, v.window_stroke);
+        line(88., tr("Output size"), 12., accent);
+        if let Some(delta) = self.sizes.difference() {
+            painter.text(
+                egui::pos2(preview.right(), preview.top() + 88.),
+                Align2::RIGHT_CENTER,
+                delta,
+                FontId::proportional(12.),
+                accent,
+            );
+        }
+        if target.is_some() {
+            line(109., &output, 16., accent);
+            line(131., label, 12., muted);
+        } else {
+            let color = if error.is_some() {
+                v.error_fg_color
+            } else {
+                muted
+            };
+            let galley = painter.layout(label.to_owned(), FontId::proportional(12.), color, width);
+            painter.galley(egui::pos2(x, preview.top() + 103.), galley, color);
+        }
+        target.is_some_and(|dims| dims != current)
+    }
+
+    fn file_target(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            let label = ui.label(format!("{} ≤", tr("Target size")));
+            let factor = if self.megabytes { 1000. } else { 1. };
+            let mut value = f64::from(self.target_kb) / factor;
+            let field = egui::DragValue::new(&mut value)
+                .range((1. / factor)..=(100_000. / factor))
+                .custom_parser(|text| {
+                    text.trim()
+                        .replace(',', ".")
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|v| v.is_finite())
+                })
+                .max_decimals(if self.megabytes { 3 } else { 0 })
+                .speed(if self.megabytes { 0.01 } else { 1. });
+            let width = ui.available_width() - 2. * (48. + ui.spacing().item_spacing.x);
+            if ui
+                .add_sized([width, 29.], field)
+                .labelled_by(label.id)
+                .changed()
+            {
+                self.target_kb = (value * factor).round() as u32;
+            }
+            for (mb, text) in [(false, "KB"), (true, "MB")] {
+                if ui
+                    .add_sized(
+                        [48., 29.],
+                        egui::Button::selectable(self.megabytes == mb, text).corner_radius(7),
+                    )
+                    .clicked()
+                {
+                    self.megabytes = mb;
+                }
+            }
+        });
+        ui.label(
+            RichText::new(format!(
+                "{} · {}",
+                self.sizes.format(),
+                tr("Target for Save As without metadata")
+            ))
+            .size(11.5)
+            .weak(),
+        );
+    }
+}
+
+// One texture, with a faint outline of the original footprint for scale.
+fn paint_preview(
+    ui: &Ui,
+    photo: Rect,
+    image: &ExportImage,
+    texture: &egui::TextureHandle,
+    current: (u32, u32),
+    target: Option<(u32, u32)>,
+) {
+    let pixels = &image.source.pixels;
+    let longest = current.0.max(current.1).max(1) as f32;
+    let ratio = target.map_or(1., |(w, h)| w.max(h) as f32 / longest);
+    let scale = (photo.shrink(10.).size() / vec2(current.0 as f32, current.1 as f32)).min_elem()
+        / ratio.max(1.);
+    let bounds = Rect::from_center_size(
+        photo.center(),
+        (vec2(pixels.width() as f32, pixels.height() as f32) * scale * ratio).max(Vec2::splat(1.)),
+    );
+    egui::Image::new(texture)
+        .rotate(image.angle.to_radians(), Vec2::splat(0.5))
+        .paint_at(ui, bounds);
+    if target.is_some_and(|dims| dims != current) {
+        let original_rect = Rect::from_center_size(
+            photo.center(),
+            vec2(current.0 as f32, current.1 as f32) * scale,
+        );
+        ui.painter().rect_stroke(
+            original_rect,
+            2,
+            Stroke::new(1., ui.visuals().weak_text_color().gamma_multiply(0.7)),
+            egui::StrokeKind::Inside,
+        );
+    }
+}
+
+fn percentage(ui: &mut Ui, size: &mut Size, current: (u32, u32)) {
+    let mut percent = match *size {
+        Size::Original => 100,
+        Size::Percent(p) => p,
+        Size::Fit { .. } => {
+            let (w, h) = output::scaled_dimensions(current, *size).unwrap_or(current);
+            let edge = current.0.max(current.1).max(1);
+            ((w.max(h) * 100 + edge / 2) / edge).max(1)
+        }
+    };
+    // Merely looking at the percentage should not round a precise pixel edit.
+    let approximate = matches!(size, Size::Fit { .. })
+        && output::scaled_dimensions(current, *size)
+            != output::scaled_dimensions(current, Size::Percent(percent));
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        let width = ui.available_width() - 84.;
+        let slider = theme::adjustment_slider(
+            ui,
+            egui::Slider::new(&mut percent, 1..=200)
+                .clamping(egui::SliderClamping::Edits)
+                .show_value(false),
+            width,
+        );
+        ui.ctx()
+            .accesskit_node_builder(slider.id, |node| node.set_label(tr("By Percentage")));
+        changed |= slider.changed() || slider.dragged();
+        if theme::repeat_click(ui, &slider) {
+            percent = 100;
+            changed = true;
+        }
+        let field = ui.add_sized(
+            [78., 29.],
+            egui::DragValue::new(&mut percent)
+                .range(1..=200)
+                .clamp_existing_to_range(false)
+                .prefix(if approximate && !changed { "≈ " } else { "" })
+                .suffix("%"),
+        );
+        changed |= field.changed();
+        ui.ctx()
+            .accesskit_node_builder(field.id, |node| node.set_label(tr("By Percentage")));
+        let rail = slider.rect.x_range().shrink(slider.rect.height() / 2.5);
+        let y = slider.rect.bottom() + 1.;
+        // Extend the slider's hit area over the ruler for touch and trackpads.
+        let ruler = ui.interact(
+            Rect::from_min_size(slider.rect.left_bottom(), vec2(slider.rect.width(), 26.)),
+            slider.id.with("ruler"),
+            Sense::click_and_drag(),
+        );
+        if let Some(pos) = ruler.interact_pointer_pos() {
+            percent = egui::remap_clamp(pos.x, rail, 1.0..=200.0).round() as u32;
+            changed = true;
+        }
+        let muted = ui.visuals().weak_text_color();
+        for n in 0..=20 {
+            let tick = (n * 10).max(1);
+            let x = egui::lerp(rail, (tick - 1) as f32 / 199.);
+            let major = n % 5 == 0;
+            ui.painter().vline(
+                x,
+                y..=y + if major { 5. } else { 2. },
+                Stroke::new(1., muted),
+            );
+            if major {
+                ui.painter().text(
+                    egui::pos2(x, y + 8.),
+                    Align2::CENTER_TOP,
+                    format!("{tick}%"),
+                    FontId::proportional(11.),
+                    muted,
+                );
+            }
+        }
+    });
+    if changed {
+        *size = if percent == 100 {
+            Size::Original
+        } else {
+            Size::Percent(percent)
+        };
+    }
+}
+
+fn dimensions(ui: &mut Ui, size: &mut Size, current: (u32, u32)) {
+    let (mut w, mut h) = output::scaled_dimensions(current, *size).unwrap_or(current);
+    ui.horizontal_top(|ui| {
+        let width = (ui.available_width() - 40.) / 2.;
+        for (idx, (label, value)) in [("Width", &mut w), ("Height", &mut h)]
+            .into_iter()
+            .enumerate()
+        {
+            if idx == 1 {
+                let (lock, hint) = ui.allocate_exact_size(vec2(28., 50.), Sense::hover());
+                draw_lock(ui, lock.center() + vec2(0., 7.));
+                hint.on_hover_text(tr("Proportions locked"));
+            }
+            ui.vertical(|ui| {
+                ui.set_width(width);
+                let name = ui.label(RichText::new(tr(label)).size(11.5).weak());
+                if ui
+                    .add_sized(
+                        [width, 30.],
+                        egui::DragValue::new(value)
+                            .range(1..=output::MAX_SIDE)
+                            .suffix(" px"),
+                    )
+                    .labelled_by(name.id)
+                    .changed()
+                {
+                    *size = if idx == 0 {
+                        Size::Fit {
+                            width: *value,
+                            height: output::MAX_SIDE,
+                        }
+                    } else {
+                        Size::Fit {
+                            width: output::MAX_SIDE,
+                            height: *value,
+                        }
+                    };
+                }
+            });
+        }
+    });
+}
+
+fn draw_lock(ui: &Ui, center: egui::Pos2) {
+    let ink = ui.visuals().selection.stroke.color;
+    ui.painter().rect_stroke(
+        Rect::from_center_size(center - vec2(0., 3.), vec2(9., 10.)),
+        4,
+        Stroke::new(1.5_f32, ink),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().rect_filled(
+        Rect::from_center_size(center + vec2(0., 3.), vec2(14., 10.)),
+        3,
+        ink,
+    );
+    ui.painter()
+        .circle_filled(center + vec2(0., 3.), 1.5, ui.visuals().window_fill);
+}
+
+// Copy Resized and Save As retain their presets and fit-within controls.
 fn presets(ui: &mut Ui, size: &mut Size, current: (u32, u32)) {
     ui.horizontal(|ui| {
         let width = (ui.available_width() - 4. * ui.spacing().item_spacing.x) / 5.;
@@ -376,21 +629,7 @@ fn size_controls(ui: &mut Ui, size: &mut Size) {
         ui.spacing_mut().interact_size.y = 28.;
         if let Size::Fit { width, height } = size {
             let (lock, hint) = ui.allocate_exact_size(Vec2::splat(22.), Sense::hover());
-            let ink = ui.visuals().selection.stroke.color;
-            let center = lock.center();
-            ui.painter().rect_stroke(
-                Rect::from_center_size(center - vec2(0., 3.), vec2(9., 10.)),
-                4,
-                Stroke::new(1.5_f32, ink),
-                egui::StrokeKind::Inside,
-            );
-            ui.painter().rect_filled(
-                Rect::from_center_size(center + vec2(0., 3.), vec2(14., 10.)),
-                3,
-                ink,
-            );
-            ui.painter()
-                .circle_filled(center + vec2(0., 3.), 1.5, ui.visuals().window_fill);
+            draw_lock(ui, lock.center());
             hint.on_hover_text(tr("Fit within both limits and preserve the aspect ratio"));
             for (name, value) in [("Max width", width), ("Max height", height)] {
                 let label = ui.small(tr(name));
@@ -435,81 +674,98 @@ fn size_controls(ui: &mut Ui, size: &mut Size) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use image::RgbaImage;
+    use crate::{i18n::Language, layout::Layout, viewer::Viewer};
 
     #[test]
-    fn file_sizes_use_decimal_kb_and_mb() {
-        assert_eq!(file_size(65), "<0.1 KB");
-        assert_eq!(file_size(126_400), "126.4 KB");
-        assert_eq!(file_size(1_000_000), "1.00 MB");
-        assert_eq!(file_size(4_230_000), "4.23 MB");
-    }
-
-    #[test]
-    fn resize_estimates_match_exports_and_drop_outdated_results() {
+    fn resize_modes_fit_all_languages_and_both_themes() {
         let ctx = egui::Context::default();
-        let temp = tempfile::tempdir().unwrap();
-        let sample = RgbaImage::from_fn(120, 60, |x, y| {
-            image::Rgba([x as u8, y as u8, (x * y) as u8, 200])
+        let mut viewer = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let source = Arc::new(crate::decode::Decoded {
+            pixels: image::RgbaImage::new(80, 40),
+            format: "PNG".into(),
         });
-        for (ext, label) in [
-            ("jpg", "JPEG"),
-            ("png", "PNG"),
-            ("webp", "WebP"),
-            ("bmp", "PNG"),
-        ] {
-            let path = temp.path().join(format!("photo.{ext}"));
-            if ext == "bmp" {
-                sample.save(&path).unwrap();
-            } else {
-                output::save_as(&path, &sample, 0., Size::Original, false).unwrap();
+        viewer.file = Some("test.png".into());
+        viewer.original = Some(source.clone());
+        viewer.picture = Some((
+            source.clone(),
+            super::super::load_texture(&ctx, "test", &source.pixels),
+        ));
+        viewer.open_export(ExportKind::Resize);
+        let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(680., 420.));
+        let frame = |v: &mut Viewer| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ctx| v.export_options(ctx),
+            )
+        };
+        frame(&mut viewer);
+        for &lang in Language::ALL {
+            lang.activate();
+            theme::install_ui_font(&ctx, false);
+            for (layout, appearance) in [
+                (Layout::FocusMode, egui::Theme::Light),
+                (Layout::StudioDesk, egui::Theme::Dark),
+            ] {
+                ctx.set_theme(appearance);
+                theme::apply(&ctx, layout);
+                let mut height = None;
+                for (mode, control) in [
+                    (Mode::Percentage, "200%"),
+                    (Mode::Dimensions, "Width"),
+                    (Mode::FileSize, "KB"),
+                ] {
+                    viewer
+                        .export
+                        .as_mut()
+                        .unwrap()
+                        .resize
+                        .as_mut()
+                        .unwrap()
+                        .mode = mode;
+                    frame(&mut viewer);
+                    let out = frame(&mut viewer);
+                    let dialog = ctx
+                        .read_response("seyir-export-options".into())
+                        .unwrap()
+                        .rect;
+                    assert!(screen.contains_rect(dialog), "{lang:?} {dialog:?}");
+                    assert_eq!(
+                        *height.get_or_insert(dialog.height()),
+                        dialog.height(),
+                        "{lang:?} {control}"
+                    );
+                    for key in [
+                        "By Percentage",
+                        "By Dimensions",
+                        "By File Size",
+                        "Apply Resize",
+                        "Cancel",
+                        control,
+                    ] {
+                        let (rect, clip) = out
+                            .shapes
+                            .iter()
+                            .find_map(|s| match &s.shape {
+                                egui::Shape::Text(t) if t.galley.text() == tr(key) => {
+                                    Some((Rect::from_min_size(t.pos, t.galley.size()), s.clip_rect))
+                                }
+                                _ => None,
+                            })
+                            .unwrap_or_else(|| panic!("{lang:?} {key} missing"));
+                        assert!(
+                            dialog.intersect(clip).expand(1.).contains_rect(rect),
+                            "{lang:?} {key} at {rect:?} clipped to {clip:?}"
+                        );
+                    }
+                }
             }
-            let source = Arc::new(crate::decode::decode(&path).unwrap());
-            let original = std::fs::read(&path).unwrap();
-            let image = ExportImage {
-                path,
-                source: source.clone(),
-                original: source.clone(),
-                angle: 90.,
-            };
-            let mut sizes = FileSizes::new(&ctx, &image);
-            let size = Size::Percent(50);
-            let dest = temp.path().join(format!(
-                "export-{ext}.{}",
-                if ext == "bmp" { "png" } else { ext }
-            ));
-            output::save_as(&dest, &source.pixels, image.angle, size, false).unwrap();
-            let bytes = dest.metadata().unwrap().len();
-            let pixels = output::render(&source.pixels, image.angle, size).unwrap();
-            assert_eq!(
-                output::encoded_len(&pixels, output::Format::from_path(&dest).unwrap()).unwrap(),
-                bytes
-            );
-
-            sizes.update(&ctx, Some(size));
-            sizes.due = Some(Instant::now());
-            let start = Instant::now();
-            while sizes.proposed() == "Estimating…" {
-                sizes.update(&ctx, Some(size));
-                assert!(start.elapsed() < Duration::from_secs(5));
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            assert_eq!(sizes.disk, file_size(original.len() as u64));
-            assert_eq!(
-                sizes.proposed(),
-                format!("≈ {} · {label}", file_size(bytes))
-            );
-            assert_eq!(std::fs::read(&image.path).unwrap(), original);
-
-            let (sender, receiver) = mpsc::channel();
-            sizes.results = receiver;
-            sender
-                .send(Measurement::Estimate(size, "stale".into()))
-                .unwrap();
-            sizes.update(&ctx, Some(Size::Percent(25)));
-            assert_eq!(sizes.proposed(), "Estimating…");
-            sizes.update(&ctx, None);
-            assert_eq!(sizes.proposed(), sizes.disk);
         }
+        Language::English.activate();
     }
 }

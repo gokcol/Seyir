@@ -748,3 +748,12 @@ Downloads	ダウンロード
 Drives	ドライブ
 Computer	コンピュータ
 Show Hidden Folders	非表示のフォルダを表示
+By Percentage	割合で指定
+By Dimensions	寸法で指定
+By File Size	ファイルサイズで指定
+Proportions locked	縦横比を固定
+Target for Save As without metadata	メタデータなしで別名保存する場合の目標
+Already fits	制限内です
+No change	変更なし
+Increase the target size.	目標サイズを大きくしてください。
+The output is too large. Choose a smaller size.	画像が大きすぎます。小さいサイズを選んでください。

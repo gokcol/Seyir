@@ -1040,8 +1040,24 @@ mod tests {
         crate::i18n::Language::English.activate();
     }
 
+    fn type_resize_value(v: &mut Viewer, ctx: &egui::Context, field: &str, value: &str) {
+        click_dialog(v, ctx, Viewer::export_options, field);
+        let _ = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(680., 420.),
+                )),
+                events: vec![egui::Event::Text(value.into())],
+                ..Default::default()
+            },
+            |ctx| v.export_options(ctx),
+        );
+        key(v, ctx, egui::Modifiers::NONE, egui::Key::Enter);
+    }
+
     #[test]
-    fn resize_previews_share_the_rotated_scale_and_fit_the_minimum_window() {
+    fn resize_has_one_live_preview_and_all_output_dialogs_fit_the_minimum_window() {
         use egui::{Pos2, Rect, Shape, vec2};
         let ctx = egui::Context::default();
         let mut viewer = Viewer::new(
@@ -1089,22 +1105,38 @@ mod tests {
                         _ => None,
                     })
                     .collect();
-                assert_eq!(previews.len(), 2);
                 assert!(previews[0].height() > previews[0].width());
-                assert!(previews[0].right() < previews[1].left());
-                assert!((previews[0].height() * 0.5 - previews[1].height()).abs() <= 1.);
-                click_dialog(&mut viewer, &ctx, Viewer::export_options, "Custom");
-                assert!(matches!(
-                    viewer.export.as_ref().unwrap().size,
-                    Size::Fit {
-                        width: 120,
-                        height: 240
-                    }
-                ));
-                viewer.export.as_mut().unwrap().size = Size::Fit {
-                    width: 100,
-                    height: 150,
-                };
+                let resize = matches!(kind, ExportKind::Resize);
+                if resize {
+                    assert_eq!(previews.len(), 1);
+                    assert!(!has(&out, "Custom") && !has(&out, "75%"));
+                    assert!(has(&out, "By Percentage") && has(&out, "By File Size"));
+                    click_dialog(&mut viewer, &ctx, Viewer::export_options, "By Dimensions");
+                    let out = frame(&mut viewer);
+                    assert!(has(&out, "Width") && has(&out, "Height"));
+                    assert!(has(&out, "60 × 120 px"));
+                    type_resize_value(&mut viewer, &ctx, "120 px", "150");
+                    // A 62.5% edit must survive a visit to the integer slider.
+                    click_dialog(&mut viewer, &ctx, Viewer::export_options, "By Percentage");
+                    assert!(has(&frame(&mut viewer), "75 × 150 px"));
+                    click_dialog(&mut viewer, &ctx, Viewer::export_options, "By Dimensions");
+                } else {
+                    assert_eq!(previews.len(), 2);
+                    assert!(previews[0].right() < previews[1].left());
+                    assert!((previews[0].height() * 0.5 - previews[1].height()).abs() <= 1.);
+                    click_dialog(&mut viewer, &ctx, Viewer::export_options, "Custom");
+                    assert!(matches!(
+                        viewer.export.as_ref().unwrap().size,
+                        Size::Fit {
+                            width: 120,
+                            height: 240
+                        }
+                    ));
+                    viewer.export.as_mut().unwrap().size = Size::Fit {
+                        width: 100,
+                        height: 150,
+                    };
+                }
                 let out = frame(&mut viewer);
                 assert!(has(&out, "75 × 150 px"));
                 let dialog = ctx
@@ -1112,10 +1144,14 @@ mod tests {
                     .unwrap()
                     .rect;
                 assert!(screen.contains_rect(dialog), "{dialog:?}");
-                viewer.export.as_mut().unwrap().size = Size::Fit {
-                    width: 32_768,
-                    height: 32_768,
-                };
+                if resize {
+                    type_resize_value(&mut viewer, &ctx, "75 px", "16000");
+                } else {
+                    viewer.export.as_mut().unwrap().size = Size::Fit {
+                        width: 32_768,
+                        height: 32_768,
+                    };
+                }
                 let invalid = frame(&mut viewer);
                 assert!(has(
                     &invalid,
@@ -1131,6 +1167,80 @@ mod tests {
                 assert!(viewer.export.is_none());
             }
         }
+    }
+
+    #[test]
+    fn resize_file_target_tracks_units_rejects_stale_results_and_undoes() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photo.png");
+        let mut rng = fastrand::Rng::with_seed(31);
+        let pixels = image::RgbaImage::from_fn(160, 100, |_, _| {
+            image::Rgba([rng.u8(..), rng.u8(..), rng.u8(..), 192])
+        });
+        pixels.save(&path).unwrap();
+        let original = std::fs::read(&path).unwrap();
+        v.open_file(path.clone());
+        settle(&mut v, &ctx);
+        v.open_export(ExportKind::Resize);
+        let click = |v: &mut Viewer, label| click_dialog(v, &ctx, Viewer::export_options, label);
+        let wait_for_result = |v: &mut Viewer| {
+            let start = Instant::now();
+            loop {
+                let frame = ctx.run(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(680., 420.),
+                        )),
+                        ..Default::default()
+                    },
+                    |ctx| v.export_options(ctx),
+                );
+                if !frame.shapes.iter().any(|s| {
+                    matches!(&s.shape,
+                    egui::Shape::Text(t) if t.galley.text() == "Estimating…")
+                }) {
+                    return frame;
+                }
+                assert!(start.elapsed() < Duration::from_secs(5));
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        click(&mut v, "50%");
+        click(&mut v, "By File Size");
+        let fit = wait_for_result(&mut v);
+        assert!(fit.shapes.iter().any(|s| matches!(&s.shape,
+            egui::Shape::Text(t) if t.galley.text().starts_with("Already fits"))));
+        click(&mut v, "Apply Resize");
+        assert!(v.export.is_some() && !v.editing_image);
+        click(&mut v, "KB");
+        type_resize_value(&mut v, &ctx, "1000", "10");
+        wait_for_result(&mut v);
+        assert_ne!(v.export.as_ref().unwrap().size, Size::Original);
+        click(&mut v, "MB");
+        type_resize_value(&mut v, &ctx, "0.01", "0,005");
+        assert_eq!(v.export.as_ref().unwrap().size, Size::Original);
+        click(&mut v, "Apply Resize");
+        assert!(v.export.is_some() && !v.editing_image);
+        click(&mut v, "By Percentage");
+        assert_eq!(v.export.as_ref().unwrap().size, Size::Percent(50));
+        click(&mut v, "By File Size");
+        wait_for_result(&mut v);
+        click(&mut v, "Apply Resize");
+        assert!(v.export.is_none() && v.editing_image);
+        settle(&mut v, &ctx);
+        let result = &v.picture.as_ref().unwrap().0.pixels;
+        let bytes = output::encoded_len(result, output::Format::Png).unwrap();
+        assert!(bytes <= 5000 && bytes > 2500, "{bytes}");
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        v.step_edit_history(false);
+        assert_eq!(v.picture.as_ref().unwrap().0.pixels, pixels);
+        assert!(!v.edit_history.can_undo());
     }
 
     #[test]
