@@ -340,6 +340,251 @@ mod tests {
         v
     }
 
+    fn key_event(key: Key, modifiers: Modifiers, pressed: bool) -> Event {
+        Event::Key {
+            key,
+            modifiers,
+            pressed,
+            physical_key: None,
+            repeat: false,
+        }
+    }
+
+    #[test]
+    fn photo_menu_shortcuts_work_in_window_and_fullscreen() {
+        let temp = tempfile::tempdir().unwrap();
+        for fullscreen in [false, true] {
+            let ctx = egui::Context::default();
+            let mut v = color_sample(&ctx);
+            v.browse = Default::default();
+            let photo = temp.path().join("sample.png");
+            let original = v.picture.as_ref().unwrap().0.clone();
+            original.pixels.save(&photo).unwrap();
+            v.original = Some(original);
+            v.file = Some(photo);
+            let frame = |v: &mut Viewer, events| {
+                let mut raw = input(events);
+                raw.viewports
+                    .get_mut(&egui::ViewportId::ROOT)
+                    .unwrap()
+                    .fullscreen = Some(fullscreen);
+                ctx.run(raw, |ctx| {
+                    v.shortcuts(ctx);
+                    egui::CentralPanel::default().show(ctx, |ui| v.image_stage(ui, fullscreen));
+                })
+            };
+            frame(&mut v, vec![]);
+            let image_menu = v.tools.image_menu_id.unwrap();
+            for popup in [None, Some(image_menu), Some(crate::chrome::more_menu_id())] {
+                let tap = |v: &mut Viewer, key| {
+                    if let Some(id) = popup {
+                        egui::Popup::open_id(&ctx, id);
+                        assert!(v.photo_menu_open(&ctx));
+                    }
+                    frame(
+                        v,
+                        [true, false]
+                            .map(|down| key_event(key, Modifiers::NONE, down))
+                            .to_vec(),
+                    );
+                    assert!(!egui::Popup::is_any_open(&ctx), "{key:?} with {popup:?}");
+                };
+                tap(&mut v, Key::Num1);
+                assert_eq!(v.canvas.zoom, Some(1.));
+                tap(&mut v, Key::Plus);
+                assert_eq!(v.canvas.zoom, Some(1.25));
+                tap(&mut v, Key::Minus);
+                assert_eq!(v.canvas.zoom, Some(1.));
+                tap(&mut v, Key::Num0);
+                assert_eq!(v.canvas.zoom, None);
+                for on in [true, false] {
+                    tap(&mut v, Key::I);
+                    assert_eq!(v.tools.info, on);
+                    tap(&mut v, Key::H);
+                    assert_eq!(v.tools.focus.is_some(), on);
+                    tap(&mut v, Key::K);
+                    assert_eq!(v.tools.pipette, on);
+                    tap(&mut v, Key::P);
+                    assert_eq!(v.picked(), on);
+                }
+            }
+            egui::Popup::open_id(&ctx, image_menu);
+            frame(&mut v, vec![Event::Copy]);
+            assert!(v.copying && !v.photo_menu_open(&ctx));
+        }
+    }
+
+    #[test]
+    fn photo_menu_shortcuts_preserve_text_and_other_popup_input() {
+        let ctx = egui::Context::default();
+        let mut v = color_sample(&ctx);
+        let more = crate::chrome::more_menu_id();
+        let shortcut = |v: &mut Viewer, key, mods| {
+            let mut raw = input(
+                [true, false]
+                    .map(|down| key_event(key, mods, down))
+                    .to_vec(),
+            );
+            raw.modifiers = mods;
+            let _ = ctx.run(raw, |ctx| v.shortcuts(ctx));
+        };
+        let other = egui::Id::new("folder sort");
+        egui::Popup::open_id(&ctx, other);
+        shortcut(&mut v, Key::H, Modifiers::NONE);
+        assert!(v.tools.focus.is_none() && egui::Popup::is_id_open(&ctx, other));
+        egui::Popup::close_all(&ctx);
+        for key in [Key::ArrowRight, Key::ArrowLeft, Key::Enter, Key::Escape] {
+            let _ = ctx.run(input(vec![key_event(key, Modifiers::NONE, true)]), |ctx| {
+                egui::Popup::open_id(ctx, more);
+                v.shortcuts(ctx);
+                assert!(
+                    v.photo_menu_open(ctx) && ctx.input(|i| i.key_pressed(key)),
+                    "{key:?}"
+                );
+            });
+        }
+        egui::Popup::open_id(&ctx, more);
+        shortcut(&mut v, Key::K, Modifiers::COMMAND);
+        assert!(!v.photo_menu_open(&ctx) && !v.tools.pipette && v.tools.search.is_some());
+        v.tools.search = None;
+        let mut text = String::new();
+        for key in [None, Some(Key::Num1), Some(Key::H), Some(Key::K)] {
+            let events = key
+                .into_iter()
+                .map(|k| key_event(k, Modifiers::NONE, true))
+                .collect();
+            let _ = ctx.run(input(events), |ctx| {
+                if key.is_some() {
+                    assert!(super::super::native_menu::text_focused(ctx));
+                    v.shortcuts(ctx);
+                }
+                egui::CentralPanel::default()
+                    .show(ctx, |ui| ui.text_edit_singleline(&mut text).request_focus());
+            });
+        }
+        assert!(v.canvas.zoom.is_none() && v.tools.focus.is_none() && !v.tools.pipette);
+    }
+
+    #[test]
+    fn photo_menu_accepts_mac_and_windows_command_keys_without_running_unmodified_actions() {
+        let ctx = egui::Context::default();
+        let mut v = color_sample(&ctx);
+        let menu = crate::chrome::more_menu_id();
+        for mac in [true, false] {
+            ctx.set_os(if mac {
+                egui::os::OperatingSystem::Mac
+            } else {
+                egui::os::OperatingSystem::Windows
+            });
+            let command = Modifiers {
+                command: true,
+                mac_cmd: mac,
+                ctrl: !mac,
+                ..Modifiers::NONE
+            };
+            for (mods, keys) in [
+                (
+                    command,
+                    &[
+                        Key::O,
+                        Key::S,
+                        Key::V,
+                        Key::C,
+                        Key::P,
+                        Key::K,
+                        Key::F,
+                        Key::Z,
+                        Key::Y,
+                        Key::Comma,
+                    ][..],
+                ),
+                (command | Modifiers::SHIFT, &[Key::S, Key::Z]),
+                (Modifiers::SHIFT, &[Key::O, Key::Plus]),
+                (
+                    Modifiers::NONE,
+                    &[
+                        Key::G,
+                        Key::T,
+                        Key::Z,
+                        Key::R,
+                        Key::C,
+                        Key::F1,
+                        Key::F9,
+                        Key::F11,
+                    ],
+                ),
+            ] {
+                for &key in keys {
+                    // Exercise routing without starting a system dialog or printing.
+                    let _ = ctx.run(
+                        input(
+                            [true, false]
+                                .map(|down| key_event(key, mods, down))
+                                .to_vec(),
+                        ),
+                        |ctx| {
+                            egui::Popup::open_id(ctx, menu);
+                            v.dismiss_menu_for_shortcut(ctx);
+                            assert!(
+                                !v.photo_menu_open(ctx) && ctx.input(|i| i.key_pressed(key)),
+                                "{key:?} {mods:?}"
+                            );
+                        },
+                    );
+                }
+            }
+            let mut raw = input(vec![
+                key_event(Key::K, command, true),
+                key_event(Key::K, command, false),
+            ]);
+            raw.modifiers = command;
+            egui::Popup::open_id(&ctx, menu);
+            let _ = ctx.run(raw, |ctx| v.shortcuts(ctx));
+            assert!(v.tools.search.take().is_some() && !v.tools.pipette);
+        }
+    }
+
+    #[test]
+    fn photo_menu_picker_tap_arms_one_sample_hold_ends_on_release() {
+        let ctx = egui::Context::default();
+        let mut v = color_sample(&ctx);
+        let point = pos2(400., 300.);
+        let frame = |v: &mut Viewer, time, events| {
+            let mut raw = input(events);
+            raw.time = Some(time);
+            ctx.run(raw, |ctx| {
+                v.shortcuts(ctx);
+                egui::CentralPanel::default().show(ctx, |ui| v.image_stage(ui, false));
+            })
+        };
+        let k = |down| key_event(Key::K, Modifiers::NONE, down);
+        frame(&mut v, 0., vec![Event::PointerMoved(point)]);
+        egui::Popup::open_id(&ctx, v.tools.image_menu_id.unwrap());
+        frame(&mut v, 0.1, vec![k(true)]);
+        frame(&mut v, 0.2, vec![k(false)]);
+        assert!(v.tools.pipette);
+        frame(&mut v, 1., vec![press(point, true)]);
+        let out = frame(&mut v, 1.1, vec![press(point, false)]);
+        assert!(
+            out.platform_output
+                .commands
+                .iter()
+                .any(|cmd| matches!(cmd, egui::OutputCommand::CopyText(s) if s=="#1019FF"))
+        );
+        assert!(!v.tools.pipette);
+        frame(&mut v, 2., vec![k(true)]);
+        assert!(v.tools.pipette);
+        frame(&mut v, 2.6, vec![k(false)]);
+        assert!(!v.tools.pipette);
+        frame(&mut v, 3., vec![k(true), k(false)]);
+        frame(
+            &mut v,
+            3.1,
+            vec![key_event(Key::Escape, Modifiers::NONE, true)],
+        );
+        assert!(!v.tools.pipette);
+    }
+
     #[test]
     fn focus_hint_expires_without_disabling_peaking_or_reappearing_on_navigation() {
         let ctx = egui::Context::default();

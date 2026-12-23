@@ -2313,6 +2313,7 @@ impl Viewer {
     }
 
     fn shortcuts(&mut self, ctx: &egui::Context) {
+        self.finish_picker_key(ctx);
         if self.area_history_available(ctx)
             && !native_menu::text_focused(ctx)
             && let Some(action) = Self::history_shortcut(ctx)
@@ -2331,14 +2332,23 @@ impl Viewer {
         if self.image_dialog_open() {
             return;
         }
+        let focused = ctx.memory(|memory| memory.focused());
+        let text_focused = native_menu::text_focused(ctx);
         if !self.settings_open
+            && !text_focused
+            && self.tools.grid.is_none()
+            && self.slideshow.is_none()
+            && egui::Popup::is_any_open(ctx)
+        {
+            self.dismiss_menu_for_shortcut(ctx);
+        }
+        if !self.settings_open
+            && !egui::Popup::is_any_open(ctx)
             && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F1))
         {
             self.shortcuts_open = true;
             return;
         }
-        let focused = ctx.memory(|memory| memory.focused());
-        let text_focused = native_menu::text_focused(ctx);
         if !self.settings_open
             && !text_focused
             && self.tools.grid.is_none()
@@ -2458,17 +2468,6 @@ impl Viewer {
         }
         let fullscreen = ctx.input(|input| input.viewport().fullscreen == Some(true));
         let pressed = |key| ctx.input(|input| input.key_pressed(key));
-        if fullscreen && self.slideshow.is_none() {
-            if self.settings_open || egui::Popup::is_any_open(ctx) {
-                return;
-            }
-            if pressed(egui::Key::Escape) || pressed(egui::Key::F11) {
-                self.toggle_fullscreen(ctx);
-            } else {
-                self.browse_with_arrows(ctx);
-            }
-            return;
-        }
         let settings_shortcut =
             egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Comma);
         if ctx.input_mut(|input| input.consume_shortcut(&settings_shortcut)) {
@@ -2489,6 +2488,10 @@ impl Viewer {
             } else {
                 self.browse_with_arrows(ctx);
             }
+            return;
+        }
+        if fullscreen && pressed(egui::Key::Escape) {
+            self.toggle_fullscreen(ctx);
             return;
         }
         let command = |key| {
@@ -2669,6 +2672,7 @@ impl Viewer {
                             "Browse",
                             &[
                                 ("Find a command…", "Cmd+K"),
+                                ("Color Picker", "K"),
                                 ("Focus check", "H"),
                                 ("Open image", "Cmd+O"),
                                 ("From Clipboard", "Cmd+V"),
@@ -3781,8 +3785,9 @@ impl eframe::App for Viewer {
         #[cfg(windows)]
         if native_menu::take_paste()
             && !native_menu::text_focused(ctx)
-            && !egui::Popup::is_any_open(ctx)
+            && (!egui::Popup::is_any_open(ctx) || self.photo_menu_open(ctx))
         {
+            egui::Popup::close_all(ctx);
             self.paste_image(ctx);
         } else {
             self.shortcuts(ctx);
@@ -4888,6 +4893,7 @@ impl Viewer {
                 self.drag_original();
             }
             let menu_id = egui::Popup::default_response_id(&canvas);
+            self.tools.image_menu_id = Some(menu_id);
             let keyboard_open = canvas_input_allowed
                 && canvas.has_focus()
                 && ui.input_mut(|input| input.consume_key(egui::Modifiers::SHIFT, egui::Key::F10));
@@ -6293,7 +6299,17 @@ mod tests {
 
     #[test]
     fn floating_more_opens_settings_on_an_empty_canvas_at_minimum_size() {
+        for os in [
+            egui::os::OperatingSystem::Windows,
+            egui::os::OperatingSystem::Mac,
+        ] {
+            check_floating_more(os);
+        }
+    }
+
+    fn check_floating_more(os: egui::os::OperatingSystem) {
         let ctx = egui::Context::default();
+        ctx.set_os(os);
         let creation = eframe::CreationContext::_new_kittest(ctx.clone());
         let mut viewer = Viewer::new(&creation, OpenQueue::default());
         viewer.info.visible = false;
@@ -6428,9 +6444,12 @@ mod tests {
         let picks = label(&output, "Picks").unwrap();
         let collage = label(&output, "Collage").unwrap();
         frame(vec![egui::Event::PointerMoved(picks)]);
-        frame(vec![]);
-        let output = frame(vec![]);
-        assert!(label(&output, "Copy Picks to…").is_some());
+        // Wider Windows shortcut badges put File on the left. egui keeps it
+        // open until pointer motion toward that submenu has settled.
+        let output = (0..8)
+            .map(|_| frame(vec![]))
+            .find(|out| label(out, "Copy Picks to…").is_some())
+            .unwrap_or_else(|| panic!("Picks did not open on {os:?}"));
         assert!(label(&output, collage::CREATE).is_none());
         frame(vec![egui::Event::PointerMoved(collage)]);
         frame(vec![]);

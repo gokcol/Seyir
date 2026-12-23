@@ -2,8 +2,9 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
-## What’s new in Seyir 3.5.0 (build 70)
+## What’s new in Seyir 3.5.0 (build 71)
 
+- Use the shortcuts shown in **View** even when the image menu is open. **0** fits the image and **1** shows actual pixels in both windowed and full-screen views.
 - Look for the teal eye beside **View** and the eyedropper beside **Color Picker**. The blue information icon opens **Image Properties**.
 - The **Focus check** hint disappears after a moment. The pink highlights stay on until you press **H** or **Esc**. Collage save confirmations also clear automatically, and moving a group to Trash shows a single Undo notice.
 - Applying an edit shows a single confirmation with **Undo**. The message disappears after three seconds. You can still undo the edit from the menu or keyboard.
@@ -18,7 +19,7 @@ Seyir is a native image viewer for macOS and Windows. Open one image and use the
 - Right-click the photo you’re viewing and choose **Add to Collage** to place it in the first frame. Applied edits and rotation carry over. The folder browser opens alongside the collage so you can add more photos. Choose **☰ → Collage → Create Collage…** to start with an empty layout. **Recent Projects** reopens saved collages.
 - **Quick Jump** lets you scan a folder without opening every picture. Hover over the filename and photo count, then drag along the preview bar. Release to open the photo. In full screen, move to the lower left to reveal the count. Quick Grid shows the current date as you scroll through date groups.
 - Choose **View → Fit Width** for long pages or **Fit Height** for panoramas. **F9** opens a borderless window. Move to the bottom edge for the usual toolbar, or to the top for a drag handle and exit button. **Esc** returns to your previous layout.
-- Choose **View → Color Picker** and click a pixel to copy its HEX value to the clipboard. Shift-click copies RGB. The picker closes and **Copied** appears briefly. To sample several colors, hold **K** while you click and release it when finished.
+- Tap **K** or choose **View → Color Picker** and click a pixel to copy its HEX value to the clipboard. Shift-click copies RGB. The picker closes and **Copied** appears briefly. To sample several colors, hold **K** while you click and release it when finished.
 - In **Edit Area → Select Area**, click with **Magic Wand** and adjust Tolerance to select a connected color. Use **Selection Brush** to paint, add, subtract or intersect. Adjust the brush size and feathering. Undo individual strokes while painting, then choose **Done** to keep them as one edit. Invert the selection, or expand or shrink its edges. Use **Adjust → Light & Color** to change exposure, brightness, contrast, warmth and saturation just inside the selection. Adjust opacity to blend the result.
 - After applying areas, use **Edit Image → Saved Edit → Save Editable Version** to keep the latest group on this device. Open the same original at the same location and choose **Restore Editable Version** to edit those areas again. This saves one group per original, including inserts and the image before that group. The existing **Save Edited Version** keeps a separate flattened PNG. Each version has its own delete command.
 - Open **Export Preview** in **Save As** or **Batch export** to see the encoded result, dimensions and file size. Click the preview to check detail at 1:1. Use the arrows to inspect other photos in a batch.

@@ -358,6 +358,10 @@ pub(crate) fn brand(ui: &mut Ui, texture: &egui::TextureHandle) -> Response {
     ui.add(egui::Image::new((texture.id(), Vec2::splat(31.))).alt_text("Seyir"))
 }
 
+pub(crate) fn more_menu_id() -> egui::Id {
+    egui::Id::new("seyir-options")
+}
+
 /// The dock and rail hug their contents. Only the full-width toolbar needs a spacer.
 pub(crate) fn more_menu(
     ui: &mut Ui,
@@ -367,7 +371,7 @@ pub(crate) fn more_menu(
     if align == egui::RectAlign::BOTTOM_END {
         ui.add_space((ui.available_size_before_wrap().x - TILE_SIZE).max(0.));
     }
-    let popup_id = egui::Id::new("seyir-options");
+    let popup_id = more_menu_id();
     let (rect, button) = ui.allocate_exact_size(Vec2::splat(TILE_SIZE), Sense::click());
     let button = button.on_hover_cursor(egui::CursorIcon::PointingHand);
     button.widget_info(|| {

@@ -13,6 +13,8 @@ pub(super) struct Tools {
     // Preserve the normal panel visibility while the borderless window is in use.
     pub borderless: Option<(bool, bool)>,
     pub pipette: bool,
+    picker_key_at: Option<f64>,
+    pub image_menu_id: Option<egui::Id>,
     pub focus: Option<super::focus_check::Peaking>,
     pub recents: bool,
     pub search: Option<super::native_menu::Search>,
@@ -296,6 +298,88 @@ fn tapped_with(ctx: &egui::Context, key: Key, required: egui::Modifiers) -> bool
 }
 
 impl Viewer {
+    // Let the existing shortcut handlers run for the two photo menus only.
+    // Folder, thumbnail and control popups keep their own keyboard handling.
+    pub(super) fn photo_menu_open(&self, ctx: &egui::Context) -> bool {
+        egui::Popup::is_id_open(ctx, chrome::more_menu_id())
+            || self
+                .tools
+                .image_menu_id
+                .is_some_and(|id| egui::Popup::is_id_open(ctx, id))
+    }
+
+    pub(super) fn dismiss_menu_for_shortcut(&self, ctx: &egui::Context) {
+        use egui::{Event, Key::*, Modifiers};
+        if !self.photo_menu_open(ctx) {
+            return;
+        }
+        // Leave menu navigation (including arrows, Enter and Esc) to egui.
+        let shortcut = ctx.input(|i| {
+            i.events.iter().any(|event| match event {
+                Event::Copy | Event::Paste(_) => true,
+                Event::Key {
+                    key,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                    ..
+                } => {
+                    if modifiers.alt {
+                        return false;
+                    }
+                    if modifiers.command {
+                        return matches!(key, S | Z | Plus | Equals | Minus | Num0 | Num1)
+                            || (!modifiers.shift
+                                && matches!(key, C | V | F | K | O | P | Y | Comma));
+                    }
+                    if *modifiers == Modifiers::SHIFT {
+                        return matches!(key, O | Plus | Equals);
+                    }
+                    modifiers.is_none()
+                        && (matches!(
+                            key,
+                            Num0 | Num1
+                                | Plus
+                                | Equals
+                                | Minus
+                                | K
+                                | I
+                                | H
+                                | P
+                                | C
+                                | R
+                                | G
+                                | T
+                                | Z
+                                | Q
+                                | M
+                                | O
+                                | F1
+                                | F9
+                                | F11
+                        ) || (self.tools.review.active && matches!(key, X | Backspace)))
+                }
+                _ => false,
+            })
+        });
+        if shortcut {
+            egui::Popup::close_all(ctx);
+        }
+    }
+
+    pub(super) fn finish_picker_key(&mut self, ctx: &egui::Context) {
+        if let Some(start) = self.tools.picker_key_at
+            && ctx.input(|i| !i.focused || !i.key_down(Key::K))
+        {
+            // A tap arms one sample. Holding K keeps the existing momentary
+            // multi-sample mode and releasing it dismisses the picker.
+            if ctx.input(|i| !i.focused || i.time - start >= 0.35) {
+                self.tools.pipette = false;
+            }
+            self.tools.picker_key_at = None;
+        }
+    }
+
     pub(super) fn view_menu(&mut self, ui: &mut egui::Ui, scope: chrome::MenuScope) {
         chrome::submenu(ui, Icon::View, "View", |ui| {
             ui.set_min_width(204.);
@@ -345,8 +429,15 @@ impl Viewer {
             }
             return true;
         }
+        if tapped(ctx, Key::K) && Tool::Picker.enabled(self) {
+            Tool::Picker.run(self, ctx);
+            self.tools.picker_key_at =
+                ctx.input(|i| (self.tools.pipette && i.key_down(Key::K)).then_some(i.time));
+            return true;
+        }
         if self.tools.pipette && tapped(ctx, Key::Escape) {
             self.tools.pipette = false;
+            self.tools.picker_key_at = None;
             return true;
         }
         if tapped(ctx, Key::F9) || (self.tools.borderless.is_some() && tapped(ctx, Key::Escape)) {
