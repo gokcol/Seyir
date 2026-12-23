@@ -757,3 +757,6 @@ Already fits	Sınırın içinde
 No change	Değişiklik yok
 Increase the target size.	Hedef boyutu artırın.
 The output is too large. Choose a smaller size.	Görüntü çok büyük. Daha küçük bir boyut seçin.
+Longest edge	Uzun kenar
+Allow enlargement	Büyütmeye izin ver
+Enlarging may reduce sharpness.	Büyütme, görüntünün netliğini azaltabilir.

@@ -757,3 +757,6 @@ Already fits	制限内です
 No change	変更なし
 Increase the target size.	目標サイズを大きくしてください。
 The output is too large. Choose a smaller size.	画像が大きすぎます。小さいサイズを選んでください。
+Longest edge	長辺
+Allow enlargement	拡大を許可
+Enlarging may reduce sharpness.	拡大すると画像の鮮明さが低下する場合があります。

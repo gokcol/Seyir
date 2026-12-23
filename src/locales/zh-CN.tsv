@@ -757,3 +757,6 @@ Already fits	已符合要求
 No change	无变化
 Increase the target size.	请增大目标文件大小。
 The output is too large. Choose a smaller size.	图片过大，请选择较小的尺寸。
+Longest edge	长边
+Allow enlargement	允许放大
+Enlarging may reduce sharpness.	放大可能会降低图像的清晰度。

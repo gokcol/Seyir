@@ -757,3 +757,6 @@ Already fits	อยู่ในเกณฑ์แล้ว
 No change	ไม่เปลี่ยนแปลง
 Increase the target size.	เพิ่มขนาดเป้าหมาย
 The output is too large. Choose a smaller size.	ภาพใหญ่เกินไป เลือกขนาดที่เล็กลง
+Longest edge	ด้านที่ยาวที่สุด
+Allow enlargement	อนุญาตให้ขยายภาพ
+Enlarging may reduce sharpness.	การขยายภาพอาจทำให้ความคมชัดลดลง

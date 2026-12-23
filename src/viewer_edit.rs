@@ -1109,17 +1109,66 @@ mod tests {
                 let resize = matches!(kind, ExportKind::Resize);
                 if resize {
                     assert_eq!(previews.len(), 1);
-                    assert!(!has(&out, "Custom") && !has(&out, "75%"));
+                    assert!(!has(&out, "Custom") && !has(&out, "200%"));
+                    assert!(has(&out, "Allow enlargement") && has(&out, "75%"));
                     assert!(has(&out, "By Percentage") && has(&out, "By File Size"));
                     click_dialog(&mut viewer, &ctx, Viewer::export_options, "By Dimensions");
                     let out = frame(&mut viewer);
                     assert!(has(&out, "Width") && has(&out, "Height"));
                     assert!(has(&out, "60 × 120 px"));
+                    assert!(!has(&out, "640 px"));
+                    click_dialog(&mut viewer, &ctx, Viewer::export_options, "180 px");
+                    assert!(has(&frame(&mut viewer), "90 × 180 px"));
+                    type_resize_value(&mut viewer, &ctx, "90 px", "320");
+                    assert_eq!(viewer.export.as_ref().unwrap().size, Size::Original);
+                    click_dialog(
+                        &mut viewer,
+                        &ctx,
+                        Viewer::export_options,
+                        "Allow enlargement",
+                    );
+                    click_dialog(&mut viewer, &ctx, Viewer::export_options, "640 px");
+                    assert!(has(&frame(&mut viewer), "320 × 640 px"));
+                    click_dialog(&mut viewer, &ctx, Viewer::export_options, "By Percentage");
+                    assert!(has(&frame(&mut viewer), "200%"));
+                    click_dialog(
+                        &mut viewer,
+                        &ctx,
+                        Viewer::export_options,
+                        "Allow enlargement",
+                    );
+                    assert_eq!(viewer.export.as_ref().unwrap().size, Size::Original);
+                    type_resize_value(&mut viewer, &ctx, "100%", "180");
+                    assert_eq!(viewer.export.as_ref().unwrap().size, Size::Original);
+                    click_dialog(
+                        &mut viewer,
+                        &ctx,
+                        Viewer::export_options,
+                        "Allow enlargement",
+                    );
+                    click_dialog(&mut viewer, &ctx, Viewer::export_options, "150%");
+                    assert!(has(&frame(&mut viewer), "180 × 360 px"));
+                    click_dialog(&mut viewer, &ctx, Viewer::export_options, "By Dimensions");
+                    click_dialog(&mut viewer, &ctx, Viewer::export_options, "640 px");
+                    type_resize_value(&mut viewer, &ctx, "320 px", "60");
+                    assert!(has(&frame(&mut viewer), "60 × 120 px"));
                     type_resize_value(&mut viewer, &ctx, "120 px", "150");
                     // A 62.5% edit must survive a visit to the integer slider.
                     click_dialog(&mut viewer, &ctx, Viewer::export_options, "By Percentage");
+                    click_dialog(
+                        &mut viewer,
+                        &ctx,
+                        Viewer::export_options,
+                        "Allow enlargement",
+                    );
                     assert!(has(&frame(&mut viewer), "75 × 150 px"));
                     click_dialog(&mut viewer, &ctx, Viewer::export_options, "By Dimensions");
+                    click_dialog(
+                        &mut viewer,
+                        &ctx,
+                        Viewer::export_options,
+                        "Allow enlargement",
+                    );
                 } else {
                     assert_eq!(previews.len(), 2);
                     assert!(previews[0].right() < previews[1].left());
@@ -1218,8 +1267,15 @@ mod tests {
             egui::Shape::Text(t) if t.galley.text().starts_with("Already fits"))));
         click(&mut v, "Apply Resize");
         assert!(v.export.is_some() && !v.editing_image);
-        click(&mut v, "KB");
-        type_resize_value(&mut v, &ctx, "1000", "10");
+        assert!(!fit.shapes.iter().any(|s| matches!(&s.shape,
+            egui::Shape::Text(t) if matches!(t.galley.text(), "Allow enlargement" | "500 KB" | "1 MB"))));
+        click(&mut v, "20 KB");
+        type_resize_value(&mut v, &ctx, "20", "9999");
+        let capped = wait_for_result(&mut v);
+        assert!(capped.shapes.iter().any(|s| matches!(&s.shape,
+            egui::Shape::Text(t) if t.galley.text().starts_with("Already fits"))));
+        click(&mut v, "20 KB");
+        type_resize_value(&mut v, &ctx, "20", "10");
         wait_for_result(&mut v);
         assert_ne!(v.export.as_ref().unwrap().size, Size::Original);
         click(&mut v, "MB");

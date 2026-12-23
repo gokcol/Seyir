@@ -104,6 +104,27 @@ pub(crate) fn scaled_dimensions(
     Ok((side(dims.0), side(dims.1)))
 }
 
+/// Largest proportional slider position that respects both export limits,
+/// including rounding the short side to a whole pixel.
+pub(crate) fn max_long_edge(current: (u32, u32)) -> u32 {
+    let (mut lo, mut hi) = (1_u32, MAX_SIDE);
+    while lo < hi {
+        let edge = (lo + hi).div_ceil(2);
+        let size = Size::Fit {
+            width: edge,
+            height: edge,
+        };
+        if scaled_dimensions(current, size)
+            .is_ok_and(|(w, h)| u64::from(w) * u64::from(h) <= MAX_PIXELS)
+        {
+            lo = edge;
+        } else {
+            hi = edge - 1;
+        }
+    }
+    lo
+}
+
 pub(crate) fn render(source: &RgbaImage, angle: f32, size: Size) -> Result<RgbaImage, String> {
     let dimensions = preview_dimensions(source, angle, size)?;
     let mut image = canvas::oriented_pixels(source, angle)?;

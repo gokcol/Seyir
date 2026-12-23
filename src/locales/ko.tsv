@@ -757,3 +757,6 @@ Already fits	이미 범위 내
 No change	변경 없음
 Increase the target size.	목표 크기를 늘리세요.
 The output is too large. Choose a smaller size.	이미지가 너무 큽니다. 더 작은 크기를 선택하세요.
+Longest edge	긴 변
+Allow enlargement	확대 허용
+Enlarging may reduce sharpness.	확대하면 이미지의 선명도가 떨어질 수 있습니다.

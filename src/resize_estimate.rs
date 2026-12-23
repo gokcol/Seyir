@@ -18,11 +18,19 @@ fn file_size(bytes: u64) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Request {
     Pixels(Size),
-    LimitKb(u32),
+    LimitBytes(u32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Original {
+    Reading,
+    Disk(u64),
+    Encoded(u64),
+    Unavailable,
 }
 
 enum Measurement {
-    Disk(Option<u64>),
+    Original(Original),
     Estimate(Request, Result<(Size, u64), String>),
 }
 
@@ -31,7 +39,7 @@ pub(super) struct FileSizes {
     results: mpsc::Receiver<Measurement>,
     active: Arc<()>,
     format: output::Format,
-    disk: Option<u64>,
+    original: Original,
     estimate: Option<Result<(Size, u64), String>>,
     requested: Option<Request>,
     due: Option<Instant>,
@@ -47,8 +55,21 @@ impl FileSizes {
         let mut path = Some(image.path.clone());
         let worker = Latest::start(move |job: Option<(Request, Weak<()>)>| {
             if let Some(path) = path.take() {
-                let disk = crate::archive::byte_len(&path);
-                if send.send(Measurement::Disk(disk)).is_err() {
+                let original = match crate::archive::byte_len(&path) {
+                    Some(n) if n > 0 => Original::Disk(n),
+                    // Clipboard images have no on-disk size. Measure the same
+                    // full-size encoding that the file-size search will use.
+                    _ => {
+                        let bytes = if angle == 0. {
+                            output::encoded_len(&source.pixels, format)
+                        } else {
+                            output::render(&source.pixels, angle, Size::Original)
+                                .and_then(|pixels| output::encoded_len(&pixels, format))
+                        };
+                        bytes.map_or(Original::Unavailable, Original::Encoded)
+                    }
+                };
+                if send.send(Measurement::Original(original)).is_err() {
                     return;
                 }
                 ctx.request_repaint();
@@ -62,11 +83,11 @@ impl FileSizes {
                 Request::Pixels(size) => output::render(&source.pixels, angle, size)
                     .and_then(|image| output::encoded_len(&image, format))
                     .map(|bytes| (size, bytes)),
-                Request::LimitKb(kb) => output::fit_file_size(
+                Request::LimitBytes(bytes) => output::fit_file_size(
                     &source.pixels,
                     angle,
                     format,
-                    u64::from(kb) * 1000,
+                    u64::from(bytes),
                     cancelled,
                 ),
             };
@@ -80,10 +101,23 @@ impl FileSizes {
             results,
             active: Arc::new(()),
             format,
-            disk: None,
+            original: Original::Reading,
             estimate: None,
             requested: None,
             due: None,
+        }
+    }
+
+    pub(super) fn poll(&mut self) {
+        for measurement in self.results.try_iter() {
+            match measurement {
+                Measurement::Original(value) => self.original = value,
+                Measurement::Estimate(key, value) if Some(key) == self.requested => {
+                    self.estimate = Some(value);
+                    self.due = None;
+                }
+                _ => {}
+            }
         }
     }
 
@@ -93,16 +127,6 @@ impl FileSizes {
             self.requested = request;
             self.estimate = None;
             self.due = request.map(|_| Instant::now() + Duration::from_millis(220));
-        }
-        for measurement in self.results.try_iter() {
-            match measurement {
-                Measurement::Disk(value) => self.disk = value,
-                Measurement::Estimate(key, value) if Some(key) == request => {
-                    self.estimate = Some(value);
-                    self.due = None;
-                }
-                _ => {}
-            }
         }
         if let Some(due) = self.due {
             if let Some(delay) = due.checked_duration_since(Instant::now()) {
@@ -123,19 +147,42 @@ impl FileSizes {
         }
     }
 
-    pub(super) fn disk(&self) -> String {
-        self.disk
-            .map(file_size)
-            .unwrap_or_else(|| tr("Unavailable").into())
+    pub(super) fn original_label(&self) -> String {
+        match self.original {
+            Original::Disk(bytes) => format!("{} · {}", tr("On disk"), file_size(bytes)),
+            Original::Encoded(bytes) => format!("≈ {} · {}", file_size(bytes), self.format()),
+            Original::Reading => tr("Estimating…").into(),
+            Original::Unavailable => tr("Estimate unavailable").into(),
+        }
     }
 
-    pub(super) fn original_fits(&self, target_kb: u32) -> bool {
-        self.disk
-            .is_some_and(|bytes| bytes <= u64::from(target_kb) * 1000)
+    pub(super) fn original_bytes(&self) -> Option<u32> {
+        match self.original {
+            Original::Disk(n) | Original::Encoded(n) => {
+                Some(n.clamp(1, u64::from(u32::MAX)) as u32)
+            }
+            _ => None,
+        }
     }
 
     pub(super) fn fitted(&self) -> Option<Size> {
         self.estimate.as_ref()?.as_ref().ok().map(|&(size, _)| size)
+    }
+
+    /// Give the thumbnail immediate feedback during a drag. This rough area
+    /// estimate never supplies the displayed pixel count or enables Apply.
+    pub(super) fn pending_footprint(&self, current: (u32, u32)) -> Option<(u32, u32)> {
+        let Some(Request::LimitBytes(bytes)) = self.requested else {
+            return None;
+        };
+        if self.estimate.is_some() {
+            return None;
+        }
+        let scale = (f64::from(bytes) / f64::from(self.original_bytes()?))
+            .sqrt()
+            .min(1.);
+        let side = |n| (f64::from(n) * scale).round().max(1.) as u32;
+        Some((side(current.0), side(current.1)))
     }
 
     pub(super) fn proposed(&self) -> String {
@@ -149,7 +196,7 @@ impl FileSizes {
     }
 
     pub(super) fn difference(&self) -> Option<String> {
-        let disk = self.disk?;
+        let disk = u64::from(self.original_bytes()?);
         let &(_, bytes) = self.estimate.as_ref()?.as_ref().ok()?;
         let sign = if bytes < disk { "−" } else { "+" };
         (bytes != disk).then(|| format!("{sign}{}", file_size(disk.abs_diff(bytes))))
@@ -167,6 +214,36 @@ mod tests {
         assert_eq!(file_size(126_400), "126.4 KB");
         assert_eq!(file_size(1_000_000), "1.00 MB");
         assert_eq!(file_size(4_230_000), "4.23 MB");
+    }
+
+    #[test]
+    fn resize_clipboard_limit_uses_the_full_size_encoding_even_below_one_kb() {
+        let ctx = egui::Context::default();
+        let source = Arc::new(crate::decode::Decoded {
+            pixels: RgbaImage::new(8, 5),
+            format: "PNG".into(),
+        });
+        for angle in [0., 90.] {
+            let image = ExportImage {
+                path: Default::default(),
+                source: source.clone(),
+                original: source.clone(),
+                angle,
+            };
+            let mut sizes = FileSizes::new(&ctx, &image);
+            let start = Instant::now();
+            while sizes.original == Original::Reading {
+                sizes.poll();
+                assert!(start.elapsed() < Duration::from_secs(5));
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let pixels = output::render(&source.pixels, angle, Size::Original).unwrap();
+            let bytes = output::encoded_len(&pixels, output::Format::Png).unwrap();
+            assert!(bytes < 1000);
+            assert_eq!(sizes.original, Original::Encoded(bytes));
+            assert_eq!(sizes.original_bytes(), Some(bytes as u32));
+            assert!(sizes.original_label().ends_with("PNG"));
+        }
     }
 
     #[test]
@@ -214,11 +291,12 @@ mod tests {
             sizes.due = Some(Instant::now());
             let start = Instant::now();
             while sizes.proposed() == "Estimating…" {
+                sizes.poll();
                 sizes.update(&ctx, Some(Request::Pixels(size)));
                 assert!(start.elapsed() < Duration::from_secs(5));
                 std::thread::sleep(Duration::from_millis(1));
             }
-            assert_eq!(sizes.disk(), file_size(original.len() as u64));
+            assert_eq!(sizes.original, Original::Disk(original.len() as u64));
             assert_eq!(
                 sizes.proposed(),
                 format!("≈ {} · {label}", file_size(bytes))
@@ -231,8 +309,14 @@ mod tests {
                 .send(Measurement::Estimate(Request::Pixels(size), Ok((size, 42))))
                 .unwrap();
             sizes.update(&ctx, Some(Request::Pixels(Size::Percent(25))));
+            sizes.poll();
             assert_eq!(sizes.proposed(), "Estimating…");
+            sizes.update(&ctx, Some(Request::LimitBytes(1_000)));
+            sizes.original = Original::Disk(4_000);
+            assert_eq!(sizes.pending_footprint((60, 120)), Some((30, 60)));
+            assert_eq!(sizes.fitted(), None);
             sizes.update(&ctx, None);
+            assert_eq!(sizes.pending_footprint((60, 120)), None);
             assert_eq!(sizes.proposed(), "No change");
         }
     }
