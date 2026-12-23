@@ -296,7 +296,7 @@ fn tapped_with(ctx: &egui::Context, key: Key, required: egui::Modifiers) -> bool
 
 impl Viewer {
     pub(super) fn view_menu(&mut self, ui: &mut egui::Ui, scope: chrome::MenuScope) {
-        chrome::submenu(ui, Icon::Info, "View", |ui| {
+        chrome::submenu(ui, Icon::View, "View", |ui| {
             ui.set_min_width(204.);
             let has_picture = self.picture.is_some();
             if chrome::menu_item(ui, Icon::ZoomIn, "Zoom In", has_picture, "") {

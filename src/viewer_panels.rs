@@ -144,22 +144,7 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
             ]);
             line(&[(0., 2.), (0., 8.5)]);
         }
-        Glyph::Eye => {
-            for sign in [-1., 1.] {
-                painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
-                    [
-                        pos(-9., 0.),
-                        pos(-4., sign * 8.),
-                        pos(4., sign * 8.),
-                        pos(9., 0.),
-                    ],
-                    false,
-                    Color32::TRANSPARENT,
-                    stroke,
-                ));
-            }
-            painter.circle_stroke(rect.center(), 2.6 * scale, stroke);
-        }
+        Glyph::Eye => crate::chrome::paint_eye(painter, rect.center(), scale, ink),
         Glyph::Winner => {
             line(&[
                 (-5., -7.5),

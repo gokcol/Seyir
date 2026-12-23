@@ -42,6 +42,7 @@ pub(crate) enum Icon {
     Copy,
     CopyResized,
     Edit,
+    View,
     Info,
     Fullscreen,
     Play,
@@ -822,6 +823,25 @@ pub(crate) fn paint_picks(painter: &Painter, rect: Rect, ink: Color32) {
     );
 }
 
+pub(crate) fn paint_eye(painter: &Painter, center: Pos2, scale: f32, ink: Color32) {
+    let pos = |x, y| center + vec2(x, y) * scale;
+    let stroke = Stroke::new(1.5 * scale, ink);
+    for sign in [-1., 1.] {
+        painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
+            [
+                pos(-9., 0.),
+                pos(-4., sign * 8.),
+                pos(4., sign * 8.),
+                pos(9., 0.),
+            ],
+            false,
+            Color32::TRANSPARENT,
+            stroke,
+        ));
+    }
+    painter.circle_stroke(center, 2.6 * scale, stroke);
+}
+
 pub(crate) fn blur_icon(painter: &Painter, center: Pos2, scale: f32, ink: Color32) {
     for y in -2..=2_i32 {
         for x in -2..=2_i32 {
@@ -849,6 +869,7 @@ impl Icon {
             Self::Trash => ([155, 55, 55], [247, 158, 158]),
             Self::Picks
             | Self::Collage
+            | Self::View
             | Self::ZoomOut
             | Self::ZoomIn
             | Self::Fit
@@ -1155,6 +1176,7 @@ impl Icon {
                 ]);
                 line(&[(15.8, 5.), (19., 8.2)]);
             }
+            Self::View => paint_eye(painter, center, 1., ink),
             Self::Info => {
                 circle(12., 12., 8.1);
                 line(&[(12., 11.5), (12., 16.3)]);
