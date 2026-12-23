@@ -433,7 +433,7 @@ fn paint_preview(
         ui.painter().rect_stroke(
             original_rect,
             2,
-            Stroke::new(1., ui.visuals().weak_text_color().gamma_multiply(0.7)),
+            Stroke::new(1.0_f32, ui.visuals().weak_text_color().gamma_multiply(0.7)),
             egui::StrokeKind::Inside,
         );
     }
@@ -501,7 +501,7 @@ fn percentage(ui: &mut Ui, size: &mut Size, current: (u32, u32)) {
             ui.painter().vline(
                 x,
                 y..=y + if major { 5. } else { 2. },
-                Stroke::new(1., muted),
+                Stroke::new(1.0_f32, muted),
             );
             if major {
                 ui.painter().text(
