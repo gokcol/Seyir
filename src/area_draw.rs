@@ -624,6 +624,152 @@ mod tests {
     }
 
     #[test]
+    fn clone_stamp_guides_mouse_preview_resampling_and_undo_in_both_themes() {
+        let button = |pos, pressed, modifiers| Event::PointerButton {
+            pos,
+            pressed,
+            button: egui::PointerButton::Primary,
+            modifiers,
+        };
+        let target = |out: &egui::FullOutput, p: Pos2, radius: f32| {
+            out.shapes.iter().any(|s| {
+                matches!(&s.shape,egui::Shape::Circle(c)
+                if c.radius == radius && c.center.distance(p) < 3.)
+            })
+        };
+        let drawn = |out: &egui::FullOutput, id| {
+            out.shapes
+                .iter()
+                .any(|s| matches!(&s.shape,egui::Shape::Mesh(m) if m.texture_id == id))
+        };
+        for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
+            let mut ed = Editor::new();
+            theme::set_appearance(&ed.ctx, theme);
+            theme::apply(&ed.ctx, crate::layout::Layout::StudioDesk);
+            ed.tap("Adjust");
+            ed.tap("Clone Stamp");
+            assert!(ed.label("Choose source").is_some());
+            let photo = ed.photo();
+            let bar = ed.label("Adjust");
+            let source = photo.left_top() + vec2(62., 72.);
+            let center = photo.center();
+            let hover = ed.frame(vec![Event::PointerMoved(source)]);
+            assert!(target(&hover, source, 10.));
+            assert!(ed.crop.stamp_preview.is_none());
+            for down in [true, false] {
+                ed.frame(vec![button(source, down, egui::Modifiers::NONE)]);
+            }
+            assert!(ed.label("Paint").is_some());
+            assert!(ed.label("Change source").is_some());
+            let before = ed.crop.areas[0].effect.clone();
+            let original = RgbaImage::from_fn(400, 300, |x, y| Rgba([x as u8, y as u8, 30, 255]));
+            let copy = ed.crop.extract_selection(&original).unwrap();
+            let hover = ed.frame(vec![Event::PointerMoved(center)]);
+            assert!(target(&hover, source, 6.));
+            let tile = hover
+                .textures_delta
+                .set
+                .iter()
+                .find_map(|(id, delta)| {
+                    let [w, h] = delta.image.size();
+                    (w > 4 && w < 30 && h > 4 && h < 30 && drawn(&hover, *id)).then_some(*id)
+                })
+                .expect("brush-sized texture");
+            let still = ed.frame(vec![]);
+            assert!(drawn(&still, tile));
+            assert!(!still.textures_delta.set.iter().any(|(id, _)| *id == tile));
+            assert!(!drawn(&ed.frame(vec![Event::PointerMoved(source)]), tile));
+            let moved = ed.frame(vec![Event::PointerMoved(center + vec2(12., 0.))]);
+            assert!(drawn(&moved, tile));
+            assert!(ed.crop.areas[0].effect.same_edit(&before));
+            assert_eq!(ed.crop.extract_selection(&original).unwrap(), copy);
+            assert_eq!(ed.crop.apply_areas(original.clone()), original);
+            ed.frame(vec![
+                Event::PointerMoved(center),
+                button(center, true, egui::Modifiers::NONE),
+            ]);
+            let delta = vec2(37., 14.);
+            let paint = ed.frame(vec![Event::PointerMoved(center + delta)]);
+            assert!(target(&paint, source + delta, 6.));
+            assert!(!drawn(&paint, tile));
+            ed.frame(vec![button(center + delta, false, egui::Modifiers::NONE)]);
+            let released = ed.frame(vec![]);
+            assert!(target(&released, source, 6.));
+            assert!(!drawn(&released, tile));
+            assert!(ed.crop.areas[0].effect.active());
+            ed.tap("Undo");
+            assert!(ed.crop.areas[0].effect.same_edit(&before));
+            ed.frame(vec![Event::PointerMoved(center)]);
+            assert!(ed.crop.can_step_area(true));
+            ed.tap("Redo");
+            let painted = ed.crop.apply_areas(original.clone());
+            assert_ne!(painted, original);
+            ed.tap("Change source");
+            assert!(ed.label("Choose source").is_some());
+            assert!(ed.crop.areas[0].effect.stamp_source().is_none());
+            ed.trace(&[source]);
+            let resample = center - vec2(42., 30.);
+            for down in [true, false] {
+                let out = ed.input(egui::RawInput {
+                    modifiers: egui::Modifiers::ALT,
+                    events: vec![
+                        Event::PointerMoved(resample),
+                        button(resample, down, egui::Modifiers::ALT),
+                    ],
+                    ..Default::default()
+                });
+                assert!(target(&out, resample, 10.));
+            }
+            assert_eq!(
+                ed.crop.areas[0].effect.stamp_source(),
+                Some(to_image(photo, resample))
+            );
+            assert_eq!(ed.crop.apply_areas(original), painted);
+            assert_eq!(ed.photo(), photo);
+            assert_eq!(ed.label("Adjust"), bar);
+            ed.tap("Close");
+            ed.frame(vec![Event::PointerMoved(center)]);
+            assert!(ed.crop.stamp_preview.is_none());
+        }
+    }
+
+    #[test]
+    fn clone_stamp_steps_and_change_source_fit_compact_panels_in_every_language() {
+        for &language in crate::i18n::Language::ALL {
+            language.activate();
+            let mut ed = Editor::new();
+            ed.screen = vec2(680., 420.);
+            ed.crop.areas[0].rect = Rect::from_center_size(pos2(0.25, 0.65), vec2(0.22, 0.19));
+            ed.crop.areas[0].effect.quick_tool(&ed.ctx, Mode::Stamp);
+            let bar = ed.label(tr("Select Area")).unwrap();
+            assert!(ed.label(tr("Choose source")).is_some());
+            let photo = ed.photo();
+            let source = from_image(photo, ed.crop.areas[0].rect).center();
+            ed.trace(&[source]);
+            assert!(
+                ed.crop.areas[0].effect.stamp_source().is_some(),
+                "source {}",
+                language.id()
+            );
+            assert!(ed.label(tr("Paint")).is_some(), "{}", language.id());
+            let panel = egui::AreaState::load(&ed.ctx, "area-tool-panel".into())
+                .unwrap()
+                .rect();
+            let change = ed.label(tr("Change source")).unwrap();
+            assert!(panel.contains(change), "{}", language.id());
+            assert_eq!(ed.photo(), photo);
+            assert_eq!(ed.label(tr("Select Area")), Some(bar));
+            ed.tap(tr("Change source"));
+            assert!(
+                ed.crop.areas[0].effect.stamp_source().is_none(),
+                "{}",
+                language.id()
+            );
+        }
+        crate::i18n::Language::English.activate();
+    }
+
+    #[test]
     fn clone_stamp_touch_sample_and_drag_are_separate_undo_steps() {
         let mut ed = Editor::new();
         ed.tap("Adjust");

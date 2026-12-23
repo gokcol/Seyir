@@ -12,6 +12,7 @@ mod healing;
 mod stamp;
 pub(crate) use area_shape::Shape;
 use area_shape::{Coverage, Placement, blend};
+pub(crate) use stamp::StampPreview;
 
 use super::{
     collage::text::Lettering,

@@ -778,7 +778,11 @@ Clone Stamp	복제 도장
 Add adjustment	조정 추가
 Enable adjustment	조정 켜기
 Disable adjustment	조정 끄기
-Set source	원본 지정
+Choose source	원본 지정
+Paint	칠하기
+Change source	원본 변경
+Click the part of the photo you want to copy.	사진에서 복사할 부분을 클릭하세요.
+Move inside the selection to preview. Click or drag to paint.	선택 영역 안에서 포인터를 움직이면 미리 볼 수 있습니다. 클릭하거나 드래그하여 칠하세요.
 Click a source, then paint inside the selection. Alt-click to resample.	원본을 클릭하고 선택 영역 안에 칠하세요. Alt 키를 누른 채 클릭하면 원본을 다시 지정할 수 있습니다.
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	영역 편집에서 +를 눌러 한 선택 영역에 효과를 여러 개 적용하세요. 순서를 바꾸거나 효과를 숨겨 비교할 수 있습니다.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	선택 영역 사본을 이동하거나 클립보드에 복사하세요. 원래 영역을 지우려면 투명하게 만들기를 사용하세요.

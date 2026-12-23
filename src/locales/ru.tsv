@@ -778,7 +778,11 @@ Clone Stamp	Штамп
 Add adjustment	Добавить коррекцию
 Enable adjustment	Включить коррекцию
 Disable adjustment	Отключить коррекцию
-Set source	Выбрать источник
+Choose source	Выбрать источник
+Paint	Рисование
+Change source	Сменить источник
+Click the part of the photo you want to copy.	Нажмите на участок фотографии, который хотите скопировать.
+Move inside the selection to preview. Click or drag to paint.	Перемещайте указатель в выделенной области для предпросмотра. Нажмите или проведите кистью, чтобы рисовать.
 Click a source, then paint inside the selection. Alt-click to resample.	Щёлкните по образцу и рисуйте в выделении. Чтобы сменить образец, щёлкните с Alt.
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	В редакторе области нажмите +, чтобы совместить эффекты в одном выделении. Меняйте их порядок или скрывайте для сравнения.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Переместите копию выделения или скопируйте её в буфер обмена. Чтобы очистить исходную область, сделайте её прозрачной.

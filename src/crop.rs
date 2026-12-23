@@ -11,6 +11,8 @@ mod area_menu;
 mod area_rotation;
 #[path = "area_selection.rs"]
 mod area_selection;
+#[path = "area_stamp_ui.rs"]
+mod area_stamp_ui;
 #[path = "area_toolbar.rs"]
 mod area_toolbar;
 #[path = "area_transfer.rs"]
@@ -83,6 +85,14 @@ struct Area {
 }
 
 impl Area {
+    fn same_visible(a: &[Area], b: &[Area]) -> bool {
+        a.len() == b.len()
+            && a.iter().zip(b).all(|(a, b)| {
+                a.visible == b.visible
+                    && (!a.visible || (a.rect == b.rect && a.effect.same_edit(&b.effect)))
+            })
+    }
+
     fn fitted(&self, [w, h]: [u32; 2]) -> Rect {
         if self.effect.healing() {
             return Rect::from_min_max(Pos2::ZERO, pos2(1., 1.));
@@ -122,6 +132,8 @@ pub(crate) struct CropSelection {
     active: usize,
     drawing: Option<SelectionDraft>,
     stamp_drag: bool,
+    stamp_release: Option<Pos2>,
+    stamp_preview: Option<area_stamp_ui::Preview>,
     notice: Option<(String, f64)>,
     brush_radius: u8,
     wand_tolerance: u8,
@@ -199,6 +211,8 @@ impl CropSelection {
             active: 0,
             drawing: None,
             stamp_drag: false,
+            stamp_release: None,
+            stamp_preview: None,
             notice: None,
             brush_radius: 24,
             wand_tolerance: 15,
@@ -370,9 +384,9 @@ impl CropSelection {
             .any(|a| a.visible && a.effect.composite() && a.effect.active())
     }
 
-    fn render_areas(&self, mut image: image::RgbaImage, composite: bool) -> image::RgbaImage {
+    fn render_into(areas: &[Area], image: &mut image::RgbaImage, composite: bool) {
         let size = [image.width(), image.height()];
-        for area in &self.areas {
+        for area in areas {
             if let Some(CropAction::Apply {
                 x,
                 y,
@@ -381,9 +395,13 @@ impl CropSelection {
             }) = area.bounds(size)
             {
                 area.effect
-                    .apply_ordered(&mut image, [x, y, width, height], composite);
+                    .apply_ordered(image, [x, y, width, height], composite);
             }
         }
+    }
+
+    fn render_areas(&self, mut image: image::RgbaImage, composite: bool) -> image::RgbaImage {
+        Self::render_into(&self.areas, &mut image, composite);
         image
     }
 
@@ -1148,44 +1166,28 @@ impl CropSelection {
             .get(self.active)
             .is_some_and(|a| a.visible && a.effect.healing());
         let stamping = self.drawing.is_none()
+            && self.ink.is_none()
+            && !self.clean
+            && !self.compare
+            && ui.is_enabled()
             && self.toolbar.settings_open()
             && self
                 .areas
                 .get(self.active)
                 .is_some_and(|a| a.visible && a.effect.stamping());
         let (menu_open, mut action) = self.selection_menu(ui, &interaction, image, frame.size);
+        let mut stamp_pointer = None;
+        if !stamping || menu_open {
+            self.stamp_drag = false;
+            self.stamp_release = None;
+            self.stamp_preview = None;
+        }
         if menu_open {
             // The menu owns its opening gesture, including the finger-up event.
         } else if let Some(ink) = self.ink.as_mut() {
             ink.input(ui, &interaction, image);
         } else if stamping {
-            if interaction.hovered() {
-                ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
-            }
-            if let Some(pos) = interaction.interact_pointer_pos() {
-                let a = &mut self.areas[self.active];
-                let rect = a.fitted(frame.size);
-                let local = |a: &Area, p| {
-                    ((a.map_point(frame.size, p, true) - rect.min) / rect.size()).to_pos2()
-                };
-                let start = interaction.drag_started_by(egui::PointerButton::Primary);
-                if interaction.clicked() || start {
-                    let point = to_image(image, origin.unwrap_or(pos));
-                    self.stamp_drag = false;
-                    if a.effect.stamp_source().is_none() || ui.input(|i| i.modifiers.alt) {
-                        a.effect.sample_stamp(point);
-                    } else if a.contains(frame.size, point) {
-                        a.effect.stamp_at(local(a, point), true);
-                        self.stamp_drag = start;
-                    }
-                }
-                if self.stamp_drag && (interaction.dragged() || interaction.drag_stopped()) {
-                    a.effect.stamp_at(local(a, to_image(image, pos)), false);
-                }
-            }
-            if !down {
-                self.stamp_drag = false;
-            }
+            stamp_pointer = self.stamp_input(ui, &interaction, image, frame.size);
         } else if brush {
             if interaction.hovered() {
                 ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
@@ -1373,7 +1375,13 @@ impl CropSelection {
             if self.compare || picking {
                 return action;
             }
-            self.paint_areas(ui, image, frame.size, interaction.hover_pos());
+            self.paint_areas(
+                ui,
+                image,
+                frame.size,
+                interaction.hover_pos(),
+                stamp_pointer,
+            );
         }
         if self.clean && self.drawing.is_none() && self.ink.is_none() {
             if let Some(trim) = self.photo_crop {
@@ -1414,29 +1422,16 @@ impl CropSelection {
             .map(|rect| from_image(image, rect));
         if let Some(rect) = selection {
             if self.is_area_editor() {
-                if brush || stamping {
-                    let area = &self.areas[self.active];
-                    if stamping {
-                        area.draw_outline(painter, rect, Stroke::new(1.25_f32, Color32::WHITE));
-                        if let Some(sample) = area.effect.stamp_source() {
-                            let at = image.min + sample.to_vec2() * image.size();
-                            for stroke in [
-                                Stroke::new(3_f32, Color32::BLACK),
-                                Stroke::new(1_f32, Color32::WHITE),
-                            ] {
-                                painter.circle_stroke(at, 6., stroke);
-                                for axis in [Vec2::X, Vec2::Y] {
-                                    painter.line_segment([at - axis * 9., at + axis * 9.], stroke);
-                                }
-                            }
-                        }
+                if stamping {
+                    if !menu_open {
+                        self.paint_stamp_cursor(ui, image, frame.size, rect, stamp_pointer);
                     }
+                    return action;
+                }
+                if brush {
+                    let area = &self.areas[self.active];
                     if let Some(pointer) = interaction.hover_pos() {
-                        let radius = if stamping {
-                            area.effect.stamp_radius()
-                        } else {
-                            area.effect.brush_radius()
-                        } * image.size().min_elem();
+                        let radius = area.effect.brush_radius() * image.size().min_elem();
                         painter.circle_stroke(
                             pointer,
                             radius,

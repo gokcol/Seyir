@@ -778,7 +778,11 @@ Clone Stamp	ตราประทับโคลน
 Add adjustment	เพิ่มการปรับแต่ง
 Enable adjustment	เปิดการปรับแต่ง
 Disable adjustment	ปิดการปรับแต่ง
-Set source	เลือกต้นทาง
+Choose source	เลือกต้นทาง
+Paint	ระบาย
+Change source	เปลี่ยนต้นทาง
+Click the part of the photo you want to copy.	คลิกส่วนของภาพที่ต้องการคัดลอก
+Move inside the selection to preview. Click or drag to paint.	เลื่อนตัวชี้ในพื้นที่ที่เลือกเพื่อดูตัวอย่าง คลิกหรือลากเพื่อระบาย
 Click a source, then paint inside the selection. Alt-click to resample.	คลิกต้นทางแล้วระบายในส่วนที่เลือก กด Alt ค้างไว้แล้วคลิกเพื่อเลือกต้นทางใหม่
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	ในหน้าแก้ไขพื้นที่ ใช้ + เพื่อรวมหลายเอฟเฟกต์ในส่วนที่เลือกเดียวกัน สลับลำดับหรือซ่อนเอฟเฟกต์เพื่อเปรียบเทียบ
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	ย้ายสำเนาของส่วนที่เลือกหรือคัดลอกไปยังคลิปบอร์ด ใช้คำสั่งทำให้โปร่งใสเพื่อล้างพื้นที่เดิม

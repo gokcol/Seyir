@@ -778,7 +778,11 @@ Clone Stamp	Klon damgası
 Add adjustment	Ayar ekle
 Enable adjustment	Ayarı etkinleştir
 Disable adjustment	Ayarı devre dışı bırak
-Set source	Kaynak seç
+Choose source	Kaynak seç
+Paint	Boya
+Change source	Kaynağı değiştir
+Click the part of the photo you want to copy.	Fotoğrafta kopyalamak istediğiniz yere tıklayın.
+Move inside the selection to preview. Click or drag to paint.	Önizleme için imleci seçili alanın içinde gezdirin. Boyamak için tıklayın veya sürükleyin.
 Click a source, then paint inside the selection. Alt-click to resample.	Kaynağı tıklayıp seçimin içinde boyayın. Yeni örnek almak için Alt tuşuyla tıklayın.
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	Alanı düzenle bölümünde + ile aynı seçime birden çok efekt uygulayın. Sıralarını değiştirin veya karşılaştırmak için birini gizleyin.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Seçimin bir kopyasını taşıyın veya panoya kopyalayın. İlk alanı temizlemek için Saydam yap seçeneğini kullanın.

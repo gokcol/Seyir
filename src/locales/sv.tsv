@@ -778,7 +778,11 @@ Clone Stamp	Klonstämpel
 Add adjustment	Lägg till justering
 Enable adjustment	Aktivera justering
 Disable adjustment	Inaktivera justering
-Set source	Välj källa
+Choose source	Välj källa
+Paint	Måla
+Change source	Byt källa
+Click the part of the photo you want to copy.	Klicka på den del av fotot som du vill kopiera.
+Move inside the selection to preview. Click or drag to paint.	Flytta pekaren i markeringen för att förhandsvisa. Klicka eller dra för att måla.
 Click a source, then paint inside the selection. Alt-click to resample.	Klicka på en källa och måla i markeringen. Alt-klicka för att byta källa.
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	Kombinera effekter på en markering med + i Redigera område. Ändra ordning eller dölj en effekt för att jämföra.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Flytta en kopia av markeringen eller kopiera till urklipp. Använd Gör genomskinlig för att rensa ursprungsområdet.

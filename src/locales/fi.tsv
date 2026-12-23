@@ -778,7 +778,11 @@ Clone Stamp	Kloonausleimasin
 Add adjustment	Lisää säätö
 Enable adjustment	Ota säätö käyttöön
 Disable adjustment	Poista säätö käytöstä
-Set source	Valitse lähde
+Choose source	Valitse lähde
+Paint	Maalaa
+Change source	Vaihda lähdettä
+Click the part of the photo you want to copy.	Napsauta kuvan kohtaa, jonka haluat kopioida.
+Move inside the selection to preview. Click or drag to paint.	Esikatsele siirtämällä osoitin valinnan sisään. Maalaa napsauttamalla tai vetämällä.
 Click a source, then paint inside the selection. Alt-click to resample.	Napsauta lähdettä ja maalaa valinnan sisällä. Vaihda lähdettä Alt-napsautuksella.
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	Yhdistä tehosteita samaan valintaan alue-editorissa painikkeella +. Vertaa muuttamalla järjestystä tai piilottamalla tehoste.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Siirrä valinnan kopiota tai kopioi se leikepöydälle. Tyhjennä alkuperäinen alue valitsemalla Tee läpinäkyväksi.

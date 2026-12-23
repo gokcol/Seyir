@@ -778,7 +778,11 @@ Clone Stamp	Tampón de clonar
 Add adjustment	Añadir ajuste
 Enable adjustment	Activar ajuste
 Disable adjustment	Desactivar ajuste
-Set source	Elegir origen
+Choose source	Elegir origen
+Paint	Pintar
+Change source	Cambiar origen
+Click the part of the photo you want to copy.	Haz clic en la parte de la foto que quieras copiar.
+Move inside the selection to preview. Click or drag to paint.	Mueve el puntero dentro de la selección para ver la vista previa. Haz clic o arrastra para pintar.
 Click a source, then paint inside the selection. Alt-click to resample.	Haz clic en el origen y pinta dentro de la selección. Usa Alt + clic para cambiar el origen.
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	En Editar área, usa + para combinar efectos en una misma selección. Cambia el orden u oculta uno para comparar.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Mueve una copia de la selección o cópiala al portapapeles. Usa Hacer transparente para borrar la zona original.

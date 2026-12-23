@@ -778,7 +778,11 @@ Clone Stamp	חותמת שכפול
 Add adjustment	הוספת התאמה
 Enable adjustment	הפעלת התאמה
 Disable adjustment	השבתת התאמה
-Set source	בחירת מקור
+Choose source	בחירת מקור
+Paint	צביעה
+Change source	שינוי מקור
+Click the part of the photo you want to copy.	יש ללחוץ על החלק בתמונה שברצונך להעתיק.
+Move inside the selection to preview. Click or drag to paint.	הזזת הסמן בתוך הבחירה מציגה תצוגה מקדימה. לצביעה יש ללחוץ או לגרור.
 Click a source, then paint inside the selection. Alt-click to resample.	לוחצים על מקור וצובעים בתוך הבחירה. לדגימה מחדש לוחצים תוך החזקת Alt.
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	בעריכת אזור אפשר לשלב כמה אפקטים באותה בחירה בעזרת +. אפשר לשנות את הסדר או להסתיר אפקט כדי להשוות.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	אפשר להזיז עותק של הבחירה או להעתיק אותו ללוח. כדי לנקות את האזור המקורי הופכים אותו לשקוף.

@@ -778,7 +778,11 @@ Clone Stamp	Stempel
 Add adjustment	Dodaj korektę
 Enable adjustment	Włącz korektę
 Disable adjustment	Wyłącz korektę
-Set source	Wybierz źródło
+Choose source	Wybierz źródło
+Paint	Malowanie
+Change source	Zmień źródło
+Click the part of the photo you want to copy.	Kliknij część zdjęcia, którą chcesz skopiować.
+Move inside the selection to preview. Click or drag to paint.	Przesuń wskaźnik w obrębie zaznaczenia, aby zobaczyć podgląd. Kliknij lub przeciągnij, aby malować.
 Click a source, then paint inside the selection. Alt-click to resample.	Kliknij źródło i maluj w zaznaczeniu. Aby zmienić źródło, kliknij z klawiszem Alt.
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	W edytorze obszaru połącz efekty w jednym zaznaczeniu za pomocą +. Zmień kolejność lub ukryj efekt, aby porównać wyniki.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Przenieś kopię zaznaczenia lub skopiuj ją do schowka. Wybierz Ustaw przezroczystość, aby wyczyścić pierwotny obszar.

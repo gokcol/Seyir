@@ -778,7 +778,11 @@ Clone Stamp	Клониращ печат
 Add adjustment	Добавяне на корекция
 Enable adjustment	Включване на корекцията
 Disable adjustment	Изключване на корекцията
-Set source	Избор на източник
+Choose source	Избор на източник
+Paint	Рисуване
+Change source	Смяна на източника
+Click the part of the photo you want to copy.	Щракнете върху частта от снимката, която искате да копирате.
+Move inside the selection to preview. Click or drag to paint.	Преместете курсора в селекцията за преглед. Щракнете или плъзнете, за да рисувате.
 Click a source, then paint inside the selection. Alt-click to resample.	Щракнете върху източник и рисувайте в селекцията. С Alt и щракване изберете нов източник.
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	В редактора на области комбинирайте ефекти в една селекция с +. Пренаредете ги или скрийте ефект за сравнение.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Преместете копие на селекцията или я копирайте в клипборда. Направете първоначалната област прозрачна, за да я изчистите.

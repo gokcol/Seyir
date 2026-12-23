@@ -778,7 +778,11 @@ Clone Stamp	仿制图章
 Add adjustment	添加调整
 Enable adjustment	启用调整
 Disable adjustment	停用调整
-Set source	设置源点
+Choose source	设置源点
+Paint	涂抹
+Change source	更改源点
+Click the part of the photo you want to copy.	点击照片中要复制的部分。
+Move inside the selection to preview. Click or drag to paint.	在选区内移动指针可预览，点击或拖动即可涂抹。
 Click a source, then paint inside the selection. Alt-click to resample.	点击取样点，然后在选区内涂抹。按住 Alt 键点击可重新取样。
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	在“编辑区域”中，点击 + 即可在同一选区内叠加多种效果。调整顺序或隐藏某个效果来比较。
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	移动选区副本或将其复制到剪贴板。使用“设为透明”可清除原区域。

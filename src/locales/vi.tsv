@@ -778,7 +778,11 @@ Clone Stamp	Dấu sao chép
 Add adjustment	Thêm điều chỉnh
 Enable adjustment	Bật điều chỉnh
 Disable adjustment	Tắt điều chỉnh
-Set source	Chọn nguồn
+Choose source	Chọn nguồn
+Paint	Tô
+Change source	Đổi nguồn
+Click the part of the photo you want to copy.	Nhấp vào phần ảnh bạn muốn sao chép.
+Move inside the selection to preview. Click or drag to paint.	Di chuyển con trỏ trong vùng chọn để xem trước. Nhấp hoặc kéo để tô.
 Click a source, then paint inside the selection. Alt-click to resample.	Bấm vào nguồn rồi tô trong vùng chọn. Giữ Alt và bấm để lấy mẫu mới.
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	Trong phần chỉnh sửa vùng, dùng + để kết hợp nhiều hiệu ứng trên một vùng chọn. Đổi thứ tự hoặc ẩn một hiệu ứng để so sánh.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Di chuyển bản sao vùng chọn hoặc sao chép vào bảng tạm. Dùng Làm trong suốt để xóa vùng gốc.

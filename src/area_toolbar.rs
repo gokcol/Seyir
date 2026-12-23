@@ -578,6 +578,7 @@ impl CropSelection {
         image: Rect,
         size: [u32; 2],
         hover: Option<Pos2>,
+        stamp: Option<area_stamp_ui::Pointer>,
     ) {
         // Show the next polygon edge before the click without committing a
         // vertex or creating an undo step for each pointer move.
@@ -617,6 +618,9 @@ impl CropSelection {
             std::mem::swap(preview, &mut self.areas);
         }
         if !self.clean && self.ink.is_none() {
+            if let Some(area_stamp_ui::Pointer::Preview { local, .. }) = stamp {
+                self.paint_stamp_preview(ui, image, local);
+            }
             self.selection_tint(ui, image, size);
         }
         if let Some(area) = saved {
@@ -627,13 +631,11 @@ impl CropSelection {
     // A transparent pixel must reveal the canvas, never a second copy of
     // the original photo. Reuse the preview while only the pointer moves.
     fn paint_composition(&mut self, ui: &egui::Ui, image: Rect) {
-        let current = self.toolbar.composition.as_ref().is_some_and(|c| {
-            c.areas.len() == self.areas.len()
-                && c.areas.iter().zip(&self.areas).all(|(a, b)| {
-                    a.visible == b.visible
-                        && (!a.visible || (a.rect == b.rect && a.effect.same_edit(&b.effect)))
-                })
-        });
+        let current = self
+            .toolbar
+            .composition
+            .as_ref()
+            .is_some_and(|c| Area::same_visible(&c.areas, &self.areas));
         if !current {
             let source = self.areas[0].effect.sample_image();
             let rendered = self.render_areas(source.clone(), true);

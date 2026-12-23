@@ -778,7 +778,11 @@ Clone Stamp	ختم النسخ
 Add adjustment	إضافة تعديل
 Enable adjustment	تفعيل التعديل
 Disable adjustment	تعطيل التعديل
-Set source	تحديد المصدر
+Choose source	تحديد المصدر
+Paint	الرسم
+Change source	تغيير المصدر
+Click the part of the photo you want to copy.	انقر على الجزء الذي تريد نسخه من الصورة.
+Move inside the selection to preview. Click or drag to paint.	حرّك المؤشر داخل التحديد للمعاينة. انقر أو اسحب للرسم.
 Click a source, then paint inside the selection. Alt-click to resample.	انقر على المصدر ثم ارسم داخل التحديد. اضغط على Alt مع النقر لاختيار عينة جديدة.
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	في تحرير المنطقة، استخدم + لدمج تأثيرات متعددة في تحديد واحد. غيّر ترتيبها أو أخفِ أحدها للمقارنة.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	حرّك نسخة من التحديد أو انسخها إلى الحافظة. اجعل المنطقة الأصلية شفافة لمسحها.

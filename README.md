@@ -2,7 +2,7 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
-## What’s new in Seyir 3.6.0 (build 73)
+## What’s new in Seyir 3.6.0 (build 74)
 
 Open **Edit Image → Edit Area** and draw a selection. The floating toolbar keeps its familiar layout.
 
@@ -11,7 +11,7 @@ Open **Edit Image → Edit Area** and draw a selection. The floating toolbar kee
 - **Select Area → Copy Selection** (⌘C or Ctrl+C) copies the visible pixels at full resolution, with transparency around the shape. **Lift Selection** creates a movable copy in the same place. Drag it away to reveal the original underneath.
 - **Adjust → Make Transparent** clears the selection. Set the opacity for partial transparency and feather the edges for a softer transition. Save as PNG to preserve transparency.
 - **Color Pop** keeps the selected subject in colour and turns its surroundings grey. **Spotlight** brightens it and dims the surroundings.
-- With **Clone Stamp**, click a source anywhere on the photo, then paint inside the selection. Option-click or Alt-click to sample a new source. Close the settings to move the selection again.
+- In **Clone Stamp**, follow **1 · Choose source** and click the part of the photo you want to copy. In **2 · Paint**, move inside the selection to preview the brush, then click or drag to paint. The crosshair follows the pixels being copied and returns to the chosen source for each new stroke. Use **Change source**, Option-click on Mac or Alt-click on Windows to sample elsewhere. Close the settings to move the selection again.
 
 **Undo** and **Redo** work while you edit. **Apply** groups the changes into one viewer undo step. Choose **Save Editable Version** to keep your individual adjustments and brush strokes for later.
 

@@ -778,7 +778,11 @@ Clone Stamp	Kopierstempel
 Add adjustment	Anpassung hinzufügen
 Enable adjustment	Anpassung aktivieren
 Disable adjustment	Anpassung deaktivieren
-Set source	Quelle wählen
+Choose source	Quelle wählen
+Paint	Malen
+Change source	Quelle ändern
+Click the part of the photo you want to copy.	Klicke auf den Teil des Fotos, den du kopieren möchtest.
+Move inside the selection to preview. Click or drag to paint.	Bewege den Zeiger für eine Vorschau in die Auswahl. Klicke oder ziehe zum Malen.
 Click a source, then paint inside the selection. Alt-click to resample.	Auf eine Quelle klicken und in der Auswahl malen. Mit Alt-Klick eine neue Quelle wählen.
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	Im Bereichseditor mit + mehrere Effekte auf dieselbe Auswahl anwenden. Zum Vergleichen die Reihenfolge ändern oder einen Effekt ausblenden.
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	Eine Kopie der Auswahl verschieben oder in die Zwischenablage kopieren. Mit „Transparent machen“ den ursprünglichen Bereich leeren.

@@ -778,7 +778,11 @@ Clone Stamp	コピースタンプ
 Add adjustment	調整を追加
 Enable adjustment	調整を有効にする
 Disable adjustment	調整を無効にする
-Set source	コピー元を指定
+Choose source	コピー元を指定
+Paint	描画
+Change source	コピー元を変更
+Click the part of the photo you want to copy.	写真のコピーしたい部分をクリックします。
+Move inside the selection to preview. Click or drag to paint.	選択範囲内でポインターを動かすとプレビューが表示されます。クリックまたはドラッグして描画します。
 Click a source, then paint inside the selection. Alt-click to resample.	コピー元をクリックし、選択範囲内をなぞります。Alt キーを押しながらクリックすると再指定できます。
 In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.	領域編集で + を押すと、同じ選択範囲に複数の効果を重ねられます。順序を変えたり、効果を非表示にしたりして比較できます。
 Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.	選択範囲のコピーを移動したり、クリップボードにコピーしたりできます。元の部分を消すには「透明にする」を使います。
