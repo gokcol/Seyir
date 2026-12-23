@@ -42,7 +42,7 @@ Quit Seyir	Изход от Seyir
 Undo	Отмяна
 Redo	Възстановяване
 Revert to Original	Връщане към оригинала
-Edit image	Редактиране
+Edit Image	Редактиране
 Copy	Копиране
 Copy Image	Копиране на изображение
 Copy Resized…	Копиране в друг размер…
@@ -732,5 +732,10 @@ Save changes before dragging	Запазете промените преди пл
 Copied	Копирано
 Hover over the photo count. Drag through previews and release to open a photo.	Задръжте показалеца над брояча. Плъзнете през визуализациите и отпуснете, за да отворите снимката.
 In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	При редакция на област щракнете с пръчката върху небето. Уточнете ръбовете с четката и променете светлината и цвета само на небето.
-After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	След прилагане запазете редактируема версия от Файл → Запазена редакция. Възстановете я, за да преместите текст или да коригирате замъгляването.
+After applying areas, save an editable version in Edit Image → Saved Edit. Restore it later to move text or change a blur.	След прилагане запазете редактируема версия от Редактиране → Запазена редакция. Възстановете я, за да преместите текст или да коригирате замъгляването.
 In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	Проверете компресията при 1:1 в Запази като. При групово експортиране прегледайте всяка снимка със стрелките преди запис.
+Manage Images	Управление на изображения
+Create from Picks…	От избраните снимки…
+Create from Selection…	От текущия избор…
+Recent Projects	Скорошни проекти
+Clear Recent Projects	Изчистване на списъка

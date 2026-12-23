@@ -1,11 +1,11 @@
-//! Per-user history of successfully opened images.
+//! Separate per-user histories for images and collage projects.
 use crate::path_list;
 use std::{
     io,
     path::{Path, PathBuf},
 };
 
-const MAX_RECENT_IMAGES: usize = 12;
+const MAX_RECENT_ITEMS: usize = 12;
 
 #[derive(Default)]
 pub(super) struct Recents {
@@ -16,16 +16,24 @@ pub(super) struct Recents {
 
 impl Recents {
     pub(super) fn load() -> Self {
-        path_list::config_path("recent-images")
+        Self::load_list("recent-images")
+    }
+
+    pub(super) fn projects() -> Self {
+        Self::load_list("recent-projects")
+    }
+
+    fn load_list(name: &str) -> Self {
+        path_list::config_path(name)
             .map(Self::at)
             .unwrap_or_default()
     }
 
-    fn at(store: PathBuf) -> Self {
-        let paths = match path_list::read_paths(&store, MAX_RECENT_IMAGES) {
+    pub(super) fn at(store: PathBuf) -> Self {
+        let paths = match path_list::read_paths(&store, MAX_RECENT_ITEMS) {
             Ok(paths) => paths,
             Err(error) => {
-                eprintln!("Could not read recent images: {error}");
+                eprintln!("Could not read recent items: {error}");
                 Vec::new()
             }
         };
@@ -45,7 +53,7 @@ impl Recents {
         move_to_front(&mut self.paths, path);
         if let Some(store) = &self.store {
             move_to_front(&mut self.pending, path);
-            self.paths = path_list::update(store, MAX_RECENT_IMAGES, |paths| {
+            self.paths = path_list::update(store, MAX_RECENT_ITEMS, |paths| {
                 for path in self.pending.iter().rev() {
                     move_to_front(paths, path);
                 }
@@ -57,7 +65,7 @@ impl Recents {
 
     pub(super) fn clear(&mut self) -> io::Result<()> {
         if let Some(store) = &self.store {
-            path_list::update(store, MAX_RECENT_IMAGES, Vec::clear)?;
+            path_list::update(store, MAX_RECENT_ITEMS, Vec::clear)?;
         }
         self.paths.clear();
         self.pending.clear();
@@ -71,7 +79,7 @@ impl Recents {
         remove(&mut self.pending);
         remove(&mut self.paths);
         if let Some(store) = &self.store {
-            self.paths = path_list::update(store, MAX_RECENT_IMAGES, remove)?;
+            self.paths = path_list::update(store, MAX_RECENT_ITEMS, remove)?;
         }
         Ok(())
     }
@@ -79,9 +87,8 @@ impl Recents {
         self.paths.retain(|p| p != path);
         self.pending.retain(|p| p != path);
         if let Some(store) = &self.store {
-            self.paths = path_list::update(store, MAX_RECENT_IMAGES, |paths| {
-                paths.retain(|p| p != path)
-            })?;
+            self.paths =
+                path_list::update(store, MAX_RECENT_ITEMS, |paths| paths.retain(|p| p != path))?;
         }
         Ok(())
     }
@@ -105,7 +112,7 @@ impl Recents {
 fn move_to_front(paths: &mut Vec<PathBuf>, path: &Path) {
     paths.retain(|candidate| candidate != path);
     paths.insert(0, path.to_owned());
-    paths.truncate(MAX_RECENT_IMAGES);
+    paths.truncate(MAX_RECENT_ITEMS);
 }
 
 impl super::Viewer {
@@ -231,7 +238,7 @@ mod tests {
         main.record(&first).unwrap();
         another.record(&second).unwrap();
         assert_eq!(
-            path_list::read_paths(&store, MAX_RECENT_IMAGES).unwrap(),
+            path_list::read_paths(&store, MAX_RECENT_ITEMS).unwrap(),
             [second.clone(), first.clone()]
         );
         another.record(&first).unwrap();
@@ -240,19 +247,19 @@ mod tests {
         let mut reopened = Recents::at(store.clone());
         assert_eq!(reopened.available().collect::<Vec<_>>(), [first.as_path()]);
         assert_eq!(
-            path_list::read_paths(&store, MAX_RECENT_IMAGES).unwrap(),
+            path_list::read_paths(&store, MAX_RECENT_ITEMS).unwrap(),
             [first, second]
         );
-        for i in 0..MAX_RECENT_IMAGES {
+        for i in 0..MAX_RECENT_ITEMS {
             reopened
                 .record(&directory.path().join(format!("Image {i}.png")))
                 .unwrap();
         }
         assert_eq!(
-            path_list::read_paths(&store, MAX_RECENT_IMAGES)
+            path_list::read_paths(&store, MAX_RECENT_ITEMS)
                 .unwrap()
                 .len(),
-            MAX_RECENT_IMAGES
+            MAX_RECENT_ITEMS
         );
     }
 
@@ -266,7 +273,7 @@ mod tests {
             .join(OsString::from_vec(b"Line\n\xff name.png".to_vec()));
         Recents::at(store.clone()).record(&image).unwrap();
         assert_eq!(
-            path_list::read_paths(&store, MAX_RECENT_IMAGES).unwrap(),
+            path_list::read_paths(&store, MAX_RECENT_ITEMS).unwrap(),
             [image]
         );
     }

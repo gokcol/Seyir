@@ -42,7 +42,7 @@ Quit Seyir	Seyir を終了
 Undo	元に戻す
 Redo	やり直す
 Revert to Original	元の画像に戻す
-Edit image	画像を編集
+Edit Image	画像を編集
 Copy	コピー
 Copy Image	画像をコピー
 Copy Resized…	サイズを変えてコピー…
@@ -732,5 +732,10 @@ Save changes before dragging	ドラッグする前に変更を保存してくだ
 Copied	コピーしました
 Hover over the photo count. Drag through previews and release to open a photo.	写真の枚数表示にポインターを合わせます。ドラッグしてプレビューを確認し、離すと写真が開きます。
 In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	領域編集で自動選択を使い、空をクリックします。ブラシで境界を整え、空だけの明るさと色を調整できます。
-After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	適用後に「ファイル」→「保存した編集」で再編集できる版を保存します。後で復元して文字を移動したり、ぼかしを変更したりできます。
+After applying areas, save an editable version in Edit Image → Saved Edit. Restore it later to move text or change a blur.	適用後に「画像を編集」→「保存済みの編集」で再編集できる版を保存します。後で復元して文字を移動したり、ぼかしを変更したりできます。
 In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	「名前を付けて保存」で圧縮結果を等倍で確認できます。一括書き出しでは保存前に矢印で各写真を確認できます。
+Manage Images	画像の管理
+Create from Picks…	選別した写真から作成…
+Create from Selection…	選択項目から作成…
+Recent Projects	最近のプロジェクト
+Clear Recent Projects	プロジェクト履歴を消去

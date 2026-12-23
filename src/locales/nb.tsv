@@ -42,7 +42,7 @@ Quit Seyir	Avslutt Seyir
 Undo	Angre
 Redo	Gjør om
 Revert to Original	Gå tilbake til originalen
-Edit image	Rediger bilde
+Edit Image	Rediger bilde
 Copy	Kopier
 Copy Image	Kopier bilde
 Copy Resized…	Kopier i annen størrelse…
@@ -732,5 +732,10 @@ Save changes before dragging	Lagre endringene før du drar
 Copied	Kopiert
 Hover over the photo count. Drag through previews and release to open a photo.	Hold pekeren over bildetelleren. Dra gjennom forhåndsvisningene og slipp for å åpne et bilde.
 In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	Klikk på himmelen med tryllestaven i Rediger område. Finjuster kantene med penselen og endre lys og farge bare på himmelen.
-After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	Lagre en redigerbar versjon under Fil → Lagret redigering etter at du har brukt områdene. Gjenopprett den for å flytte tekst eller endre uskarpheten.
+After applying areas, save an editable version in Edit Image → Saved Edit. Restore it later to move text or change a blur.	Lagre en redigerbar versjon under Rediger bilde → Lagret redigering etter at du har brukt områdene. Gjenopprett den for å flytte tekst eller endre uskarpheten.
 In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	Se komprimeringen i 1:1 under Lagre som. Ved satsvis eksport kan du gå gjennom bildene med pilene før du lagrer.
+Manage Images	Administrer bilder
+Create from Picks…	Lag fra utvalgte bilder…
+Create from Selection…	Lag fra gjeldende utvalg…
+Recent Projects	Nylige prosjekter
+Clear Recent Projects	Tøm prosjektlisten

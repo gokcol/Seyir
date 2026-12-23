@@ -42,7 +42,7 @@ Quit Seyir	Seyir afsluiten
 Undo	Ongedaan maken
 Redo	Opnieuw
 Revert to Original	Origineel herstellen
-Edit image	Afbeelding bewerken
+Edit Image	Afbeelding bewerken
 Copy	Kopiëren
 Copy Image	Afbeelding kopiëren
 Copy Resized…	Kopiëren op ander formaat…
@@ -732,5 +732,10 @@ Save changes before dragging	Sla wijzigingen op voordat je sleept
 Copied	Gekopieerd
 Hover over the photo count. Drag through previews and release to open a photo.	Wijs de fototeller aan. Sleep door de voorbeelden en laat los om een foto te openen.
 In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	Klik bij Gebied bewerken met de toverstaf op de lucht. Verfijn de randen met het penseel en pas licht en kleur alleen in de lucht aan.
-After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	Sla na het toepassen een bewerkbare versie op via Bestand → Opgeslagen bewerking. Herstel die later om tekst te verplaatsen of vervaging aan te passen.
+After applying areas, save an editable version in Edit Image → Saved Edit. Restore it later to move text or change a blur.	Sla na het toepassen een bewerkbare versie op via Afbeelding bewerken → Opgeslagen bewerking. Herstel die later om tekst te verplaatsen of vervaging aan te passen.
 In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	Controleer in Opslaan als de compressie op 1:1. Blader bij batchexport met de pijlen door de foto’s voordat je ze opslaat.
+Manage Images	Afbeeldingen beheren
+Create from Picks…	Maken van gemarkeerde foto's…
+Create from Selection…	Maken van selectie…
+Recent Projects	Recente projecten
+Clear Recent Projects	Projectlijst wissen

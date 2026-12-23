@@ -42,7 +42,7 @@ Quit Seyir	Lopeta Seyir
 Undo	Kumoa
 Redo	Tee uudelleen
 Revert to Original	Palauta alkuperäinen
-Edit image	Muokkaa kuvaa
+Edit Image	Muokkaa kuvaa
 Copy	Kopioi
 Copy Image	Kopioi kuva
 Copy Resized…	Kopioi eri koossa…
@@ -732,5 +732,10 @@ Save changes before dragging	Tallenna muutokset ennen vetämistä
 Copied	Kopioitu
 Hover over the photo count. Drag through previews and release to open a photo.	Vie osoitin kuvalaskurin päälle. Selaa esikatseluita vetämällä ja avaa kuva vapauttamalla painike.
 In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	Napsauta taivasta taikasauvalla alueen muokkauksessa. Viimeistele reunat siveltimellä ja säädä vain taivaan valoa ja väriä.
-After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	Tallenna muokattava versio muutosten jälkeen valikosta Tiedosto → Tallennettu muokkaus. Palauta se myöhemmin, jos haluat siirtää tekstiä tai muuttaa sumennusta.
+After applying areas, save an editable version in Edit Image → Saved Edit. Restore it later to move text or change a blur.	Tallenna muokattava versio muutosten jälkeen valikosta Muokkaa kuvaa → Tallennettu muokkaus. Palauta se myöhemmin, jos haluat siirtää tekstiä tai muuttaa sumennusta.
 In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	Tarkista pakkaus koossa 1:1 kohdassa Tallenna nimellä. Selaa kuvia nuolilla ennen eräviennin tallennusta.
+Manage Images	Hallitse kuvia
+Create from Picks…	Luo poiminnoista…
+Create from Selection…	Luo valinnasta…
+Recent Projects	Viimeisimmät projektit
+Clear Recent Projects	Tyhjennä projektiluettelo

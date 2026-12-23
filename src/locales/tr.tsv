@@ -42,7 +42,7 @@ Quit Seyir	Seyir’den çık
 Undo	Geri al
 Redo	Yinele
 Revert to Original	Özgüne dön
-Edit image	Resmi düzenle
+Edit Image	Resmi düzenle
 Copy	Kopyala
 Copy Image	Resmi kopyala
 Copy Resized…	Ölçekli kopyala…
@@ -732,5 +732,10 @@ Save changes before dragging	Sürüklemeden önce değişiklikleri kaydedin
 Copied	Kopyalandı
 Hover over the photo count. Drag through previews and release to open a photo.	Fotoğraf sayısının üzerine gelin. Önizlemelere göz atmak için kaydırıcıyı sürükleyin ve fotoğrafı açmak için bırakın.
 In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	Alanı Düzenle’de değnekle gökyüzüne tıklayın. Fırçayla kenarları düzeltin ve Işık ve renk ayarlarını yalnızca gökyüzüne uygulayın.
-After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	Alanları uyguladıktan sonra Dosya → Kaydedilen düzenleme altında düzenlenebilir sürümü kaydedin. Daha sonra geri yükleyerek yazıyı taşıyabilir veya bulanıklığı değiştirebilirsiniz.
+After applying areas, save an editable version in Edit Image → Saved Edit. Restore it later to move text or change a blur.	Alanları uyguladıktan sonra Resmi düzenle → Kayıtlı düzenleme altında düzenlenebilir sürümü kaydedin. Daha sonra geri yükleyerek yazıyı taşıyabilir veya bulanıklığı değiştirebilirsiniz.
 In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	Farklı Kaydet’te sıkıştırmayı 1:1 ölçekte inceleyin. Toplu dışa aktarmada kaydetmeden önce oklarla her fotoğrafı kontrol edin.
+Manage Images	Görselleri yönet
+Create from Picks…	Seçilenlerden oluştur…
+Create from Selection…	Mevcut seçimden oluştur…
+Recent Projects	Son projeler
+Clear Recent Projects	Son projeler listesini temizle

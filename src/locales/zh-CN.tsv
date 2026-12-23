@@ -42,7 +42,7 @@ Quit Seyir	退出 Seyir
 Undo	撤销
 Redo	重做
 Revert to Original	还原为原图
-Edit image	编辑图片
+Edit Image	编辑图片
 Copy	复制
 Copy Image	复制图片
 Copy Resized…	调整大小并复制…
@@ -732,5 +732,10 @@ Save changes before dragging	拖动前请保存更改
 Copied	已复制
 Hover over the photo count. Drag through previews and release to open a photo.	将指针悬停在照片计数上。拖动滑块浏览预览，松开即可打开照片。
 In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	在区域编辑中用魔棒单击天空。用画笔修整边缘，然后单独调整天空的光线和颜色。
-After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	应用区域编辑后，在“文件”→“已保存的编辑”中保存可编辑版本。以后恢复该版本即可移动文字或调整模糊效果。
+After applying areas, save an editable version in Edit Image → Saved Edit. Restore it later to move text or change a blur.	应用区域编辑后，在“编辑图片”→“已保存的编辑”中保存可编辑版本。以后恢复该版本即可移动文字或调整模糊效果。
 In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	在“另存为”中以 1:1 查看压缩效果。批量导出时，可在保存前用箭头逐张检查照片。
+Manage Images	管理图片
+Create from Picks…	从精选照片创建…
+Create from Selection…	从所选项目创建…
+Recent Projects	最近的项目
+Clear Recent Projects	清空最近项目列表

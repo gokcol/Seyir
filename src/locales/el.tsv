@@ -42,7 +42,7 @@ Quit Seyir	Τερματισμός Seyir
 Undo	Αναίρεση
 Redo	Επανάληψη
 Revert to Original	Επαναφορά στο πρωτότυπο
-Edit image	Επεξεργασία εικόνας
+Edit Image	Επεξεργασία εικόνας
 Copy	Αντιγραφή
 Copy Image	Αντιγραφή εικόνας
 Copy Resized…	Αντιγραφή σε άλλο μέγεθος…
@@ -732,5 +732,10 @@ Save changes before dragging	Αποθηκεύστε τις αλλαγές πρι
 Copied	Αντιγράφηκε
 Hover over the photo count. Drag through previews and release to open a photo.	Τοποθετήστε τον δείκτη στον μετρητή φωτογραφιών. Σύρετε για προεπισκόπηση και αφήστε για να ανοίξετε τη φωτογραφία.
 In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	Στην επεξεργασία περιοχής, πατήστε στον ουρανό με το μαγικό ραβδί. Διορθώστε τις άκρες με το πινέλο και ρυθμίστε φως και χρώμα μόνο στον ουρανό.
-After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	Αφού εφαρμόσετε τις αλλαγές, αποθηκεύστε επεξεργάσιμη έκδοση στο Αρχείο → Αποθηκευμένη επεξεργασία. Επαναφέρετέ την για να μετακινήσετε κείμενο ή να αλλάξετε το θόλωμα.
+After applying areas, save an editable version in Edit Image → Saved Edit. Restore it later to move text or change a blur.	Αφού εφαρμόσετε τις αλλαγές, αποθηκεύστε επεξεργάσιμη έκδοση στο Επεξεργασία εικόνας → Αποθηκευμένη επεξεργασία. Επαναφέρετέ την για να μετακινήσετε κείμενο ή να αλλάξετε το θόλωμα.
 In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	Στην Αποθήκευση ως, ελέγξτε τη συμπίεση σε κλίμακα 1:1. Στη μαζική εξαγωγή, δείτε κάθε φωτογραφία με τα βέλη πριν αποθηκεύσετε.
+Manage Images	Διαχείριση εικόνων
+Create from Picks…	Από επιλεγμένες φωτογραφίες…
+Create from Selection…	Από τρέχουσα επιλογή…
+Recent Projects	Πρόσφατα έργα
+Clear Recent Projects	Εκκαθάριση λίστας

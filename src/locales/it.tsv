@@ -42,7 +42,7 @@ Quit Seyir	Esci da Seyir
 Undo	Annulla
 Redo	Ripeti
 Revert to Original	Ripristina originale
-Edit image	Modifica immagine
+Edit Image	Modifica immagine
 Copy	Copia
 Copy Image	Copia immagine
 Copy Resized…	Copia ridimensionata…
@@ -732,5 +732,10 @@ Save changes before dragging	Salva le modifiche prima di trascinare
 Copied	Copiato
 Hover over the photo count. Drag through previews and release to open a photo.	Passa sul contatore delle foto. Trascina il cursore per sfogliare le anteprime e rilascialo per aprire una foto.
 In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	In Modifica area, fai clic sul cielo con la bacchetta. Rifinisci i bordi con il pennello e regola luce e colore solo nel cielo.
-After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	Dopo aver applicato le aree, salva una versione modificabile in File → Modifica salvata. Ripristinala per spostare un testo o cambiare la sfocatura.
+After applying areas, save an editable version in Edit Image → Saved Edit. Restore it later to move text or change a blur.	Dopo aver applicato le aree, salva una versione modificabile in Modifica immagine → Modifica salvata. Ripristinala per spostare un testo o cambiare la sfocatura.
 In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	In Salva con nome, controlla la compressione a 1:1. Nell’esportazione in serie, usa le frecce per verificare ogni foto prima di salvare.
+Manage Images	Gestisci immagini
+Create from Picks…	Crea dalle preferite…
+Create from Selection…	Crea dalla selezione…
+Recent Projects	Progetti recenti
+Clear Recent Projects	Cancella elenco progetti

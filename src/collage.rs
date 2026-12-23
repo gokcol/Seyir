@@ -421,6 +421,7 @@ pub(super) struct Editor {
     dragged: Option<usize>,
     jpeg: bool,
     document: Option<project::Document>,
+    completed_project: Option<PathBuf>,
     // Kept for the lifetime of the undo stack, even after removing photos.
     sources: Option<tempfile::TempDir>,
     open_after_close: Option<PathBuf>,
@@ -471,6 +472,7 @@ impl Editor {
             dragged: None,
             jpeg: false,
             document: None,
+            completed_project: None,
             sources: None,
             open_after_close: None,
             task: None,
@@ -506,6 +508,7 @@ impl Editor {
                     self.plan = opened.plan;
                     self.baseline = self.plan.clone();
                     self.jpeg = opened.document.jpeg;
+                    self.completed_project = Some(opened.document.path.clone());
                     self.document = Some(opened.document);
                     self.history = Default::default();
                     self.designer = Default::default();
@@ -531,6 +534,7 @@ impl Editor {
                     self.journal.saved(&document.path, &self.plan);
                     self.baseline = self.plan.clone();
                     let path = document.path.clone();
+                    self.completed_project = Some(path.clone());
                     self.document = Some(document);
                     path
                 }
@@ -1519,6 +1523,130 @@ impl Editor {
 }
 
 impl Viewer {
+    // A checked set in Picks takes precedence over a multi-file open.
+    // Use the current list so removed or filtered files stay out of the project.
+    fn collage_selection(&self) -> Vec<PathBuf> {
+        if self.browse.scope.all_picks {
+            self.browse
+                .panel_selection
+                .indices
+                .iter()
+                .filter_map(|&i| self.entries.get(i))
+                .filter(|e| !e.directory && self.browse.picks.contains(&e.path))
+                .map(|e| e.path.clone())
+                .collect()
+        } else if self.browse.scope.selection.is_some() {
+            self.entries
+                .iter()
+                .filter(|e| !e.directory)
+                .map(|e| e.path.clone())
+                .collect()
+        } else {
+            Vec::new()
+        }
+    }
+
+    pub(super) fn collage_menu(&mut self, ui: &mut Ui) {
+        use crate::chrome::{Icon, menu_item, submenu_enabled};
+        let available = self.slideshow.is_none() && !self.image_dialog_open();
+        submenu_enabled(ui, Icon::Collage, "Collage", available, |ui| {
+            ui.set_min_width(200.);
+            if menu_item(ui, Icon::Collage, CREATE, true, "") {
+                self.collage_from(ui.ctx(), Vec::new());
+            }
+            if menu_item(
+                ui,
+                Icon::Picks,
+                "Create from Picks…",
+                self.browse.has_picks,
+                "",
+            ) {
+                self.open_collage(ui.ctx());
+            }
+            let count = if self.browse.scope.all_picks {
+                self.browse.panel_selection.indices.len()
+            } else if self.browse.scope.selection.is_some() {
+                self.entries.len()
+            } else {
+                0
+            };
+            let selected = (2..=WALL_LIMIT).contains(&count);
+            if menu_item(ui, Icon::OpenImage, "Create from Selection…", selected, "") {
+                self.collage_from(ui.ctx(), self.collage_selection());
+            }
+            if menu_item(ui, Icon::Collage, WALL, true, "") {
+                let paths = if selected {
+                    self.collage_selection()
+                } else {
+                    Vec::new()
+                };
+                self.start_collage(ui.ctx(), paths, true);
+            }
+            ui.separator();
+            if menu_item(ui, Icon::File, OPEN_PROJECT, true, "") {
+                self.pick(PickKind::CollageOpen);
+            }
+            if !self.browse.private {
+                self.recent_projects_menu(ui);
+            }
+            if self.extras.draft.is_some()
+                && !self.browse.private
+                && menu_item(
+                    ui,
+                    Icon::Undo,
+                    "Recover collage",
+                    self.slideshow.is_none(),
+                    "",
+                )
+            {
+                self.recover_collage(ui.ctx());
+            }
+        });
+    }
+
+    fn recent_projects_menu(&mut self, ui: &mut Ui) {
+        use crate::chrome::{Icon, menu_item, submenu_enabled};
+        let path = submenu_enabled(
+            ui,
+            Icon::OpenFolder,
+            "Recent Projects",
+            !self.recent_projects.paths().is_empty(),
+            |ui| {
+                ui.set_width(228.);
+                let chosen = egui::ScrollArea::vertical()
+                    .max_height((ui.ctx().content_rect().height() - 102.).max(64.))
+                    .show(ui, |ui| {
+                        for path in self.recent_projects.available() {
+                            if ui
+                                .add(ActionButton::row(Glyph::Collage, &super::path_name(path)))
+                                .on_hover_text(crate::work::display_name(path.as_os_str()))
+                                .clicked()
+                            {
+                                return Some(path.to_owned());
+                            }
+                        }
+                        None
+                    })
+                    .inner;
+                ui.separator();
+                if menu_item(ui, Icon::Trash, "Clear Recent Projects", true, "") {
+                    if let Err(error) = self.recent_projects.clear() {
+                        self.report(Err(error.to_string()));
+                    }
+                    #[cfg(mac_app_store)]
+                    self.prune_access();
+                }
+                chosen
+            },
+        );
+        if let Some(path) = path.flatten() {
+            egui::Popup::close_all(ui.ctx());
+            #[cfg(mac_app_store)]
+            self.store.access.restore(&path);
+            self.open_project(ui.ctx(), path);
+        }
+    }
+
     pub(super) fn open_collage(&mut self, ctx: &egui::Context) {
         if self.image_dialog_open() || self.slideshow.is_some() {
             return;
@@ -1537,8 +1665,17 @@ impl Viewer {
     }
 
     pub(super) fn collage_from(&mut self, ctx: &egui::Context, paths: Vec<PathBuf>) {
+        self.start_collage(ctx, paths, false);
+    }
+
+    fn start_collage(&mut self, ctx: &egui::Context, paths: Vec<PathBuf>, wall: bool) {
         let choose = paths.is_empty();
-        self.collage = Some(Editor::new(ctx, paths));
+        let mut editor = Editor::new(ctx, paths);
+        if wall {
+            editor.plan.set_wall(true);
+            editor.baseline = editor.plan.clone();
+        }
+        self.collage = Some(editor);
         if choose {
             self.pick(PickKind::CollagePhotos);
         }
@@ -1588,6 +1725,23 @@ impl Viewer {
         if !self.browse.private && !editor.saving() {
             editor.autosave(ctx);
         }
+        if let Some(path) = editor.completed_project.take()
+            && !self.browse.private
+        {
+            if let Err(error) = self.recent_projects.record(&path) {
+                eprintln!("Could not remember the collage project: {error}");
+            }
+            #[cfg(mac_app_store)]
+            {
+                if let Err(error) = self.store.access.remember(&path, false) {
+                    eprintln!("Could not remember project access: {error}");
+                }
+                self.prune_access();
+            }
+        }
+        let Some(editor) = self.collage.as_ref() else {
+            return;
+        };
         if let Some(PreviewExit::Exporting { quit }) = self.preview_exit {
             if self.picker.is_none() && !editor.saving() {
                 self.preview_exit = None;

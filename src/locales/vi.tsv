@@ -42,7 +42,7 @@ Quit Seyir	Thoát Seyir
 Undo	Hoàn tác
 Redo	Làm lại
 Revert to Original	Khôi phục ảnh gốc
-Edit image	Chỉnh sửa ảnh
+Edit Image	Chỉnh sửa ảnh
 Copy	Sao chép
 Copy Image	Sao chép ảnh
 Copy Resized…	Sao chép với cỡ mới…
@@ -732,5 +732,10 @@ Save changes before dragging	Lưu thay đổi trước khi kéo
 Copied	Đã sao chép
 Hover over the photo count. Drag through previews and release to open a photo.	Di chuột lên bộ đếm ảnh. Kéo để xem trước và thả để mở ảnh.
 In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	Trong Chỉnh sửa vùng, dùng đũa thần nhấp vào bầu trời. Dùng cọ chỉnh đường viền rồi chỉ điều chỉnh ánh sáng và màu của bầu trời.
-After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	Sau khi áp dụng, lưu bản có thể chỉnh sửa trong Tệp → Chỉnh sửa đã lưu. Khôi phục để di chuyển chữ hoặc đổi độ mờ.
+After applying areas, save an editable version in Edit Image → Saved Edit. Restore it later to move text or change a blur.	Sau khi áp dụng, lưu bản có thể chỉnh sửa trong Chỉnh sửa ảnh → Bản chỉnh sửa đã lưu. Khôi phục để di chuyển chữ hoặc đổi độ mờ.
 In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	Trong Lưu dưới dạng, xem độ nén ở tỉ lệ 1:1. Khi xuất hàng loạt, dùng mũi tên kiểm tra từng ảnh trước khi lưu.
+Manage Images	Quản lý ảnh
+Create from Picks…	Tạo từ ảnh đã đánh dấu…
+Create from Selection…	Tạo từ lựa chọn hiện tại…
+Recent Projects	Dự án gần đây
+Clear Recent Projects	Xóa danh sách dự án

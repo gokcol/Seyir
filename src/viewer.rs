@@ -419,6 +419,7 @@ pub struct Viewer {
     folder_request: u64,
     file: Option<PathBuf>,
     recents: recents::Recents,
+    recent_projects: recents::Recents,
     favourites: favourites::Favourites,
     folder: Option<PathBuf>,
     entries: Vec<Entry>,
@@ -613,6 +614,7 @@ impl Viewer {
             folder_request: 0,
             file: None,
             recents: recents::Recents::load(),
+            recent_projects: recents::Recents::projects(),
             favourites: favourites::Favourites::load(
                 preferences.folder_covers,
                 preferences.favourites_collapsed,
@@ -4300,18 +4302,12 @@ impl Viewer {
                 menu.set_visible(!menu.visible());
             }
         }
-        let has_picture = self.picture.is_some();
-        if menu_item(ui, Icon::Fit, "Fit Image", has_picture, "0") {
-            self.canvas.fit();
-        }
-        if menu_item(ui, Icon::Actual, "Actual Pixels", has_picture, "1") {
-            self.canvas.set_zoom(1.);
-        }
         ui.separator();
-        if let Some(action) = self.image_edit_tools().history_menu(ui) {
-            self.apply_image_edit(ui.ctx(), action);
-        }
+        self.image_action_groups(ui);
         ui.separator();
+        self.history_actions(ui);
+        ui.separator();
+        self.picks_menu(ui);
         let strip = if self.strip_visible() {
             "Hide Filmstrip"
         } else {
@@ -4320,14 +4316,8 @@ impl Viewer {
         if menu_item(ui, Icon::FolderPane, strip, true, "T") {
             self.toggle_strip();
         }
-        let properties = if self.info.visible {
-            "Hide Image Properties"
-        } else {
-            "Show Image Properties"
-        };
-        if menu_item(ui, Icon::Info, properties, self.file.is_some(), "") {
-            self.toggle_info();
-        }
+        self.properties_action(ui);
+        ui.separator();
         let shortcut = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
             egui::Modifiers::COMMAND,
             egui::Key::Comma,
@@ -4344,19 +4334,46 @@ impl Viewer {
         }
     }
 
-    fn edit_menu_commands(&mut self, ui: &mut egui::Ui) {
-        let tools = self.image_edit_tools();
-        if self.can_reedit()
-            && crate::chrome::menu_item(ui, crate::chrome::Icon::Crop, "Re-edit Areas…", true, "")
-        {
-            self.reedit(ui.ctx());
-            return;
+    fn properties_action(&mut self, ui: &mut egui::Ui) {
+        use crate::chrome::{Icon, menu_item};
+        let properties = if self.info.visible {
+            "Hide Image Properties"
+        } else {
+            "Show Image Properties"
+        };
+        if menu_item(ui, Icon::Info, properties, self.file.is_some(), "") {
+            self.toggle_info();
         }
-        let before = self.canvas.angle;
-        let action =
-            crate::chrome::edit_menu_commands(ui, &mut self.canvas, self.picture.is_some(), tools)
-                .or_else(|| tools.history_menu(ui));
-        self.finish_edit_controls(ui.ctx(), before, action);
+    }
+
+    fn history_actions(&mut self, ui: &mut egui::Ui) {
+        if let Some(action) = self.image_edit_tools().history_menu(ui) {
+            self.apply_image_edit(ui.ctx(), action);
+        }
+    }
+
+    // Both entry points use exactly the same group order, availability and actions.
+    fn image_action_groups(&mut self, ui: &mut egui::Ui) {
+        use crate::chrome::{self, Icon};
+        chrome::edit_menu(ui, self.picture.is_some(), |ui, focus| {
+            let tools = self.image_edit_tools();
+            let before = self.canvas.angle;
+            let action = chrome::edit_panel(ui, &mut self.canvas, tools, focus);
+            self.finish_edit_controls(ui.ctx(), before, action);
+            self.saved_edit_menu(ui);
+        });
+        self.collage_menu(ui);
+        let manage = self.picture.is_some() || self.can_manage_file(files::FileAction::Restore);
+        chrome::submenu_enabled(ui, Icon::ManageImages, "Manage Images", manage, |ui| {
+            ui.set_min_width(202.);
+            self.copy_actions(ui);
+            ui.separator();
+            for tool in view_tools::Tool::FILE {
+                tool.item(self, ui);
+            }
+            ui.separator();
+            self.file_management_actions(ui);
+        });
     }
 
     fn image_caption(&self, ui: &egui::Ui, view: egui::Rect, has_status_bar: bool) {
@@ -4923,6 +4940,7 @@ impl Viewer {
             can_undo: self.edit_history.can_undo(),
             can_redo: self.edit_history.can_redo(),
             can_revert: self.has_pixel_edits() || self.canvas.angle != 0.,
+            can_reedit: self.can_reedit(),
             bediz: match self.bediz {
                 None => crate::chrome::BedizCommand::Unavailable,
                 Some(false) => crate::chrome::BedizCommand::Clipboard { busy: self.copying },
@@ -4943,6 +4961,7 @@ impl Viewer {
             EditAction::LightColor => self.start_light_color(ctx),
             EditAction::Crop => self.start_crop(ctx),
             EditAction::EditArea => self.start_region_effect(ctx, region_effect::Mode::Select),
+            EditAction::Reedit => self.reedit(ctx),
             EditAction::Resize => {
                 self.stop_slideshow(ctx);
                 self.open_export(ExportKind::Resize);
@@ -4998,18 +5017,6 @@ impl Viewer {
             }
             self.recent_actions(ui);
         });
-        if self.extras.draft.is_some()
-            && !self.browse.private
-            && menu_item(
-                ui,
-                Icon::Undo,
-                "Recover collage",
-                self.slideshow.is_none(),
-                "",
-            )
-        {
-            self.recover_collage(ui.ctx());
-        }
     }
 
     fn recent_actions(&mut self, ui: &mut egui::Ui) {
@@ -5073,30 +5080,17 @@ impl Viewer {
         }
     }
 
-    fn collage_menu(&mut self, ui: &mut egui::Ui) {
-        use crate::chrome::{Icon, menu_item, submenu};
-        submenu(ui, Icon::Collage, "Collage", |ui| {
-            ui.set_min_width(192.);
-            if menu_item(
-                ui,
-                Icon::Collage,
-                collage::CREATE,
-                self.slideshow.is_none(),
-                "",
-            ) {
-                self.open_collage(ui.ctx());
-            }
-            let project = OpenTarget::Project;
-            if menu_item(
-                ui,
-                Icon::File,
-                collage::OPEN_PROJECT,
-                project.enabled(self),
-                "",
-            ) {
-                self.pick(project.picker());
-            }
-        });
+    fn saved_edit_menu(&mut self, ui: &mut egui::Ui) {
+        use crate::chrome::Icon;
+        let actions = self.saved_edit_actions();
+        if actions.iter().any(Option::is_some) {
+            ui.separator();
+            crate::chrome::submenu(ui, Icon::Save, "Saved Edit", |ui| {
+                for action in actions.into_iter().flatten() {
+                    action.item(self, ui);
+                }
+            });
+        }
     }
 
     fn file_actions(&mut self, ui: &mut egui::Ui) {
@@ -5106,18 +5100,6 @@ impl Viewer {
             ui.spacing_mut().item_spacing.y = 0.;
         }
         self.open_actions(ui);
-        self.picks_menu(ui);
-        self.collage_menu(ui);
-        let actions = self.saved_edit_actions();
-        if actions.iter().any(Option::is_some) {
-            crate::chrome::submenu(ui, Icon::Save, "Saved Edit", |ui| {
-                for action in actions.into_iter().flatten() {
-                    action.item(self, ui);
-                }
-            });
-        }
-        ui.separator();
-        self.file_management_actions(ui);
         ui.separator();
         let shortcut = |modifiers, key| {
             ui.ctx()
@@ -5170,7 +5152,7 @@ impl Viewer {
         }
     }
 
-    fn copy_actions(&mut self, ui: &mut egui::Ui) {
+    fn copy_image_action(&mut self, ui: &mut egui::Ui) {
         use crate::chrome::{Icon, menu_item};
 
         let can_copy = self.picture.is_some() && !self.copying;
@@ -5181,6 +5163,12 @@ impl Viewer {
         if menu_item(ui, Icon::Copy, "Copy Image", can_copy, &copy) {
             self.copy(ui.ctx(), false);
         }
+    }
+
+    fn copy_actions(&mut self, ui: &mut egui::Ui) {
+        use crate::chrome::{Icon, menu_item};
+        self.copy_image_action(ui);
+        let can_copy = self.picture.is_some() && !self.copying;
         if menu_item(ui, Icon::Copy, "Copy for Sharing", can_copy, "2048 px") {
             self.copy_for_sharing(ui.ctx());
         }
@@ -5190,12 +5178,13 @@ impl Viewer {
     }
 
     fn image_context_menu(&mut self, ui: &mut egui::Ui) {
-        use crate::chrome::{Icon, menu_item, submenu};
+        use crate::chrome::{Icon, menu_item};
 
         ui.set_min_width(204.);
         self.image_menu_navigation(ui);
         ui.separator();
-        self.edit_menu_commands(ui);
+        self.image_action_groups(ui);
+        ui.separator();
         if self.slideshow.is_none() {
             let compare = if self.reference.is_some() {
                 "End Compare"
@@ -5206,7 +5195,6 @@ impl Viewer {
                 self.toggle_comparison();
             }
             self.picks_menu(ui);
-            self.collage_menu(ui);
             if let Some(animation) = &self.animation {
                 let label = if animation.paused {
                     "Play Animation"
@@ -5218,31 +5206,14 @@ impl Viewer {
                 }
             }
         }
-        submenu(ui, Icon::ZoomIn, "View", |ui| {
-            for tool in view_tools::Tool::VIEW
-                .into_iter()
-                .chain(view_tools::Tool::FILE)
-            {
-                tool.item(self, ui);
-            }
+        self.view_menu(ui);
+        ui.separator();
+        self.copy_image_action(ui);
+        self.properties_action(ui);
+        if self.edit_history.can_undo() || self.edit_history.can_redo() {
             ui.separator();
-            if menu_item(ui, Icon::ZoomIn, "Zoom In", true, "") {
-                self.canvas.step_zoom(1.25);
-            }
-            if menu_item(ui, Icon::ZoomOut, "Zoom Out", true, "") {
-                self.canvas.step_zoom(0.8);
-            }
-            if menu_item(ui, Icon::Fit, "Fit Image", true, "") {
-                self.canvas.fit();
-            }
-            if menu_item(ui, Icon::Actual, "Actual Pixels", true, "") {
-                self.canvas.set_zoom(1.);
-            }
-        });
-        ui.separator();
-        self.copy_actions(ui);
-        ui.separator();
-        self.file_management_actions(ui);
+            self.history_actions(ui);
+        }
     }
 
     fn image_menu_navigation(&mut self, ui: &mut egui::Ui) {
@@ -6264,8 +6235,11 @@ mod tests {
         assert!(popup.rect.width() < 220. && popup.rect.height() > popup.rect.width());
         for command in [
             "File",
-            "Fit Image",
-            "Actual Pixels",
+            "View",
+            "Edit Image",
+            "Collage",
+            "Manage Images",
+            "Picks",
             "Undo",
             "Redo",
             "Show Image Properties",
@@ -6275,7 +6249,7 @@ mod tests {
             assert!(popup.rect.contains(at));
         }
 
-        for name in ["Edit image", "Copy Image", "Copy Resized…"] {
+        for name in ["Copy for Sharing", "Copy Image", "Copy Resized…"] {
             assert!(label(&output, name).is_none());
         }
 
@@ -6291,7 +6265,8 @@ mod tests {
             "Move to Trash",
         ] {
             assert!(
-                stage.contains(label(&output, name).expect("file management command is visible"))
+                label(&output, name).is_none(),
+                "{name} belongs in Manage Images"
             );
         }
         for (command, modifiers, key) in [
@@ -6342,6 +6317,9 @@ mod tests {
         let create = label(&output, collage::CREATE).expect("Collage offers Create");
         let project = label(&output, collage::OPEN_PROJECT).expect("Collage offers Open");
         assert!(stage.contains(create) && stage.contains(project) && create.y < project.y);
+        frame(vec![egui::Event::PointerMoved(file)]);
+        frame(vec![]);
+        frame(vec![]);
         frame(vec![egui::Event::PointerMoved(open)]);
         frame(vec![]);
         let output = frame(vec![]);
@@ -6397,7 +6375,7 @@ mod tests {
     }
 
     #[test]
-    fn edit_and_copy_commands_are_only_in_the_image_context_menu() {
+    fn hamburger_and_context_menu_share_image_groups_and_keep_direct_copy() {
         let ctx = egui::Context::default();
         let creation = eframe::CreationContext::_new_kittest(ctx.clone());
         let mut viewer = Viewer::new(&creation, OpenQueue::default());
@@ -6410,6 +6388,7 @@ mod tests {
             }),
             texture,
         ));
+        viewer.original = viewer.picture.as_ref().map(|(image, _)| image.clone());
         viewer.browser = false;
         let stage = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1024., 760.));
         let button = |pos, button, pressed| egui::Event::PointerButton {
@@ -6476,7 +6455,7 @@ mod tests {
             viewer.layout = layout;
             frame(&mut viewer, vec![]);
             let output = frame(&mut viewer, vec![]);
-            assert!(label(&output, "Edit image ▾").is_none());
+            assert!(label(&output, "Edit Image ▾").is_none());
             let rotate = output
                 .shapes
                 .iter()
@@ -6521,8 +6500,53 @@ mod tests {
             );
             let output = frame(&mut viewer, vec![]);
             assert!(label(&output, "File").is_some(), "More Tools in {layout:?}");
-            for name in ["Edit image", "Copy Image", "Copy Resized…"] {
+            for name in ["Copy for Sharing", "Copy Image", "Copy Resized…"] {
                 assert!(label(&output, name).is_none());
+            }
+            let [edit, collage, manage] = ["Edit Image", "Collage", "Manage Images"]
+                .map(|name| label(&output, name).unwrap());
+            assert!(edit.y < collage.y && collage.y < manage.y);
+            for (item, commands) in [
+                (
+                    manage,
+                    &[
+                        "Rename…",
+                        "Copy File to Folder…",
+                        "Move to…",
+                        "Duplicate",
+                        "Move to Trash",
+                        "Copy Image",
+                        "Copy Resized…",
+                        "Copy for Sharing",
+                    ][..],
+                ),
+                (
+                    collage,
+                    &[
+                        collage::CREATE,
+                        collage::OPEN_PROJECT,
+                        "Create from Picks…",
+                        "Create from Selection…",
+                        collage::WALL,
+                        "Recent Projects",
+                    ][..],
+                ),
+                (
+                    edit,
+                    &["Edit Area…", "Crop…", "Resize Image…", "Light & Color…"][..],
+                ),
+            ] {
+                frame(&mut viewer, vec![egui::Event::PointerMoved(item)]);
+                // Moving back up the menu closes the previous popup before sizing its sibling.
+                for _ in 0..5 {
+                    frame(&mut viewer, vec![]);
+                }
+                let sub = frame(&mut viewer, vec![]);
+                for name in commands {
+                    let at =
+                        label(&sub, name).unwrap_or_else(|| panic!("{layout:?} missing {name}"));
+                    assert!(stage.contains(at), "{name} at {at:?}");
+                }
             }
             egui::Popup::close_all(&ctx);
         }
@@ -6542,31 +6566,48 @@ mod tests {
             vec![button(pos, egui::PointerButton::Secondary, false)],
         );
         let output = frame(&mut viewer, vec![]);
+        for removed in [
+            "File",
+            "Rotate right 90°",
+            "Edit in Bediz",
+            "Transition",
+            "Rename…",
+            "Copy Resized…",
+            "Copy for Sharing",
+            "Move to Trash",
+        ] {
+            assert!(label(&output, removed).is_none(), "{removed}");
+        }
+        for name in ["Copy Image", "Edit Image", "Picks", "View", "Manage Images"] {
+            assert!(label(&output, name).is_some(), "{name}");
+        }
+        let manage = label(&output, "Manage Images").unwrap();
+        frame(&mut viewer, vec![egui::Event::PointerMoved(manage)]);
+        frame(&mut viewer, vec![]);
+        let managed = frame(&mut viewer, vec![]);
         for name in [
             "Rename…",
             "Copy File to Folder…",
             "Move to…",
             "Duplicate",
             "Move to Trash",
+            "Copy Resized…",
+            "Copy for Sharing",
         ] {
             assert!(
-                stage.contains(label(&output, name).expect("file management command is visible"))
+                stage.contains(label(&managed, name).unwrap_or_else(|| panic!("missing {name}")))
             );
-        }
-        for removed in ["File", "Rotate right 90°", "Edit in Bediz", "Transition"] {
-            assert!(label(&output, removed).is_none());
-        }
-        for name in ["Copy Image", "Copy Resized…"] {
-            assert!(label(&output, name).is_some());
         }
         let collage = label(&output, "Collage").expect("image context menu has Collage");
         frame(&mut viewer, vec![egui::Event::PointerMoved(collage)]);
-        frame(&mut viewer, vec![]);
+        for _ in 0..5 {
+            frame(&mut viewer, vec![]);
+        }
         let submenu = frame(&mut viewer, vec![]);
         for name in [collage::CREATE, collage::OPEN_PROJECT] {
             assert!(stage.contains(label(&submenu, name).unwrap()));
         }
-        let edit = label(&output, "Edit image").expect("image context menu has Edit image");
+        let edit = label(&output, "Edit Image").expect("image context menu has Edit Image");
         assert!(edit.y < label(&output, "Undo").unwrap().y);
         assert!(label(&output, "Undo").unwrap().y < label(&output, "Redo").unwrap().y);
         frame(&mut viewer, vec![egui::Event::PointerMoved(edit)]);
@@ -6580,6 +6621,132 @@ mod tests {
             vec![button(edit, egui::PointerButton::Primary, false)],
         );
         check_menu(&frame(&mut viewer, vec![]));
+
+        // This entry must work without entering Manage Images. The headless
+        // viewer only queues the rendered pixels, leaving the OS clipboard alone.
+        let copy = label(&output, "Copy Image").unwrap();
+        frame(&mut viewer, vec![egui::Event::PointerMoved(copy)]);
+        frame(
+            &mut viewer,
+            vec![button(copy, egui::PointerButton::Primary, true)],
+        );
+        frame(
+            &mut viewer,
+            vec![button(copy, egui::PointerButton::Primary, false)],
+        );
+        assert!(viewer.copying);
+    }
+
+    #[test]
+    fn image_group_labels_fit_short_windows_in_both_themes_and_all_languages() {
+        use crate::i18n::Language;
+        use egui::{Event, Pos2, Rect, vec2};
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        let stage = Rect::from_min_size(Pos2::ZERO, vec2(680., 420.));
+        v.layout = Layout::StudioDesk;
+        v.browser = false;
+        v.info.visible = false;
+        let pixels = RgbaImage::new(8, 8);
+        let texture = load_texture(&ctx, "test", &pixels);
+        v.picture = Some((
+            Arc::new(Decoded {
+                pixels,
+                format: "PNG".into(),
+            }),
+            texture,
+        ));
+        // Include the extra Re-edit Areas and Saved Edit rows after an area edit.
+        v.file = Some("sample.png".into());
+        v.original = v.picture.as_ref().map(|(image, _)| image.clone());
+        v.start_region_effect(&ctx, region_effect::Mode::Select);
+        v.edit_history.editable = Some((
+            Arc::downgrade(&v.picture.as_ref().unwrap().0),
+            Box::new(v.crop.take().unwrap()),
+        ));
+        v.editing_image = false;
+        let frame = |v: &mut Viewer, events| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(stage),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| v.workspace(ctx),
+            )
+        };
+        let click = |pos, pressed| Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for &lang in Language::ALL {
+            lang.activate();
+            for dark in [false, true] {
+                ctx.set_visuals(if dark {
+                    egui::Visuals::dark()
+                } else {
+                    egui::Visuals::light()
+                });
+                let label = |out: &egui::FullOutput, key: &str| {
+                    let (rect, clip) = out
+                        .shapes
+                        .iter()
+                        .find_map(|s| match &s.shape {
+                            egui::Shape::Text(t) if t.galley.text() == tr(key) => {
+                                Some((Rect::from_min_size(t.pos, t.galley.size()), s.clip_rect))
+                            }
+                            _ => None,
+                        })
+                        .unwrap_or_else(|| panic!("{lang:?} {key} missing"));
+                    assert!(
+                        stage.intersect(clip).expand(2.).contains_rect(rect),
+                        "{lang:?} {key} at {rect:?} clipped to {clip:?}"
+                    );
+                    rect.center()
+                };
+                frame(&mut v, vec![]);
+                let at = hamburger(&frame(&mut v, vec![]));
+                frame(&mut v, vec![Event::PointerMoved(at), click(at, true)]);
+                frame(&mut v, vec![click(at, false)]);
+                for _ in 0..3 {
+                    frame(&mut v, vec![]);
+                }
+                let main = frame(&mut v, vec![]);
+                label(&main, "Settings…");
+                let parent = ctx.read_response("seyir-options".into()).unwrap().rect;
+                assert!(
+                    stage.expand(1.).contains_rect(parent),
+                    "{lang:?} {parent:?}"
+                );
+                for (key, first, last) in [
+                    ("View", "Fit Image", "Always on Top"),
+                    ("Edit Image", "Crop…", "Saved Edit"),
+                    ("Collage", "Create from Picks…", "Recent Projects"),
+                    ("Manage Images", "Copy Image", "Move to Trash"),
+                ] {
+                    let pos = label(&main, key);
+                    frame(&mut v, vec![Event::PointerMoved(pos)]);
+                    for _ in 0..5 {
+                        frame(&mut v, vec![]);
+                    }
+                    let out = frame(&mut v, vec![]);
+                    for command in [first, last] {
+                        let center = label(&out, command);
+                        assert!(
+                            center.x < parent.left(),
+                            "{lang:?} {command} opens across {parent:?} at {center:?}"
+                        );
+                    }
+                }
+                egui::Popup::close_all(&ctx);
+            }
+        }
+        Language::English.activate();
     }
 
     #[test]
@@ -6637,7 +6804,7 @@ mod tests {
         frame(&mut viewer, 0.2, key(Key::Tab, Modifiers::NONE));
         frame(&mut viewer, 0.3, key(Key::F10, Modifiers::SHIFT));
         let menu = frame(&mut viewer, 0.4, vec![]);
-        assert!(has(&menu, "Edit image"));
+        assert!(has(&menu, "Edit Image"));
         frame(&mut viewer, 0.41, key(Key::Escape, Modifiers::NONE));
         assert!(!egui::Popup::is_any_open(&ctx));
         frame(&mut viewer, 0.42, key(Key::F10, Modifiers::SHIFT));
@@ -6686,7 +6853,7 @@ mod tests {
         assert!(egui::Popup::is_any_open(&ctx));
         frame(&mut viewer, 8.1, primary_touch(TouchPhase::End, point));
         let held = frame(&mut viewer, 8.2, vec![]);
-        assert!(has(&held, "Edit image") && has(&held, "Copy Image"));
+        assert!(has(&held, "Edit Image") && has(&held, "Copy Image"));
         assert!(viewer.crop.is_none());
         frame(&mut viewer, 8.3, key(Key::Escape, Modifiers::NONE));
 
@@ -6701,7 +6868,7 @@ mod tests {
         assert_eq!(viewer.image_menu_anchor, Some(start));
         frame(&mut viewer, 9.65, vec![touch(4, TouchPhase::End, jitter)]);
         let held = frame(&mut viewer, 9.7, vec![]);
-        assert!(has(&held, "Edit image") && has(&held, "Copy Image"));
+        assert!(has(&held, "Edit Image") && has(&held, "Copy Image"));
         frame(&mut viewer, 9.8, key(Key::Escape, Modifiers::NONE));
         assert!(!egui::Popup::is_any_open(&ctx));
         frame(&mut viewer, 9.9, vec![]);
@@ -6719,7 +6886,7 @@ mod tests {
             .shapes
             .iter()
             .find_map(|s| match &s.shape {
-                egui::Shape::Text(t) if t.galley.text() == "Edit image" => {
+                egui::Shape::Text(t) if t.galley.text() == "Edit Image" => {
                     Some(t.pos + t.galley.size() * 0.5)
                 }
                 _ => None,
@@ -6786,7 +6953,7 @@ mod tests {
             }]);
         }
         let output = frame(vec![]);
-        let edit = label(&output, "Edit image").unwrap();
+        let edit = label(&output, "Edit Image").unwrap();
         frame(vec![egui::Event::PointerMoved(edit)]);
         frame(vec![]);
         let output = frame(vec![]);

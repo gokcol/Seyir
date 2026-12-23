@@ -42,7 +42,7 @@ Quit Seyir	Seyir beenden
 Undo	Rückgängig
 Redo	Wiederholen
 Revert to Original	Original wiederherstellen
-Edit image	Bild bearbeiten
+Edit Image	Bild bearbeiten
 Copy	Kopieren
 Copy Image	Bild kopieren
 Copy Resized…	Skaliert kopieren…
@@ -732,5 +732,10 @@ Save changes before dragging	Vor dem Ziehen Änderungen speichern
 Copied	Kopiert
 Hover over the photo count. Drag through previews and release to open a photo.	Zeige auf den Bildzähler. Ziehe den Regler durch die Vorschauen und lasse ihn los, um ein Foto zu öffnen.
 In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	Klicke in der Bereichsbearbeitung mit dem Zauberstab auf den Himmel. Verfeinere die Ränder mit dem Pinsel und passe Licht und Farbe nur dort an.
-After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	Speichere nach dem Anwenden unter Datei → Gespeicherte Bearbeitung eine bearbeitbare Version. Stelle sie später wieder her, um Text zu verschieben oder die Unschärfe zu ändern.
+After applying areas, save an editable version in Edit Image → Saved Edit. Restore it later to move text or change a blur.	Speichere nach dem Anwenden unter Bild bearbeiten → Gespeicherte Bearbeitung eine bearbeitbare Version. Stelle sie später wieder her, um Text zu verschieben oder die Unschärfe zu ändern.
 In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	Prüfe die Komprimierung unter Speichern unter bei 1:1. Beim Stapelexport kannst du die Fotos vor dem Speichern mit den Pfeilen durchgehen.
+Manage Images	Bilder verwalten
+Create from Picks…	Aus markierten Fotos…
+Create from Selection…	Aus aktueller Auswahl…
+Recent Projects	Letzte Projekte
+Clear Recent Projects	Liste leeren

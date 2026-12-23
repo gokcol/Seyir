@@ -16,6 +16,7 @@ pub(crate) enum Icon {
     OpenImage,
     OpenFolder,
     Picks,
+    ManageImages,
     Collage,
     Archive,
     Save,
@@ -51,6 +52,7 @@ pub(crate) enum Icon {
 
 pub(crate) enum EditAction {
     EditArea,
+    Reedit,
     Resize,
     LightColor,
     Crop,
@@ -111,6 +113,7 @@ pub(crate) struct EditTools {
     pub can_undo: bool,
     pub can_redo: bool,
     pub can_revert: bool,
+    pub can_reedit: bool,
     pub bediz: BedizCommand,
 }
 
@@ -429,9 +432,6 @@ fn menu_button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool, shortcut: &s
     let text_ink = visuals.text_color();
     let muted_ink = visuals.weak_text_color();
     let border = visuals.window_stroke.color;
-    let text = ui
-        .painter()
-        .layout_no_wrap(label.into(), FontId::proportional(13.), text_ink);
     let hint = (!shortcut.is_empty() && shortcut != "›").then(|| {
         let key = shortcut.replace("Cmd+", "⌘");
         ui.painter()
@@ -447,6 +447,15 @@ fn menu_button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool, shortcut: &s
         },
         |key| key.size().x + 21.,
     );
+    // Leave enough room for the parent and its submenu on a small display.
+    // Wrap long translations without truncating commands or shortcut badges.
+    let max_width = ((ui.ctx().content_rect().width() - 64.) * 0.5).max(204.);
+    let text = ui.painter().layout(
+        label.into(),
+        FontId::proportional(13.),
+        text_ink,
+        (max_width - LABEL_LEFT - trailing).max(72.),
+    );
     let width = ui
         .min_rect()
         .width()
@@ -456,7 +465,8 @@ fn menu_button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool, shortcut: &s
             // Leave room for the longest menus and separators on short windows.
             let height = ((ui.ctx().content_rect().height() - 40.) / 18.)
                 .floor()
-                .clamp(21., 27.);
+                .clamp(21., 27.)
+                .max(text.size().y + 4.);
             ui.allocate_exact_size(vec2(width, height), Sense::click())
         })
         .inner;
@@ -542,8 +552,15 @@ pub(crate) fn submenu<R>(
     label: &str,
     content: impl FnOnce(&mut Ui) -> R,
 ) -> Option<R> {
+    submenu_enabled(ui, icon, label, true, content)
+}
+
+fn submenu_button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool) -> Option<Response> {
     use egui::containers::menu::SubMenu;
-    let mut row = menu_button(ui, icon, label, true, "›");
+    let mut row = menu_button(ui, icon, label, enabled, "›");
+    if !enabled {
+        return None;
+    }
     // Give tall submenus space to open on the left. Otherwise egui falls back to
     // the right and clamps them over the parent menu on short windows.
     let screen = ui.ctx().content_rect();
@@ -555,6 +572,18 @@ pub(crate) fn submenu<R>(
         let top = (screen.bottom() - size.y - 1.).max(screen.top());
         row.interact_rect.min.y = row.interact_rect.top().min(top + margin);
     }
+    Some(row)
+}
+
+pub(crate) fn submenu_enabled<R>(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    enabled: bool,
+    content: impl FnOnce(&mut Ui) -> R,
+) -> Option<R> {
+    use egui::containers::menu::SubMenu;
+    let row = submenu_button(ui, icon, label, enabled)?;
     let config = egui::containers::menu::MenuConfig::new().style(theme::menu_style);
     SubMenu::new()
         .config(config)
@@ -568,19 +597,13 @@ pub(crate) fn submenu<R>(
         .map(|popup| popup.inner)
 }
 
-const EDIT_IMAGE: &str = "Edit image";
+const EDIT_IMAGE: &str = "Edit Image";
 
-pub(crate) fn edit_menu_commands(
-    ui: &mut Ui,
-    canvas: &mut Canvas,
-    enabled: bool,
-    tools: EditTools,
-) -> Option<EditAction> {
+pub(crate) fn edit_menu(ui: &mut Ui, enabled: bool, content: impl FnOnce(&mut Ui, bool)) {
     use egui::containers::menu::{MenuState, SubMenu};
-    let row = menu_button(ui, Icon::Crop, EDIT_IMAGE, enabled, "›");
-    if !enabled {
-        return None;
-    }
+    let Some(row) = submenu_button(ui, Icon::Crop, EDIT_IMAGE, enabled) else {
+        return;
+    };
     let shortcut = row.has_focus()
         && ui.input_mut(|input| {
             input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight)
@@ -597,13 +620,12 @@ pub(crate) fn edit_menu_commands(
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
     egui::containers::menu::SubMenu::new()
         .config(config)
-        .show(ui, &row, |ui| edit_panel(ui, canvas, tools, focus))
-        .and_then(|response| response.inner)
+        .show(ui, &row, |ui| content(ui, focus));
 }
 
 const EDIT_MENU_WIDTH: f32 = 169.;
 
-fn edit_panel(
+pub(crate) fn edit_panel(
     ui: &mut Ui,
     canvas: &mut Canvas,
     tools: EditTools,
@@ -611,7 +633,12 @@ fn edit_panel(
 ) -> Option<EditAction> {
     let accent = Icon::Rotate.ink(ui);
     ui.set_width(EDIT_MENU_WIDTH);
-    ui.spacing_mut().item_spacing = vec2(5., 4.);
+    let gap = if ui.ctx().content_rect().height() < 520. {
+        1.
+    } else {
+        4.
+    };
+    ui.spacing_mut().item_spacing = vec2(5., gap);
     let crop = menu_button(ui, Icon::Crop, "Crop…", tools.enabled, "");
     if focus_first && tools.enabled {
         crop.request_focus();
@@ -622,6 +649,9 @@ fn edit_panel(
     }
     if menu_item(ui, Icon::Area, "Edit Area…", tools.enabled, "") {
         return Some(EditAction::EditArea);
+    }
+    if tools.can_reedit && menu_item(ui, Icon::Area, "Re-edit Areas…", true, "") {
+        return Some(EditAction::Reedit);
     }
     if menu_item(ui, Icon::Fit, "Resize Image…", tools.enabled, "") {
         return Some(EditAction::Resize);
@@ -791,6 +821,7 @@ impl Icon {
             | Self::SaveAs => ([130, 77, 14], [255, 193, 106]),
             Self::Trash => ([155, 55, 55], [247, 158, 158]),
             Self::Picks
+            | Self::Collage
             | Self::ZoomOut
             | Self::ZoomIn
             | Self::Fit
@@ -802,8 +833,7 @@ impl Icon {
             Self::Previous | Self::Next | Self::Settings | Self::Menu => {
                 ([58, 78, 123], [170, 190, 235])
             }
-            Self::Collage
-            | Self::Rotate
+            Self::Rotate
             | Self::RotateLeft
             | Self::LightColor
             | Self::Area
@@ -812,9 +842,12 @@ impl Icon {
             | Self::FlipVertical
             | Self::Undo
             | Self::Redo => ([107, 61, 166], [203, 167, 255]),
-            Self::File | Self::OpenImage | Self::Copy | Self::CopyResized | Self::Info => {
-                ([44, 84, 166], [149, 188, 255])
-            }
+            Self::File
+            | Self::ManageImages
+            | Self::OpenImage
+            | Self::Copy
+            | Self::CopyResized
+            | Self::Info => ([44, 84, 166], [149, 188, 255]),
         };
         let [r, g, b] = if ui.visuals().dark_mode { dark } else { light };
         Color32::from_rgb(r, g, b)
@@ -870,6 +903,12 @@ impl Icon {
                 line(&[(14., 3.), (14., 8.), (19., 8.)]);
                 line(&[(9.2, 12.5), (15.5, 12.5)]);
                 line(&[(9.2, 16.5), (15.5, 16.5)]);
+            }
+            Self::ManageImages => {
+                line(&[(3., 16.), (3., 4.), (17., 4.)]);
+                outline(6.5, 7.5, 21., 20.);
+                dot(16.8, 11.2, 1.3);
+                line(&[(7., 17.), (11., 13.), (15., 17.), (17.5, 15.), (20.5, 18.)]);
             }
             Self::Collage => paint_collage(
                 painter,
@@ -1316,7 +1355,7 @@ mod tests {
                 },
                 |ctx| {
                     egui::TopBottomPanel::top("bediz-test").show(ctx, |ui| {
-                        let anchor = ui.button(tr("Edit image"));
+                        let anchor = ui.button(tr("Edit Image"));
                         egui::Popup::menu(&anchor).open(true).show(|ui| {
                             action = edit_panel(
                                 ui,

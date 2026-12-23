@@ -42,7 +42,7 @@ Quit Seyir	יציאה מ־Seyir
 Undo	ביטול פעולה
 Redo	ביצוע חוזר
 Revert to Original	שחזור המקור
-Edit image	עריכת תמונה
+Edit Image	עריכת תמונה
 Copy	העתקה
 Copy Image	העתקת תמונה
 Copy Resized…	העתקה בגודל אחר…
@@ -732,5 +732,10 @@ Save changes before dragging	יש לשמור את השינויים לפני הג
 Copied	הועתק
 Hover over the photo count. Drag through previews and release to open a photo.	הציבו את הסמן מעל מונה התמונות. גררו בין התצוגות המקדימות ושחררו כדי לפתוח תמונה.
 In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	בעריכת אזור לחצו עם השרביט על השמיים. דייקו את הקצוות בעזרת המברשת וכוונו את האור והצבע בשמיים בלבד.
-After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	לאחר החלת העריכות שמרו גרסה לעריכה דרך קובץ ← עריכה שמורה. שחזרו אותה כדי להזיז טקסט או לשנות טשטוש.
+After applying areas, save an editable version in Edit Image → Saved Edit. Restore it later to move text or change a blur.	לאחר החלת העריכות שמרו גרסה לעריכה דרך עריכת תמונה ← עריכה שמורה. שחזרו אותה כדי להזיז טקסט או לשנות טשטוש.
 In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	בחלון שמירה בשם בדקו את הדחיסה בגודל 1:1. בייצוא קבוצתי עברו בין התמונות בחצים לפני השמירה.
+Manage Images	ניהול תמונות
+Create from Picks…	יצירה מהנבחרות…
+Create from Selection…	יצירה מהבחירה הנוכחית…
+Recent Projects	פרויקטים אחרונים
+Clear Recent Projects	ניקוי רשימת הפרויקטים

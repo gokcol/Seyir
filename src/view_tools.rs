@@ -288,7 +288,21 @@ impl Viewer {
     pub(super) fn view_menu(&mut self, ui: &mut egui::Ui) {
         chrome::submenu(ui, Icon::Info, "View", |ui| {
             ui.set_min_width(204.);
-            for tool in Tool::VIEW.into_iter().chain(Tool::FILE) {
+            let has_picture = self.picture.is_some();
+            if chrome::menu_item(ui, Icon::ZoomIn, "Zoom In", has_picture, "") {
+                self.canvas.step_zoom(1.25);
+            }
+            if chrome::menu_item(ui, Icon::ZoomOut, "Zoom Out", has_picture, "") {
+                self.canvas.step_zoom(0.8);
+            }
+            if chrome::menu_item(ui, Icon::Fit, "Fit Image", has_picture, "0") {
+                self.canvas.fit();
+            }
+            if chrome::menu_item(ui, Icon::Actual, "Actual Pixels", has_picture, "1") {
+                self.canvas.set_zoom(1.);
+            }
+            ui.separator();
+            for tool in Tool::VIEW {
                 tool.item(self, ui);
             }
         });

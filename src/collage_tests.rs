@@ -1193,6 +1193,142 @@ fn wait_editor(editor: &mut Editor) {
     }
 }
 
+// Exercise the actual cascading menu, including hovering between levels.
+fn collage_command(ctx: &egui::Context, v: &mut Viewer, commands: &[&str]) -> FullOutput {
+    let mut frame = |events| {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1060., 700.))),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let anchor = ui.button("Menu");
+                    egui::Popup::menu(&anchor)
+                        .open(true)
+                        .show(|ui| v.collage_menu(ui));
+                });
+            },
+        )
+    };
+    frame(vec![Event::PointerMoved(Pos2::ZERO)]);
+    let mut out = frame(vec![]);
+    for key in std::iter::once(&"Collage").chain(commands) {
+        let pos = label(&out, key);
+        frame(vec![Event::PointerMoved(pos)]);
+        for _ in 0..4 {
+            out = frame(vec![]);
+        }
+    }
+    if let Some(key) = commands.last() {
+        let pos = label(&out, key);
+        frame(vec![button(pos, true)]);
+        frame(vec![button(pos, false)]);
+    }
+    egui::Popup::close_all(ctx);
+    out
+}
+
+#[test]
+fn collage_menu_distinguishes_all_visible_picks_from_checked_photos_and_wall() {
+    let root = tempfile::tempdir().unwrap();
+    let mut paths = samples(root.path());
+    let third = root.path().join("third.png");
+    std::fs::copy(&paths[0], &third).unwrap();
+    paths.push(third);
+    let ctx = egui::Context::default();
+    let mut v = Viewer::new(
+        &eframe::CreationContext::_new_kittest(ctx.clone()),
+        Default::default(),
+    );
+    v.entries = paths
+        .iter()
+        .cloned()
+        .map(crate::work::Entry::selected)
+        .collect();
+    v.browse.picks = Arc::new(paths.iter().cloned().collect());
+    v.browse.scope.all_picks = true;
+    v.browse.panel_selection.indices.extend([2, 0]);
+    v.update_pick_state();
+    let checked = vec![paths[0].clone(), paths[2].clone()];
+    for (command, expected) in [
+        ("Create from Selection…", &checked),
+        (WALL, &checked),
+        ("Create from Picks…", &paths),
+    ] {
+        collage_command(&ctx, &mut v, &[command]);
+        let editor = v.collage.take().expect(command);
+        assert_eq!(
+            editor
+                .plan
+                .photos
+                .iter()
+                .map(|photo| photo.path.clone())
+                .collect::<Vec<_>>(),
+            *expected
+        );
+        assert_eq!(editor.plan.wall, command == WALL);
+        assert!(!editor.changed());
+        assert!(v.picker.is_none());
+    }
+    v.browse.scope.all_picks = false;
+    v.browse.scope.selection = Some(Arc::new(paths.clone()));
+    assert_eq!(v.collage_selection(), paths);
+}
+
+#[test]
+fn collage_menu_history_remembers_successful_projects_and_respects_privacy() {
+    let root = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let mut v = Viewer::new(
+        &eframe::CreationContext::_new_kittest(ctx.clone()),
+        Default::default(),
+    );
+    let store = root.path().join("recent-projects");
+    v.recent_projects = crate::viewer::recents::Recents::at(store.clone());
+    let path = root.path().join("first.seyir");
+    let private = root.path().join("private.seyir");
+    let finish = |v: &mut Viewer| {
+        wait_editor(v.collage.as_mut().unwrap());
+        let _ = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1060., 700.))),
+                ..Default::default()
+            },
+            |ctx| v.show_collage(ctx),
+        );
+        v.collage.take().unwrap()
+    };
+    v.collage_from(&ctx, samples(root.path()));
+    let editor = v.collage.as_mut().unwrap();
+    wait_editor(editor);
+    editor.save_project(&ctx, path.clone());
+    assert!(!finish(&mut v).changed());
+    v.recent_projects = crate::viewer::recents::Recents::at(store.clone());
+    assert_eq!(v.recent_projects.paths(), std::slice::from_ref(&path));
+    std::fs::copy(&path, &private).unwrap();
+    v.browse.private = true;
+    v.open_project(&ctx, private.clone());
+    assert!(finish(&mut v).ready());
+    assert!(label_bounds(&collage_command(&ctx, &mut v, &[]), "Recent Projects").is_none());
+    v.browse.private = false;
+    assert_eq!(v.recent_projects.paths(), std::slice::from_ref(&path));
+    v.open_project(&ctx, private.clone());
+    assert!(finish(&mut v).ready());
+    assert_eq!(v.recent_projects.paths(), [private.clone(), path.clone()]);
+    collage_command(&ctx, &mut v, &["Recent Projects", "first.seyir"]);
+    assert_eq!(finish(&mut v).document.unwrap().path, path);
+    assert_eq!(v.recent_projects.paths().first(), Some(&path));
+    collage_command(&ctx, &mut v, &["Recent Projects", "Clear Recent Projects"]);
+    assert!(
+        crate::viewer::recents::Recents::at(store)
+            .paths()
+            .is_empty()
+    );
+    assert!(path.exists() && private.exists());
+}
+
 #[test]
 fn project_picker_and_drop_keep_editable_state_separate_from_export() {
     let root = tempfile::tempdir().unwrap();

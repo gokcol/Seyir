@@ -112,6 +112,9 @@ impl Viewer {
             if matches!(action, FileAction::Restore) && self.file_controls.undo.is_empty() {
                 continue;
             }
+            if matches!(action, FileAction::Trash) {
+                ui.separator();
+            }
             if menu_item(
                 ui,
                 action.icon(),

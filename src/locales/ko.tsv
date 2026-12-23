@@ -42,7 +42,7 @@ Quit Seyir	Seyir 종료
 Undo	실행 취소
 Redo	다시 실행
 Revert to Original	원본으로 복원
-Edit image	이미지 편집
+Edit Image	이미지 편집
 Copy	복사
 Copy Image	이미지 복사
 Copy Resized…	크기 변경 후 복사…
@@ -732,5 +732,10 @@ Save changes before dragging	드래그하기 전에 변경 사항을 저장하�
 Copied	복사됨
 Hover over the photo count. Drag through previews and release to open a photo.	사진 개수 위에 포인터를 올리세요. 드래그로 미리 보기를 탐색하고 놓으면 사진이 열립니다.
 In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	영역 편집에서 마술봉으로 하늘을 클릭하세요. 브러시로 경계를 다듬은 뒤 하늘의 빛과 색상만 조정할 수 있습니다.
-After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	변경 사항을 적용한 후 파일 → 저장된 편집에서 편집 가능한 버전을 저장하세요. 나중에 복원해 글자를 옮기거나 흐림을 바꿀 수 있습니다.
+After applying areas, save an editable version in Edit Image → Saved Edit. Restore it later to move text or change a blur.	변경 사항을 적용한 후 이미지 편집 → 저장된 편집본에서 편집 가능한 버전을 저장하세요. 나중에 복원해 글자를 옮기거나 흐림을 바꿀 수 있습니다.
 In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	다른 이름으로 저장에서 압축 결과를 1:1로 확인하세요. 일괄 내보내기에서는 저장 전에 화살표로 각 사진을 확인할 수 있습니다.
+Manage Images	이미지 관리
+Create from Picks…	표시한 사진으로 만들기…
+Create from Selection…	선택 항목으로 만들기…
+Recent Projects	최근 프로젝트
+Clear Recent Projects	최근 프로젝트 목록 지우기

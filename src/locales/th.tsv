@@ -42,7 +42,7 @@ Quit Seyir	ออกจาก Seyir
 Undo	เลิกทำ
 Redo	ทำซ้ำ
 Revert to Original	คืนค่ารูปต้นฉบับ
-Edit image	แก้ไขรูปภาพ
+Edit Image	แก้ไขรูปภาพ
 Copy	คัดลอก
 Copy Image	คัดลอกรูปภาพ
 Copy Resized…	ปรับขนาดแล้วคัดลอก…
@@ -732,5 +732,10 @@ Save changes before dragging	บันทึกการเปลี่ยนแ
 Copied	คัดลอกแล้ว
 Hover over the photo count. Drag through previews and release to open a photo.	วางตัวชี้บนตัวนับภาพ ลากเพื่อดูตัวอย่างแล้วปล่อยเพื่อเปิดภาพ
 In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	ในแก้ไขพื้นที่ ให้ใช้ไม้กายสิทธิ์คลิกท้องฟ้า ใช้แปรงเก็บขอบ แล้วปรับแสงและสีเฉพาะท้องฟ้า
-After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	หลังใช้การแก้ไข ให้บันทึกเวอร์ชันที่แก้ไขได้ในไฟล์ → การแก้ไขที่บันทึกไว้ กู้คืนภายหลังเพื่อย้ายข้อความหรือเปลี่ยนความเบลอ
+After applying areas, save an editable version in Edit Image → Saved Edit. Restore it later to move text or change a blur.	หลังใช้การแก้ไข ให้บันทึกเวอร์ชันที่แก้ไขได้ในแก้ไขรูปภาพ → การแก้ไขที่บันทึกไว้ กู้คืนภายหลังเพื่อย้ายข้อความหรือเปลี่ยนความเบลอ
 In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	ตรวจดูการบีบอัดที่ 1:1 ในบันทึกเป็น เมื่อส่งออกหลายภาพ ให้ใช้ลูกศรตรวจดูแต่ละภาพก่อนบันทึก
+Manage Images	จัดการรูปภาพ
+Create from Picks…	สร้างจากรูปที่เลือกไว้…
+Create from Selection…	สร้างจากรายการที่เลือก…
+Recent Projects	โปรเจกต์ล่าสุด
+Clear Recent Projects	ล้างรายการโปรเจกต์ล่าสุด

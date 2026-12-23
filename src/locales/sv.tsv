@@ -42,7 +42,7 @@ Quit Seyir	Avsluta Seyir
 Undo	Ångra
 Redo	Gör om
 Revert to Original	Återgå till originalet
-Edit image	Redigera bild
+Edit Image	Redigera bild
 Copy	Kopiera
 Copy Image	Kopiera bild
 Copy Resized…	Kopiera i annan storlek…
@@ -732,5 +732,10 @@ Save changes before dragging	Spara ändringarna innan du drar
 Copied	Kopierat
 Hover over the photo count. Drag through previews and release to open a photo.	Håll pekaren över bildräknaren. Dra bland förhandsvisningarna och släpp för att öppna en bild.
 In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky.	Klicka på himlen med trollstaven i Redigera område. Justera kanterna med penseln och ändra ljus och färg bara på himlen.
-After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.	När du har tillämpat områdena sparar du en redigerbar version under Arkiv → Sparad redigering. Återställ den för att flytta text eller ändra oskärpan.
+After applying areas, save an editable version in Edit Image → Saved Edit. Restore it later to move text or change a blur.	När du har tillämpat områdena sparar du en redigerbar version under Redigera bild → Sparad redigering. Återställ den för att flytta text eller ändra oskärpan.
 In Save As, inspect compression at 1:1. In Batch export, use the arrows to check each photo before saving.	Granska komprimeringen i skala 1:1 under Spara som. Vid batchexport kan du kontrollera varje bild med pilarna innan du sparar.
+Manage Images	Hantera bilder
+Create from Picks…	Skapa från utvalda bilder…
+Create from Selection…	Skapa från markering…
+Recent Projects	Senaste projekt
+Clear Recent Projects	Rensa projektlistan

@@ -31,7 +31,7 @@ const HIGHLIGHTS: [(Glyph, &str, &str); 4] = [
     (
         Glyph::Save,
         "Save Editable Version",
-        "After applying areas, save an editable version in File → Saved Edit. Restore it later to move text or change a blur.",
+        "After applying areas, save an editable version in Edit Image → Saved Edit. Restore it later to move text or change a blur.",
     ),
     (
         Glyph::Eye,
