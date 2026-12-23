@@ -555,7 +555,7 @@ impl Viewer {
         if let (Some(action), Some(paths)) = (action, paths) {
             self.selection_action(ctx, action, paths);
         } else if collage {
-            self.open_collage(ctx);
+            self.collage_from_picks(ctx);
         } else if close {
             self.toggle_grid();
         } else if refresh {

@@ -289,7 +289,7 @@ impl Command {
             Self::PicksOnly => v.toggle_picks_only(),
             Self::AllPicks => v.open_all_picks(),
             Self::CopyPicks => v.start_copy_picks(),
-            Self::CreateCollage => v.open_collage(ctx),
+            Self::CreateCollage => v.collage_from(ctx, Vec::new()),
             Self::OpenCollageProject => v.pick(OpenTarget::Project.picker()),
             Self::Batch => v.open_batch(),
             Self::Filter => v.start_filter(),
@@ -809,6 +809,18 @@ impl Drop for MenuBar {
 mod tests {
     use super::*;
     use crate::{OpenQueue, decode::Decoded};
+
+    #[test]
+    fn create_collage_command_opens_the_editor_without_choosing_photos() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        Command::CreateCollage.run(&mut v, &ctx);
+        assert!(v.collage.is_some());
+        assert!(v.picker.is_none());
+    }
 
     #[test]
     fn both_project_commands_use_the_same_localized_picker() {

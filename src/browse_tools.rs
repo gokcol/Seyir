@@ -213,6 +213,17 @@ impl Viewer {
         let [r, g, b, _] = image.pixels[at].0;
         let hex = format!("#{r:02X}{g:02X}{b:02X}");
         let rgb = format!("rgb({r}, {g}, {b})");
+        if response.clicked() {
+            ctx.copy_text(if ui.input(|i| i.modifiers.shift) {
+                rgb
+            } else {
+                hex
+            });
+            self.tools.pipette = false;
+            self.browse.note = Some(("Copied", std::time::Instant::now()));
+            ctx.request_repaint();
+            return;
+        }
         ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
         let size = vec2(200., 58.);
         let bounds = ctx.content_rect();
@@ -245,16 +256,6 @@ impl Viewer {
             egui::FontId::monospace(12.),
             ui.visuals().text_color(),
         );
-        if response.clicked() {
-            let code = if ui.input(|i| i.modifiers.shift) {
-                rgb
-            } else {
-                hex
-            };
-            ctx.copy_text(code.clone());
-            self.report(Ok(code));
-            self.tools.pipette = false;
-        }
     }
 }
 
@@ -325,12 +326,10 @@ mod tests {
         assert_eq!(v.file.as_ref(), Some(&paths[2]));
     }
 
-    #[test]
-    fn picker_copies_hex_and_rgb_even_with_canvas_focus() {
-        let ctx = egui::Context::default();
-        let mut v = viewer(&ctx);
+    fn color_sample(ctx: &egui::Context) -> Viewer {
+        let mut v = viewer(ctx);
         let pixels = image::RgbaImage::from_pixel(40, 40, image::Rgba([16, 25, 255, 255]));
-        let tex = super::super::load_texture(&ctx, "sample", &pixels);
+        let tex = super::super::load_texture(ctx, "sample", &pixels);
         v.picture = Some((
             std::sync::Arc::new(crate::decode::Decoded {
                 pixels,
@@ -338,6 +337,46 @@ mod tests {
             }),
             tex,
         ));
+        v
+    }
+
+    #[test]
+    fn menu_picker_dismisses_the_swatch_and_only_shows_a_temporary_confirmation() {
+        let ctx = egui::Context::default();
+        let mut v = color_sample(&ctx);
+        let p = pos2(400., 300.);
+        let frame = |v: &mut Viewer, events| {
+            ctx.run(input(events), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| v.image_stage(ui, true));
+            })
+        };
+        let shows = |out: &egui::FullOutput, text: &str| {
+            out.shapes
+                .iter()
+                .any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text().contains(text)))
+        };
+        Tool::Picker.run(&mut v, &ctx);
+        frame(&mut v, vec![Event::PointerMoved(p)]);
+        assert!(shows(&frame(&mut v, vec![press(p, true)]), "#1019FF"));
+        let out = frame(&mut v, vec![press(p, false)]);
+        assert!(!shows(&out, "#1019FF"));
+        assert!(!v.tools.pipette && v.status.is_empty());
+        assert!(
+            out.platform_output
+                .commands
+                .iter()
+                .any(|cmd| matches!(cmd, egui::OutputCommand::CopyText(s) if s == "#1019FF"))
+        );
+        assert!(shows(&frame(&mut v, vec![]), "Copied"));
+        v.browse.note.as_mut().unwrap().1 -= std::time::Duration::from_secs(2);
+        let out = frame(&mut v, vec![]);
+        assert!(!shows(&out, "Copied") && !shows(&out, "#1019FF"));
+    }
+
+    #[test]
+    fn picker_copies_hex_and_rgb_even_with_canvas_focus() {
+        let ctx = egui::Context::default();
+        let mut v = color_sample(&ctx);
         let p = pos2(400., 300.);
         let mut frame = |events, shift| {
             let mut raw = input(events);
@@ -368,6 +407,7 @@ mod tests {
             );
         }
         assert!(v.canvas.zoom.is_none());
+        assert!(v.status.is_empty());
     }
 
     #[test]

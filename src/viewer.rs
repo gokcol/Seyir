@@ -1016,10 +1016,7 @@ impl Viewer {
 
     fn report(&mut self, result: Result<String, String>) {
         if let Ok(message) = &result {
-            let feedback = if message == "Image copied to clipboard."
-                || message.starts_with('#')
-                || message.starts_with("rgb(")
-            {
+            let feedback = if message == "Image copied to clipboard." {
                 Some("Copied")
             } else if message.starts_with(&format!("{} · ", tr("Saved")))
                 || message == tr("Edited version saved")

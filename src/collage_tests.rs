@@ -1231,6 +1231,56 @@ fn collage_command(ctx: &egui::Context, v: &mut Viewer, commands: &[&str]) -> Fu
 }
 
 #[test]
+fn create_collage_lets_me_choose_a_layout_before_adding_photos() {
+    let root = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let mut v = Viewer::new(
+        &eframe::CreationContext::_new_kittest(ctx.clone()),
+        Default::default(),
+    );
+    let frame = |v: &mut Viewer, events| {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1060., 790.))),
+                events,
+                ..Default::default()
+            },
+            |ctx| v.show_collage(ctx),
+        )
+    };
+    collage_command(&ctx, &mut v, &[CREATE]);
+    assert!(v.picker.is_none());
+    let editor = v.collage.as_mut().unwrap();
+    assert!(editor.plan.photos.is_empty() && !editor.changed());
+    assert_eq!(editor.plan.scene(Template::Grid).slots.len(), DEFAULT_COUNT);
+    for _ in 0..3 {
+        editor_frame(editor, &ctx, vec![]);
+    }
+    press(editor, &ctx, egui::Key::ArrowRight, Modifiers::NONE);
+    let template = editor.plan.template;
+    assert_ne!(template, Template::Grid);
+    assert!(v.picker.is_none());
+
+    // Replace the deferred native dialog before it is polled.
+    for selection in [None, Some(samples(root.path()))] {
+        let add = label(&frame(&mut v, vec![]), "Add photos…");
+        frame(&mut v, vec![Event::PointerMoved(add), button(add, true)]);
+        frame(&mut v, vec![button(add, false)]);
+        let picker = v.picker.as_mut().expect("Add photos opens the picker");
+        assert!(matches!(picker.kind, PickKind::CollagePhotos));
+        let count = selection.as_ref().map_or(0, Vec::len);
+        picker.file = Box::pin(std::future::ready(selection));
+        v.poll_picker(&ctx);
+        let editor = v.collage.as_mut().unwrap();
+        assert_eq!(editor.plan.template, template);
+        assert_eq!(editor.plan.photos.len(), count);
+    }
+    let editor = v.collage.as_mut().unwrap();
+    wait_editor(editor);
+    assert!(editor.ready());
+}
+
+#[test]
 fn collage_menu_distinguishes_all_visible_picks_from_checked_photos_and_wall() {
     let root = tempfile::tempdir().unwrap();
     let mut paths = samples(root.path());
@@ -1253,6 +1303,7 @@ fn collage_menu_distinguishes_all_visible_picks_from_checked_photos_and_wall() {
     v.update_pick_state();
     let checked = vec![paths[0].clone(), paths[2].clone()];
     for (command, expected) in [
+        (CREATE, &Vec::new()),
         ("Create from Selection…", &checked),
         (WALL, &checked),
         ("Create from Picks…", &paths),

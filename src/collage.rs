@@ -954,7 +954,9 @@ impl Editor {
                     })
                     .on_hover_text(super::path_name(&photo.path));
             } else {
-                response.on_hover_cursor(egui::CursorIcon::PointingHand);
+                response
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text(tr("Add photos…"));
             }
         }
         let hover = if let Some(drag) = self.text_drag {
@@ -1377,7 +1379,8 @@ impl Editor {
                         }
                         let save = ActionButton::new(Glyph::Save, SAVE_PROJECT);
                         let open = ActionButton::new(Glyph::Folder, OPEN_PROJECT);
-                        let add = ActionButton::new(Glyph::Image, "Add photos…");
+                        let add = ActionButton::new(Glyph::Image, "Add photos…")
+                            .active(self.plan.photos.is_empty());
                         let width = ui.available_width() - 16.;
                         let save = save.compact(width < save.width(ui) + 64.);
                         let add = add.compact(width < save.width(ui) + add.width(ui) + 32.);
@@ -1561,7 +1564,7 @@ impl Viewer {
                 self.browse.has_picks,
                 "",
             ) {
-                self.open_collage(ui.ctx());
+                self.collage_from_picks(ui.ctx());
             }
             let count = if self.browse.scope.all_picks {
                 self.browse.panel_selection.indices.len()
@@ -1647,7 +1650,7 @@ impl Viewer {
         }
     }
 
-    pub(super) fn open_collage(&mut self, ctx: &egui::Context) {
+    pub(super) fn collage_from_picks(&mut self, ctx: &egui::Context) {
         if self.image_dialog_open() || self.slideshow.is_some() {
             return;
         }
@@ -1669,16 +1672,12 @@ impl Viewer {
     }
 
     fn start_collage(&mut self, ctx: &egui::Context, paths: Vec<PathBuf>, wall: bool) {
-        let choose = paths.is_empty();
         let mut editor = Editor::new(ctx, paths);
         if wall {
             editor.plan.set_wall(true);
             editor.baseline = editor.plan.clone();
         }
         self.collage = Some(editor);
-        if choose {
-            self.pick(PickKind::CollagePhotos);
-        }
     }
 
     pub(super) fn open_input(&mut self, ctx: &egui::Context, paths: Vec<PathBuf>) {
