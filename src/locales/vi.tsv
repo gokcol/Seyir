@@ -796,3 +796,33 @@ Click the camera, date or resolution to filter photos. Click again to clear the 
 Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	Chọn thư mục yêu thích khi lưu với tên khác hoặc xuất hàng loạt. Seyir gợi ý tên tệp cho các bản sao đã chỉnh sửa.
 Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	Đổi chín phím tắt của trình xem trong phần cài đặt. Chọn Đặt lại để khôi phục phím mặc định.
 Right-click a selection to lock it in place. You can still adjust its effects.	Nhấp chuột phải vào vùng chọn để cố định vị trí. Bạn vẫn có thể điều chỉnh hiệu ứng.
+Compare Stack	So sánh chồng ảnh
+Remove from comparison	Bỏ khỏi so sánh
+Relative detail in these previews	Mức chi tiết tương đối của các bản xem trước
+Preview unavailable	Không thể xem trước
+Modify Selection	Chỉnh vùng chọn
+Copy Effects	Sao chép hiệu ứng
+Paste Effects	Dán hiệu ứng
+Apply to all areas	Áp dụng cho mọi vùng
+Area name	Tên vùng
+Follow edges	Bám theo cạnh
+Use saved edits when available	Dùng bản chỉnh sửa đã lưu nếu có
+Estimated total	Tổng dung lượng ước tính
+Open export folder	Mở thư mục xuất
+Retry failed	Thử lại các ảnh lỗi
+Increase the size limit	Hãy tăng giới hạn dung lượng
+Invalid saved edit	Bản chỉnh sửa đã lưu không hợp lệ
+Transparency	Độ trong suốt
+Checkerboard	Ô bàn cờ
+White	Trắng
+Black	Đen
+Double-click zoom	Thu phóng khi nhấp đúp
+Zoom navigator	Điều hướng khi phóng to
+Suggest fit for panoramas	Đề xuất cách vừa khung cho ảnh toàn cảnh
+Show photo details briefly	Hiện nhanh thông tin ảnh
+Save thumbnails on disk	Lưu ảnh thu nhỏ trên đĩa
+Clear thumbnail cache	Xóa bộ nhớ đệm ảnh thu nhỏ
+Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	So sánh tối đa sáu ảnh cùng lúc. Di chuyển và thu phóng đồng bộ rồi thêm ảnh ưng ý nhất vào danh sách đã chọn.
+Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	Nhấp chuột phải vào vùng chọn rồi kéo các cạnh. Sao chép hiệu ứng sang vùng khác và giữ nguyên đường viền của vùng đó.
+Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	Xuất ảnh thành tệp ZIP. Đặt giới hạn tổng dung lượng cho email và chỉ thử lại những ảnh xuất lỗi.
+Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	Kéo bản xem trước nhỏ để di chuyển trong ảnh phóng to. Chọn nền cho ảnh trong suốt trong phần cài đặt.

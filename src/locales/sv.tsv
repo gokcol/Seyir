@@ -796,3 +796,33 @@ Click the camera, date or resolution to filter photos. Click again to clear the 
 Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	Välj en favoritmapp i Spara som eller vid batchexport. Seyir föreslår filnamn för redigerade kopior.
 Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	Ändra nio kortkommandon i inställningarna. Återställ återgår till standardvalen.
 Right-click a selection to lock it in place. You can still adjust its effects.	Högerklicka på en markering för att låsa den på plats. Du kan fortfarande justera effekterna.
+Compare Stack	Jämför stapel
+Remove from comparison	Ta bort från jämförelse
+Relative detail in these previews	Relativ detaljnivå i förhandsvisningarna
+Preview unavailable	Ingen förhandsvisning
+Modify Selection	Ändra markering
+Copy Effects	Kopiera effekter
+Paste Effects	Klistra in effekter
+Apply to all areas	Använd på alla områden
+Area name	Områdesnamn
+Follow edges	Följ kanter
+Use saved edits when available	Använd sparade redigeringar om de finns
+Estimated total	Beräknad totalstorlek
+Open export folder	Öppna exportmapp
+Retry failed	Försök igen för misslyckade
+Increase the size limit	Höj storleksgränsen
+Invalid saved edit	Ogiltig sparad redigering
+Transparency	Genomskinlighet
+Checkerboard	Schackrutor
+White	Vit
+Black	Svart
+Double-click zoom	Zoom vid dubbelklick
+Zoom navigator	Zoomnavigator
+Suggest fit for panoramas	Föreslå anpassning för panoraman
+Show photo details briefly	Visa fotodetaljer kort
+Save thumbnails on disk	Spara miniatyrer på disk
+Clear thumbnail cache	Rensa miniatyrcachen
+Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	Jämför upp till sex foton samtidigt. Panorera och zooma tillsammans och lägg din favorit i urvalet.
+Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	Högerklicka på en markering och dra i kanterna. Kopiera effekter till ett annat område med bibehållen kontur.
+Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	Exportera foton som ZIP. Begränsa totalstorleken för e-post och försök igen med bara de foton som misslyckades.
+Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	Dra i den lilla förhandsvisningen för att flytta dig i ett förstorat foto. Välj bakgrund för genomskinliga bilder i inställningarna.

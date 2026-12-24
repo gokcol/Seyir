@@ -796,3 +796,33 @@ Click the camera, date or resolution to filter photos. Click again to clear the 
 Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	Valitse suosikkikansio Tallenna nimellä -ikkunassa tai eräviennissä. Seyir ehdottaa muokatuille kopioille tiedostonimeä.
 Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	Voit vaihtaa yhdeksän pikanäppäintä asetuksissa. Palauta oletukset valitsemalla Nollaa.
 Right-click a selection to lock it in place. You can still adjust its effects.	Lukitse valinta paikalleen hiiren kakkospainikkeella. Voit silti säätää tehosteita.
+Compare Stack	Vertaa pinoa
+Remove from comparison	Poista vertailusta
+Relative detail in these previews	Esikatselujen suhteellinen tarkkuus
+Preview unavailable	Esikatselu ei ole saatavilla
+Modify Selection	Muokkaa valintaa
+Copy Effects	Kopioi tehosteet
+Paste Effects	Liitä tehosteet
+Apply to all areas	Käytä kaikilla alueilla
+Area name	Alueen nimi
+Follow edges	Seuraa reunoja
+Use saved edits when available	Käytä tallennettuja muokkauksia, jos niitä on
+Estimated total	Arvioitu yhteiskoko
+Open export folder	Avaa vientikansio
+Retry failed	Yritä epäonnistuneita uudelleen
+Increase the size limit	Suurenna kokorajaa
+Invalid saved edit	Virheellinen tallennettu muokkaus
+Transparency	Läpinäkyvyys
+Checkerboard	Ruudukko
+White	Valkoinen
+Black	Musta
+Double-click zoom	Kaksoisnapsautuksen zoomaus
+Zoom navigator	Zoomausnavigaattori
+Suggest fit for panoramas	Ehdota panoraaman sovitusta
+Show photo details briefly	Näytä kuvan tiedot lyhyesti
+Save thumbnails on disk	Tallenna pikkukuvat levylle
+Clear thumbnail cache	Tyhjennä pikkukuvien välimuisti
+Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	Vertaa jopa kuutta kuvaa kerralla. Siirrä ja zoomaa kuvia yhdessä ja lisää suosikkisi valintoihin.
+Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	Napsauta valintaa hiiren oikealla ja vedä reunoista. Kopioi tehosteet toiselle alueelle sen rajoja muuttamatta.
+Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	Vie kuvat ZIP-tiedostoon. Rajaa yhteiskoko sähköpostia varten ja yritä uudelleen vain epäonnistuneita vientejä.
+Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	Liiku suurennetussa kuvassa vetämällä pientä esikatselua. Valitse asetuksista läpinäkyvien kuvien tausta.

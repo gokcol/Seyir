@@ -296,7 +296,15 @@ impl CropSelection {
                     }
                     for (idx, area) in self.areas.iter().enumerate() {
                         let (_, name) = area.effect.description();
-                        let label = format!("{}  {}", idx + 1, name);
+                        let label = format!(
+                            "{}  {}",
+                            idx + 1,
+                            if area.name.trim().is_empty() {
+                                &name
+                            } else {
+                                &area.name
+                            }
+                        );
                         let font = egui::FontId::proportional(12.);
                         let width = (ui
                             .painter()

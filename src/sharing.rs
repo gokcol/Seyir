@@ -192,8 +192,11 @@ pub(super) fn settings(ui: &mut egui::Ui, options: &mut Sharing, metadata: bool)
 mod presets;
 pub(super) use presets::recipes;
 
-#[derive(Clone)]
+#[path = "batch_delivery.rs"]
+mod delivery;
+#[derive(Clone, PartialEq)]
 struct Plan {
+    edited: bool,
     stamp: Option<super::stickers::Stamp>,
     edge: u32,
     format: &'static str,
@@ -223,27 +226,16 @@ impl Plan {
         }
         (pixels, size)
     }
-    fn single(
-        &self,
-        path: &Path,
-        folder: &Path,
-        names: &mut std::collections::HashMap<std::ffi::OsString, usize>,
-    ) -> Result<(), String> {
-        let suffix = if self.sharing.target_kb.is_some() {
-            "jpg"
-        } else {
-            self.format
-        };
+    fn single(&self, path: &Path, folder: &Path, number: usize) -> Result<(), String> {
+        let suffix = self.suffix();
         let mut name = path.file_stem().ok_or("Missing file name")?.to_owned();
-        let n = names.entry(name.clone()).or_default();
-        *n += 1;
-        if *n > 1 {
-            name.push(format!(" copy {n}.{suffix}"));
+        if number > 1 {
+            name.push(format!(" copy {number}.{suffix}"));
         } else {
             name.push(format!(" copy.{suffix}"));
         }
         let target = folder.join(name);
-        let image = decode::decode(path)?;
+        let image = self.source(path)?;
         let (adjusted, size) = self.render(&image.pixels);
         self.sharing
             .export(&target, &adjusted, 0., size, false, (path, &image.pixels))
@@ -251,10 +243,12 @@ impl Plan {
 }
 
 enum Progress {
+    Aborted(String),
     File(Result<(), String>),
     Done,
 }
 pub(super) struct Batch {
+    delivery: delivery::Delivery,
     destination: ExportFolder,
     paths: Vec<PathBuf>,
     plan: Plan,
@@ -290,15 +284,22 @@ impl Preview {
         ui: &mut egui::Ui,
         path: &Path,
         look: Adjustments,
+        plan: &Plan,
         stamp: Option<&super::stickers::Stamp>,
     ) {
         if self.loading.is_none() && self.pixels.is_none() && self.error.is_none() {
             let (tx, rx) = mpsc::channel();
             self.loading = Some(rx);
             let path = path.to_owned();
+            let plan = plan.clone();
             let ctx = ui.ctx().clone();
             std::thread::spawn(move || {
-                let _ = tx.send(decode::thumbnail(&path, 192));
+                let _ = tx.send(if plan.edited {
+                    plan.source(&path)
+                        .map(|d| image::imageops::thumbnail(&d.pixels, 192, 192))
+                } else {
+                    decode::thumbnail(&path, 192)
+                });
                 ctx.request_repaint();
             });
         }
@@ -349,7 +350,11 @@ impl Batch {
         let ctx = ctx.clone();
         let (tx, rx) = mpsc::channel();
         self.events = Some(rx);
-        let plan = self.plan.clone();
+        self.begin(&folder);
+        let plan = self.effective();
+        let zip = self.delivery.zip;
+        let numbers = self.delivery.numbers.clone();
+        let limit = self.limit();
         let sheet = self.sheet;
         let filenames = self.filenames;
         let paths = self.paths.clone();
@@ -370,13 +375,18 @@ impl Batch {
                 ctx.request_repaint();
                 return;
             }
-            let mut names = std::collections::HashMap::new();
-            for path in paths {
+            if zip {
+                delivery::run_archive(&plan, &paths, &folder, limit, &cancel, &tx, &ctx);
+                let _ = tx.send(Progress::Done);
+                ctx.request_repaint();
+                return;
+            }
+            for (path, number) in paths.into_iter().zip(numbers) {
                 if cancel.load(Ordering::Relaxed) {
                     break;
                 }
                 let result = plan
-                    .single(&path, &folder, &mut names)
+                    .single(&path, &folder, number)
                     .map_err(|e| format!("{} · {e}", path_name(&path)));
                 if tx.send(Progress::File(result)).is_err() {
                     return;
@@ -394,7 +404,9 @@ impl Batch {
             tr(if self.selection { "Selection" } else { "Picks" }),
             self.paths.len()
         ));
-        ui.weak(tr("Uses saved originals. Existing files are skipped."));
+        if self.sheet || !self.plan.edited {
+            ui.weak(tr("Uses saved originals. Existing files are skipped."));
+        }
         ui.horizontal_wrapped(|ui| {
             if !self.filtering {
                 ui.selectable_value(&mut self.sheet, false, tr("Images"));
@@ -407,7 +419,7 @@ impl Batch {
             {
                 self.proof = Some(Proof::batch(
                     ui.ctx(),
-                    self.plan.clone(),
+                    self.effective(),
                     self.paths[self.pos].clone(),
                 ));
             }
@@ -421,6 +433,7 @@ impl Batch {
             ));
             return;
         }
+        self.delivery_options(ui);
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(90.);
@@ -428,6 +441,7 @@ impl Batch {
                     ui,
                     &self.paths[self.pos],
                     self.plan.look,
+                    &self.plan,
                     self.plan.stamp.as_ref(),
                 );
                 let n = self.paths.len();
@@ -495,28 +509,39 @@ impl Batch {
                 ui.label(format!("{} px", self.plan.edge));
             }
         });
-        ui.horizontal(|ui| {
-            for (ext, label) in [("jpg", "JPEG"), ("png", "PNG"), ("webp", "WebP")] {
-                let limited = self.plan.sharing.target_kb.is_some();
-                if ui
-                    .selectable_label(
-                        if limited {
-                            ext == "jpg"
-                        } else {
-                            self.plan.format == ext
-                        },
-                        label,
-                    )
-                    .clicked()
-                {
-                    self.plan.format = ext;
-                    if ext != "jpg" {
-                        self.plan.sharing.target_kb = None;
+        if self.limit().is_none() {
+            ui.horizontal(|ui| {
+                for (ext, label) in [("jpg", "JPEG"), ("png", "PNG"), ("webp", "WebP")] {
+                    let limited = self.plan.sharing.target_kb.is_some();
+                    if ui
+                        .selectable_label(
+                            if limited {
+                                ext == "jpg"
+                            } else {
+                                self.plan.format == ext
+                            },
+                            label,
+                        )
+                        .clicked()
+                    {
+                        self.plan.format = ext;
+                        if ext != "jpg" {
+                            self.plan.sharing.target_kb = None;
+                        }
                     }
                 }
+            });
+            settings(ui, &mut self.plan.sharing, true);
+        } else {
+            let mut strip = !self.plan.sharing.keep_metadata;
+            if ui
+                .checkbox(&mut strip, tr("Remove personal metadata"))
+                .changed()
+            {
+                self.plan.sharing.keep_metadata = !strip;
             }
-        });
-        settings(ui, &mut self.plan.sharing, true);
+        }
+        self.estimate(ui);
         ui.collapsing(tr("Watermark"), |ui| {
             super::stickers::controls(ui, &mut self.plan.stamp)
         });
@@ -543,6 +568,7 @@ impl Viewer {
             return;
         }
         self.batch = Some(Batch {
+            delivery: Default::default(),
             destination: ExportFolder::default(),
             paths,
             selection,
@@ -556,6 +582,7 @@ impl Viewer {
             sheet: false,
             filenames: true,
             plan: Plan {
+                edited: false,
                 stamp: None,
                 edge: 2048,
                 format: "jpg",
@@ -600,6 +627,7 @@ impl Viewer {
                 if self.picker.is_some() {
                     ui.disable();
                 }
+                let proof_plan = batch.effective();
                 if let Some(proof) = &mut batch.proof {
                     let n = batch.paths.len();
                     let mut delta = 0;
@@ -628,8 +656,7 @@ impl Viewer {
                     if delta != 0 && ready {
                         batch.pos = (batch.pos + delta) % n;
                         batch.preview = Preview::default();
-                        *proof =
-                            Proof::batch(ctx, batch.plan.clone(), batch.paths[batch.pos].clone());
+                        *proof = Proof::batch(ctx, proof_plan, batch.paths[batch.pos].clone());
                     }
                     if proof.show(ui) {
                         batch.proof = None;
@@ -640,7 +667,17 @@ impl Viewer {
                     while !batch.done {
                         match rx.try_recv() {
                             Ok(Progress::File(Ok(()))) => batch.saved += 1,
-                            Ok(Progress::File(Err(e))) => batch.errors.push(e),
+                            Ok(Progress::File(Err(e))) => {
+                                if !batch.sheet {
+                                    batch.delivery.failed.push(batch.saved + batch.errors.len());
+                                }
+                                batch.errors.push(e)
+                            }
+                            Ok(Progress::Aborted(e)) => {
+                                batch.saved = 0;
+                                batch.errors = vec![e];
+                                batch.delivery.failed = (0..batch.paths.len()).collect();
+                            }
                             Ok(Progress::Done) | Err(mpsc::TryRecvError::Disconnected) => {
                                 batch.done = true
                             }
@@ -665,9 +702,7 @@ impl Viewer {
                             });
                     }
                     if batch.done {
-                        if ui.add(ActionButton::new(Glyph::Close, "Close")).clicked() {
-                            ui.close();
-                        }
+                        batch.finished(ui);
                     } else if ui
                         .add_enabled(
                             !batch.cancel.load(Ordering::Relaxed),
@@ -686,7 +721,9 @@ impl Viewer {
                         destinations(ui, self.favourites.folders(), &mut batch.destination);
                         choose = ui
                             .add_enabled(
-                                !batch.filtering || batch.choice != 0,
+                                (!batch.filtering || batch.choice != 0)
+                                    && (batch.sheet
+                                        || batch.effective().sharing.target_kb != Some(0)),
                                 ActionButton::new(Glyph::Folder, "Choose destination folder")
                                     .active(true),
                             )
@@ -891,9 +928,9 @@ mod tests {
             egui::CentralPanel::default().show(ctx, |ui| batch.options(ui));
         });
         assert_ne!(batch.plan.look, Adjustments::default());
-        let mut names = Default::default();
-        for path in &paths {
-            batch.plan.single(path, dir.path(), &mut names).unwrap();
+        batch.begin(dir.path());
+        for (path, &number) in paths.iter().zip(&batch.delivery.numbers) {
+            batch.plan.single(path, dir.path(), number).unwrap();
             let target = path.with_file_name(format!(
                 "{} copy.png",
                 path.file_stem().unwrap().to_string_lossy()
@@ -917,19 +954,19 @@ mod tests {
         let look = Adjustments::filters()[6].1.at_strength(63);
         assert!(choices.iter().any(|(_, a)| a.at_strength(63) == look));
         let plan = Plan {
+            edited: false,
             stamp: None,
             edge: 0,
             format: "png",
             sharing: Sharing::default(),
             look,
         };
-        let mut names = Default::default();
         for (i, dir) in [first, second].iter().enumerate() {
             let source = dir.path().join("image.png");
             let input = RgbaImage::from_pixel(32, 19, Rgba([12, 199, 120 + i as u8, 155]));
             input.save(&source).unwrap();
             let bytes = std::fs::read(&source).unwrap();
-            plan.single(&source, out.path(), &mut names).unwrap();
+            plan.single(&source, out.path(), i + 1).unwrap();
             let target = out.path().join(["image copy.png", "image copy 2.png"][i]);
             let result = decode::decode(&target).unwrap();
             assert_ne!(input, result.pixels);
@@ -947,14 +984,14 @@ mod tests {
         pixels.save(&src).unwrap();
         let logo = RgbaImage::from_pixel(8, 8, Rgba([0, 0, 0, 255]));
         let plan = Plan {
+            edited: false,
             edge: 0,
             format: "png",
             sharing: Sharing::default(),
             look: Default::default(),
             stamp: Some(super::super::stickers::Stamp::new(&logo)),
         };
-        plan.single(&src, dir.path(), &mut Default::default())
-            .unwrap();
+        plan.single(&src, dir.path(), 1).unwrap();
         let marked = decode::decode(&dir.path().join("input copy.png"))
             .unwrap()
             .pixels;
@@ -964,24 +1001,66 @@ mod tests {
     }
 
     #[test]
+    fn retry_export_keeps_sibling_number_and_only_retries_failed_files() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path();
+        let paths: Vec<_> = ["left", "right"]
+            .map(|side| {
+                let dir = folder.join(side);
+                std::fs::create_dir(&dir).unwrap();
+                dir.join("photo.png")
+            })
+            .into();
+        let img = RgbaImage::from_pixel(64, 32, Rgba([10, 120, 60, 255]));
+        img.save(&paths[0]).unwrap();
+        v.batch_from(paths.clone(), true);
+        v.batch.as_mut().unwrap().start(&ctx, folder.to_owned());
+        let wait = |v: &mut Viewer| {
+            let end = std::time::Instant::now() + std::time::Duration::from_secs(8);
+            while !v.batch.as_ref().unwrap().done {
+                assert!(std::time::Instant::now() < end);
+                let _ = ctx.run(egui::RawInput::default(), |ctx| v.show_batch(ctx));
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+        };
+        wait(&mut v);
+        let b = v.batch.as_mut().unwrap();
+        assert_eq!(b.delivery.failed, [1]);
+        assert_eq!(b.saved, 1);
+        let saved = folder.join("photo copy.jpg");
+        let first = std::fs::read(&saved).unwrap();
+        img.save(&paths[1]).unwrap();
+        b.retry_failed(&ctx, folder.to_owned());
+        assert_eq!(b.paths, [paths[1].clone()]);
+        wait(&mut v);
+        let b = v.batch.as_ref().unwrap();
+        assert_eq!(b.saved, 1);
+        assert!(b.errors.is_empty());
+        assert_eq!(std::fs::read(saved).unwrap(), first);
+        assert!(folder.join("photo copy 2.jpg").is_file());
+    }
+
+    #[test]
     fn batch_downsizes_and_never_overwrites() {
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("a.png");
         RgbaImage::new(140, 280).save(&src).unwrap();
         let plan = Plan {
+            edited: false,
             stamp: None,
             edge: 120,
             format: "webp",
             sharing: Sharing::default(),
             look: Default::default(),
         };
-        plan.single(&src, dir.path(), &mut Default::default())
-            .unwrap();
+        plan.single(&src, dir.path(), 1).unwrap();
         let dst = dir.path().join("a copy.webp");
         assert_eq!(image::image_dimensions(&dst).unwrap(), (60, 120));
-        assert!(
-            plan.single(&src, dir.path(), &mut Default::default())
-                .is_err()
-        );
+        assert!(plan.single(&src, dir.path(), 1).is_err());
     }
 }

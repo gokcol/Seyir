@@ -796,3 +796,33 @@ Click the camera, date or resolution to filter photos. Click again to clear the 
 Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	Velg en favorittmappe i Lagre som eller ved gruppeeksport. Seyir foreslår filnavn for redigerte kopier.
 Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	Endre ni hurtigtaster i innstillingene. Bruk Tilbakestill for å få tilbake standardvalgene.
 Right-click a selection to lock it in place. You can still adjust its effects.	Høyreklikk på et utvalg for å låse det på plass. Du kan fortsatt justere effektene.
+Compare Stack	Sammenlign stabel
+Remove from comparison	Fjern fra sammenligning
+Relative detail in these previews	Relativ detaljgrad i forhåndsvisningene
+Preview unavailable	Ingen forhåndsvisning
+Modify Selection	Endre markering
+Copy Effects	Kopier effekter
+Paste Effects	Lim inn effekter
+Apply to all areas	Bruk på alle områder
+Area name	Områdenavn
+Follow edges	Følg kanter
+Use saved edits when available	Bruk lagrede endringer når de finnes
+Estimated total	Anslått totalstørrelse
+Open export folder	Åpne eksportmappe
+Retry failed	Prøv mislykkede på nytt
+Increase the size limit	Øk størrelsesgrensen
+Invalid saved edit	Ugyldig lagret endring
+Transparency	Gjennomsiktighet
+Checkerboard	Sjakkbrett
+White	Hvit
+Black	Svart
+Double-click zoom	Zoom ved dobbeltklikk
+Zoom navigator	Zoomnavigator
+Suggest fit for panoramas	Foreslå tilpasning for panoramaer
+Show photo details briefly	Vis bildedetaljer kort
+Save thumbnails on disk	Lagre miniatyrbilder på disk
+Clear thumbnail cache	Tøm miniatyrbufferen
+Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	Sammenlign opptil seks bilder samtidig. Panorer og zoom sammen og legg favoritten i utvalget.
+Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	Høyreklikk på en markering og dra i kantene. Kopier effekter til et annet område og behold omrisset.
+Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	Eksporter bilder som ZIP. Begrens totalstørrelsen for e-post og prøv bare mislykkede eksporter på nytt.
+Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	Dra i den lille forhåndsvisningen for å navigere i et forstørret bilde. Velg bakgrunn for gjennomsiktige bilder i innstillingene.

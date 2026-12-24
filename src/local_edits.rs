@@ -104,7 +104,7 @@ impl LocalEdits {
     }
 }
 
-fn location(root: &Path, file: &Path, original: &Decoded) -> PathBuf {
+pub(super) fn location(root: &Path, file: &Path, original: &Decoded) -> PathBuf {
     // Stable native-path fingerprint plus the decoded original's content and dimensions.
     let path = file
         .as_os_str()

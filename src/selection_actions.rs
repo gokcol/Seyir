@@ -58,7 +58,7 @@ impl Grid {
                                     action = Some(kind);
                                 }
                             };
-                            if count == 2 {
+                            if (2..=6).contains(&count) {
                                 add(Glyph::Swap, "Compare", Action::Compare, true, true);
                             }
                             if (2..=collage::LIMIT).contains(&count) {
@@ -140,7 +140,9 @@ impl Viewer {
             Action::Export => self.batch_from(paths, true),
             Action::Manage(kind) => self.manage_selection(kind, paths),
             Action::Compare => {
-                if let [a, b] = paths.as_slice() {
+                if (3..=6).contains(&paths.len()) {
+                    self.tools.board = Some(super::super::compare_grid::Board::new(ctx, paths));
+                } else if let [a, b] = paths.as_slice() {
                     let pair = Destination::Pair(a.clone(), b.clone());
                     if !self.guard_edits(pair) {
                         self.compare_pair(a.clone(), b.clone());

@@ -2,10 +2,14 @@
 use eframe::egui::{self, Color32, Pos2, Rect, Vec2};
 use image::{Rgba, RgbaImage};
 
+#[path = "view_preferences.rs"]
+mod preferences;
 #[path = "tiles.rs"]
 mod tiles;
+pub(crate) use preferences::Preferences;
 #[derive(Default)]
 pub struct Canvas {
+    aids: preferences::Aids,
     axis: Option<usize>,
     detail: tiles::Tiles,
     pub(crate) smooth: bool,
@@ -25,6 +29,7 @@ pub struct Canvas {
 impl Clone for Canvas {
     fn clone(&self) -> Self {
         Self {
+            aids: self.aids.clone(),
             axis: self.axis,
             detail: Default::default(),
             smooth: self.smooth,
@@ -502,11 +507,7 @@ impl Canvas {
                     && let Some(p) = response.interact_pointer_pos()
                     && image.quad(self, Layer::new(view)).contains(p)
                 {
-                    if self.zoom.is_some() {
-                        self.fit();
-                    } else {
-                        self.actual_at(&image, p);
-                    }
+                    self.toggle_zoom(&image, p, false);
                 }
             }
             None
@@ -574,7 +575,7 @@ impl Canvas {
             quad.center = view.center() + offset.clamp(-limit, limit) + layer.offset;
             ui.ctx().request_repaint();
         }
-        self.shown = Some((zoom, offset));
+
         self.last = Some((quad, view, texture));
         if touch_allowed
             && !native_touch
@@ -587,7 +588,12 @@ impl Canvas {
             peek.actual_at(&image, p);
             quad = image.quad(&peek, layer);
         }
+        self.background(ui, quad, layer);
         self.detail.paint(ui, &quad, layer, texture, detail);
+        if touch_allowed && layer.opacity >= 1. {
+            self.navigator(ui, &image, texture);
+        }
+        self.shown = Some((zoom, offset));
         if touch_allowed
             && !native_touch
             && response.hovered()
@@ -727,8 +733,10 @@ impl Canvas {
             return None;
         }
 
+        let navigator = self.navigator_target(image);
         let starts_on_canvas = |pos| {
-            response.interact_rect.contains(pos)
+            !navigator.is_some_and(|r| r.contains(pos))
+                && response.interact_rect.contains(pos)
                 && ui
                     .ctx()
                     .layer_id_at(pos)
@@ -791,11 +799,7 @@ impl Canvas {
                                 if previous.is_some_and(|(time, at)| {
                                     now - time <= 0.38 && pos.distance(at) <= 30.
                                 }) {
-                                    if self.zoom.is_some() {
-                                        self.fit();
-                                    } else {
-                                        self.zoom_around(2., view.center(), pos, pos);
-                                    }
+                                    self.toggle_zoom(image, pos, true);
                                 } else {
                                     self.last_tap = Some((now, pos));
                                 }

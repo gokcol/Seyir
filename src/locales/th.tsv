@@ -796,3 +796,33 @@ Click the camera, date or resolution to filter photos. Click again to clear the 
 Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	เลือกโฟลเดอร์โปรดเมื่อบันทึกเป็นหรือส่งออกหลายภาพ Seyir จะแนะนำชื่อไฟล์สำหรับสำเนาที่แก้ไข
 Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	เปลี่ยนปุ่มลัดของตัวดูภาพได้เก้าปุ่มในการตั้งค่า ใช้รีเซ็ตเพื่อคืนค่าเริ่มต้น
 Right-click a selection to lock it in place. You can still adjust its effects.	คลิกขวาที่ส่วนที่เลือกเพื่อล็อกตำแหน่ง คุณยังปรับเอฟเฟกต์ได้
+Compare Stack	เปรียบเทียบชุดภาพ
+Remove from comparison	นำออกจากการเปรียบเทียบ
+Relative detail in these previews	ระดับรายละเอียดสัมพัทธ์ของภาพตัวอย่าง
+Preview unavailable	ไม่สามารถแสดงตัวอย่างได้
+Modify Selection	ปรับพื้นที่เลือก
+Copy Effects	คัดลอกเอฟเฟกต์
+Paste Effects	วางเอฟเฟกต์
+Apply to all areas	ใช้กับทุกพื้นที่
+Area name	ชื่อพื้นที่
+Follow edges	ตามขอบภาพ
+Use saved edits when available	ใช้ภาพที่แก้ไขและบันทึกไว้ถ้ามี
+Estimated total	ขนาดรวมโดยประมาณ
+Open export folder	เปิดโฟลเดอร์ส่งออก
+Retry failed	ลองรายการที่ล้มเหลวอีกครั้ง
+Increase the size limit	เพิ่มขีดจำกัดขนาด
+Invalid saved edit	ภาพแก้ไขที่บันทึกไว้ไม่ถูกต้อง
+Transparency	ความโปร่งใส
+Checkerboard	ลายตารางหมากรุก
+White	ขาว
+Black	ดำ
+Double-click zoom	ซูมเมื่อดับเบิลคลิก
+Zoom navigator	ตัวนำทางการซูม
+Suggest fit for panoramas	แนะนำการปรับภาพพาโนรามาให้พอดี
+Show photo details briefly	แสดงรายละเอียดภาพชั่วครู่
+Save thumbnails on disk	บันทึกภาพขนาดย่อลงดิสก์
+Clear thumbnail cache	ล้างแคชภาพขนาดย่อ
+Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	เปรียบเทียบภาพพร้อมกันได้ถึงหกภาพ เลื่อนและซูมพร้อมกัน แล้วเพิ่มภาพที่ชอบที่สุดลงในรายการที่เลือก
+Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	คลิกขวาบนพื้นที่เลือกแล้วลากขอบ คัดลอกเอฟเฟกต์ไปยังพื้นที่อื่นโดยคงขอบเขตเดิมของพื้นที่นั้น
+Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	ส่งออกภาพเป็น ZIP กำหนดขนาดรวมสำหรับอีเมลและลองส่งออกอีกครั้งเฉพาะภาพที่ล้มเหลว
+Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	ลากภาพตัวอย่างขนาดเล็กเพื่อเลื่อนดูภาพที่ขยาย เลือกพื้นหลังสำหรับภาพโปร่งใสได้ในการตั้งค่า

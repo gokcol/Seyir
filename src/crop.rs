@@ -7,6 +7,8 @@ mod area_editor;
 mod area_history;
 #[path = "area_menu.rs"]
 mod area_menu;
+#[path = "area_modify.rs"]
+mod area_modify;
 #[path = "area_rotation.rs"]
 mod area_rotation;
 #[path = "area_selection.rs"]
@@ -79,6 +81,7 @@ impl Preset {
 
 #[derive(Clone)]
 struct Area {
+    name: String,
     locked: bool,
     visible: bool,
     rect: Rect,
@@ -137,6 +140,10 @@ pub(crate) struct CropSelection {
     trim: bool,
     horizon: bool,
     areas: Vec<Area>,
+    modify: area_modify::Modify,
+    effects: Option<crate::viewer::region_effect::Effects>,
+    edges: bool,
+    edge_cache: Option<area_selection::EdgeRegion>,
     history: area_history::History,
     active: usize,
     drawing: Option<SelectionDraft>,
@@ -216,6 +223,10 @@ impl CropSelection {
             trim: false,
             horizon: false,
             areas: Vec::new(),
+            modify: Default::default(),
+            effects: None,
+            edges: false,
+            edge_cache: None,
             history: Default::default(),
             active: 0,
             drawing: None,
@@ -252,8 +263,11 @@ impl CropSelection {
 
     pub(crate) fn set_effect(&mut self, effect: RegionEffect) {
         self.history = Default::default();
+        self.modify = Default::default();
+        self.effects = None;
         self.toolbar.for_effect(&effect);
         self.areas = vec![Area {
+            name: String::new(),
             locked: false,
             visible: true,
             rect: Self::default_area(),
@@ -275,6 +289,7 @@ impl CropSelection {
     }
 
     fn activate(&mut self, index: usize) {
+        self.modify = Default::default();
         self.areas[self.active].effect.stop_picking();
         self.active = index;
         self.toolbar.for_effect(&self.areas[index].effect);
@@ -284,6 +299,7 @@ impl CropSelection {
     }
 
     fn toggle_lock(&mut self, index: usize) {
+        self.modify = Default::default();
         self.drag = None;
         self.vertex = None;
         self.areas[index].locked = !self.areas[index].locked;
@@ -292,6 +308,7 @@ impl CropSelection {
     fn add_area(&mut self, duplicate: bool) {
         let mut next = self.areas[self.active].clone();
         if !duplicate {
+            next.name.clear();
             next.effect = next.effect.fresh();
             next.rect = Self::default_area();
         }
@@ -327,6 +344,7 @@ impl CropSelection {
     fn remove_area(&mut self) {
         if self.areas.len() == 1 {
             self.areas[0] = Area {
+                name: String::new(),
                 locked: false,
                 visible: true,
                 rect: Self::default_area(),
@@ -451,6 +469,7 @@ impl CropSelection {
             Area {
                 effect,
                 rect,
+                name: area.name.clone(),
                 locked: area.locked,
                 visible: area.visible,
             },
@@ -754,6 +773,12 @@ impl CropSelection {
                     }
                 });
                 ui.separator();
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.areas[self.active].name)
+                        .hint_text(tr("Area name"))
+                        .char_limit(48)
+                        .desired_width(f32::INFINITY),
+                );
                 let n = self.areas.len();
                 egui::ScrollArea::vertical()
                     .max_height((ui.ctx().content_rect().height() * 0.5).min(360.))
@@ -790,7 +815,15 @@ impl CropSelection {
                                     {
                                         self.toggle_lock(idx);
                                     }
-                                    let label = format!("{}  {}", idx + 1, label);
+                                    let label = format!(
+                                        "{}  {}",
+                                        idx + 1,
+                                        if self.areas[idx].name.trim().is_empty() {
+                                            &label
+                                        } else {
+                                            &self.areas[idx].name
+                                        }
+                                    );
                                     let width = ui.available_width() - 84.;
                                     if ui
                                         .allocate_ui(vec2(width, 30.), |ui| {
@@ -905,6 +938,11 @@ impl CropSelection {
                 let compact = ui.available_width() < 940.;
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.;
+                    if self.modify.enabled
+                        && dialog_button(ui, Glyph::Check, "Done", true).clicked()
+                    {
+                        self.modify = Default::default();
+                    }
                     self.area_list(ui);
                     if ui
                         .add(ActionButton::new(Glyph::Plus, "Add Area").active(true))
@@ -1034,6 +1072,10 @@ impl CropSelection {
             return None;
         }
         if !popup && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            if self.modify.enabled {
+                self.modify = Default::default();
+                return None;
+            }
             let active = &mut self.areas[self.active].effect;
             if active.picking() {
                 active.stop_picking();
@@ -1171,6 +1213,7 @@ impl CropSelection {
         let oriented = vec2(frame.size[0] as f32, frame.size[1] as f32);
         let scale = ((stage.size() - Vec2::splat(16.)).max(Vec2::splat(1.)) / oriented).min_elem();
         let image = Rect::from_center_size(stage.center(), oriented * scale);
+        self.nudge(ui, frame);
         let mut selection = self.current_selection(frame);
         let interaction = ui.interact(
             image,
@@ -1205,7 +1248,8 @@ impl CropSelection {
             .areas
             .get(self.active)
             .is_some_and(|a| a.visible && a.effect.healing());
-        let stamping = self.drawing.is_none()
+        let stamping = !self.modify.enabled
+            && self.drawing.is_none()
             && self.ink.is_none()
             && !self.clean
             && !self.compare
@@ -1222,7 +1266,15 @@ impl CropSelection {
             self.stamp_release = None;
             self.stamp_preview = None;
         }
-        if menu_open {
+        if self.modify.enabled
+            && !menu_open
+            && !self.clean
+            && !self.compare
+            && self.ink.is_none()
+            && !picking
+        {
+            self.modify_input(ui, &interaction, image, frame.size);
+        } else if menu_open {
             // The menu owns its opening gesture, including the finger-up event.
         } else if let Some(ink) = self.ink.as_mut() {
             ink.input(ui, &interaction, image);
@@ -1460,6 +1512,16 @@ impl CropSelection {
                     point[axis] = image.min[axis] + image.size()[axis] * at;
                 }
                 painter.line_segment(points, (1.5, ui.visuals().selection.stroke.color));
+                if self.areas[self.active].effect.has_insert() {
+                    for end in points {
+                        painter.circle(
+                            end,
+                            3.,
+                            ui.visuals().selection.stroke.color,
+                            (1., Color32::WHITE),
+                        );
+                    }
+                }
             }
         }
         let selection = self
@@ -1500,6 +1562,10 @@ impl CropSelection {
                 );
                 active.draw_outline(painter, rect, Stroke::new(1.25_f32, Color32::WHITE));
                 if active.locked {
+                    return action;
+                }
+                if self.modify.enabled {
+                    self.draw_handles(ui, image, frame.size);
                     return action;
                 }
                 for p in active.vertices(frame.size) {

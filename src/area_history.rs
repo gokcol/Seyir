@@ -17,6 +17,7 @@ impl Snapshot {
                 .areas
                 .iter()
                 .map(|a| Area {
+                    name: a.name.clone(),
                     locked: a.locked,
                     rect: a.rect,
                     visible: a.visible,
@@ -36,7 +37,8 @@ impl Snapshot {
             && self.ink == editor.ink
             && self.areas.len() == editor.areas.len()
             && self.areas.iter().zip(&editor.areas).all(|(a, b)| {
-                a.locked == b.locked
+                a.name == b.name
+                    && a.locked == b.locked
                     && a.rect == b.rect
                     && a.visible == b.visible
                     && a.effect.same_edit(&b.effect)
@@ -179,6 +181,8 @@ impl CropSelection {
         self.ink.clone_from(&state.ink);
         self.reveal = Some(self.active);
         self.drag = None;
+        self.modify = Default::default();
+        self.edge_cache = None;
         self.vertex = None;
         self.last_polygon_click = None;
         self.sample = None;

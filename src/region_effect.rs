@@ -465,7 +465,26 @@ pub(crate) struct SavedEffect {
     overlay: Option<(Rect, f32, i32, bool)>,
 }
 
+#[derive(Clone)]
+pub(crate) struct Effects(Settings, adjustments::Stack, u8);
+
 impl RegionEffect {
+    pub(crate) fn accepts_effects(&self) -> bool {
+        self.steps()
+            .all(|s| !s.mode.insert() && !matches!(s.mode, Mode::Stamp | Mode::Heal))
+    }
+    pub(crate) fn effects(&self) -> Option<Effects> {
+        (self.accepts_effects() && self.mode() != Mode::Select)
+            .then(|| Effects(self.settings, self.stack.clone(), self.feather))
+    }
+    pub(crate) fn paste_effects(&mut self, ctx: &egui::Context, effects: &Effects) {
+        if self.accepts_effects() {
+            self.stack = effects.1.clone();
+            self.feather = effects.2;
+            self.rebuild(ctx, effects.0);
+        }
+    }
+
     pub(crate) fn save_effect(&self) -> (SavedEffect, Option<Arc<RgbaImage>>) {
         let overlay = self.overlay();
         (

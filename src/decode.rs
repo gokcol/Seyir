@@ -157,6 +157,35 @@ fn placeholder_flags_exclude_normal_hidden_and_pinned_files() {
     }
     assert!(!placeholder(0x80022));
 }
+// No fallback to a second full raster decode. A failed preview is harmless.
+pub(crate) fn progressive(path: &Path, len: u64) -> Option<([u32; 2], RgbaImage)> {
+    #[cfg(windows)]
+    use self::windows as native;
+    #[cfg(target_os = "macos")]
+    use macos as native;
+    if len > MAX_FILE_BYTES
+        || online_only(path)
+        || crate::archive::parent(path).is_some()
+        || svg_extension(path.extension().and_then(|e| e.to_str()))
+    {
+        return None;
+    }
+    // Skip a second trip through the native codec for ordinary small files.
+    let [w, h] = if len < 512 * 1024 {
+        let dims = raster_dimensions(path)?;
+        if u64::from(dims[0]) * u64::from(dims[1]) < 16_000_000 {
+            return None;
+        }
+        dims
+    } else {
+        native::dimensions(path).ok()?
+    };
+    if u64::from(w) * u64::from(h) < 16_000_000 {
+        return None;
+    }
+    validate_dimensions(w, h).ok()?;
+    Some(([w, h], native::thumbnail(path, 1024).ok()?))
+}
 pub(crate) fn thumbnail(path: &Path, max_edge: u32) -> Result<RgbaImage, String> {
     if online_only(path) {
         return Err("Online-only file".into());

@@ -172,7 +172,7 @@ impl Controls {
             fits
         };
         let collage = reserve(viewer.entries.len() >= 2);
-        let compare = reserve(count == 2);
+        let compare = reserve((2..=6).contains(&count));
         let grid = reserve(true);
         let wall = (collage::LIMIT + 1..=collage::WALL_LIMIT).contains(&marked);
         let extra = ui
@@ -262,7 +262,7 @@ impl Controls {
                     action = Some(Action::Collage);
                 }
                 if !self.compare
-                    && self.count == 2
+                    && (2..=6).contains(&self.count)
                     && ui.add(ActionButton::new(Glyph::Swap, "Compare")).clicked()
                 {
                     action = Some(Action::Compare);

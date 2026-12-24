@@ -453,6 +453,63 @@ mod tests {
     }
 
     #[test]
+    fn arrow_keys_nudge_in_photo_pixels_respect_locks_and_undo() {
+        let mut ed = Editor::new();
+        ed.frame(vec![]);
+        ed.frame(vec![]);
+        let key = |key, modifiers| Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let p = ed.crop.areas[0].rect.center();
+        ed.frame(vec![key(egui::Key::ArrowRight, egui::Modifiers::NONE)]);
+        assert!((ed.crop.areas[0].rect.center().x - p.x - 1. / 400.).abs() < 1e-5);
+        ed.input(egui::RawInput {
+            modifiers: egui::Modifiers::SHIFT,
+            events: vec![key(egui::Key::ArrowDown, egui::Modifiers::SHIFT)],
+            ..Default::default()
+        });
+        assert!((ed.crop.areas[0].rect.center().y - p.y - 10. / 300.).abs() < 1e-5);
+        ed.tap("Undo");
+        assert!((ed.crop.areas[0].rect.center().y - p.y).abs() < 1e-5);
+        ed.crop.toggle_lock(0);
+        let before = ed.crop.areas[0].rect;
+        ed.frame(vec![key(egui::Key::ArrowLeft, egui::Modifiers::NONE)]);
+        assert_eq!(ed.crop.areas[0].rect, before);
+    }
+
+    #[test]
+    fn modify_selection_drag_edge_undo_and_lock() {
+        let mut ed = Editor::new();
+        ed.frame(vec![]);
+        let photo = ed.photo();
+        let old = ed.crop.areas[0].rect;
+        ed.right_click(photo.center());
+        ed.tap("Modify Selection");
+        assert!(ed.crop.modify.enabled);
+        ed.frame(vec![]);
+        ed.frame(vec![]);
+        let edge = photo.min + old.right_center().to_vec2() * photo.size();
+        ed.trace(&[edge, edge + vec2(15., 0.), edge + vec2(31., 0.)]);
+        assert!(ed.crop.areas[0].rect.right() > old.right());
+        assert!((ed.crop.areas[0].rect.left() - old.left()).abs() < 0.0001);
+        ed.tap("Undo");
+        assert_eq!(ed.crop.areas[0].rect, old);
+        ed.right_click(photo.center());
+        ed.tap("Modify Selection");
+        ed.frame(vec![]);
+        ed.trace(&[edge, edge + vec2(2., 0.)]);
+        let dx = (ed.crop.areas[0].rect.right() - old.right()) * photo.width();
+        assert!((dx - 2.).abs() < 0.1, "small drag moved {dx}");
+        ed.crop.toggle_lock(0);
+        ed.right_click(photo.center());
+        assert!(ed.label("Modify Selection").is_none());
+    }
+
+    #[test]
     fn selection_menu_targets_rotated_shapes_holes_and_overlaps() {
         let mut ed = Editor::new();
         ed.crop.areas[0].effect.shape = Shape::Ellipse;

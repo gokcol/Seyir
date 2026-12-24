@@ -796,3 +796,33 @@ Click the camera, date or resolution to filter photos. Click again to clear the 
 Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	אפשר לבחור תיקייה מועדפת בשמירה בשם או בייצוא קבוצתי. Seyir מציע שם לקבצים שעברו עריכה.
 Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	אפשר לשנות תשעה קיצורי מקשים בהגדרות. איפוס משחזר את ברירות המחדל.
 Right-click a selection to lock it in place. You can still adjust its effects.	לחיצה ימנית על הבחירה מאפשרת לנעול אותה במקומה. עדיין אפשר לכוונן את האפקטים שלה.
+Compare Stack	השוואת ערימה
+Remove from comparison	הסרה מההשוואה
+Relative detail in these previews	רמת הפירוט היחסית בתצוגות המקדימות
+Preview unavailable	התצוגה המקדימה אינה זמינה
+Modify Selection	שינוי הבחירה
+Copy Effects	העתקת אפקטים
+Paste Effects	הדבקת אפקטים
+Apply to all areas	החלה על כל האזורים
+Area name	שם האזור
+Follow edges	מעקב אחר קצוות
+Use saved edits when available	שימוש בעריכות שמורות אם קיימות
+Estimated total	גודל כולל משוער
+Open export folder	פתיחת תיקיית הייצוא
+Retry failed	ניסיון חוזר לפריטים שנכשלו
+Increase the size limit	יש להגדיל את מגבלת הגודל
+Invalid saved edit	עריכה שמורה לא תקינה
+Transparency	שקיפות
+Checkerboard	לוח שחמט
+White	לבן
+Black	שחור
+Double-click zoom	הגדלה בלחיצה כפולה
+Zoom navigator	ניווט בהגדלה
+Suggest fit for panoramas	הצעת התאמה לתמונות פנורמה
+Show photo details briefly	הצגת פרטי התמונה לזמן קצר
+Save thumbnails on disk	שמירת תמונות ממוזערות בדיסק
+Clear thumbnail cache	ניקוי מטמון התמונות הממוזערות
+Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	אפשר להשוות עד שש תמונות יחד. מזיזים ומגדילים אותן במקביל ומוסיפים את הטובה ביותר לבחירות.
+Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	לוחצים לחיצה ימנית על הבחירה וגוררים את הקצוות. אפשר להעתיק אפקטים לאזור אחר תוך שמירה על קווי המתאר שלו.
+Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	אפשר לייצא תמונות לקובץ ZIP, להגביל את הגודל הכולל לדוא״ל ולנסות שוב רק את התמונות שנכשלו.
+Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	גוררים את התצוגה המקדימה הקטנה כדי לנווט בתמונה מוגדלת. בהגדרות אפשר לבחור רקע לתמונות שקופות.

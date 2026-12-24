@@ -796,3 +796,33 @@ Click the camera, date or resolution to filter photos. Click again to clear the 
 Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	اختر مجلدًا مفضلًا عند الحفظ باسم أو تصدير مجموعة صور. يقترح Seyir اسمًا للنسخ المعدّلة.
 Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	غيّر تسعة اختصارات للعارض في الإعدادات. استخدم إعادة الضبط لاستعادة الاختصارات الافتراضية.
 Right-click a selection to lock it in place. You can still adjust its effects.	انقر بزر الفأرة الأيمن على التحديد لتثبيته في مكانه. يظل بإمكانك ضبط تأثيراته.
+Compare Stack	مقارنة المجموعة
+Remove from comparison	إزالة من المقارنة
+Relative detail in these previews	التفاصيل النسبية في المعاينات
+Preview unavailable	المعاينة غير متاحة
+Modify Selection	تعديل التحديد
+Copy Effects	نسخ التأثيرات
+Paste Effects	لصق التأثيرات
+Apply to all areas	تطبيق على كل المناطق
+Area name	اسم المنطقة
+Follow edges	تتبّع الحواف
+Use saved edits when available	استخدام التعديلات المحفوظة إن توفرت
+Estimated total	الحجم الإجمالي المقدّر
+Open export folder	فتح مجلد التصدير
+Retry failed	إعادة محاولة ما فشل
+Increase the size limit	ارفع حد الحجم
+Invalid saved edit	التعديل المحفوظ غير صالح
+Transparency	الشفافية
+Checkerboard	مربعات
+White	أبيض
+Black	أسود
+Double-click zoom	التكبير بالنقر المزدوج
+Zoom navigator	متصفح التكبير
+Suggest fit for panoramas	اقتراح ملاءمة الصور البانورامية
+Show photo details briefly	عرض تفاصيل الصورة لفترة وجيزة
+Save thumbnails on disk	حفظ الصور المصغرة على القرص
+Clear thumbnail cache	مسح ذاكرة الصور المصغرة
+Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	قارن حتى ست صور معًا. حرّكها وكبّرها بالتزامن وأضف أفضلها إلى مختاراتك.
+Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	انقر بزر الفأرة الأيمن على التحديد واسحب حوافه. انسخ التأثيرات إلى منطقة أخرى مع الحفاظ على حدودها.
+Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	صدّر الصور في ملف ZIP. حدّد الحجم الإجمالي للبريد الإلكتروني وأعد محاولة تصدير الصور التي فشلت فقط.
+Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	اسحب المعاينة الصغيرة للتنقل في الصورة المكبّرة. اختر خلفية للصور الشفافة من الإعدادات.

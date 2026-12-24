@@ -22,6 +22,8 @@ pub(super) struct Tools {
     pub hover_photo: Option<(std::path::PathBuf, Rect)>,
     pub peek: Option<super::preview::Preview>,
     pub thumbnail_target: Option<super::thumbnail_menu::Target>,
+    pub board: Option<super::compare_grid::Board>,
+    pub sharpness: bool,
     pub inspection: Option<super::thumbnail_menu::Inspection>,
     pub review: Review,
     pub info: bool,

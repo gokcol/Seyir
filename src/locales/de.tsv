@@ -796,3 +796,33 @@ Click the camera, date or resolution to filter photos. Click again to clear the 
 Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	Wähle beim Speichern unter oder beim Stapelexport einen Favoritenordner. Seyir schlägt Namen für bearbeitete Kopien vor.
 Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	Passe neun Tastenkürzel in den Einstellungen an. Mit „Zurücksetzen“ stellst du die Standardbelegung wieder her.
 Right-click a selection to lock it in place. You can still adjust its effects.	Sperre eine Auswahl per Rechtsklick, um ihre Position zu sichern. Die Effekte bleiben anpassbar.
+Compare Stack	Stapel vergleichen
+Remove from comparison	Aus Vergleich entfernen
+Relative detail in these previews	Relative Detailstärke der Vorschauen
+Preview unavailable	Vorschau nicht verfügbar
+Modify Selection	Auswahl anpassen
+Copy Effects	Effekte kopieren
+Paste Effects	Effekte einfügen
+Apply to all areas	Auf alle Bereiche anwenden
+Area name	Bereichsname
+Follow edges	Kanten folgen
+Use saved edits when available	Gespeicherte Bearbeitungen verwenden, falls vorhanden
+Estimated total	Geschätzte Gesamtgröße
+Open export folder	Exportordner öffnen
+Retry failed	Fehlgeschlagene erneut versuchen
+Increase the size limit	Größenlimit erhöhen
+Invalid saved edit	Gespeicherte Bearbeitung ungültig
+Transparency	Transparenz
+Checkerboard	Schachbrett
+White	Weiß
+Black	Schwarz
+Double-click zoom	Zoom per Doppelklick
+Zoom navigator	Zoom-Navigator
+Suggest fit for panoramas	Anpassung für Panoramen vorschlagen
+Show photo details briefly	Fotodetails kurz einblenden
+Save thumbnails on disk	Vorschaubilder lokal speichern
+Clear thumbnail cache	Vorschaubilder löschen
+Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	Vergleiche bis zu sechs Fotos gleichzeitig. Verschiebe und zoome sie gemeinsam und markiere deinen Favoriten.
+Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	Klicke mit der rechten Maustaste auf eine Auswahl und ziehe an den Rändern. Kopiere Effekte in einen anderen Bereich, dessen Kontur erhalten bleibt.
+Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	Exportiere Fotos als ZIP. Begrenze die Gesamtgröße für E-Mails und wiederhole nur fehlgeschlagene Exporte.
+Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	Ziehe die kleine Vorschau, um im vergrößerten Foto zu navigieren. Wähle in den Einstellungen den Hintergrund für transparente Bilder.

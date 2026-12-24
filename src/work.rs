@@ -119,6 +119,13 @@ impl ImageCache {
     const BUDGET: usize = 144 * 1024 * 1024;
 
     pub fn load(cache: &Mutex<Self>, path: &Path) -> Result<Arc<Decoded>, String> {
+        Self::load_with(cache, path, |_, _| {})
+    }
+    pub(crate) fn load_with(
+        cache: &Mutex<Self>,
+        path: &Path,
+        mut observed: impl FnMut(u64, bool),
+    ) -> Result<Arc<Decoded>, String> {
         let ticket = {
             let mut state = cache.lock().map_err(|_| "Image cache unavailable")?;
             state.in_flight.retain(|_, job| job.strong_count() != 0);
@@ -140,8 +147,11 @@ impl ImageCache {
         {
             let image = Arc::clone(&item.image);
             cache.entries.push_back(item);
+            drop(cache);
+            observed(before.len, false);
             return Ok(image);
         }
+        observed(before.len, true);
         let image = Arc::new(decode::decode(path).map_err(|cause| {
             let hint = if decode::online_only(path) {
                 "Download this file to your device and retry."
@@ -156,9 +166,11 @@ impl ImageCache {
             return Err("The image changed while opening. Open it again to refresh.".into());
         }
         let bytes = image.pixels.as_raw().len();
-        if bytes <= Self::BUDGET
-            && let Ok(mut cache) = cache.lock()
-        {
+        if bytes > Self::BUDGET {
+            if let Ok(mut state) = cache.lock() {
+                state.release_images();
+            }
+        } else if let Ok(mut cache) = cache.lock() {
             if let Some(index) = cache.entries.iter().position(|item| item.path == path)
                 && let Some(item) = cache.entries.remove(index)
             {

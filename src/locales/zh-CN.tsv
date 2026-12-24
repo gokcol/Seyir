@@ -796,3 +796,33 @@ Click the camera, date or resolution to filter photos. Click again to clear the 
 Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	另存为或批量导出时，可以选择收藏的文件夹。Seyir 会为编辑后的副本推荐文件名。
 Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	在设置中可更改九个查看器快捷键。点击重置即可恢复默认值。
 Right-click a selection to lock it in place. You can still adjust its effects.	右键点击选区可锁定其位置。锁定后仍可调整效果。
+Compare Stack	比较照片堆栈
+Remove from comparison	从比较中移除
+Relative detail in these previews	这些预览图的相对细节
+Preview unavailable	无法预览
+Modify Selection	修改选区
+Copy Effects	复制效果
+Paste Effects	粘贴效果
+Apply to all areas	应用到所有区域
+Area name	区域名称
+Follow edges	贴合边缘
+Use saved edits when available	优先使用已保存的编辑版本
+Estimated total	预计总大小
+Open export folder	打开导出文件夹
+Retry failed	重试失败项
+Increase the size limit	请提高大小上限
+Invalid saved edit	已保存的编辑版本无效
+Transparency	透明背景
+Checkerboard	棋盘格
+White	白色
+Black	黑色
+Double-click zoom	双击缩放
+Zoom navigator	缩放导航图
+Suggest fit for panoramas	建议适合全景图的缩放方式
+Show photo details briefly	短暂显示照片信息
+Save thumbnails on disk	将缩略图保存到磁盘
+Clear thumbnail cache	清除缩略图缓存
+Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	最多同时比较六张照片。同步平移和缩放，将最喜欢的照片加入精选。
+Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	右键单击选区并拖动边缘。将效果复制到另一个区域，同时保留其轮廓。
+Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	将照片导出为 ZIP。可为邮件设置总大小上限，并仅重试导出失败的照片。
+Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	拖动小预览图即可浏览放大的照片。在设置中为透明图像选择背景。

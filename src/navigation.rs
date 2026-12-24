@@ -40,6 +40,8 @@ impl Trail {
 }
 #[derive(Default, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub(super) struct Appearance {
+    #[serde(default)]
+    pub viewing: crate::canvas::Preferences,
     pub smooth: bool,
     pub ambient: bool,
 }
@@ -51,6 +53,7 @@ pub(super) struct Extras {
     pub resume: Option<culling::Bookmark>,
     pub trail: Trail,
     pub appearance: Appearance,
+    pub file_bytes: Option<u64>,
     pub tint: Option<Color32>,
     pub last_destination: Option<PathBuf>,
     pub export: Option<(Size, output::Sharing, output::Format)>,

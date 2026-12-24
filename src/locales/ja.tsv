@@ -796,3 +796,33 @@ Click the camera, date or resolution to filter photos. Click again to clear the 
 Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	名前を付けて保存や一括書き出しで、お気に入りのフォルダを選べます。編集したコピーにはファイル名が提案されます。
 Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	設定で表示用のショートカットを9つ変更できます。リセットで初期設定に戻ります。
 Right-click a selection to lock it in place. You can still adjust its effects.	選択範囲を右クリックして位置を固定できます。ロック中も効果を調整できます。
+Compare Stack	スタックを比較
+Remove from comparison	比較から外す
+Relative detail in these previews	プレビュー間の相対的な精細度
+Preview unavailable	プレビューできません
+Modify Selection	選択範囲を変更
+Copy Effects	効果をコピー
+Paste Effects	効果をペースト
+Apply to all areas	すべての領域に適用
+Area name	領域名
+Follow edges	エッジに沿う
+Use saved edits when available	保存済みの編集があれば使用
+Estimated total	推定合計サイズ
+Open export folder	書き出し先を開く
+Retry failed	失敗した項目を再試行
+Increase the size limit	サイズの上限を増やしてください
+Invalid saved edit	保存した編集が無効です
+Transparency	透明部分
+Checkerboard	市松模様
+White	白
+Black	黒
+Double-click zoom	ダブルクリックでズーム
+Zoom navigator	ズームナビゲーター
+Suggest fit for panoramas	パノラマに合う表示を提案
+Show photo details briefly	写真の情報を一時表示
+Save thumbnails on disk	サムネイルをディスクに保存
+Clear thumbnail cache	サムネイルキャッシュを消去
+Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	最大6枚を同時に比較できます。移動やズームを連動させ、気に入った写真をピックに追加できます。
+Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	選択範囲を右クリックして端をドラッグします。別の領域の輪郭を保ったまま効果をコピーできます。
+Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	写真をZIPに書き出せます。メール用に合計サイズを制限し、失敗した写真だけ再試行できます。
+Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	小さなプレビューをドラッグして拡大した写真を移動できます。設定で透明部分の背景を選択できます。

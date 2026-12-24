@@ -5,6 +5,10 @@ use egui::{PointerButton, Popup, TouchPhase};
 #[derive(Clone, Copy)]
 enum Command {
     Lock(bool),
+    Modify,
+    CopyEffects,
+    PasteEffects,
+    ApplyAll,
     Copy,
     Lift,
     Paste,
@@ -28,6 +32,10 @@ impl Command {
                 Glyph::Lock(locked),
                 if locked { "Unlock Area" } else { "Lock Area" },
             ),
+            Self::Modify => (Glyph::NewSelection, "Modify Selection"),
+            Self::CopyEffects => (Glyph::Copy, "Copy Effects"),
+            Self::PasteEffects => (Glyph::Paste, "Paste Effects"),
+            Self::ApplyAll => (Glyph::List, "Apply to all areas"),
             Self::Copy => (Glyph::Copy, "Copy Selection"),
             Self::Lift => (Glyph::Export, "Lift Selection"),
             Self::Paste => (Glyph::Paste, "Paste into Selection"),
@@ -150,7 +158,7 @@ impl SelectionMenu {
         action
     }
 
-    fn commands(&self, ui: &mut egui::Ui, area: &Area) -> Option<Command> {
+    fn commands(&self, ui: &mut egui::Ui, area: &Area, paste: bool, all: bool) -> Option<Command> {
         ui.set_width(254_f32.min(ui.ctx().content_rect().width() - 28.));
         let mut clicked = None;
         let mut item = |ui: &mut egui::Ui, command: Command| {
@@ -158,12 +166,24 @@ impl SelectionMenu {
                 clicked = Some(command);
             }
         };
+        if !area.locked {
+            item(ui, Command::Modify);
+        }
         item(ui, Command::Copy);
         item(ui, Command::Lift);
         if self.can_paste() {
             item(ui, Command::Paste);
         }
         ui.separator();
+        if area.effect.effects().is_some() {
+            item(ui, Command::CopyEffects);
+            if all {
+                item(ui, Command::ApplyAll);
+            }
+        }
+        if paste && !area.locked && area.effect.accepts_effects() {
+            item(ui, Command::PasteEffects);
+        }
         item(ui, Command::Duplicate);
         item(ui, Command::Lock(area.locked));
         if !area.locked {
@@ -309,6 +329,11 @@ impl CropSelection {
             Popup::close_id(ctx, id);
             return (true, None);
         }
+        let all = self
+            .areas
+            .iter()
+            .enumerate()
+            .any(|(i, a)| i != index && !a.locked && a.effect.accepts_effects());
         let clicked = Popup::menu(response)
             .id(id)
             .open_memory(None)
@@ -321,10 +346,19 @@ impl CropSelection {
             .frame(theme::menu_frame(ui.style()))
             .style(theme::menu_style)
             .show(|ui| {
-                egui::ScrollArea::vertical()
-                    .max_height((ctx.content_rect().height() - 28.).max(40.))
-                    .show(ui, |ui| self.menu.commands(ui, &self.areas[index]))
-                    .inner
+                let menu = |ui: &mut egui::Ui| {
+                    self.menu
+                        .commands(ui, &self.areas[index], self.effects.is_some(), all)
+                };
+                let available = ctx.content_rect().height() - 28.;
+                if available >= 480. {
+                    menu(ui)
+                } else {
+                    egui::ScrollArea::vertical()
+                        .max_height(available.max(40.))
+                        .show(ui, menu)
+                        .inner
+                }
             })
             .and_then(|menu| menu.inner);
         let Some(command) = clicked else {
@@ -332,6 +366,22 @@ impl CropSelection {
         };
         Popup::close_id(ctx, id);
         match command {
+            Command::Modify => {
+                self.toolbar.close_panel();
+                self.clean = false;
+                self.modify.enabled = true;
+                self.modify.stop_drag();
+            }
+            Command::CopyEffects => self.effects = self.areas[index].effect.effects(),
+            Command::PasteEffects => {
+                if let Some(e) = &self.effects
+                    && !self.areas[index].locked
+                {
+                    self.areas[index].effect.paste_effects(ctx, e);
+                    self.toolbar.for_effect(&self.areas[index].effect);
+                }
+            }
+            Command::ApplyAll => self.apply_all_effects(ctx),
             Command::Lock(_) => self.toggle_lock(index),
             Command::Duplicate => self.add_area(true),
             Command::Remove => self.remove_area(),

@@ -796,3 +796,33 @@ Click the camera, date or resolution to filter photos. Click again to clear the 
 Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	Farklı Kaydet veya Toplu Dışa Aktar ile sık kullanılan bir klasör seçin. Seyir düzenlenmiş kopyalara dosya adı önerir.
 Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	Ayarlardan dokuz görüntüleme kısayolunu değiştirin. Sıfırla ile varsayılan tuşlara dönebilirsiniz.
 Right-click a selection to lock it in place. You can still adjust its effects.	Seçimi yerine sabitlemek için sağ tıklayıp alanı kilitleyin. Efektleri ayarlamaya devam edebilirsiniz.
+Compare Stack	Yığını karşılaştır
+Remove from comparison	Karşılaştırmadan çıkar
+Relative detail in these previews	Önizlemelerdeki göreli ayrıntı düzeyi
+Preview unavailable	Önizleme kullanılamıyor
+Modify Selection	Seçimi düzenle
+Copy Effects	Efektleri kopyala
+Paste Effects	Efektleri yapıştır
+Apply to all areas	Tüm alanlara uygula
+Area name	Alan adı
+Follow edges	Kenarları izle
+Use saved edits when available	Varsa kaydedilmiş düzenlemeleri kullan
+Estimated total	Tahmini toplam
+Open export folder	Dışa aktarma klasörünü aç
+Retry failed	Başarısız olanları yeniden dene
+Increase the size limit	Boyut sınırını artırın
+Invalid saved edit	Kaydedilen düzenleme geçersiz
+Transparency	Saydamlık
+Checkerboard	Dama tahtası
+White	Beyaz
+Black	Siyah
+Double-click zoom	Çift tıklamayla yakınlaştırma
+Zoom navigator	Yakınlaştırma gezgini
+Suggest fit for panoramas	Panoramalarda sığdırma öner
+Show photo details briefly	Fotoğraf bilgilerini kısa süre göster
+Save thumbnails on disk	Küçük resimleri diske kaydet
+Clear thumbnail cache	Küçük resim önbelleğini temizle
+Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	Aynı anda altı fotoğrafa kadar karşılaştırın. Birlikte kaydırıp yakınlaştırın ve en beğendiğinizi seçilenlere ekleyin.
+Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	Seçime sağ tıklayıp kenarlarını sürükleyin. Başka bir alanın sınırlarını değiştirmeden efektleri oraya kopyalayın.
+Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	Fotoğrafları ZIP olarak dışa aktarın. E-posta için toplam boyutu sınırlayın ve yalnızca başarısız olanları yeniden deneyin.
+Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	Yakınlaştırdığınız fotoğrafta gezinmek için küçük önizlemeyi sürükleyin. Ayarlar’dan saydam görüntüler için arka plan seçin.

@@ -85,6 +85,8 @@ mod clipboard_image;
 mod collage;
 #[path = "compare_bar.rs"]
 mod compare_bar;
+#[path = "compare_grid.rs"]
+mod compare_grid;
 #[path = "culling.rs"]
 mod culling;
 #[path = "drag_out.rs"]
@@ -106,6 +108,8 @@ mod start_screen;
 #[cfg(mac_app_store)]
 #[path = "store_browser.rs"]
 mod store_browser;
+#[path = "thumbnail_disk.rs"]
+mod thumbnail_disk;
 #[path = "view_tools.rs"]
 mod view_tools;
 pub(crate) use view_tools::pill;
@@ -121,6 +125,7 @@ enum Reply {
     Local(u64, Result<local_edits::Update, String>),
     EditableAvailable(u64, Option<local_edits::Version>),
     LocalAvailable(u64, Option<local_edits::Version>),
+    Preview(u64, ([u32; 2], RgbaImage)),
     Image(u64, Result<Loaded, String>),
     Folder(u64, Result<Vec<Entry>, String>),
     #[cfg(mac_app_store)]
@@ -147,6 +152,7 @@ enum Reply {
 }
 
 struct Loaded {
+    bytes: Option<u64>,
     image: Arc<Decoded>,
     preview: Option<RgbaImage>,
     opaque: bool,
@@ -159,6 +165,7 @@ impl Loaded {
         Self {
             image,
             preview,
+            bytes: None,
             opaque: false,
         }
     }
@@ -458,7 +465,8 @@ pub struct Viewer {
     folder_generation: Arc<std::sync::atomic::AtomicU64>,
     nearby: Latest<Vec<PathBuf>>,
     preload_forward: bool,
-    thumbs: [Latest<(PathBuf, u32)>; 3],
+    disk_cache: thumbnail_disk::Cache,
+    thumbs: [Latest<(PathBuf, u32, Option<usize>)>; 3],
     details: Latest<(u64, PathBuf, bool)>,
     picker: Option<Picker>,
     export: Option<ExportOptions>,
@@ -562,10 +570,23 @@ impl Viewer {
             let post = post(tx.clone(), ctx.clone());
             let cache = cache.clone();
             Latest::cancellable(move |(token, path): FolderRequest, cancelled| {
-                let result = ImageCache::load(&cache, &path);
+                let mut bytes = None;
+                let result = ImageCache::load_with(&cache, &path, |len, miss| {
+                    if crate::archive::parent(&path).is_none() {
+                        bytes = Some(len);
+                        if miss
+                            && !cancelled()
+                            && let Some(preview) = decode::progressive(&path, len)
+                            && !cancelled()
+                        {
+                            post(Reply::Preview(token, preview));
+                        }
+                    }
+                });
                 if !cancelled() {
                     let loaded = result.map(|image| {
                         let mut loaded = Loaded::new(image, max_side);
+                        loaded.bytes = bytes;
                         let view = loaded.preview.as_ref().unwrap_or(&loaded.image.pixels);
                         loaded.opaque =
                             loaded.image.format == "JPEG" || view.pixels().all(|p| p[3] == 255);
@@ -613,10 +634,12 @@ impl Viewer {
         let nearby = preload::worker(cache);
         // Each slot owns at most one visible request. Refill it from the newest
         // viewport as soon as it finishes, without waiting for a whole batch.
+        let disk_cache = thumbnail_disk::Cache::new();
         let thumbs = std::array::from_fn(|slot| {
             let post = post(tx.clone(), ctx.clone());
-            Latest::start(move |(path, edge): (PathBuf, u32)| {
-                let image = decode::thumbnail(&path, edge).ok();
+            let disk = disk_cache.clone();
+            Latest::start(move |(path, edge, ticket): (PathBuf, u32, Option<usize>)| {
+                let image = disk.load(&path, edge, ticket);
                 post(Reply::Thumbnail(slot, path, edge, image));
             })
         });
@@ -667,6 +690,7 @@ impl Viewer {
             nearby,
             preload_forward: true,
             thumbs,
+            disk_cache,
             details,
             picker: None,
             export: None,
@@ -757,6 +781,20 @@ impl Viewer {
     fn receive(&mut self, ctx: &egui::Context) {
         while let Ok(reply) = self.replies.try_recv() {
             match reply {
+                Reply::Preview(token, (size, preview))
+                    if token == self.image_request && self.loading && self.picture.is_none() =>
+                {
+                    self.transition = Some(ImageTransition {
+                        style: TransitionStyle::Instant,
+                        name: self.file.as_deref().map(path_name).unwrap_or_default(),
+                        texture: load_texture(ctx, "loading-preview", &preview),
+                        size,
+                        previous: self.canvas.clone(),
+                        forward: true,
+                        started: None,
+                        opaque: false,
+                    });
+                }
                 Reply::Image(token, result) if token == self.image_request => {
                     self.loading = false;
                     match result {
@@ -764,6 +802,7 @@ impl Viewer {
                             if let Some(t) = &mut self.transition {
                                 t.opaque = loaded.opaque;
                             }
+                            self.extras.file_bytes = loaded.bytes;
                             let texture = self.texture(ctx, &loaded);
                             self.caption_since = Instant::now();
                             self.tools.original = Some(texture.clone());
@@ -2418,6 +2457,7 @@ impl Viewer {
 
     fn image_dialog_open(&self) -> bool {
         self.tools.search.is_some()
+            || self.tools.board.is_some()
             || self.tools.inspection.is_some()
             || self.tools.recents
             || self.pending_leave.is_some()
@@ -3027,7 +3067,7 @@ impl Viewer {
                         ui.add_space(8.);
                         ui.separator();
                         let options = &mut self.extras.appearance;
-                        let previous = (options.ambient, options.smooth);
+                        let previous = (options.ambient, options.smooth, options.viewing);
                         setting_switch(
                             ui,
                             Glyph::Color,
@@ -3035,7 +3075,12 @@ impl Viewer {
                             &mut options.ambient,
                         );
                         setting_switch(ui, Glyph::Play, "Smooth motion", &mut options.smooth);
-                        if previous != (options.ambient, options.smooth) {
+                        if options.viewing.settings(ui, self.browse.private) {
+                            self.disk_cache.clear();
+                        }
+                        if previous != (options.ambient, options.smooth, options.viewing) {
+                            self.disk_cache
+                                .configure(options.viewing.cache_mb, self.browse.private);
                             let _ = remember::save("display.json", options);
                         }
                         ui.strong(tr("Thumbnail size"));
@@ -3586,7 +3631,11 @@ impl Viewer {
                 break;
             };
             slots[slot] = Some(path.clone());
-            self.thumbs[slot].submit((path, self.thumbnails.edge));
+            self.thumbs[slot].submit((
+                path,
+                self.thumbnails.edge,
+                self.disk_cache.ticket(self.browse.private),
+            ));
         }
     }
 
@@ -3909,6 +3958,8 @@ impl eframe::App for Viewer {
     }
 
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        self.disk_cache
+            .configure(self.extras.appearance.viewing.cache_mb, self.browse.private);
         crate::theme::input_style(ctx, self.extras.appearance.smooth);
         let previous_image_request = self.image_request;
         if let Some(layout) = self.next_layout.take() {
@@ -3997,6 +4048,7 @@ impl eframe::App for Viewer {
             self.show_crop(ctx);
         }
         self.show_inspection(ctx);
+        self.compare_board(ctx);
         self.show_tool_dialog(ctx);
         self.commands(ctx);
         self.visual_recents(ctx);
@@ -4749,7 +4801,7 @@ impl Viewer {
         let Some(path) = &self.file else { return };
         let age = self.caption_since.elapsed().as_secs_f32();
         let boundary = self.boundary_hint.filter(|_| age < 2.2);
-        if has_status_bar && boundary.is_none() {
+        if has_status_bar && boundary.is_none() && !self.extras.appearance.viewing.details {
             return;
         }
         let bottom = view.left_bottom() + egui::vec2(12., -12.);
@@ -4777,7 +4829,17 @@ impl Viewer {
                 ui.ctx().request_repaint();
             }
         }
-        let label = self.image_label(boundary.unwrap_or(&path_name(path)));
+        let mut label = self.image_label(boundary.unwrap_or(&path_name(path)));
+        if boundary.is_none()
+            && self.extras.appearance.viewing.details
+            && let Some((photo, _)) = &self.picture
+        {
+            let (w, h) = canvas::oriented_size(photo.pixels.dimensions(), self.canvas.angle);
+            label.push_str(&format!("  ·  {w} × {h} px"));
+            if let Some(n) = self.extras.file_bytes {
+                label.push_str(&format!("  ·  {}", bytes_label(n)));
+            }
+        }
         let color = Color32::WHITE.gamma_multiply(alpha);
         let mut job =
             egui::text::LayoutJob::simple_singleline(label, egui::FontId::proportional(13.), color);
@@ -4935,6 +4997,7 @@ impl Viewer {
             return;
         };
         reference.canvas.sync_view(&self.canvas);
+        reference.canvas.preferences(self.extras.appearance.viewing);
         let (response, _, _) = reference.canvas.paint(
             ui,
             reference.texture.id(),
@@ -4998,6 +5061,7 @@ impl Viewer {
                 .as_ref()
                 .and_then(light_color::Session::preview)
                 .unwrap_or_else(|| texture.id());
+            self.canvas.preferences(self.extras.appearance.viewing);
             self.canvas.smooth = self.extras.appearance.smooth
                 && self.reference.is_none()
                 && self.tools.split.is_none();
@@ -5053,11 +5117,28 @@ impl Viewer {
             {
                 focus.show(ui, &self.canvas, canvas.rect, image);
             }
+            let pixel_size = [image.pixels.width(), image.pixels.height()];
             self.paint_split(ui, canvas.rect, canvas_input_allowed);
             let has_status_bar =
                 self.slideshow.is_none() && !quiet && self.layout != Layout::FloatingControls;
             self.image_caption(ui, canvas.rect, has_status_bar && !self.tools.review.active);
             self.paint_hud(ui, canvas.rect);
+            if canvas_input_allowed
+                && !picking
+                && self.reference.is_none()
+                && self.slideshow.is_none()
+                && !self.tools.info
+                && self.light_color.is_none()
+                && self.tools.split.is_none()
+                && self.tools.focus.is_none()
+            {
+                self.canvas.suggest_fit(
+                    ui,
+                    canvas.rect,
+                    pixel_size,
+                    self.caption_since.elapsed().as_secs_f32(),
+                );
+            }
             if picking {
                 self.color_picker(ui, &canvas);
             }
@@ -5374,7 +5455,13 @@ impl Viewer {
                 self.clear_recents();
                 ui.close();
             }
-            ui.checkbox(&mut self.browse.private, tr("Private browsing"));
+            if ui
+                .checkbox(&mut self.browse.private, tr("Private browsing"))
+                .changed()
+            {
+                self.disk_cache
+                    .configure(self.extras.appearance.viewing.cache_mb, self.browse.private);
+            }
             chosen
         });
         if let Some(path) = recent.flatten() {
@@ -5726,6 +5813,31 @@ mod tests {
         v.entries.truncate(1);
         v.file = Some(photos[0].clone());
         assert!(v.preload_order().is_empty());
+    }
+
+    #[test]
+    fn progressive_preview_is_display_only_preserves_size_and_rejects_stale_or_failed_loads() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        v.image_request = 8;
+        v.loading = true;
+        let proxy = |token| Reply::Preview(token, ([6000, 4000], RgbaImage::new(90, 60)));
+        v.sender.send(proxy(7)).unwrap();
+        v.receive(&ctx);
+        assert!(v.transition.is_none());
+        v.sender.send(proxy(8)).unwrap();
+        v.receive(&ctx);
+        assert!(v.picture.is_none() && v.loading);
+        assert_eq!(v.transition.as_ref().unwrap().size, [6000, 4000]);
+        v.sender
+            .send(Reply::Image(8, Err("incomplete".to_owned())))
+            .unwrap();
+        v.sender.send(proxy(8)).unwrap();
+        v.receive(&ctx);
+        assert!(v.picture.is_none() && v.transition.is_none() && v.error && !v.loading);
     }
 
     #[test]

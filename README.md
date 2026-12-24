@@ -2,6 +2,33 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
+## What’s new in Seyir 3.8.0 (build 76)
+
+### Compare a group
+
+Select three to six photos in Quick Grid, the folder browser or the filmstrip, then right-click and choose **Compare Selected**. Two photos still open side by side. In Quick Grid, right-click a stack and choose **Compare Stack** to review it six previews at a time.
+
+Zoom or pan one preview to move the group. The optional **Sharpness** bars compare edge detail within the visible previews. Texture and noise can affect the result. Remove a candidate to narrow the group, use **Undo** to bring it back, or choose **Keep winner** to add a Pick. Removing a candidate leaves the photo and its Pick status unchanged.
+
+### Refine an area
+
+In **Edit Image → Edit Area**, right-click an unlocked selection and choose **Modify Selection**. Drag a handle on the boundary. On polygons, drag a midpoint to add a corner. On a pasted photo this changes the mask while keeping the photo in place. Choose **Done** or press **Esc** to leave the handles. Each drag can be undone.
+
+- Use the arrow keys to move an unlocked area by one photo pixel. Hold **Shift** for ten pixels. Drag an insert to see alignment guides and hold **Alt / Option** to bypass snapping.
+- In **Areas**, name the active selection. Editable versions keep these names.
+- Right-click an adjustment to **Copy Effects**, then right-click another selection to **Paste Effects**. **Apply to all areas** copies the adjustments and feathering to other eligible areas in one undo step. Locked targets, inserts and retouching strokes are protected.
+- Choose **Selection Brush → Follow edges** to limit each stroke to connected colours near its starting point. Raise **Tolerance** to include a wider range.
+
+### Share photos
+
+Open **Batch export…** for selected photos or Picks. Choose whether to use matching saved edits where available. The estimate samples up to three encoded photos with the current settings. **ZIP** packs exported copies into a new archive. Choose an email limit of 5, 10, 20 or 25 MB to fit the whole ZIP using JPEG. Mail providers may add their own message overhead. **Retry failed** processes only failed photos. Retried ZIP entries go into a separate archive. **Open export folder** shows the results.
+
+### Viewing preferences
+
+Under **Settings → Interface → View**, choose a transparency background, double-click zoom and brief photo details. Drag the temporary navigator to move around a magnified photo. Wide panoramas offer **Fit Height** and tall images offer **Fit Width**.
+
+Large supported photos can show a preview during loading. Only the fully decoded image can be edited. Saving thumbnails on disk is optional, with limits from 64 MB to 1,024 MB and a separate clear button. Private browsing bypasses the disk cache.
+
 ## What’s new in Seyir 3.7.0 (build 75)
 
 - In **Info Overlay** (default **I**), click the camera, capture date or pixel dimensions to see matching photos. Click the same detail again to remove just that filter.

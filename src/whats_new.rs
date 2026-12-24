@@ -19,24 +19,24 @@ const WELCOME_WIDTH: f32 = 536.;
 // Keep the heading identical to the command, then show how it helps on a real photo.
 const HIGHLIGHTS: [(Glyph, &str, &str); 4] = [
     (
-        Glyph::Info,
-        "Info Overlay",
-        "Click the camera, date or resolution to filter photos. Click again to clear the filter.",
+        Glyph::Swap,
+        "Compare",
+        "Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.",
+    ),
+    (
+        Glyph::NewSelection,
+        "Modify Selection",
+        "Right-click a selection and drag its edges. Copy effects to another area without moving its outline.",
     ),
     (
         Glyph::Folder,
-        "Export presets",
-        "Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.",
+        "Batch export…",
+        "Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.",
     ),
     (
-        Glyph::Keyboard,
-        "Keyboard Shortcuts",
-        "Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.",
-    ),
-    (
-        Glyph::Lock(true),
-        "Lock Area",
-        "Right-click a selection to lock it in place. You can still adjust its effects.",
+        Glyph::Eye,
+        "View",
+        "Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.",
     ),
 ];
 
@@ -265,18 +265,10 @@ pub(super) fn card(ui: &mut Ui, dismissible: bool) -> Action {
                                 tone,
                             );
                             let example = match icon {
-                                Glyph::Info => "4032 × 3024",
-                                Glyph::Folder => "…-edited.jpg",
-                                Glyph::Keyboard => "G → J",
-                                Glyph::Lock(_) => {
-                                    p.rect_stroke(
-                                        r.shrink(6.),
-                                        5,
-                                        (2., tone),
-                                        egui::StrokeKind::Inside,
-                                    );
-                                    "320 × 180"
-                                }
+                                Glyph::Swap => "2 × 3",
+                                Glyph::NewSelection => "↔  24 px",
+                                Glyph::Folder => "ZIP · 10 MB",
+                                Glyph::Eye => "200%",
                                 _ => unreachable!(),
                             };
                             p.text(

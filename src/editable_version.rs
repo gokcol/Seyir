@@ -14,6 +14,8 @@ const BAD: &str = "Invalid editable version";
 struct Plan {
     #[serde(default)]
     locked: Vec<bool>,
+    #[serde(default)]
+    names: Vec<String>,
     angle: f32,
     active: usize,
     trim: Option<Rect>,
@@ -23,6 +25,7 @@ struct Plan {
 pub(crate) fn write(mut file: impl Write, base: &RgbaImage, editor: &CropSelection) -> Result<()> {
     let mut images = Vec::new();
     let mut plan = Plan {
+        names: editor.areas.iter().map(|a| a.name.clone()).collect(),
         locked: editor.areas.iter().map(|a| a.locked).collect(),
         angle: editor.angle(),
         active: editor.active,
@@ -108,6 +111,11 @@ pub(crate) fn read(mut file: impl Read, ctx: &egui::Context) -> Result<(RgbaImag
         let img = has_image.then(|| bitmap(&mut r, &mut budget)).transpose()?;
         let effect = template.restore_effect(ctx, saved, img)?;
         editor.areas.push(Area {
+            name: plan
+                .names
+                .get(editor.areas.len())
+                .map(|s| s.chars().take(48).collect())
+                .unwrap_or_default(),
             locked: plan
                 .locked
                 .get(editor.areas.len())
@@ -157,6 +165,7 @@ fn rotated_edit_document_preserves_overlap_order_hidden_areas_and_crop() {
                 pos2(0.3 + (i % 6) as f32 * 0.08, 0.32 + (i / 6) as f32 * 0.12),
                 vec2(0.43, 0.25),
             ),
+            name: format!("Test {i}"),
             locked: i % 2 == 0,
             visible: i % 5 != 0,
             effect,
@@ -168,6 +177,7 @@ fn rotated_edit_document_preserves_overlap_order_hidden_areas_and_crop() {
     let mut bytes = Vec::new();
     write(&mut bytes, &image, &editor).unwrap();
     let (base, restored) = read(&bytes[..], &ctx).unwrap();
+    assert_eq!(restored.areas[12].name, "Test 12");
     assert!(
         editor
             .areas

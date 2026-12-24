@@ -613,7 +613,7 @@ impl CropSelection {
             pending.points.push(to_image(image, pos));
             if Shape::polygon(&pending.points).is_some() {
                 saved = Some(self.areas[self.active].clone());
-                pending.update(&mut self.areas[self.active], size);
+                pending.update(&mut self.areas[self.active], size, &mut None);
             }
         }
         // Swap only for this render. Later overlapping adjustments must also

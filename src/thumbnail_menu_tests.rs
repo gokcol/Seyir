@@ -148,6 +148,41 @@ impl Browser {
 }
 
 #[test]
+fn stack_compare_targets_the_clicked_stack_alone() {
+    let mut b = Browser::new(Surface::Grid);
+    b.v.tools
+        .grid
+        .as_mut()
+        .unwrap()
+        .groups
+        .bursts
+        .insert(1, vec![1, 2, 3]);
+    assert!(text(&b.menu(1), "Compare Stack").is_some());
+    b.command("Compare Stack");
+    assert!(b.v.tools.board.is_some());
+    assert_eq!(b.v.file.as_ref(), Some(&b.paths[0]));
+}
+#[test]
+fn three_photo_comparison_is_temporary_and_preserves_the_active_file() {
+    for surface in [Surface::Grid, Surface::Folder, Surface::Filmstrip] {
+        let mut b = Browser::new(surface);
+        b.select(1);
+        b.select(2);
+        b.select(3);
+        b.menu(2);
+        b.command("Compare Selected");
+        assert!(b.v.tools.board.is_some());
+        for _ in 0..3 {
+            let _ = b
+                .ctx
+                .run(egui::RawInput::default(), |ctx| b.v.compare_board(ctx));
+        }
+        assert!(b.v.tools.board.is_some());
+        assert_eq!(b.v.file.as_ref(), Some(&b.paths[0]));
+        assert!(b.paths.iter().all(|p| p.exists()));
+    }
+}
+#[test]
 fn thumbnail_menus_follow_targets_and_keep_management_out() {
     for surface in [
         Surface::Folder,
@@ -226,7 +261,7 @@ fn thumbnail_menus_follow_targets_and_keep_management_out() {
         for name in ["Pick Selected", "Unpick Selected", "3 images"] {
             assert!(text(&mixed, name).is_some(), "{surface:?} missing {name}");
         }
-        assert!(text(&mixed, "Compare Selected").is_none());
+        assert!(text(&mixed, "Compare Selected").is_some());
         b.command("Apply Filter…");
         assert!(b.v.batch.is_some());
         assert_eq!(b.v.file.as_ref(), Some(&b.paths[0]));

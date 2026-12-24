@@ -92,7 +92,7 @@ impl Proof {
     }
     pub(super) fn batch(ctx: &Context, plan: Plan, path: PathBuf) -> Self {
         Self::start(ctx, move || {
-            let image = decode::decode(&path)?;
+            let image = plan.source(&path)?;
             let (pixels, size) = plan.render(&image.pixels);
             encode(
                 plan.sharing,
@@ -224,6 +224,7 @@ fn batch_preview_matches_filters_stamp_and_scaling_without_writing_a_copy() {
     image.save(&src).unwrap();
     let logo = RgbaImage::from_pixel(8, 8, image::Rgba([0, 0, 0, 255]));
     let plan = Plan {
+        edited: false,
         stamp: Some(crate::viewer::stickers::Stamp::new(&logo)),
         edge: 90,
         format: "png",
@@ -238,7 +239,6 @@ fn batch_preview_matches_filters_stamp_and_scaling_without_writing_a_copy() {
         .unwrap();
     assert!(!target.exists());
     assert_eq!(result.pixels.dimensions(), (90, 60));
-    plan.single(&src, dir.path(), &mut Default::default())
-        .unwrap();
+    plan.single(&src, dir.path(), 1).unwrap();
     assert_eq!(result.pixels, image::open(target).unwrap().to_rgba8());
 }

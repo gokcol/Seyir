@@ -55,6 +55,7 @@ pub(super) struct SelectionDraft {
     pub(super) mode: SelectionMode,
     pub(super) tool: Tool,
     pub(super) radius: u8,
+    edges: bool,
     tolerance: u8,
     initial_feather: u8,
     brushed: Option<(Shape, Rect, f32)>,
@@ -64,6 +65,13 @@ pub(super) struct SelectionDraft {
 }
 
 type Paths = Vec<Vec<[f64; 2]>>;
+// Connected-colour search is linear in the preview size. Do it once per
+// stroke, keep the transient contour out of history, and clip each new stroke.
+pub(super) struct EdgeRegion {
+    seed: Pos2,
+    tolerance: u8,
+    region: Paths,
+}
 
 fn mapped(shape: &Shape, map: impl Fn(Pos2) -> Pos2) -> Paths {
     shape
@@ -248,7 +256,7 @@ impl SelectionDraft {
     }
 
     // The operand is in photo coordinates, including for a rotated insert.
-    pub(super) fn update(&self, area: &mut Area, size: [u32; 2]) {
+    pub(super) fn update(&self, area: &mut Area, size: [u32; 2], cache: &mut Option<EdgeRegion>) {
         if let Some((shape, rect, rotation)) = &self.brushed {
             area.effect.shape = shape.clone();
             area.rect = *rect;
@@ -263,7 +271,31 @@ impl SelectionDraft {
             let paths = if self.tool == Tool::Wand {
                 contiguous(area.effect.sample_image(), point, self.tolerance)
             } else {
-                stroke(&self.points, size, self.radius)
+                let brush = stroke(&self.points, size, self.radius);
+                if self.edges {
+                    let paths = |p: Vec<Vec<Pos2>>| mapped(&Shape::Combined(p.into()), |p| p);
+                    if cache
+                        .as_ref()
+                        .is_none_or(|c| c.seed != point || c.tolerance != self.tolerance)
+                    {
+                        *cache = Some(EdgeRegion {
+                            seed: point,
+                            tolerance: self.tolerance,
+                            region: paths(contiguous(
+                                area.effect.sample_image(),
+                                point,
+                                self.tolerance,
+                            )),
+                        });
+                    }
+                    let region = &cache.as_ref().unwrap().region;
+                    normalized(
+                        overlay(&paths(brush), region, OverlayRule::Intersect).into_iter(),
+                        [1, 1],
+                    )
+                } else {
+                    brush
+                }
             };
             if paths.is_empty() {
                 return;
@@ -470,6 +502,20 @@ impl CropSelection {
                 self.update_selection(size);
             }
             if tool == Tool::Brush {
+                let d = self.drawing.as_mut().unwrap();
+                let mut refresh = ui.checkbox(&mut d.edges, tr("Follow edges")).changed();
+                if d.edges {
+                    refresh |= ui
+                        .add(
+                            egui::Slider::new(&mut d.tolerance, 0..=100)
+                                .text(tr("Tolerance"))
+                                .suffix("%"),
+                        )
+                        .changed();
+                }
+                if refresh {
+                    self.update_selection(size);
+                }
                 self.areas[self.active].effect.feather_control(ui);
             }
         }
@@ -552,11 +598,13 @@ impl CropSelection {
         }
         let area = &mut self.areas[self.active];
         area.effect.stop_picking();
+        self.modify = Default::default();
         self.last_polygon_click = None;
         self.drawing = Some(SelectionDraft {
             points: Vec::new(),
             mode,
             tool,
+            edges: self.edges,
             radius: self.brush_radius,
             tolerance: self.wand_tolerance,
             initial_feather: area.effect.feather,
@@ -572,6 +620,7 @@ impl CropSelection {
     // Keep the brush active for multiple strokes. The draft history records
     // individual strokes, but Done creates a single selection edit.
     pub(super) fn finish_brush_stroke(&mut self) {
+        self.edge_cache = None;
         let area = &self.areas[self.active];
         let draft = self.drawing.as_mut().unwrap();
         draft.brushed = Some((area.effect.shape.clone(), area.rect, area.effect.rotation));
@@ -582,12 +631,14 @@ impl CropSelection {
     }
 
     pub(super) fn stop_selection(&mut self, cancel: bool) {
+        self.edge_cache = None;
         if let Some(draft) = self.drawing.take() {
             if cancel {
                 let area = &mut self.areas[self.active];
                 draft.restore(area);
                 area.effect.feather = draft.initial_feather;
             } else {
+                self.edges = draft.edges;
                 self.brush_radius = draft.radius;
                 self.wand_tolerance = draft.tolerance;
             }
@@ -598,7 +649,7 @@ impl CropSelection {
 
     pub(super) fn update_selection(&mut self, size: [u32; 2]) {
         if let Some(draft) = &self.drawing {
-            draft.update(&mut self.areas[self.active], size);
+            draft.update(&mut self.areas[self.active], size, &mut self.edge_cache);
         }
     }
 }
@@ -653,6 +704,32 @@ mod tests {
         edit.start_selection(SelectionMode::Add, Tool::Brush);
         assert_eq!(edit.drawing.as_ref().unwrap().radius, 42);
         assert_eq!(edit.areas[0].effect.feather, 7);
+    }
+
+    #[test]
+    fn edge_aware_brush_stops_at_the_first_color_boundary() {
+        let ctx = egui::Context::default();
+        let mut e = editor(&ctx);
+        let pixels = RgbaImage::from_fn(160, 120, |x, _| {
+            if x < 80 {
+                Rgba([255, 0, 0, 255])
+            } else {
+                Rgba([0, 0, 255, 255])
+            }
+        });
+        e.set_effect(RegionEffect::new(&ctx, &pixels, 0., Mode::Fill).unwrap());
+        e.begin_history();
+        e.edges = true;
+        e.brush_radius = 60;
+        select(
+            &mut e,
+            &ctx,
+            SelectionMode::New,
+            Tool::Brush,
+            &[pos2(0.3, 0.5), pos2(0.7, 0.5)],
+        );
+        assert!(e.areas[0].contains(SIZE, pos2(0.4, 0.5)));
+        assert!(!e.areas[0].contains(SIZE, pos2(0.6, 0.5)));
     }
 
     #[test]

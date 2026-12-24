@@ -26,6 +26,7 @@ enum Action {
     Properties,
     Reveal,
     Pair,
+    Stack,
     Slideshow,
     Filter,
 }
@@ -36,6 +37,7 @@ pub(super) struct Target {
     id: egui::Id,
     paths: Vec<PathBuf>,
     picked: usize,
+    stack: Vec<PathBuf>,
 }
 
 impl Viewer {
@@ -56,7 +58,23 @@ impl Viewer {
                 .iter()
                 .filter(|p| self.browse.picks.contains(*p))
                 .count();
+            let mut stack = Vec::new();
+            if paths.len() == 1
+                && let Some(g) = &self.tools.grid
+            {
+                let entries = &self.entries[self.entries.partition_point(|e| e.directory)..];
+                if let Some(group) = g.groups.bursts.values().find(|v| {
+                    v.iter()
+                        .any(|&j| entries.get(j).is_some_and(|e| e.path == paths[0]))
+                }) {
+                    stack = group
+                        .iter()
+                        .filter_map(|&j| entries.get(j).map(|e| e.path.clone()))
+                        .collect();
+                }
+            }
             self.tools.thumbnail_target = Some(Target {
+                stack,
                 id: row.id,
                 paths,
                 picked,
@@ -79,10 +97,11 @@ impl Viewer {
         else {
             return false;
         };
-        let paths = self.tools.thumbnail_target.take().unwrap().paths;
+        let Target { paths, stack, .. } = self.tools.thumbnail_target.take().unwrap();
         match action {
             Action::Collage => return self.add_from_browser(ctx, paths),
             Action::Mark(pick) => self.mark_photos(&paths, pick),
+            Action::Stack => self.tools.board = Some(super::compare_grid::Board::new(ctx, stack)),
             Action::Pair => self.selection_action(ctx, quick_grid::Action::Compare, paths),
             Action::Filter => self.filter_photos(paths),
             Action::Slideshow => {
@@ -160,6 +179,9 @@ impl Viewer {
             ui.weak(count_label(n, false));
         } else {
             item(ui, Icon::View, "Quick Look", Action::Look);
+            if target.stack.len() > 1 {
+                item(ui, Icon::Compare, "Compare Stack", Action::Stack);
+            }
             if self.picture.is_some() && self.file.as_ref().is_some_and(|path| path != &paths[0]) {
                 item(
                     ui,
@@ -195,7 +217,7 @@ impl Viewer {
         }
         ui.separator();
         if multiple {
-            if n == 2 {
+            if (2..=6).contains(&n) {
                 item(ui, Icon::Compare, "Compare Selected", Action::Pair);
             }
             item(ui, Icon::Play, "Start Slideshow", Action::Slideshow);

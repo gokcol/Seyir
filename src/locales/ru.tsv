@@ -796,3 +796,33 @@ Click the camera, date or resolution to filter photos. Click again to clear the 
 Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	Выберите избранную папку при сохранении под новым именем или пакетном экспорте. Seyir предложит имя для изменённой копии.
 Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	Измените девять сочетаний клавиш в настройках. Сброс вернёт исходные значения.
 Right-click a selection to lock it in place. You can still adjust its effects.	Щёлкните правой кнопкой по выделению, чтобы закрепить его. Эффекты по-прежнему можно настраивать.
+Compare Stack	Сравнить стопку
+Remove from comparison	Убрать из сравнения
+Relative detail in these previews	Относительная детализация миниатюр
+Preview unavailable	Предпросмотр недоступен
+Modify Selection	Изменить выделение
+Copy Effects	Копировать эффекты
+Paste Effects	Вставить эффекты
+Apply to all areas	Применить ко всем областям
+Area name	Имя области
+Follow edges	Следовать границам
+Use saved edits when available	Использовать сохранённые правки, если есть
+Estimated total	Примерный общий размер
+Open export folder	Открыть папку экспорта
+Retry failed	Повторить неудачные
+Increase the size limit	Увеличьте лимит размера
+Invalid saved edit	Повреждённая сохранённая правка
+Transparency	Прозрачность
+Checkerboard	Шахматный узор
+White	Белый
+Black	Чёрный
+Double-click zoom	Масштаб по двойному щелчку
+Zoom navigator	Навигатор при увеличении
+Suggest fit for panoramas	Предлагать подгонку панорам
+Show photo details briefly	Ненадолго показывать данные снимка
+Save thumbnails on disk	Сохранять миниатюры на диск
+Clear thumbnail cache	Очистить кеш миниатюр
+Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	Сравнивайте до шести фото сразу. Перемещайте и увеличивайте их вместе и добавьте лучший снимок в подборку.
+Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	Щёлкните правой кнопкой по выделению и перетащите его границы. Скопируйте эффекты в другую область, сохранив её контур.
+Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	Экспортируйте фото в ZIP. Ограничьте общий размер для почты и повторите экспорт только для файлов с ошибками.
+Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	Перетаскивайте миниатюру, чтобы перемещаться по увеличенному фото. Выберите фон для прозрачных изображений в настройках.
