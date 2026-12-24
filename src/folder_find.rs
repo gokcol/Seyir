@@ -71,10 +71,16 @@ impl Places {
 #[derive(Default)]
 pub(super) struct Find {
     query: String,
+    results: Option<Vec<usize>>,
     selected: usize,
     focused: bool,
 }
 
+impl Find {
+    pub(super) fn invalidate(&mut self) {
+        self.results = None;
+    }
+}
 impl Viewer {
     pub(super) fn can_find_in_folder(&self) -> bool {
         self.folder.is_some() && self.slideshow.is_none()
@@ -114,17 +120,22 @@ impl Viewer {
                         .hint_text(tr("Search filenames…"))
                         .desired_width(f32::INFINITY),
                 );
-                let query = find.query.trim().to_lowercase();
-                let matches: Vec<_> = self
-                    .entries
-                    .iter()
-                    .filter(|e| {
-                        !e.directory && (query.is_empty() || e.name.to_lowercase().contains(&query))
-                    })
-                    .collect();
                 if field.changed() {
                     find.selected = 0;
+                    find.invalidate();
                 }
+                let matches = find.results.get_or_insert_with(|| {
+                    use unicode_normalization::UnicodeNormalization;
+                    let query = find.query.trim().nfc().collect::<String>().to_lowercase();
+                    self.entries
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, e)| {
+                            (!e.directory && crate::work::name_matches(&e.name, &query))
+                                .then_some(i)
+                        })
+                        .collect()
+                });
                 if up {
                     find.selected = find.selected.saturating_sub(1);
                 }
@@ -136,7 +147,7 @@ impl Viewer {
                     ui.weak(tr("No matching images"));
                 } else {
                     if enter {
-                        chosen = Some(matches[find.selected].path.clone());
+                        chosen = Some(self.entries[matches[find.selected]].path.clone());
                     }
                     let height = 30.;
                     let scroll = crate::gallery::vertical_list(
@@ -149,7 +160,7 @@ impl Viewer {
                     );
                     scroll.show_rows(ui, height, matches.len(), |ui, rows| {
                         for i in rows {
-                            let entry = matches[i];
+                            let entry = &self.entries[matches[i]];
                             if ui
                                 .add(
                                     ActionButton::row(Glyph::Image, &entry.name)
@@ -190,7 +201,7 @@ mod tests {
             &eframe::CreationContext::_new_kittest(ctx.clone()),
             OpenQueue::default(),
         );
-        viewer.entries = (0..40)
+        viewer.entries = (0..10_000)
             .map(|i| work::Entry::selected(format!("pic{i:02}.png").into()))
             .collect();
         viewer.start_folder_find();
@@ -229,7 +240,17 @@ mod tests {
             frame(true);
         }
         assert!(frame(false).unwrap() < start);
-        assert_eq!(viewer.folder_find.as_ref().unwrap().selected, 8);
+        let find = viewer.folder_find.as_ref().unwrap();
+        assert_eq!(find.selected, 8);
+        assert_eq!(find.results.as_ref().unwrap().len(), 10_000);
+        viewer.entries.truncate(3);
+        viewer.folder_find.as_mut().unwrap().invalidate();
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            viewer.show_folder_find(ctx)
+        });
+        let find = viewer.folder_find.as_ref().unwrap();
+        assert_eq!(find.selected, 2);
+        assert_eq!(find.results.as_ref().unwrap().len(), 3);
     }
 
     #[test]

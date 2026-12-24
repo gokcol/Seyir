@@ -789,3 +789,10 @@ Move a copy of the selection or copy it to the clipboard. Use Make Transparent t
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	אפשר לשמור על צבע הפרח ולהפוך את הרקע לאפור. נסו את אפקט הזרקור כדי להכהות את הרקע.
 Paste into Selection	הדבקה בתוך הבחירה
 Remove Area	הסרת האזור
+Lock Area	נעילת אזור
+Unlock Area	ביטול נעילת אזור
+Selection copied	הבחירה הועתקה
+Click the camera, date or resolution to filter photos. Click again to clear the filter.	לחיצה על המצלמה, התאריך או הרזולוציה מסננת את התמונות. לחיצה נוספת מסירה את המסנן.
+Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	אפשר לבחור תיקייה מועדפת בשמירה בשם או בייצוא קבוצתי. Seyir מציע שם לקבצים שעברו עריכה.
+Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	אפשר לשנות תשעה קיצורי מקשים בהגדרות. איפוס משחזר את ברירות המחדל.
+Right-click a selection to lock it in place. You can still adjust its effects.	לחיצה ימנית על הבחירה מאפשרת לנעול אותה במקומה. עדיין אפשר לכוונן את האפקטים שלה.

@@ -789,3 +789,10 @@ Move a copy of the selection or copy it to the clipboard. Use Make Transparent t
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	保留花朵的色彩，让背景变成灰色。也可以试试聚光灯效果，让背景变暗。
 Paste into Selection	粘贴到选区
 Remove Area	移除区域
+Lock Area	锁定区域
+Unlock Area	解锁区域
+Selection copied	已复制选区
+Click the camera, date or resolution to filter photos. Click again to clear the filter.	点击相机、日期或分辨率即可筛选照片。再次点击可清除筛选条件。
+Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	另存为或批量导出时，可以选择收藏的文件夹。Seyir 会为编辑后的副本推荐文件名。
+Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	在设置中可更改九个查看器快捷键。点击重置即可恢复默认值。
+Right-click a selection to lock it in place. You can still adjust its effects.	右键点击选区可锁定其位置。锁定后仍可调整效果。

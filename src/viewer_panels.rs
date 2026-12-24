@@ -7,6 +7,7 @@ pub(crate) use action_button::ActionButton;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Glyph {
+    Lock(bool),
     Folder,
     Drive,
     Home,
@@ -161,6 +162,25 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
         Glyph::Swap => {
             line(&[(-8., -3.5), (7.5, -3.5), (4., -7.)]);
             line(&[(8., 3.5), (-7.5, 3.5), (-4., 7.)]);
+        }
+        Glyph::Lock(locked) => {
+            painter.rect_stroke(
+                Rect::from_min_max(pos(-6., -1.), pos(6., 8.)),
+                2.,
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+            line(&[
+                (-4., -1.),
+                (-4., -5.),
+                (-3., -7.),
+                (-1., -8.),
+                (1., -8.),
+                (3., -7.),
+                (4., -5.),
+                (4., if locked { -1. } else { -4. }),
+            ]);
+            line(&[(0., 2.), (0., 5.)]);
         }
         Glyph::Pin => {
             line(&[
@@ -847,22 +867,9 @@ pub(super) fn browser_row(ui: &egui::Ui, rect: Rect, response: &egui::Response, 
     let accent = visuals.selection.stroke.color;
     let hovered = response.hovered() || response.is_pointer_button_down_on();
     if selected || hovered || response.has_focus() {
-        let fill = if selected {
-            visuals.selection.bg_fill.lerp_to_gamma(accent, 0.06)
-        } else {
-            visuals.panel_fill.lerp_to_gamma(accent, 0.08)
-        };
-        ui.painter().rect(
-            rect,
-            9,
-            fill,
-            if response.has_focus() {
-                visuals.selection.stroke
-            } else {
-                Stroke::NONE
-            },
-            egui::StrokeKind::Inside,
-        );
+        let (fill, line) = crate::theme::photo_style(ui, response, selected, false);
+        ui.painter()
+            .rect(rect, 9, fill, line, egui::StrokeKind::Inside);
         if selected {
             ui.painter().rect_filled(
                 Rect::from_center_size(rect.left_center() + Vec2::new(3., 0.), Vec2::new(3., 16.)),

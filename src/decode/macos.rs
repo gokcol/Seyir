@@ -10,9 +10,9 @@ use objc2_core_graphics::{
     CGImageByteOrderInfo, kCGColorSpaceSRGB,
 };
 use objc2_image_io::{
-    CGImageSource, kCGImagePropertyPixelHeight, kCGImagePropertyPixelWidth,
-    kCGImageSourceCreateThumbnailFromImageAlways, kCGImageSourceCreateThumbnailWithTransform,
-    kCGImageSourceThumbnailMaxPixelSize,
+    CGImageSource, kCGImagePropertyOrientation, kCGImagePropertyPixelHeight,
+    kCGImagePropertyPixelWidth, kCGImageSourceCreateThumbnailFromImageAlways,
+    kCGImageSourceCreateThumbnailWithTransform, kCGImageSourceThumbnailMaxPixelSize,
 };
 use std::{os::unix::ffi::OsStrExt, path::Path};
 
@@ -25,6 +25,14 @@ pub(super) fn decode(bytes: &[u8]) -> Result<RgbaImage, String> {
 }
 
 pub(super) fn thumbnail(path: &Path, max_edge: u32) -> Result<RgbaImage, String> {
+    read_source(file_source(path)?.as_ref(), Some(max_edge))
+}
+
+pub(super) fn dimensions(path: &Path) -> Result<[u32; 2], String> {
+    oriented_dimensions(file_source(path)?.as_ref())
+}
+
+fn file_source(path: &Path) -> Result<CFRetained<CGImageSource>, String> {
     let path = std::path::absolute(path).map_err(|error| error.to_string())?;
     let bytes = path.as_os_str().as_bytes();
     let length = isize::try_from(bytes.len()).map_err(|_| "The image path is too long.")?;
@@ -35,10 +43,10 @@ pub(super) fn thumbnail(path: &Path, max_edge: u32) -> Result<RgbaImage, String>
     // SAFETY: ImageIO receives a retained local file URL and no options.
     let source =
         unsafe { CGImageSource::with_url(&url, None) }.ok_or("ImageIO could not open the file.")?;
-    read_source(&source, Some(max_edge))
+    Ok(source)
 }
 
-fn read_source(source: &CGImageSource, max_edge: Option<u32>) -> Result<RgbaImage, String> {
+fn oriented_dimensions(source: &CGImageSource) -> Result<[u32; 2], String> {
     // SAFETY: The count needs no options or indexing and source is retained.
     if unsafe { source.count() } == 0 {
         return Err("ImageIO found no image in the file.".into());
@@ -61,6 +69,17 @@ fn read_source(source: &CGImageSource, max_edge: Option<u32>) -> Result<RgbaImag
     let height = dimension(unsafe { kCGImagePropertyPixelHeight })?;
     validate_dimensions(width, height)?;
 
+    // SAFETY: The orientation key has the same CFString lifetime as the size keys.
+    let orientation = dimension(unsafe { kCGImagePropertyOrientation }).unwrap_or(1);
+    Ok(if (5..=8).contains(&orientation) {
+        [height, width]
+    } else {
+        [width, height]
+    })
+}
+
+fn read_source(source: &CGImageSource, max_edge: Option<u32>) -> Result<RgbaImage, String> {
+    let [width, height] = oriented_dimensions(source)?;
     // Use the full source to honor the requested detail and orientation.
     let side = width.max(height);
     let side = CFNumber::new_i64(i64::from(side.min(max_edge.unwrap_or(side))));

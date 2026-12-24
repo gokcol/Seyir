@@ -110,7 +110,7 @@ impl Viewer {
     pub(super) fn review_keys(&mut self, ctx: &egui::Context) -> bool {
         if tapped(ctx, Key::Escape) {
             self.end_review();
-        } else if tapped(ctx, Key::P) {
+        } else if tapped(ctx, self.bindings.key(Key::P)) {
             self.review_decide(Decision::Pick)
         } else if tapped(ctx, Key::X) {
             self.review_decide(Decision::Reject)
@@ -125,7 +125,7 @@ impl Viewer {
                 [
                     Key::ArrowRight,
                     Key::ArrowLeft,
-                    Key::P,
+                    self.bindings.key(Key::P),
                     Key::X,
                     Key::Backspace,
                 ]
@@ -270,7 +270,7 @@ impl Viewer {
                     .add(
                         ActionButton::new(Glyph::Check, "Pick")
                             .active(true)
-                            .key("P"),
+                            .key(self.bindings.label("P")),
                     )
                     .clicked()
                 {

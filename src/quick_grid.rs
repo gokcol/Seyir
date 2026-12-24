@@ -35,7 +35,7 @@ impl Grid {
             entries
                 .iter()
                 .enumerate()
-                .filter_map(|(i, e)| e.name.to_lowercase().contains(&query).then_some(i))
+                .filter_map(|(i, e)| crate::work::name_matches(&e.name, &query).then_some(i))
                 .collect()
         });
         self.groups.filter(entries, &mut self.matches);
@@ -345,7 +345,7 @@ impl Viewer {
                             .add_enabled(
                                 available,
                                 ActionButton::new(Glyph::Check, "Pick")
-                                    .key("P")
+                                    .key(self.bindings.label("P"))
                                     .toggle(picked),
                             )
                             .clicked();
@@ -468,9 +468,12 @@ impl Viewer {
                         action = grid.bar(ctx, all_picked, files);
                     }
                 }
-                if can_key && tapped(ctx, Key::P) && !grid.selection.indices.is_empty() {
+                if can_key
+                    && tapped(ctx, self.bindings.key(Key::P))
+                    && !grid.selection.indices.is_empty()
+                {
                     action = Some(Action::Mark);
-                } else if pick_clicked || (can_key && tapped(ctx, Key::P)) {
+                } else if pick_clicked || (can_key && tapped(ctx, self.bindings.key(Key::P))) {
                     pick = Some((file.clone(), index));
                 } else if enter || (can_key && tapped(ctx, Key::Enter)) {
                     choice = Some((file.clone(), out.origin.unwrap_or(area)));

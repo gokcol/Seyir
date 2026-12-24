@@ -24,6 +24,10 @@ pub struct Latest<T> {
 
 impl<T: Send + 'static> Latest<T> {
     pub fn start(mut run: impl FnMut(T) + Send + 'static) -> Self {
+        Self::cancellable(move |job, _| run(job))
+    }
+
+    pub(crate) fn cancellable(mut run: impl FnMut(T, &dyn Fn() -> bool) + Send + 'static) -> Self {
         let pending = Arc::new((
             Mutex::new(Pending {
                 job: None,
@@ -46,7 +50,9 @@ impl<T: Send + 'static> Latest<T> {
                 }
                 if let Some(job) = state.job.take() {
                     drop(state);
-                    run(job);
+                    run(job, &|| {
+                        lock.lock().map_or(true, |s| s.closed || s.job.is_some())
+                    });
                 }
             }
         });
@@ -99,13 +105,31 @@ struct Cached {
 #[derive(Default)]
 pub struct ImageCache {
     entries: VecDeque<Cached>,
+    // Foreground and speculative workers may request the very same file.
+    // Synchronize only that path, never block a different photo behind it.
+    in_flight: std::collections::HashMap<PathBuf, std::sync::Weak<Mutex<()>>>,
     bytes: usize,
 }
 
 impl ImageCache {
+    pub(crate) fn release_images(&mut self) {
+        self.entries.clear();
+        self.bytes = 0;
+    }
     const BUDGET: usize = 144 * 1024 * 1024;
 
     pub fn load(cache: &Mutex<Self>, path: &Path) -> Result<Arc<Decoded>, String> {
+        let ticket = {
+            let mut state = cache.lock().map_err(|_| "Image cache unavailable")?;
+            state.in_flight.retain(|_, job| job.strong_count() != 0);
+            let entry = state.in_flight.entry(path.to_owned()).or_default();
+            entry.upgrade().unwrap_or_else(|| {
+                let ticket = Arc::new(Mutex::new(()));
+                *entry = Arc::downgrade(&ticket);
+                ticket
+            })
+        };
+        let _loading = ticket.lock().map_err(|_| "Image load interrupted")?;
         let before = stamp(path)?;
         if let Ok(mut cache) = cache.lock()
             && let Some(index) = cache
@@ -185,6 +209,21 @@ impl Entry {
         }
     }
 }
+// The search query is normalized once. Avoid allocating a lowercase String for
+// every filename in large camera folders, retaining Unicode casing elsewhere.
+pub(crate) fn name_matches(name: &str, query: &str) -> bool {
+    if query.is_empty() {
+        return true;
+    }
+    if name.is_ascii() && query.is_ascii() {
+        return name
+            .as_bytes()
+            .windows(query.len())
+            .any(|s| s.eq_ignore_ascii_case(query.as_bytes()));
+    }
+    name.to_lowercase().contains(query)
+}
+
 pub fn display_name(name: &OsStr) -> String {
     let text = name.to_string_lossy();
     if is_nfc(&text) {
@@ -351,6 +390,31 @@ fn natural(left: &str, right: &str) -> Ordering {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preload_and_open_share_one_decode_and_low_memory_releases_cached_images() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("sample.png");
+        image::RgbaImage::new(384, 192).save(&photo).unwrap();
+        let cache = Mutex::new(ImageCache::default());
+        let ready = std::sync::Barrier::new(4);
+        let images = std::thread::scope(|scope| {
+            let loads = std::array::from_fn::<_, 4, _>(|_| {
+                scope.spawn(|| {
+                    ready.wait();
+                    ImageCache::load(&cache, &photo).unwrap()
+                })
+            });
+            loads.map(|j| j.join().unwrap())
+        });
+        assert!(images.iter().all(|image| Arc::ptr_eq(image, &images[0])));
+        let mut cache = cache.lock().unwrap();
+        assert_eq!(cache.entries.len(), 1);
+        cache.release_images();
+        assert_eq!(cache.bytes, 0);
+        assert!(cache.entries.is_empty());
+        assert_eq!(images[0].pixels.dimensions(), (384, 192));
+    }
 
     #[test]
     fn normalizes_turkish_labels_and_preserves_folder_paths() {

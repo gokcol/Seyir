@@ -16,6 +16,136 @@ use std::{
     },
 };
 
+pub(super) fn suggest_name(
+    source: &Path,
+    folder: Option<&Path>,
+    ext: &str,
+    edited: bool,
+    size: Size,
+) -> String {
+    let suffix = if edited {
+        "-edited"
+    } else if size != Size::Original {
+        "-resized"
+    } else {
+        "-copy"
+    };
+    let stem = source.file_stem().map(|s| s.to_string_lossy());
+    let mut name = stem
+        .as_deref()
+        .unwrap_or(crate::i18n::native("Clipboard image"))
+        .to_owned();
+    if stem.is_some() && !name.ends_with(suffix) {
+        name.push_str(suffix);
+    }
+    // Bound file probes even when a folder contains many copies.
+    for n in 1..=32 {
+        let file = if n == 1 {
+            format!("{name}.{ext}")
+        } else {
+            format!("{name}-{n}.{ext}")
+        };
+        if folder.is_none_or(|p| !p.join(&file).exists()) {
+            return file;
+        }
+    }
+    format!("{name}-{}.{ext}", fastrand::u32(..))
+}
+
+#[derive(Default)]
+pub(super) struct ExportFolder {
+    pub(super) path: Option<PathBuf>,
+    check: Option<mpsc::Receiver<bool>>,
+    unavailable: bool,
+}
+impl ExportFolder {
+    // Check an explicitly chosen volume off the UI thread before opening
+    // the system dialog. Do not silently redirect a missing favourite.
+    pub(super) fn confirm(&mut self, ctx: &egui::Context, submit: bool) -> bool {
+        let Some(path) = &self.path else {
+            return submit;
+        };
+        if let Some(check) = &self.check {
+            let available = match check.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => return false,
+                result => result.unwrap_or(false),
+            };
+            self.check = None;
+            self.unavailable = !available;
+            return available;
+        }
+        if submit {
+            let (tx, rx) = mpsc::channel();
+            self.check = Some(rx);
+            self.unavailable = false;
+            let ctx = ctx.clone();
+            let path = path.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(path.is_dir());
+                ctx.request_repaint();
+            });
+        }
+        false
+    }
+}
+fn destinations(ui: &mut egui::Ui, folders: &[PathBuf], destination: &mut ExportFolder) {
+    let choice = destination.path.clone();
+    if folders.is_empty() {
+        return;
+    }
+    let button = ui
+        .add(
+            ActionButton::new(Glyph::Folder, "Choose destination folder")
+                .compact(true)
+                .toggle(choice.is_some()),
+        )
+        .on_hover_text(
+            choice
+                .as_ref()
+                .map_or_else(|| tr("Favourites").to_string(), |p| p.display().to_string()),
+        );
+    egui::Popup::menu(&button)
+        .frame(crate::theme::floating(ui.ctx()))
+        .show(|ui| {
+            ui.set_width(278.);
+            ui.strong(tr("Favourites"));
+            egui::ScrollArea::vertical()
+                .max_height(190.)
+                .show(ui, |ui| {
+                    for path in folders {
+                        let name = path_name(path);
+                        let item = ActionButton::row(Glyph::Folder, &name)
+                            .toggle(choice.as_ref() == Some(path));
+                        if ui
+                            .add(item)
+                            .on_hover_text(path.display().to_string())
+                            .clicked()
+                        {
+                            *destination = ExportFolder {
+                                path: Some(path.clone()),
+                                ..Default::default()
+                            };
+                            ui.close();
+                        }
+                    }
+                });
+            if choice.is_some() && ui.add(ActionButton::row(Glyph::Refresh, "Reset")).clicked() {
+                *destination = ExportFolder::default();
+                ui.close();
+            }
+        });
+    if let Some(path) = &destination.path {
+        ui.add_sized([104., 22.], egui::Label::new(path_name(path)).truncate())
+            .on_hover_text(path.display().to_string());
+        if destination.check.is_some() {
+            ui.spinner();
+        }
+        if destination.unavailable {
+            ui.colored_label(ui.visuals().warn_fg_color, tr("Folder unavailable"));
+        }
+    }
+}
+
 pub(super) fn settings(ui: &mut egui::Ui, options: &mut Sharing, metadata: bool) {
     ui.set_min_width(208.);
     let mut limited = options.target_kb.is_some();
@@ -125,6 +255,7 @@ enum Progress {
     Done,
 }
 pub(super) struct Batch {
+    destination: ExportFolder,
     paths: Vec<PathBuf>,
     plan: Plan,
     cancel: Arc<AtomicBool>,
@@ -412,6 +543,7 @@ impl Viewer {
             return;
         }
         self.batch = Some(Batch {
+            destination: ExportFolder::default(),
             paths,
             selection,
             filtering: false,
@@ -551,6 +683,7 @@ impl Viewer {
                         .show(ui, |ui| batch.options(ui));
                     ui.separator();
                     ui.horizontal_wrapped(|ui| {
+                        destinations(ui, self.favourites.folders(), &mut batch.destination);
                         choose = ui
                             .add_enabled(
                                 !batch.filtering || batch.choice != 0,
@@ -568,8 +701,9 @@ impl Viewer {
         if self.picker.is_some() {
             return;
         }
-        if choose {
-            self.pick(PickKind::Batch);
+        if !modal.should_close() && batch.destination.confirm(ctx, choose) {
+            let folder = batch.destination.path.clone();
+            self.pick_in(PickKind::Batch, folder.as_deref());
         } else if modal.should_close()
             && (batch.events.is_none() || batch.done)
             && batch.proof.take().is_none()
@@ -659,6 +793,53 @@ mod tests {
             }
         }
         Language::English.activate();
+    }
+
+    #[test]
+    fn unavailable_favourite_preserves_destination_until_retry_or_reset() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("external");
+        let ctx = egui::Context::default();
+        let mut choice = ExportFolder::default();
+        assert!(choice.confirm(&ctx, true));
+        choice.path = Some(folder.clone());
+        for available in [false, true] {
+            if available {
+                std::fs::create_dir(&folder).unwrap();
+            }
+            assert!(!choice.confirm(&ctx, true));
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while choice.check.is_some() {
+                let ready = choice.confirm(&ctx, false);
+                if choice.check.is_none() {
+                    assert_eq!(ready, available);
+                }
+                assert!(std::time::Instant::now() < deadline);
+                std::thread::yield_now();
+            }
+            assert_ne!(choice.unavailable, available);
+            assert_eq!(choice.path.as_ref(), Some(&folder));
+        }
+    }
+
+    #[test]
+    fn export_name_describes_edit_and_respects_destination_collisions() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = Path::new("IMG_0241.jpg");
+        let name =
+            |path: &Path, edited, size| suggest_name(path, Some(dir.path()), "jpg", edited, size);
+        assert_eq!(name(source, true, Size::Original), "IMG_0241-edited.jpg");
+        std::fs::write(dir.path().join("IMG_0241-edited.jpg"), b"keep").unwrap();
+        assert_eq!(name(source, true, Size::Original), "IMG_0241-edited-2.jpg");
+        assert_eq!(
+            name(Path::new("IMG_0241-edited.jpg"), true, Size::Original),
+            "IMG_0241-edited-2.jpg"
+        );
+        assert_eq!(
+            name(source, false, Size::Percent(70)),
+            "IMG_0241-resized.jpg"
+        );
+        assert_eq!(name(source, false, Size::Original), "IMG_0241-copy.jpg");
     }
 
     #[test]

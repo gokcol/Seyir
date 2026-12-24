@@ -39,7 +39,13 @@ impl Rows<'_> {
             )
         });
         let visuals = ui.visuals();
-        panel_ui::browser_row(ui, rect, &response, selected);
+        if marked {
+            let (fill, stroke) = crate::theme::photo_style(ui, &response, selected, true);
+            ui.painter()
+                .rect(rect, 9., fill, stroke, egui::StrokeKind::Inside);
+        } else {
+            panel_ui::browser_row(ui, rect, &response, selected);
+        }
         let preview = egui::Rect::from_center_size(
             rect.left_center() + egui::vec2(9. + thumb_side * 0.5, 0.),
             Vec2::splat(thumb_side),

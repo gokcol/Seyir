@@ -789,3 +789,10 @@ Move a copy of the selection or copy it to the clipboard. Use Make Transparent t
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	Запазете цвета на цвете на сив фон. Изпробвайте ефекта на прожектор, за да затъмните фона.
 Paste into Selection	Поставяне в селекцията
 Remove Area	Премахване на областта
+Lock Area	Заключване на областта
+Unlock Area	Отключване на областта
+Selection copied	Изборът е копиран
+Click the camera, date or resolution to filter photos. Click again to clear the filter.	Щракнете върху фотоапарата, датата или резолюцията, за да филтрирате снимките. Щракнете отново, за да премахнете филтъра.
+Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	Изберете любима папка при запис с ново име или групово експортиране. Seyir предлага имена за редактираните копия.
+Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	Променете девет клавишни комбинации в настройките. С нулиране връщате стандартните комбинации.
+Right-click a selection to lock it in place. You can still adjust its effects.	Щракнете с десния бутон върху избраната област, за да я заключите на място. Можете да настройвате ефектите.

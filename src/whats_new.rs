@@ -19,24 +19,24 @@ const WELCOME_WIDTH: f32 = 536.;
 // Keep the heading identical to the command, then show how it helps on a real photo.
 const HIGHLIGHTS: [(Glyph, &str, &str); 4] = [
     (
-        Glyph::Plus,
-        "Add adjustment",
-        "In Edit Area, use + to combine effects on one selection. Reorder them or hide one to compare.",
+        Glyph::Info,
+        "Info Overlay",
+        "Click the camera, date or resolution to filter photos. Click again to clear the filter.",
     ),
     (
-        Glyph::Copy,
-        "Lift Selection",
-        "Move a copy of the selection or copy it to the clipboard. Use Make Transparent to clear the original area.",
+        Glyph::Folder,
+        "Export presets",
+        "Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.",
     ),
     (
-        Glyph::Color,
-        "Color Pop",
-        "Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.",
+        Glyph::Keyboard,
+        "Keyboard Shortcuts",
+        "Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.",
     ),
     (
-        Glyph::Stamp,
-        "Clone Stamp",
-        "Click a source, then paint inside the selection. Alt-click to resample.",
+        Glyph::Lock(true),
+        "Lock Area",
+        "Right-click a selection to lock it in place. You can still adjust its effects.",
     ),
 ];
 
@@ -252,30 +252,40 @@ pub(super) fn card(ui: &mut Ui, dismissible: bool) -> Action {
                             let (r, _) =
                                 ui.allocate_exact_size(vec2(156., 80.), egui::Sense::hover());
                             skyline(ui, r, tone, true);
-                            let t = ui.input(|i| ((i.time * 2.2).sin() as f32 + 1.) * 0.5);
                             let p = ui.painter();
-                            let a = r.min + vec2(r.width() * 0.61, r.height() * 0.39);
-                            match icon {
-                                Glyph::Enhance => {
-                                    p.circle_stroke(a, 12. + 5. * t, (2., tone));
-                                }
-                                Glyph::Save => {
-                                    p.text(
-                                        r.min + vec2(22. + t * 38., 20.),
-                                        egui::Align2::CENTER_CENTER,
-                                        "Aa",
-                                        egui::FontId::proportional(19.),
-                                        tone,
+                            let badge = egui::Rect::from_center_size(r.center(), vec2(128., 32.));
+                            p.rect_filled(badge, 8, ui.visuals().window_fill);
+                            panel_ui::glyph(
+                                ui,
+                                egui::Rect::from_center_size(
+                                    badge.left_center() + vec2(18., 0.),
+                                    vec2(18., 18.),
+                                ),
+                                icon,
+                                tone,
+                            );
+                            let example = match icon {
+                                Glyph::Info => "4032 × 3024",
+                                Glyph::Folder => "…-edited.jpg",
+                                Glyph::Keyboard => "G → J",
+                                Glyph::Lock(_) => {
+                                    p.rect_stroke(
+                                        r.shrink(6.),
+                                        5,
+                                        (2., tone),
+                                        egui::StrokeKind::Inside,
                                     );
+                                    "320 × 180"
                                 }
-                                Glyph::Eye => {
-                                    let x = r.left() + r.width() * (0.15 + 0.7 * t);
-                                    p.vline(x, r.y_range(), (2., tone));
-                                }
-                                _ => {}
-                            }
-                            ui.ctx()
-                                .request_repaint_after(std::time::Duration::from_millis(33));
+                                _ => unreachable!(),
+                            };
+                            p.text(
+                                badge.center() + vec2(14., 0.),
+                                egui::Align2::CENTER_CENTER,
+                                example,
+                                egui::FontId::proportional(13.),
+                                tone,
+                            );
                         });
                         ui.allocate_ui_with_layout(vec2(ui.available_width(), 0.), column, |ui| {
                             ui.spacing_mut().item_spacing.y = 3.;

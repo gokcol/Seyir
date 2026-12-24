@@ -568,34 +568,7 @@ impl Outcome {
             )
         });
         let visuals = ui.visuals();
-        let line = if marked {
-            Stroke::new(2.4_f32, visuals.selection.stroke.color)
-        } else if selected || response.has_focus() {
-            Stroke::new(1.7_f32, visuals.selection.stroke.color)
-        } else if response.hovered() {
-            Stroke::new(
-                1_f32,
-                visuals
-                    .window_stroke
-                    .color
-                    .lerp_to_gamma(visuals.selection.stroke.color, 0.55),
-            )
-        } else {
-            visuals.window_stroke
-        };
-        let fill = if marked {
-            visuals
-                .window_fill
-                .lerp_to_gamma(visuals.selection.stroke.color, 0.18)
-        } else if selected {
-            visuals.selection.bg_fill
-        } else if response.hovered() {
-            visuals
-                .faint_bg_color
-                .lerp_to_gamma(visuals.selection.bg_fill, 0.55)
-        } else {
-            visuals.faint_bg_color
-        };
+        let (fill, line) = crate::theme::photo_style(ui, &response, selected, marked);
         let painter = ui.painter();
         if marked || selected || response.hovered() {
             let shade = if visuals.dark_mode { 46 } else { 18 };

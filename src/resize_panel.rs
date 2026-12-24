@@ -14,7 +14,7 @@ mod estimate;
 use estimate::{FileSizes, Request};
 
 impl ExportOptions {
-    pub(super) fn show(&mut self, ui: &mut Ui) -> bool {
+    pub(super) fn show(&mut self, ui: &mut Ui, favourites: &[std::path::PathBuf]) -> bool {
         let (title, submit, icon) = match self.kind {
             ExportKind::Resize => ("Resize Image", "Apply Resize", Glyph::Resize),
             ExportKind::Copy => ("Copy Image", "Copy", Glyph::Copy),
@@ -52,7 +52,14 @@ impl ExportOptions {
         let current = canvas::oriented_size(pixels.dimensions(), self.image.angle);
         let save = matches!(self.kind, ExportKind::SaveAs);
         if save {
-            super::sharing::recipes(ui, &mut self.size, &mut self.ext, &mut self.sharing);
+            super::sharing::recipes(
+                ui,
+                &mut self.size,
+                &mut self.ext,
+                &mut self.sharing,
+                favourites,
+                &mut self.destination,
+            );
             if path.as_os_str().is_empty() {
                 self.sharing.keep_metadata = false;
             }

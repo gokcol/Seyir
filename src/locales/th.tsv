@@ -789,3 +789,10 @@ Move a copy of the selection or copy it to the clipboard. Use Make Transparent t
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	เก็บสีของดอกไม้ไว้แล้วเปลี่ยนพื้นหลังเป็นสีเทา ลองใช้เอฟเฟกต์สปอตไลต์เพื่อทำให้พื้นหลังมืดลง
 Paste into Selection	วางในส่วนที่เลือก
 Remove Area	ลบพื้นที่
+Lock Area	ล็อกพื้นที่
+Unlock Area	ปลดล็อกพื้นที่
+Selection copied	คัดลอกส่วนที่เลือกแล้ว
+Click the camera, date or resolution to filter photos. Click again to clear the filter.	คลิกกล้อง วันที่ หรือความละเอียดเพื่อกรองภาพ คลิกอีกครั้งเพื่อล้างตัวกรอง
+Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	เลือกโฟลเดอร์โปรดเมื่อบันทึกเป็นหรือส่งออกหลายภาพ Seyir จะแนะนำชื่อไฟล์สำหรับสำเนาที่แก้ไข
+Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	เปลี่ยนปุ่มลัดของตัวดูภาพได้เก้าปุ่มในการตั้งค่า ใช้รีเซ็ตเพื่อคืนค่าเริ่มต้น
+Right-click a selection to lock it in place. You can still adjust its effects.	คลิกขวาที่ส่วนที่เลือกเพื่อล็อกตำแหน่ง คุณยังปรับเอฟเฟกต์ได้

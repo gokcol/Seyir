@@ -310,6 +310,41 @@ pub(crate) fn bar(ctx: &egui::Context, margin: i8) -> egui::Frame {
         .inner_margin(egui::Margin::symmetric(12, margin))
 }
 
+// One palette for the list, filmstrip, contact sheet and grid. Keep current
+// and multi-selected photos distinguishable with a second, heavier outline.
+pub(crate) fn photo_style(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    current: bool,
+    marked: bool,
+) -> (Color32, Stroke) {
+    let v = ui.visuals();
+    let accent = v.selection.stroke.color;
+    let hovered = response.hovered() || response.is_pointer_button_down_on();
+    let base = v.faint_bg_color;
+    if marked {
+        (
+            v.window_fill.lerp_to_gamma(accent, 0.18),
+            Stroke::new(2.4_f32, accent),
+        )
+    } else if current || response.has_focus() {
+        (v.selection.bg_fill, Stroke::new(1.6_f32, accent))
+    } else if hovered {
+        (
+            v.panel_fill.lerp_to_gamma(accent, 0.09),
+            Stroke::new(1_f32, v.window_stroke.color.lerp_to_gamma(accent, 0.55)),
+        )
+    } else {
+        (base, v.window_stroke)
+    }
+}
+
+pub(crate) fn notice(ctx: &egui::Context) -> egui::Frame {
+    floating(ctx)
+        .corner_radius(12)
+        .inner_margin(egui::Margin::symmetric(11, 6))
+}
+
 pub(crate) fn floating(ctx: &egui::Context) -> egui::Frame {
     menu_frame(&ctx.style()).inner_margin(egui::Margin::same(8))
 }

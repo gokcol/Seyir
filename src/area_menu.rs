@@ -4,6 +4,7 @@ use egui::{PointerButton, Popup, TouchPhase};
 
 #[derive(Clone, Copy)]
 enum Command {
+    Lock(bool),
     Copy,
     Lift,
     Paste,
@@ -23,6 +24,10 @@ enum Placement {
 impl Command {
     fn button(self, ui: &mut egui::Ui, placement: Placement, busy: bool) -> bool {
         let (icon, label) = match self {
+            Self::Lock(locked) => (
+                Glyph::Lock(locked),
+                if locked { "Unlock Area" } else { "Lock Area" },
+            ),
             Self::Copy => (Glyph::Copy, "Copy Selection"),
             Self::Lift => (Glyph::Export, "Lift Selection"),
             Self::Paste => (Glyph::Paste, "Paste into Selection"),
@@ -160,7 +165,10 @@ impl SelectionMenu {
         }
         ui.separator();
         item(ui, Command::Duplicate);
-        item(ui, Command::Invert);
+        item(ui, Command::Lock(area.locked));
+        if !area.locked {
+            item(ui, Command::Invert);
+        }
         if area.effect.can_make_transparent() {
             item(ui, Command::Transparent);
         }
@@ -324,6 +332,7 @@ impl CropSelection {
         };
         Popup::close_id(ctx, id);
         match command {
+            Command::Lock(_) => self.toggle_lock(index),
             Command::Duplicate => self.add_area(true),
             Command::Remove => self.remove_area(),
             Command::Invert => area_selection::refine(&mut self.areas[index], size, 0),

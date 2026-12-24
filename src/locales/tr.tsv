@@ -789,3 +789,10 @@ Move a copy of the selection or copy it to the clipboard. Use Make Transparent t
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	Çiçeği renkli tutarken arka planı griye çevirin. Arka planı karartmak için Odak seçeneğini deneyin.
 Paste into Selection	Seçime yapıştır
 Remove Area	Alanı kaldır
+Lock Area	Alanı kilitle
+Unlock Area	Alan kilidini aç
+Selection copied	Seçim kopyalandı
+Click the camera, date or resolution to filter photos. Click again to clear the filter.	Fotoğrafları süzmek için fotoğraf makinesine, tarihe veya çözünürlüğe tıklayın. Filtreyi kaldırmak için tekrar tıklayın.
+Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	Farklı Kaydet veya Toplu Dışa Aktar ile sık kullanılan bir klasör seçin. Seyir düzenlenmiş kopyalara dosya adı önerir.
+Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	Ayarlardan dokuz görüntüleme kısayolunu değiştirin. Sıfırla ile varsayılan tuşlara dönebilirsiniz.
+Right-click a selection to lock it in place. You can still adjust its effects.	Seçimi yerine sabitlemek için sağ tıklayıp alanı kilitleyin. Efektleri ayarlamaya devam edebilirsiniz.

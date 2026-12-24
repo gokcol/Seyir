@@ -52,6 +52,7 @@ pub(super) struct Extras {
     pub trail: Trail,
     pub appearance: Appearance,
     pub tint: Option<Color32>,
+    pub last_destination: Option<PathBuf>,
     pub export: Option<(Size, output::Sharing, output::Format)>,
     pub pending_export: Option<(Size, output::Sharing)>,
 }
@@ -118,6 +119,11 @@ impl Viewer {
                     output::Format::Jpeg => "jpg",
                     output::Format::WebP => "webp",
                 },
+                self.extras
+                    .last_destination
+                    .clone()
+                    .filter(|p| p.is_dir())
+                    .as_deref(),
             );
         } else {
             self.open_export(ExportKind::SaveAs);
@@ -128,6 +134,7 @@ impl Viewer {
             && let Some(format) = saved.and_then(|p| output::Format::from_path(p))
         {
             self.extras.export = Some((size, sharing, format));
+            self.extras.last_destination = saved.and_then(|p| p.parent()).map(Path::to_owned);
         }
     }
     pub(super) fn stage_color(&self, ctx: &egui::Context) -> Color32 {

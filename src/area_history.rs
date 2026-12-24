@@ -17,6 +17,7 @@ impl Snapshot {
                 .areas
                 .iter()
                 .map(|a| Area {
+                    locked: a.locked,
                     rect: a.rect,
                     visible: a.visible,
                     effect: a.effect.history_copy(),
@@ -35,7 +36,10 @@ impl Snapshot {
             && self.ink == editor.ink
             && self.areas.len() == editor.areas.len()
             && self.areas.iter().zip(&editor.areas).all(|(a, b)| {
-                a.rect == b.rect && a.visible == b.visible && a.effect.same_edit(&b.effect)
+                a.locked == b.locked
+                    && a.rect == b.rect
+                    && a.visible == b.visible
+                    && a.effect.same_edit(&b.effect)
             })
     }
 

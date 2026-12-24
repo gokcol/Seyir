@@ -53,6 +53,9 @@ impl CropSelection {
         size: [u32; 2],
     ) -> bool {
         let area = &mut self.areas[self.active];
+        if area.locked {
+            return false;
+        }
         let limit = if area.effect.paste_ratio().is_some() || area.effect.rotation != 0. {
             area.fitted(size)
         } else {
@@ -383,9 +386,21 @@ impl CropSelection {
                             } else {
                                 v.weak_text_color()
                             };
+                            if area.locked {
+                                let badge = Rect::from_center_size(
+                                    pos2(rect.right() - 12., rect.center().y),
+                                    Vec2::splat(16.),
+                                );
+                                crate::viewer::panel_ui::glyph(
+                                    ui,
+                                    badge,
+                                    Glyph::Lock(true),
+                                    accent,
+                                );
+                            }
                             let text = Rect::from_min_max(
                                 pos2(thumb.right() + 6., rect.top()),
-                                rect.right_bottom() - vec2(5., 0.),
+                                rect.right_bottom() - vec2(if area.locked { 23. } else { 5. }, 0.),
                             );
                             let galley =
                                 ui.painter().layout(label.clone(), font, ink, f32::INFINITY);

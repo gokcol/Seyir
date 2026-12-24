@@ -26,13 +26,7 @@ impl Shape {
             Self::Square => "Square",
         }
     }
-    fn matches(self, path: &Path, min_mp: u32) -> bool {
-        if self == Self::All && min_mp == 0 {
-            return true;
-        }
-        let Some([w, h]) = crate::decode::display_dimensions(path) else {
-            return false;
-        };
+    fn matches(self, [w, h]: [u32; 2], min_mp: u32) -> bool {
         if u64::from(w) * u64::from(h) < u64::from(min_mp) * 1_000_000 {
             return false;
         }
@@ -45,8 +39,37 @@ impl Shape {
     }
 }
 
+/// One reversible, exact metadata match, independent of the advanced filter fields.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum MatchPhoto {
+    Dimensions([u32; 2]),
+    Camera(&'static str, String),
+    Day(chrono::NaiveDate),
+}
+impl MatchPhoto {
+    pub(super) fn day(date: &str) -> Option<Self> {
+        chrono::NaiveDate::parse_from_str(&date.get(..10)?.replace(':', "-"), "%Y-%m-%d")
+            .ok()
+            .map(Self::Day)
+    }
+    fn matches(&self, tags: &[(String, String)]) -> bool {
+        tags.iter().any(|(k, v)| match self {
+            Self::Camera(tag, name) => k == tag && v.trim().eq_ignore_ascii_case(name.trim()),
+            Self::Day(_) => k == "Date taken" && Self::day(v).as_ref() == Some(self),
+            Self::Dimensions(_) => true,
+        })
+    }
+    pub(super) fn label(&self) -> String {
+        match self {
+            Self::Camera(_, v) => v.clone(),
+            Self::Day(d) => d.to_string(),
+            Self::Dimensions([w, h]) => format!("{w} × {h}"),
+        }
+    }
+}
 #[derive(Clone, Default, PartialEq, Eq)]
 pub(super) struct Filter {
+    pub(super) exact: Option<MatchPhoto>,
     name: String,
     ext: String,
     shape: Shape,
@@ -64,11 +87,25 @@ impl Filter {
         {
             return false;
         }
-        if !self.shape.matches(path, self.min_mp) {
-            return false;
+        let resolution = match self.exact {
+            Some(MatchPhoto::Dimensions(dims)) => Some(dims),
+            _ => None,
+        };
+        if resolution.is_some() || self.min_mp > 0 || self.shape != Shape::All {
+            let Some(size) = crate::decode::display_dimensions(path) else {
+                return false;
+            };
+            if resolution.is_some_and(|dims| dims != size) || !self.shape.matches(size, self.min_mp)
+            {
+                return false;
+            }
         }
         let year = self.year.trim();
-        if year.is_empty() && camera.is_empty() {
+        let exact = self
+            .exact
+            .as_ref()
+            .filter(|m| !matches!(m, MatchPhoto::Dimensions(_)));
+        if year.is_empty() && camera.is_empty() && exact.is_none() {
             return true;
         }
         if crate::decode::online_only(path) {
@@ -77,7 +114,7 @@ impl Filter {
         let Some(tags) = crate::metadata::capture_tags(path) else {
             return false;
         };
-        Self::tags_match(&tags, camera, year)
+        exact.is_none_or(|m| m.matches(&tags)) && Self::tags_match(&tags, camera, year)
     }
     fn tags_match(tags: &[(String, String)], camera: &str, year: &str) -> bool {
         (year.is_empty()
@@ -196,7 +233,7 @@ impl Scope {
                 !cancelled()
                     && (e.directory
                         || ((!filter.picks || picks.contains(&e.path))
-                            && (query.is_empty() || e.name.to_lowercase().contains(&query))
+                            && (query.is_empty() || work::name_matches(&e.name, &query))
                             && (ext.is_empty()
                                 || e.path
                                     .extension()
@@ -221,6 +258,7 @@ pub(super) struct Browse {
     pub(super) draft: Option<Filter>,
     store: Option<PathBuf>,
     pub(super) checked: Option<Instant>,
+    pub(super) unavailable: Option<String>,
     pub(super) loading_since: Option<Instant>,
     pub(super) swapped: bool,
     pub(super) note: Option<(&'static str, Instant)>,
@@ -346,6 +384,8 @@ impl Viewer {
         }
         let period = if cfg!(test) {
             Duration::from_millis(120)
+        } else if self.browse.unavailable.is_some() {
+            Duration::from_secs(6)
         } else {
             Duration::from_millis(1500)
         };
@@ -422,6 +462,9 @@ impl Viewer {
             self.browse.panel_selection.clear();
             self.entries.clear();
             self.browse.has_picks = false;
+        }
+        if scope.all_picks || scope.selection.is_some() {
+            self.browse.unavailable = None;
         }
         self.browse.scope = scope;
         self.reference = None;
@@ -578,6 +621,11 @@ impl Viewer {
             .map(|e| e.path.clone())
             .collect()
     }
+    pub(super) fn match_photo(&mut self, criterion: MatchPhoto) {
+        let mut scope = self.browse.scope.clone();
+        scope.filter.exact = (scope.filter.exact.as_ref() != Some(&criterion)).then_some(criterion);
+        self.request_scope(scope, self.file.clone());
+    }
     pub(super) fn show_filter(&mut self, ctx: &egui::Context) {
         let Some(filter) = self.browse.draft.as_mut() else {
             return;
@@ -609,6 +657,13 @@ impl Viewer {
                 });
                 if !self.browse.scope.all_picks {
                     ui.checkbox(&mut filter.picks, tr("Show Picks Only"));
+                }
+                if let Some(m) = &filter.exact
+                    && ui
+                        .add(ActionButton::new(Glyph::Close, &m.label()).active(true))
+                        .clicked()
+                {
+                    filter.exact = None;
                 }
                 ui.collapsing(tr("Advanced search"), |ui| {
                     ui.horizontal(|ui| {
@@ -696,7 +751,7 @@ impl Viewer {
             Icon::Picks,
             if self.picked() { "Unpick" } else { "Pick" },
             self.picture.is_some() && self.file.is_some(),
-            "P",
+            self.bindings.label("P"),
         ) {
             self.toggle_pick();
         }
@@ -1010,6 +1065,14 @@ mod tests {
             ("Camera model".into(), "Z9".into()),
             ("Date taken".into(), "2025:04:01".into()),
         ];
+        assert!(MatchPhoto::Camera("Camera model", "z9".into()).matches(&tags));
+        assert!(!MatchPhoto::Camera("Camera model", "Z".into()).matches(&tags));
+        assert!(
+            MatchPhoto::day("2025-04-01 23:59:59")
+                .unwrap()
+                .matches(&tags)
+        );
+        assert!(!MatchPhoto::day("2025-04-02").unwrap().matches(&tags));
         assert!(Filter::tags_match(&tags, "nikon z9", "2025"));
         assert!(!Filter::tags_match(&tags, "nikon", "2024"));
         assert!(!Filter::tags_match(&tags, "canon", "2025"));
@@ -1025,6 +1088,13 @@ mod tests {
         assert!(!filter.metadata_matches(&p, ""));
         filter.min_kb = 0;
         assert!(filter.metadata_matches(&p, ""));
+        filter.exact = Some(MatchPhoto::Dimensions([50, 20]));
+        assert!(filter.metadata_matches(&p, ""));
+        filter.shape = Shape::Portrait;
+        assert!(!filter.metadata_matches(&p, ""));
+        filter.shape = Shape::All;
+        filter.exact = Some(MatchPhoto::Dimensions([20, 50]));
+        assert!(!filter.metadata_matches(&p, ""));
     }
     #[test]
     fn filters_intersect_and_multiple_files_keep_their_order() {
@@ -1181,6 +1251,50 @@ mod tests {
         v.toggle_pick();
         settle(&mut v, 1);
         assert!(v.picked());
+    }
+
+    #[test]
+    fn reconnect_keeps_the_photo_and_edits_even_if_the_folder_stamp_is_unchanged() {
+        let temp = tempfile::tempdir().unwrap();
+        let mount = temp.path().join("Photos");
+        let offline = temp.path().join("offline");
+        std::fs::create_dir(&mount).unwrap();
+        let file = photo(&mount, "keep.png", 12, 10);
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        let wait = |v: &mut Viewer, done: fn(&Viewer) -> bool| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !done(v) {
+                v.receive(&ctx);
+                assert!(Instant::now() < deadline, "folder state did not settle");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        v.open_folder(mount.clone());
+        wait(&mut v, |v| v.picture.is_some() && v.entries.len() == 1);
+        let first = v.picture.as_ref().unwrap().0.clone();
+        v.canvas.rotate_by(90.);
+        std::fs::rename(&mount, &offline).unwrap();
+        v.check_folder();
+        wait(&mut v, |v| v.browse.unavailable.is_some());
+        assert_eq!(v.file.as_ref(), Some(&file));
+        assert_eq!(v.entries.len(), 1);
+        std::fs::rename(&offline, &mount).unwrap();
+        v.check_folder();
+        wait(&mut v, |v| v.browse.unavailable.is_none());
+        assert!(Arc::ptr_eq(&first, &v.picture.as_ref().unwrap().0));
+        assert_eq!(v.canvas.angle, 90.);
+        assert_eq!(v.file.as_ref(), Some(&file));
+        v.canvas.rotate_by(-90.);
+        let empty = temp.path().join("Empty");
+        std::fs::create_dir(&empty).unwrap();
+        v.open_folder(empty);
+        assert!(v.transition.is_some() && v.picture.is_none());
+        wait(&mut v, |v| v.transition.is_none());
+        assert!(v.picture.is_none() && v.file.is_none());
     }
 
     #[test]

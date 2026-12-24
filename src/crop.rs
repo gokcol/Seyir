@@ -79,12 +79,21 @@ impl Preset {
 
 #[derive(Clone)]
 struct Area {
+    locked: bool,
     visible: bool,
     rect: Rect,
     effect: RegionEffect,
 }
 
 impl Area {
+    fn lock_label(&self) -> &'static str {
+        if self.locked {
+            "Unlock Area"
+        } else {
+            "Lock Area"
+        }
+    }
+
     fn same_visible(a: &[Area], b: &[Area]) -> bool {
         a.len() == b.len()
             && a.iter().zip(b).all(|(a, b)| {
@@ -134,7 +143,7 @@ pub(crate) struct CropSelection {
     stamp_drag: bool,
     stamp_release: Option<Pos2>,
     stamp_preview: Option<area_stamp_ui::Preview>,
-    notice: Option<(String, f64)>,
+    notice: Option<area_transfer::Notice>,
     brush_radius: u8,
     wand_tolerance: u8,
     toolbar: area_toolbar::Toolbar,
@@ -245,6 +254,7 @@ impl CropSelection {
         self.history = Default::default();
         self.toolbar.for_effect(&effect);
         self.areas = vec![Area {
+            locked: false,
             visible: true,
             rect: Self::default_area(),
             effect,
@@ -273,6 +283,12 @@ impl CropSelection {
         self.reveal = Some(index);
     }
 
+    fn toggle_lock(&mut self, index: usize) {
+        self.drag = None;
+        self.vertex = None;
+        self.areas[index].locked = !self.areas[index].locked;
+    }
+
     fn add_area(&mut self, duplicate: bool) {
         let mut next = self.areas[self.active].clone();
         if !duplicate {
@@ -280,6 +296,7 @@ impl CropSelection {
             next.rect = Self::default_area();
         }
         next.visible = true;
+        next.locked = false;
         next.effect.stop_picking();
         let mut rect = next.rect;
         for _ in 0..self.areas.len() {
@@ -310,6 +327,7 @@ impl CropSelection {
     fn remove_area(&mut self) {
         if self.areas.len() == 1 {
             self.areas[0] = Area {
+                locked: false,
                 visible: true,
                 rect: Self::default_area(),
                 effect: self.areas[0].effect.fresh(),
@@ -425,14 +443,19 @@ impl CropSelection {
     }
 
     fn keep_adjustments(&mut self, effect: RegionEffect, rect: Rect) {
-        let insert = std::mem::replace(
-            &mut self.areas[self.active],
+        // The original keeps its lock. The new insert behaves like a duplicate
+        // so it can be moved independently above the protected selection.
+        let area = &mut self.areas[self.active];
+        let mut insert = std::mem::replace(
+            area,
             Area {
                 effect,
                 rect,
-                visible: true,
+                locked: area.locked,
+                visible: area.visible,
             },
         );
+        insert.locked = false;
         self.areas.push(insert);
         self.activate(self.areas.len() - 1);
     }
@@ -753,6 +776,20 @@ impl CropSelection {
                                     {
                                         self.areas[idx].visible = !visible;
                                     }
+                                    let area = &self.areas[idx];
+                                    if ui
+                                        .add(
+                                            ActionButton::new(
+                                                Glyph::Lock(area.locked),
+                                                area.lock_label(),
+                                            )
+                                            .compact(true)
+                                            .toggle(area.locked),
+                                        )
+                                        .clicked()
+                                    {
+                                        self.toggle_lock(idx);
+                                    }
                                     let label = format!("{}  {}", idx + 1, label);
                                     let width = ui.available_width() - 84.;
                                     if ui
@@ -915,7 +952,10 @@ impl CropSelection {
                         .add(ActionButton::new(Glyph::Eye, "Hold to compare").compact(compact))
                         .is_pointer_button_down_on();
                     if ui
-                        .add(ActionButton::new(Glyph::Refresh, "Reset").compact(true))
+                        .add_enabled(
+                            !self.areas[self.active].locked,
+                            ActionButton::new(Glyph::Refresh, "Reset").compact(true),
+                        )
                         .clicked()
                     {
                         self.reset_area(ctx);
@@ -1246,18 +1286,21 @@ impl CropSelection {
                 && (interaction.clicked()
                     || interaction.drag_started_by(egui::PointerButton::Primary))
                 && let Some(pos) = origin.or(pointer)
-                && selection.is_none_or(|r| corner_at(r, image, pos, angle).is_none())
-                && let Some(idx) = self
-                    .areas
-                    .iter()
-                    .rposition(|a| a.contains(frame.size, to_image(image, pos)))
+                && (self.areas[self.active].locked
+                    || selection.is_none_or(|r| corner_at(r, image, pos, angle).is_none()))
+                && let Some(idx) = self.areas.iter().rposition(|a| {
+                    (interaction.clicked() || !a.locked)
+                        && a.contains(frame.size, to_image(image, pos))
+                })
                 && (interaction.clicked()
+                    || self.areas[self.active].locked
                     || !self.areas[self.active].contains(frame.size, to_image(image, pos)))
             {
                 self.activate(idx);
                 selection = Some(self.areas[idx].fitted(frame.size));
             }
             if interaction.drag_started_by(egui::PointerButton::Primary)
+                && !self.areas.get(self.active).is_some_and(|a| a.locked)
                 && frame.limit.is_positive()
                 && let Some(origin) = origin
             {
@@ -1343,7 +1386,9 @@ impl CropSelection {
                 }
             }
 
-            if let Some(pos) = interaction.hover_pos() {
+            if !self.areas.get(self.active).is_some_and(|a| a.locked)
+                && let Some(pos) = interaction.hover_pos()
+            {
                 let cursor = match selection {
                     Some(rect) => match corner_at(rect, image, pos, angle) {
                         Some(0 | 2) => CursorIcon::ResizeNwSe,
@@ -1454,6 +1499,9 @@ impl CropSelection {
                     Stroke::new(3_f32, Color32::from_black_alpha(155)),
                 );
                 active.draw_outline(painter, rect, Stroke::new(1.25_f32, Color32::WHITE));
+                if active.locked {
+                    return action;
+                }
                 for p in active.vertices(frame.size) {
                     painter.circle(
                         image.min + p.to_vec2() * image.size(),

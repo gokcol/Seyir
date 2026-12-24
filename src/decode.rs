@@ -187,11 +187,13 @@ pub(crate) fn thumbnail(path: &Path, max_edge: u32) -> Result<RgbaImage, String>
 
 /// A compressed file can still expand to hundreds of megabytes. Only prefetch
 /// raster images whose headers predict a modest memory footprint.
-pub(crate) fn preloadable(path: &Path) -> bool {
-    !online_only(path)
-        && path.metadata().is_ok_and(|m| m.len() < 12 * 1024 * 1024)
-        && raster_dimensions(path)
-            .is_some_and(|[w, h]| u64::from(w) * u64::from(h) <= 16 * 1024 * 1024)
+pub(crate) fn preload_bytes(path: &Path) -> Option<usize> {
+    if online_only(path) || path.metadata().ok()?.len() >= 12 * 1024 * 1024 {
+        return None;
+    }
+    let [w, h] = raster_dimensions(path)?;
+    let count = u64::from(w) * u64::from(h);
+    (count <= 16 * 1024 * 1024).then(|| count as usize * 4)
 }
 
 pub(crate) fn display_dimensions(path: &Path) -> Option<[u32; 2]> {
@@ -199,8 +201,22 @@ pub(crate) fn display_dimensions(path: &Path) -> Option<[u32; 2]> {
         return None;
     }
     raster_dimensions(path).or_else(|| {
-        let preview = thumbnail(path, 256).ok()?;
-        Some([preview.width(), preview.height()])
+        // Never compare the thumbnail size with the original shown in Info Overlay.
+        #[cfg(any(target_os = "macos", windows))]
+        if crate::archive::parent(path).is_none()
+            && !svg_extension(path.extension().and_then(|ext| ext.to_str()))
+        {
+            #[cfg(windows)]
+            use self::windows as native;
+            #[cfg(target_os = "macos")]
+            use macos as native;
+            validate_file(fs::metadata(path).ok()?).ok()?;
+            if let Ok(size) = native::dimensions(path) {
+                return Some(size);
+            }
+        }
+        let pixels = decode(path).ok()?.pixels;
+        Some([pixels.width(), pixels.height()])
     })
 }
 fn raster_dimensions(path: &Path) -> Option<[u32; 2]> {
@@ -649,6 +665,13 @@ mod tests {
         let decoded = decode(file.path()).unwrap();
         assert_eq!(decoded.format, "PNG");
         assert_eq!(decoded.pixels.as_raw(), &[8, 16, 32, 128]);
+    }
+
+    #[test]
+    fn resolution_uses_original_size_even_for_vector_previews() {
+        let file = tempfile::Builder::new().suffix(".svg").tempfile().unwrap();
+        std::fs::write(file.path(),r#"<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480"/></svg>"#).unwrap();
+        assert_eq!(display_dimensions(file.path()), Some([640, 480]));
     }
 
     #[test]

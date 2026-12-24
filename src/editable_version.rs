@@ -12,6 +12,8 @@ const BAD: &str = "Invalid editable version";
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Plan {
+    #[serde(default)]
+    locked: Vec<bool>,
     angle: f32,
     active: usize,
     trim: Option<Rect>,
@@ -21,6 +23,7 @@ struct Plan {
 pub(crate) fn write(mut file: impl Write, base: &RgbaImage, editor: &CropSelection) -> Result<()> {
     let mut images = Vec::new();
     let mut plan = Plan {
+        locked: editor.areas.iter().map(|a| a.locked).collect(),
         angle: editor.angle(),
         active: editor.active,
         trim: editor.photo_crop,
@@ -105,6 +108,11 @@ pub(crate) fn read(mut file: impl Read, ctx: &egui::Context) -> Result<(RgbaImag
         let img = has_image.then(|| bitmap(&mut r, &mut budget)).transpose()?;
         let effect = template.restore_effect(ctx, saved, img)?;
         editor.areas.push(Area {
+            locked: plan
+                .locked
+                .get(editor.areas.len())
+                .copied()
+                .unwrap_or(false),
             rect,
             visible,
             effect,
@@ -149,6 +157,7 @@ fn rotated_edit_document_preserves_overlap_order_hidden_areas_and_crop() {
                 pos2(0.3 + (i % 6) as f32 * 0.08, 0.32 + (i / 6) as f32 * 0.12),
                 vec2(0.43, 0.25),
             ),
+            locked: i % 2 == 0,
             visible: i % 5 != 0,
             effect,
         });
@@ -159,6 +168,13 @@ fn rotated_edit_document_preserves_overlap_order_hidden_areas_and_crop() {
     let mut bytes = Vec::new();
     write(&mut bytes, &image, &editor).unwrap();
     let (base, restored) = read(&bytes[..], &ctx).unwrap();
+    assert!(
+        editor
+            .areas
+            .iter()
+            .zip(&restored.areas)
+            .all(|(a, b)| a.locked == b.locked)
+    );
     assert_eq!(image, base);
     assert_eq!(restored.active, editor.active);
     assert_eq!(restored.areas.len(), 24);

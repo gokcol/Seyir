@@ -58,6 +58,19 @@ pub(super) fn decode(bytes: &[u8]) -> Result<RgbaImage, String> {
 }
 
 pub(super) fn thumbnail(path: &Path, max_edge: u32) -> Result<RgbaImage, String> {
+    with_file(path, |decoder, deadline| {
+        pixels(decoder, Some(max_edge), deadline)
+    })
+}
+
+pub(super) fn dimensions(path: &Path) -> Result<[u32; 2], String> {
+    with_file(path, |decoder, _| oriented_dimensions(decoder))
+}
+
+fn with_file<T>(
+    path: &Path,
+    read: impl FnOnce(&BitmapDecoder, Instant) -> Result<T, String>,
+) -> Result<T, String> {
     let _apartment = Apartment::new()?;
     let deadline = Instant::now() + TIMEOUT;
     let filename = windows::core::HSTRING::from(path.as_os_str());
@@ -66,7 +79,14 @@ pub(super) fn thumbnail(path: &Path, max_edge: u32) -> Result<RgbaImage, String>
         deadline
     );
     let decoder = wait!(BitmapDecoder::CreateAsync(&stream), deadline);
-    pixels(&decoder, Some(max_edge), deadline)
+    read(&decoder, deadline)
+}
+
+fn oriented_dimensions(decoder: &BitmapDecoder) -> Result<[u32; 2], String> {
+    let width = decoder.OrientedPixelWidth().map_err(codec_error)?;
+    let height = decoder.OrientedPixelHeight().map_err(codec_error)?;
+    validate_dimensions(width, height)?;
+    Ok([width, height])
 }
 
 fn pixels(
@@ -77,9 +97,7 @@ fn pixels(
     let raw_width = decoder.PixelWidth().map_err(codec_error)?;
     let raw_height = decoder.PixelHeight().map_err(codec_error)?;
     validate_dimensions(raw_width, raw_height)?;
-    let width = decoder.OrientedPixelWidth().map_err(codec_error)?;
-    let height = decoder.OrientedPixelHeight().map_err(codec_error)?;
-    validate_dimensions(width, height)?;
+    let [width, height] = oriented_dimensions(decoder)?;
 
     let transform = BitmapTransform::new().map_err(codec_error)?;
     // WinRT scales in source coordinates before applying EXIF orientation.

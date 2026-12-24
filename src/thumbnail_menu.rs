@@ -159,11 +159,11 @@ impl Viewer {
         if multiple {
             ui.weak(count_label(n, false));
         } else {
-            item(ui, Icon::ZoomIn, "Quick Look", Action::Look);
+            item(ui, Icon::View, "Quick Look", Action::Look);
             if self.picture.is_some() && self.file.as_ref().is_some_and(|path| path != &paths[0]) {
                 item(
                     ui,
-                    Icon::Actual,
+                    Icon::Compare,
                     "Compare with Current",
                     Action::CompareCurrent,
                 );
@@ -196,7 +196,7 @@ impl Viewer {
         ui.separator();
         if multiple {
             if n == 2 {
-                item(ui, Icon::Actual, "Compare Selected", Action::Pair);
+                item(ui, Icon::Compare, "Compare Selected", Action::Pair);
             }
             item(ui, Icon::Play, "Start Slideshow", Action::Slideshow);
             item(ui, Icon::LightColor, "Apply Filter…", Action::Filter);

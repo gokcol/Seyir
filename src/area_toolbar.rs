@@ -483,6 +483,18 @@ impl CropSelection {
                                             action = self.menu.transfer_buttons(ui, false);
                                             close |= action.is_some();
                                         }
+                                        if area.locked {
+                                            if ui
+                                                .add(ActionButton::row(
+                                                    Glyph::Lock(true),
+                                                    area.lock_label(),
+                                                ))
+                                                .clicked()
+                                            {
+                                                area.locked = false;
+                                            }
+                                            return;
+                                        }
                                         let selected = shape_controls(ui, area);
                                         ui.horizontal_wrapped(|ui| {
                                             for (label, icon, step) in [
@@ -521,6 +533,11 @@ impl CropSelection {
                             });
                     });
             });
+        // Some insert tools normally fit their frame to the new content.
+        // A locked frame must keep its geometry even when its effect changes.
+        if area.locked {
+            area.rect = original_rect;
+        }
         if close {
             area.effect.stop_picking();
             self.toolbar.close_panel();

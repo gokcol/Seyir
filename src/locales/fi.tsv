@@ -789,3 +789,10 @@ Move a copy of the selection or copy it to the clipboard. Use Make Transparent t
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	Säilytä kukan väri harmaata taustaa vasten. Kokeile taustan tummentamista kohdevalolla.
 Paste into Selection	Liitä valintaan
 Remove Area	Poista alue
+Lock Area	Lukitse alue
+Unlock Area	Poista alueen lukitus
+Selection copied	Valinta kopioitu
+Click the camera, date or resolution to filter photos. Click again to clear the filter.	Suodata kuvia napsauttamalla kameraa, päivämäärää tai tarkkuutta. Poista suodatin napsauttamalla uudelleen.
+Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	Valitse suosikkikansio Tallenna nimellä -ikkunassa tai eräviennissä. Seyir ehdottaa muokatuille kopioille tiedostonimeä.
+Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	Voit vaihtaa yhdeksän pikanäppäintä asetuksissa. Palauta oletukset valitsemalla Nollaa.
+Right-click a selection to lock it in place. You can still adjust its effects.	Lukitse valinta paikalleen hiiren kakkospainikkeella. Voit silti säätää tehosteita.

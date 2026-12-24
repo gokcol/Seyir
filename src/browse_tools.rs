@@ -191,7 +191,10 @@ impl Viewer {
 
     pub(super) fn picking_color(&self, ui: &egui::Ui) -> bool {
         let held = ui.input(|i| {
-            i.focused && !i.modifiers.command && !i.modifiers.alt && i.key_down(egui::Key::K)
+            i.focused
+                && !i.modifiers.command
+                && !i.modifiers.alt
+                && i.key_down(self.bindings.key(egui::Key::K))
         });
         (held || self.tools.pipette) && Tool::Picker.enabled(self)
     }
@@ -351,6 +354,57 @@ mod tests {
     }
 
     #[test]
+    fn overlay_filters_by_resolution_camera_or_date_and_clears_on_repeat() {
+        use super::super::{Capture, browse::MatchPhoto};
+        let ctx = egui::Context::default();
+        let mut v = color_sample(&ctx);
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("photo.png");
+        v.picture.as_ref().unwrap().0.pixels.save(&file).unwrap();
+        v.folder = Some(tmp.path().to_owned());
+        v.file = Some(file.clone());
+        v.tools.info = true;
+        v.info.overlay = Some(Capture {
+            byte_len: 2000,
+            details: vec![
+                ("Camera model".into(), "X20".into()),
+                ("Date taken".into(), "2025:04:02 11:25:18".into()),
+            ],
+        });
+        let frame = |v: &mut Viewer, events| {
+            ctx.run(input(events), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| v.image_pane(ui, false));
+            })
+        };
+        for (line, expect) in [
+            ("40 × 40", MatchPhoto::Dimensions([40, 40])),
+            ("X20", MatchPhoto::Camera("Camera model", "X20".into())),
+            ("2025-04-02", MatchPhoto::day("2025:04:02").unwrap()),
+        ] {
+            frame(&mut v, vec![]);
+            let out = frame(&mut v, vec![]);
+            let pos = out
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.text().starts_with(line) => {
+                        Some(t.pos + vec2(9., 7.))
+                    }
+                    _ => None,
+                })
+                .expect("overlay label");
+            for expected in [Some(expect), None] {
+                frame(&mut v, vec![Event::PointerMoved(pos)]);
+                for down in [true, false] {
+                    frame(&mut v, vec![Event::PointerMoved(pos), press(pos, down)]);
+                }
+                assert_eq!(v.browse.scope.filter.exact, expected);
+                assert_eq!(v.file.as_ref(), Some(&file));
+                assert!(v.picture.is_some());
+            }
+        }
+    }
+    #[test]
     fn photo_menu_shortcuts_work_in_window_and_fullscreen() {
         let temp = tempfile::tempdir().unwrap();
         for fullscreen in [false, true] {
@@ -407,6 +461,24 @@ mod tests {
                     tap(&mut v, Key::P);
                     assert_eq!(v.picked(), on);
                 }
+            }
+            v.bindings = serde_json::from_str(r#"["G","P","R","C","T","J","H","D","Z"]"#).unwrap();
+            for (key, info, picker) in [
+                (Key::I, false, false),
+                (Key::J, true, false),
+                (Key::D, true, true),
+                (Key::D, true, false),
+                (Key::J, false, false),
+            ] {
+                egui::Popup::open_id(&ctx, image_menu);
+                frame(
+                    &mut v,
+                    [true, false]
+                        .map(|down| key_event(key, Modifiers::NONE, down))
+                        .to_vec(),
+                );
+                assert_eq!((v.tools.info, v.tools.pipette), (info, picker));
+                egui::Popup::close_all(&ctx);
             }
             egui::Popup::open_id(&ctx, image_menu);
             frame(&mut v, vec![Event::Copy]);

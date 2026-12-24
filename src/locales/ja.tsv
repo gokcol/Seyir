@@ -789,3 +789,10 @@ Move a copy of the selection or copy it to the clipboard. Use Make Transparent t
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	花の色を残して背景をグレーにします。背景を暗くするにはスポットライトをお試しください。
 Paste into Selection	選択範囲内にペースト
 Remove Area	領域を削除
+Lock Area	領域をロック
+Unlock Area	領域のロックを解除
+Selection copied	選択範囲をコピーしました
+Click the camera, date or resolution to filter photos. Click again to clear the filter.	カメラ、日付、解像度をクリックすると写真を絞り込めます。もう一度クリックすると解除できます。
+Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	名前を付けて保存や一括書き出しで、お気に入りのフォルダを選べます。編集したコピーにはファイル名が提案されます。
+Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	設定で表示用のショートカットを9つ変更できます。リセットで初期設定に戻ります。
+Right-click a selection to lock it in place. You can still adjust its effects.	選択範囲を右クリックして位置を固定できます。ロック中も効果を調整できます。

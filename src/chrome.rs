@@ -28,6 +28,11 @@ pub(crate) enum Icon {
     Next,
     ZoomOut,
     Fit,
+    FitWidth,
+    FitHeight,
+    Focus,
+    Grid,
+    Compare,
     Actual,
     ZoomIn,
     Rotate,
@@ -879,6 +884,11 @@ impl Icon {
             | Self::ZoomOut
             | Self::ZoomIn
             | Self::Fit
+            | Self::FitWidth
+            | Self::FitHeight
+            | Self::Focus
+            | Self::Grid
+            | Self::Compare
             | Self::Actual
             | Self::Fullscreen
             | Self::Print
@@ -1067,6 +1077,38 @@ impl Icon {
             Self::Fit => {
                 corners(9., 5.);
                 outline(8., 8.6, 16., 15.4);
+            }
+            Self::FitWidth | Self::FitHeight => {
+                let axis = |points: &[(f32, f32)]| {
+                    if matches!(self, Self::FitHeight) {
+                        line(&points.iter().map(|&(x, y)| (y, x)).collect::<Vec<_>>());
+                    } else {
+                        line(points);
+                    }
+                };
+                for x in [3., 21.] {
+                    axis(&[(x, 5.), (x, 19.)]);
+                }
+                axis(&[(6., 12.), (18., 12.)]);
+                axis(&[(9., 8.5), (5.5, 12.), (9., 15.5)]);
+                axis(&[(15., 8.5), (18.5, 12.), (15., 15.5)]);
+            }
+            Self::Focus => {
+                corners(9., 4.);
+                circle(12., 12., 4.5);
+                dot(12., 12., 1.4);
+            }
+            Self::Grid => {
+                for x in [3., 13.5] {
+                    for y in [3., 13.5] {
+                        outline(x, y, x + 7.5, y + 7.5);
+                    }
+                }
+            }
+            Self::Compare => {
+                outline(2.5, 5., 9.5, 19.);
+                outline(14.5, 5., 21.5, 19.);
+                line(&[(12., 2.), (12., 22.)]);
             }
             Self::Actual => {
                 outline(2.5, 5., 21.5, 19.);

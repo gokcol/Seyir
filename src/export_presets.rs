@@ -40,6 +40,8 @@ pub(in crate::viewer) fn recipes(
     size: &mut Size,
     ext: &mut &'static str,
     sharing: &mut Sharing,
+    favourites: &[PathBuf],
+    destination: &mut ExportFolder,
 ) {
     ui.horizontal_wrapped(|ui| {
         let compact = ui.ctx().content_rect().height() < 520.;
@@ -130,6 +132,7 @@ pub(in crate::viewer) fn recipes(
                 }
                 ui.data_mut(|d| d.insert_temp(id, saved));
             });
+        destinations(ui, favourites, destination);
         for (suffix, name) in [("jpg", "JPEG"), ("png", "PNG"), ("webp", "WebP")] {
             if sharing.target_kb.is_some() {
                 *ext = "jpg";

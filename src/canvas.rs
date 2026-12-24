@@ -115,6 +115,7 @@ impl TransitionStyle {
 }
 
 pub(crate) struct Transition<'a> {
+    pub opaque: bool,
     pub style: TransitionStyle,
     pub previous: &'a Canvas,
     pub texture: egui::TextureId,
@@ -239,6 +240,26 @@ struct Quad {
 }
 
 impl Quad {
+    fn covers(&self, other: &Self) -> bool {
+        let h = other.half;
+        [
+            egui::vec2(-h.x, -h.y),
+            egui::vec2(h.x, -h.y),
+            h,
+            egui::vec2(-h.x, h.y),
+        ]
+        .into_iter()
+        .all(|p| {
+            self.contains(
+                other.center
+                    + egui::vec2(
+                        p.x * other.cos - p.y * other.sin,
+                        p.x * other.sin + p.y * other.cos,
+                    ),
+            )
+        })
+    }
+
     fn contains(&self, pos: Pos2) -> bool {
         let delta = pos - self.center;
         let image_x = delta.x * self.cos + delta.y * self.sin;
@@ -501,10 +522,21 @@ impl Canvas {
         }
 
         let layer = if let Some(transition) = transition {
-            let (outgoing, incoming) = transition.layers(view);
-            ImageView::new(view, transition.size, ratio, transition.previous.angle)
-                .quad(transition.previous, outgoing)
-                .draw(ui, transition.texture, outgoing);
+            let (mut outgoing, incoming) = transition.layers(view);
+            let before = ImageView::new(view, transition.size, ratio, transition.previous.angle)
+                .quad(transition.previous, outgoing);
+            // Drawing two half-transparent photos exposes the background at
+            // mid-fade. Keep the first opaque where the next covers it completely.
+            if transition.opaque
+                && matches!(
+                    transition.style,
+                    TransitionStyle::Fade | TransitionStyle::Zoom
+                )
+                && image.quad(self, incoming).covers(&before)
+            {
+                outgoing.opacity = 1.;
+            }
+            before.draw(ui, transition.texture, outgoing);
             incoming
         } else {
             Layer::new(view)
@@ -932,6 +964,41 @@ mod tests {
     struct TouchCanvas {
         ctx: egui::Context,
         canvas: Canvas,
+    }
+
+    #[test]
+    fn transitions_preserve_the_previous_layer_only_under_full_coverage() {
+        let frame = Quad {
+            center: Pos2::ZERO,
+            half: egui::vec2(300., 200.),
+            sin: 0.,
+            cos: 1.,
+        };
+        assert!(frame.covers(&frame));
+        assert!(
+            !Quad {
+                center: egui::pos2(1., 0.),
+                ..frame
+            }
+            .covers(&frame)
+        );
+        assert!(
+            !Quad {
+                sin: 1.,
+                cos: 0.,
+                ..frame
+            }
+            .covers(&frame)
+        );
+        assert!(
+            Quad {
+                half: egui::vec2(200., 300.),
+                sin: 1.,
+                cos: 0.,
+                ..frame
+            }
+            .covers(&frame)
+        );
     }
 
     #[test]

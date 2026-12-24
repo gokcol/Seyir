@@ -78,7 +78,7 @@ impl CropSelection {
         size: [u32; 2],
     ) -> bool {
         let area = &mut self.areas[self.active];
-        if !area.visible || self.drawing.is_some() || self.compare {
+        if area.locked || !area.visible || self.drawing.is_some() || self.compare {
             return false;
         }
         let (_, handle) = area.knob(image, size);

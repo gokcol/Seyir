@@ -369,6 +369,59 @@ mod tests {
     }
 
     #[test]
+    fn lock_area_prevents_touch_drag_resize_rotation_and_allows_unlock_and_history() {
+        for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
+            let mut ed = Editor::new();
+            theme::set_appearance(&ed.ctx, theme);
+            theme::apply(&ed.ctx, crate::layout::Layout::StudioDesk);
+            ed.frame(vec![]);
+            let photo = ed.photo();
+            let original = ed.crop.areas[0].rect;
+            let (_, knob) = ed.crop.areas[0].knob(photo, [400, 300]);
+            ed.right_click(photo.center());
+            ed.tap("Lock Area");
+            assert!(ed.crop.areas[0].locked);
+            assert!(ed.crop.can_extract());
+            for pos in [
+                photo.center(),
+                from_image(photo, original).right_bottom(),
+                knob,
+            ] {
+                ed.trace(&[pos, pos + vec2(28., 19.), pos + vec2(52., 28.)]);
+                assert_eq!(ed.crop.areas[0].rect, original);
+                assert_eq!(ed.crop.areas[0].effect.rotation, 0.);
+            }
+            ed.crop.step_area(&ed.ctx, false);
+            assert!(!ed.crop.areas[0].locked);
+            ed.crop.step_area(&ed.ctx, true);
+            assert!(ed.crop.areas[0].locked);
+            ed.right_click(photo.center());
+            ed.tap("Unlock Area");
+            assert!(!ed.crop.areas[0].locked);
+            ed.trace(&[photo.center(), photo.center() + vec2(50., 25.)]);
+            assert_ne!(ed.crop.areas[0].rect, original);
+        }
+    }
+
+    #[test]
+    fn drag_reaches_unlocked_area_under_locked_overlaps() {
+        let mut ed = Editor::new();
+        let r = ed.crop.areas[0].rect;
+        for _ in 1..24 {
+            ed.crop.add_area(true);
+            let a = &mut ed.crop.areas[ed.crop.active];
+            a.rect = r;
+            a.locked = true;
+        }
+        ed.frame(vec![]);
+        let p = ed.photo().center();
+        ed.trace(&[p, p + vec2(30., 16.), p + vec2(50., 22.)]);
+        assert_eq!(ed.crop.active, 0);
+        assert_ne!(ed.crop.areas[0].rect, r);
+        assert!(ed.crop.areas[1..].iter().all(|a| a.locked && a.rect == r));
+    }
+
+    #[test]
     fn selection_menus_share_clipboard_actions_and_preserve_layout() {
         for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
             let mut ed = Editor::new();
@@ -588,6 +641,30 @@ mod tests {
         assert_eq!(center(&ed), filled);
         ed.tap("Undo");
         assert_eq!(center(&ed), grey);
+    }
+
+    #[test]
+    fn inserting_above_locked_adjustments_keeps_the_lock_on_the_original() {
+        let mut ed = Editor::new();
+        ed.tap("Add adjustment");
+        ed.tap("Color Pop");
+        let center = ed.photo().center();
+        ed.right_click(center);
+        ed.tap("Lock Area");
+        assert!(ed.crop.areas[0].locked);
+        let original = ed.crop.areas[0].rect;
+        ed.crop.paste(
+            &ed.ctx,
+            Ok(RgbaImage::from_pixel(16, 16, Rgba([10, 20, 30, 255]))),
+        );
+        assert_eq!(ed.crop.areas.len(), 2);
+        assert!(ed.crop.areas[0].locked && !ed.crop.areas[1].locked);
+        assert_eq!(ed.crop.areas[0].rect, original);
+        ed.crop.step_area(&ed.ctx, false);
+        assert_eq!(ed.crop.areas.len(), 1);
+        assert!(ed.crop.areas[0].locked);
+        ed.crop.step_area(&ed.ctx, true);
+        assert!(ed.crop.areas[0].locked && !ed.crop.areas[1].locked);
     }
 
     #[test]

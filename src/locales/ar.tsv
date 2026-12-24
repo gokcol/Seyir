@@ -789,3 +789,10 @@ Move a copy of the selection or copy it to the clipboard. Use Make Transparent t
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	احتفظ بلون الزهرة مع تحويل الخلفية إلى الرمادي. جرّب تأثير الإضاءة المركزة لتعتيم الخلفية.
 Paste into Selection	لصق داخل التحديد
 Remove Area	إزالة المنطقة
+Lock Area	قفل المنطقة
+Unlock Area	إلغاء قفل المنطقة
+Selection copied	تم نسخ التحديد
+Click the camera, date or resolution to filter photos. Click again to clear the filter.	انقر على الكاميرا أو التاريخ أو الدقة لتصفية الصور. انقر مرة أخرى لإزالة عامل التصفية.
+Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	اختر مجلدًا مفضلًا عند الحفظ باسم أو تصدير مجموعة صور. يقترح Seyir اسمًا للنسخ المعدّلة.
+Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	غيّر تسعة اختصارات للعارض في الإعدادات. استخدم إعادة الضبط لاستعادة الاختصارات الافتراضية.
+Right-click a selection to lock it in place. You can still adjust its effects.	انقر بزر الفأرة الأيمن على التحديد لتثبيته في مكانه. يظل بإمكانك ضبط تأثيراته.

@@ -258,7 +258,8 @@ impl Tool {
     }
     pub(super) fn item(self, v: &mut Viewer, ui: &mut egui::Ui) {
         let (icon, key) = match self {
-            Self::FitWidth | Self::FitHeight => (Icon::Fit, ""),
+            Self::FitWidth => (Icon::FitWidth, ""),
+            Self::FitHeight => (Icon::FitHeight, ""),
             Self::Picker => (Icon::ColorPicker, "K"),
             Self::Borderless => (Icon::Fullscreen, "F9"),
             Self::Organize => (Icon::OpenFolder, ""),
@@ -266,18 +267,24 @@ impl Tool {
             Self::RestoreLocal | Self::RestoreEditable => (Icon::Undo, ""),
             Self::DeleteLocal | Self::DeleteEditable => (Icon::Trash, ""),
             Self::Split => (Icon::FlipHorizontal, "Shift+O"),
-            Self::Grid => (Icon::FolderPane, "G"),
+            Self::Grid => (Icon::Grid, "G"),
             Self::Review => (Icon::Play, "R"),
             Self::Resume if !self.enabled(v) => return,
             Self::Resume => (Icon::Play, ""),
             Self::Rejected => (Icon::OpenFolder, ""),
             Self::Overlay => (Icon::Info, "I"),
-            Self::Focus => (Icon::Fit, "H"),
+            Self::Focus => (Icon::Focus, "H"),
             Self::OnTop => (Icon::Fullscreen, ""),
             Self::CopyPath => (Icon::Copy, ""),
             Self::Wallpaper => (Icon::OpenImage, ""),
         };
-        if chrome::menu_item(ui, icon, self.label(v), self.enabled(v), key) {
+        if chrome::menu_item(
+            ui,
+            icon,
+            self.label(v),
+            self.enabled(v),
+            v.bindings.label(key),
+        ) {
             self.run(v, ui.ctx());
         }
     }
@@ -338,26 +345,9 @@ impl Viewer {
                     modifiers.is_none()
                         && (matches!(
                             key,
-                            Num0 | Num1
-                                | Plus
-                                | Equals
-                                | Minus
-                                | K
-                                | I
-                                | H
-                                | P
-                                | C
-                                | R
-                                | G
-                                | T
-                                | Z
-                                | Q
-                                | M
-                                | O
-                                | F1
-                                | F9
-                                | F11
-                        ) || (self.tools.review.active && matches!(key, X | Backspace)))
+                            Num0 | Num1 | Plus | Equals | Minus | Q | M | O | F1 | F9 | F11
+                        ) || self.bindings.contains(*key)
+                            || (self.tools.review.active && matches!(key, X | Backspace)))
                 }
                 _ => false,
             })
@@ -369,7 +359,7 @@ impl Viewer {
 
     pub(super) fn finish_picker_key(&mut self, ctx: &egui::Context) {
         if let Some(start) = self.tools.picker_key_at
-            && ctx.input(|i| !i.focused || !i.key_down(Key::K))
+            && ctx.input(|i| !i.focused || !i.key_down(self.bindings.key(Key::K)))
         {
             // A tap arms one sample. Holding K keeps the existing momentary
             // multi-sample mode and releasing it dismisses the picker.
@@ -424,15 +414,16 @@ impl Viewer {
             {
                 return true;
             }
-            if tapped(ctx, Key::G) || tapped(ctx, Key::Escape) {
+            if tapped(ctx, self.bindings.key(Key::G)) || tapped(ctx, Key::Escape) {
                 self.toggle_grid()
             }
             return true;
         }
-        if tapped(ctx, Key::K) && Tool::Picker.enabled(self) {
+        if tapped(ctx, self.bindings.key(Key::K)) && Tool::Picker.enabled(self) {
             Tool::Picker.run(self, ctx);
-            self.tools.picker_key_at =
-                ctx.input(|i| (self.tools.pipette && i.key_down(Key::K)).then_some(i.time));
+            self.tools.picker_key_at = ctx.input(|i| {
+                (self.tools.pipette && i.key_down(self.bindings.key(Key::K))).then_some(i.time)
+            });
             return true;
         }
         if self.tools.pipette && tapped(ctx, Key::Escape) {
@@ -462,7 +453,7 @@ impl Viewer {
             (Key::I, Tool::Overlay),
             (Key::H, Tool::Focus),
         ] {
-            if tapped(ctx, key) {
+            if tapped(ctx, self.bindings.key(key)) {
                 tool.run(self, ctx);
                 return true;
             }
@@ -564,9 +555,12 @@ impl Viewer {
         if t > 0.
             && let (Some(path), Some((image, _))) = (&self.file, &self.picture)
         {
-            let mut lines = vec![path_name(path)];
+            use super::browse::MatchPhoto;
+            let mut lines = vec![(path_name(path), None)];
+            let mut clicked = None;
             let (w, h) = self.original.as_ref().unwrap_or(image).pixels.dimensions();
             let mut details = format!("{w} × {h}  ·  {}", image.format);
+            let resolution = Some(MatchPhoto::Dimensions([w, h]));
             let metadata = self
                 .info
                 .loaded
@@ -575,14 +569,20 @@ impl Viewer {
                 .or_else(|| self.info.overlay.as_ref().map(|m| (m.byte_len, &m.details)));
             if let Some((bytes, tags)) = metadata {
                 details.push_str(&format!("  ·  {}", bytes_label(bytes)));
-                lines.push(details);
+                lines.push((details, resolution));
                 let get = |label: &str| {
                     tags.iter()
                         .find(|(k, _)| k == label)
                         .map(|(_, s)| s.as_str())
                 };
-                if let Some(model) = get("Camera model").or_else(|| get("Camera make")) {
-                    lines.push(model.to_owned());
+                if let Some((tag, model)) = ["Camera model", "Camera make"]
+                    .into_iter()
+                    .find_map(|tag| get(tag).map(|v| (tag, v)))
+                {
+                    lines.push((
+                        model.to_owned(),
+                        Some(MatchPhoto::Camera(tag, model.to_owned())),
+                    ));
                 }
                 let shot = ["Focal length", "Aperture", "Exposure", "ISO"]
                     .into_iter()
@@ -590,13 +590,13 @@ impl Viewer {
                     .collect::<Vec<_>>()
                     .join("  ·  ");
                 if !shot.is_empty() {
-                    lines.push(shot)
+                    lines.push((shot, None))
                 }
                 if let Some(date) = get("Date taken") {
-                    lines.push(date.replacen(':', "-", 2))
+                    lines.push((date.replacen(':', "-", 2), MatchPhoto::day(date)))
                 }
             } else {
-                lines.push(details)
+                lines.push((details, resolution))
             }
             let width = (view.width() - 24.).min(315.);
             lines.truncate(((view.height() - 40.).max(0.) / 19.) as usize);
@@ -617,19 +617,50 @@ impl Viewer {
                     (1., ui.visuals().window_stroke.color.gamma_multiply(t)),
                     egui::StrokeKind::Inside,
                 );
-                for (n, line) in lines.iter().enumerate() {
+                for (n, (line, criterion)) in lines.iter().enumerate() {
                     let r = Rect::from_min_size(
                         rect.min + vec2(13., 9. + 19. * n as f32),
                         vec2(width - 26., 19.),
                     );
+                    let mut ink = ui.visuals().text_color();
+                    if let Some(m) = criterion
+                        && showing
+                        && !self.tools.pipette
+                        && self.reference.is_none()
+                        && self.crop.is_none()
+                    {
+                        let selected = self.browse.scope.filter.exact.as_ref() == Some(m);
+                        let hit = ui
+                            .interact(r, ui.id().with(("capture-match", n)), egui::Sense::click())
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                            .on_hover_text(format!(
+                                "{} · {}",
+                                tr(if selected { "Reset" } else { "Filter" }),
+                                m.label()
+                            ));
+                        if selected || hit.hovered() {
+                            p.rect_filled(
+                                r.expand2(vec2(5., 0.)),
+                                4.,
+                                ui.visuals().selection.bg_fill,
+                            );
+                            ink = ui.visuals().selection.stroke.color;
+                        }
+                        if hit.clicked() {
+                            clicked = Some(m.clone());
+                        }
+                    }
                     super::panel_ui::clipped_text(
                         ui,
                         r,
                         line,
                         if n == 0 { 14. } else { 12. },
-                        ui.visuals().text_color().gamma_multiply(t),
+                        ink.gamma_multiply(t),
                     );
                 }
+            }
+            if let Some(m) = clicked {
+                self.match_photo(m);
             }
         }
         if self.tools.zoom != self.canvas.zoom {

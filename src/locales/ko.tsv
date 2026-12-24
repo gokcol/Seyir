@@ -789,3 +789,10 @@ Move a copy of the selection or copy it to the clipboard. Use Make Transparent t
 Keep a flower in color while the background turns grey. Try Spotlight to dim the background instead.	꽃의 색상은 유지하고 배경을 회색으로 바꿔 보세요. 배경을 어둡게 하려면 스포트라이트 효과를 사용하세요.
 Paste into Selection	선택 영역에 붙여넣기
 Remove Area	영역 제거
+Lock Area	영역 잠금
+Unlock Area	영역 잠금 해제
+Selection copied	선택 영역을 복사했습니다
+Click the camera, date or resolution to filter photos. Click again to clear the filter.	카메라, 날짜 또는 해상도를 클릭해 사진을 필터링하세요. 다시 클릭하면 필터가 해제됩니다.
+Choose a favourite folder in Save As or Batch Export. Edited copies get a suggested filename.	다른 이름으로 저장하거나 일괄 내보낼 때 즐겨찾는 폴더를 선택하세요. 편집한 사본의 파일 이름도 제안됩니다.
+Change nine viewer shortcuts in Settings. Use Reset to restore the defaults.	설정에서 뷰어 단축키 9개를 바꿀 수 있습니다. 초기화를 누르면 기본값으로 돌아갑니다.
+Right-click a selection to lock it in place. You can still adjust its effects.	선택 영역을 마우스 오른쪽 버튼으로 클릭해 위치를 고정하세요. 효과는 계속 조절할 수 있습니다.

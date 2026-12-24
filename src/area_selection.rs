@@ -547,6 +547,9 @@ impl CropSelection {
     }
 
     pub(super) fn start_selection(&mut self, mode: SelectionMode, tool: Tool) {
+        if self.areas.get(self.active).is_some_and(|a| a.locked) {
+            return;
+        }
         let area = &mut self.areas[self.active];
         area.effect.stop_picking();
         self.last_polygon_click = None;

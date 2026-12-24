@@ -2,6 +2,14 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
+## What’s new in Seyir 3.7.0 (build 75)
+
+- In **Info Overlay** (default **I**), click the camera, capture date or pixel dimensions to see matching photos. Click the same detail again to remove just that filter.
+- In **Edit Image → Edit Area**, right-click a selection and choose **Lock Area**. You can still adjust its effects, and dragging through it can reach an unlocked area underneath. Use **Unlock Area** or the padlock in the area list to move it again. **Copy Selection** keeps transparency outside the selection and briefly shows the copied size.
+- In **Save As** or **Batch Export**, use the folder button to start in a favourite folder. Save As suggests names such as `IMG_0241-edited.jpg` and adds a number if a copy exists.
+- Under **Settings → Keyboard Shortcuts**, change the keys for Quick Grid, Pick, Smart Review, Compare, Filmstrip, Info Overlay, Focus check, Color Picker and Lock zoom. **Reset** restores the defaults.
+- While browsing, Seyir keeps the previous photo visible during loading and preloads nearby photos according to direction and available memory. If the current folder goes offline, Browse offers **Retry** and checks for its return while preserving the active photo and edits.
+
 ## What’s new in Seyir 3.6.0 (build 74)
 
 Open **Edit Image → Edit Area** and draw a selection. The floating toolbar keeps its familiar layout.

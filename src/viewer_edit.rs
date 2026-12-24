@@ -277,7 +277,7 @@ impl Viewer {
             let result = selection
                 .extract_selection(&preview.pixels)
                 .map(|(pixels, _)| pixels);
-            post(Reply::Pixels(result, false));
+            post(Reply::SelectionPixels(result));
         });
     }
 
@@ -1704,7 +1704,7 @@ mod tests {
                 assert_eq!(layout(&frame(&mut v, vec![])), before);
             }
             let result = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
-            let Reply::Pixels(Ok(pixels), false) = result else {
+            let Reply::SelectionPixels(Ok(pixels)) = result else {
                 panic!("Expected selection copy")
             };
             assert_eq!(pixels.dimensions(), (40, 20));

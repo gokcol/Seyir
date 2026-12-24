@@ -480,6 +480,9 @@ impl Viewer {
         if self.folder.as_deref() == path.parent() || self.browse.scope.active() {
             if self.tools.grid.is_none() {
                 self.entries.retain(|entry| entry.path != path);
+                if let Some(find) = &mut self.folder_find {
+                    find.invalidate();
+                }
             }
             self.refresh_folder();
         }

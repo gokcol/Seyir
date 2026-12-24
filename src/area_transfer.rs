@@ -3,6 +3,35 @@
 use super::*;
 use image::RgbaImage;
 
+pub(super) struct Notice {
+    message: String,
+    until: f64,
+    preview: Option<egui::TextureHandle>,
+}
+
+// Sample a tiny, bounded preview. The checkerboard never touches clipboard pixels.
+fn copy_preview(pixels: &RgbaImage, dark: bool) -> egui::ColorImage {
+    let (w, h) = pixels.dimensions();
+    let scale = (88. / w as f32).min(56. / h as f32);
+    let width = (w as f32 * scale).round().max(1.) as usize;
+    let height = (h as f32 * scale).round().max(1.) as usize;
+    let mut image = egui::ColorImage::filled([width, height], Color32::TRANSPARENT);
+    for y in 0..height {
+        for x in 0..width {
+            let sx = ((2 * x + 1) * w as usize / (2 * width)) as u32;
+            let sy = ((2 * y + 1) * h as usize / (2 * height)) as u32;
+            let [r, g, b, a] = pixels[(sx, sy)].0;
+            let base = if dark { 65_u16 } else { 195 };
+            let tile = base + (((x / 8 + y / 8) % 2) as u16) * 35;
+            let blend = |c: u8| {
+                ((u16::from(c) * u16::from(a) + tile * (255 - u16::from(a)) + 127) / 255) as u8
+            };
+            image[(x, y)] = Color32::from_rgb(blend(r), blend(g), blend(b));
+        }
+    }
+    image
+}
+
 impl CropSelection {
     pub(crate) fn can_extract(&self) -> bool {
         self.accepts_paste()
@@ -61,6 +90,7 @@ impl CropSelection {
         let mut effect = self.areas[self.active].effect.fresh();
         effect.paste(ctx, Ok(pixels));
         self.areas.push(Area {
+            locked: false,
             visible: true,
             rect,
             effect,
@@ -70,13 +100,37 @@ impl CropSelection {
     }
 
     pub(crate) fn notify(&mut self, ctx: &egui::Context, message: String) {
-        self.notice = Some((message, ctx.input(|i| i.time) + 1.8));
+        self.notice = Some(Notice {
+            message,
+            until: ctx.input(|i| i.time) + 1.8,
+            preview: None,
+        });
+        ctx.request_repaint();
+    }
+
+    pub(crate) fn notify_copy(&mut self, ctx: &egui::Context, pixels: &RgbaImage) {
+        let (w, h) = pixels.dimensions();
+        let preview = copy_preview(pixels, ctx.style().visuals.dark_mode);
+        self.notice = Some(Notice {
+            message: format!("{} · {w} × {h} px", tr("Selection copied")),
+            until: ctx.input(|i| i.time) + 1.8,
+            preview: Some(ctx.load_texture(
+                "selection-copy-preview",
+                preview,
+                egui::TextureOptions::LINEAR,
+            )),
+        });
         ctx.request_repaint();
     }
 
     pub(super) fn show_notice(&mut self, ctx: &egui::Context) {
-        if let Some((message, end)) = &self.notice {
-            let remaining = *end - ctx.input(|i| i.time);
+        if let Some(Notice {
+            message,
+            until,
+            preview,
+        }) = &self.notice
+        {
+            let remaining = *until - ctx.input(|i| i.time);
             if remaining <= 0. {
                 self.notice = None;
                 return;
@@ -86,7 +140,14 @@ impl CropSelection {
                 .interactable(false)
                 .anchor(egui::Align2::CENTER_TOP, vec2(0., 14.))
                 .show(ctx, |ui| {
-                    theme::floating(ctx).show(ui, |ui| ui.label(tr(message)))
+                    theme::notice(ctx).show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            if let Some(tex) = preview {
+                                ui.image((tex.id(), tex.size_vec2() * 0.5));
+                            }
+                            ui.label(egui::RichText::new(tr(message)).size(13.))
+                        })
+                    })
                 });
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(remaining));
         }
@@ -98,6 +159,33 @@ mod tests {
     use super::*;
     use crate::viewer::region_effect::{Mode, Shape};
     use image::Rgba;
+
+    #[test]
+    fn copy_notice_shows_transparent_edges_and_expires_without_altering_pixels() {
+        let pixels = RgbaImage::from_fn(200, 100, |x, _| {
+            Rgba([125, 42, 99, if x < 100 { 0 } else { 255 }])
+        });
+        for dark in [false, true] {
+            let image = copy_preview(&pixels, dark);
+            assert_eq!(image.size, [88, 44]);
+            assert_ne!(image[(0, 0)], image[(8, 0)]);
+            assert_eq!(image[(87, 0)], Color32::from_rgb(125, 42, 99));
+            assert_eq!(pixels[(0, 0)].0, [125, 42, 99, 0]);
+        }
+        let mut selection = CropSelection::new(0.);
+        let ctx = egui::Context::default();
+        selection.notify_copy(&ctx, &pixels);
+        for (time, visible) in [(0.1, true), (2., false)] {
+            let _ = ctx.run(
+                egui::RawInput {
+                    time: Some(time),
+                    ..Default::default()
+                },
+                |ctx| selection.show_notice(ctx),
+            );
+            assert_eq!(selection.notice.is_some(), visible);
+        }
+    }
 
     #[test]
     fn copy_selection_uses_visible_edits_original_resolution_orientation_and_final_crop() {
