@@ -477,11 +477,14 @@ impl Viewer {
             .frame(crate::theme::floating(ctx).inner_margin(16))
             .show(ctx, |ui| {
                 ui.set_width((ctx.content_rect().width() - 56.).clamp(240., 356.));
-                ui.heading(tr(if reset {
-                    "Revert to Original"
-                } else {
-                    "Set as Desktop Wallpaper…"
-                }));
+                super::panel_ui::dialog_heading(
+                    ui,
+                    tr(if reset {
+                        "Revert to Original"
+                    } else {
+                        "Set as Desktop Wallpaper…"
+                    }),
+                );
                 ui.add_space(6.);
                 if let Some(tex) = &self.tools.original {
                     let bounds = vec2(

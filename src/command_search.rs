@@ -1,8 +1,5 @@
 //! Search the same localized actions and availability rules as the native menus.
-use super::super::{
-    panel_ui::{ActionButton, Glyph},
-    region_effect,
-};
+use super::super::{panel_ui, region_effect};
 use super::*;
 use crate::i18n::tr;
 use egui::{Key, Modifiers as Keys};
@@ -136,10 +133,7 @@ impl Viewer {
                         if field.changed() {
                             search.cursor = 0;
                         }
-                        if ui
-                            .add(ActionButton::new(Glyph::Close, "Close").compact(true))
-                            .clicked()
-                        {
+                        if panel_ui::close_button(ui).clicked() {
                             ui.close();
                         }
                         field.changed()

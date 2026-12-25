@@ -337,9 +337,7 @@ impl Session {
             );
             panel_ui::drag_cursor(ui, grip.union(title.rect));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let close = panel_ui::action(ui, Glyph::Close, "Cancel", None, false)
-                    .on_hover_text(format!("{} · Esc", tr("Cancel")))
-                    .clicked();
+                let close = panel_ui::close_button(ui).clicked();
                 let hist = ui.add(
                     egui::Button::new(RichText::new(" ").size(13.))
                         .min_size(vec2(27., 26.))
@@ -723,6 +721,7 @@ impl Session {
     fn footer(&mut self, ui: &mut Ui) -> Option<DialogAction> {
         let changed = self.values != Adjustments::default();
         ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.;
             if self.applying {
                 ui.spinner();
                 ui.label(tr("Applying adjustments…"));
@@ -734,7 +733,7 @@ impl Session {
                     tool(
                         "Compare",
                         Glyph::Interface,
-                        89.,
+                        82.,
                         ui.visuals().text_color(),
                         None,
                     ),
@@ -777,12 +776,24 @@ impl Session {
                 let apply = tool(
                     "Apply",
                     Glyph::Check,
-                    80.,
+                    73.,
                     visual.window_fill,
                     Some(visual.selection.stroke.color),
                 );
                 if ui.add_enabled(changed, apply).clicked() {
                     return Some(DialogAction::Apply);
+                }
+                let cancel =
+                    egui::Button::new(RichText::new(tr("Cancel")).size(theme::caption_size(
+                        ui,
+                        tr("Cancel"),
+                        12.5,
+                        53.,
+                    )))
+                    .min_size(vec2(61., 30.))
+                    .corner_radius(8);
+                if ui.add(cancel).clicked() {
+                    return Some(DialogAction::Cancel);
                 }
                 if ui
                     .add_enabled(

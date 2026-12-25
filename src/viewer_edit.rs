@@ -501,15 +501,27 @@ impl Viewer {
                 Err(TryRecvError::Empty) if !confirming => {
                     crop.selection
                         .region_editor(ctx, crop.texture.id(), size, true);
-                    let modal = egui::Modal::new("area-import".into()).show(ctx, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.spinner();
-                            ui.label(crate::i18n::tr("Opening image…"));
-                            if ui.button(crate::i18n::tr("Cancel")).clicked() {
+                    let modal = egui::Modal::new("area-import".into())
+                        .frame(crate::theme::floating(ctx).inner_margin(16))
+                        .show(ctx, |ui| {
+                            ui.set_width(286.);
+                            super::panel_ui::dialog_header(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.spinner();
+                                    ui.label(crate::i18n::tr("Opening image…"));
+                                });
+                            });
+                            if super::panel_ui::dialog_button(
+                                ui,
+                                super::Glyph::Close,
+                                "Cancel",
+                                false,
+                            )
+                            .clicked()
+                            {
                                 ui.close();
                             }
                         });
-                    });
                     if modal.should_close() {
                         crop.import = None;
                     }
@@ -802,6 +814,9 @@ impl Viewer {
 }
 
 #[cfg(test)]
+pub(super) use tests::click_dialog;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
@@ -835,7 +850,7 @@ mod tests {
         let _ = ctx.run(input, |ctx| viewer.shortcuts(ctx));
     }
 
-    fn click_dialog(
+    pub(in crate::viewer) fn click_dialog(
         v: &mut Viewer,
         ctx: &egui::Context,
         show: fn(&mut Viewer, &egui::Context),
@@ -880,6 +895,23 @@ mod tests {
                 }],
             );
         }
+    }
+
+    #[test]
+    fn cancelling_area_import_keeps_the_editor_open() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        v.accept_paste(&ctx, image::RgbaImage::new(90, 60));
+        v.start_region_effect(&ctx, crate::viewer::region_effect::Mode::Blur);
+        let (sender, rx) = std::sync::mpsc::channel();
+        v.crop.as_mut().unwrap().import = Some(rx);
+        click_dialog(&mut v, &ctx, Viewer::show_crop, "Cancel");
+        assert!(v.crop.as_ref().unwrap().import.is_none());
+        assert!(sender.send(Err("late response".into())).is_err());
+        assert!(v.region_editor_open());
     }
 
     #[test]

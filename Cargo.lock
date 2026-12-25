@@ -2999,7 +2999,7 @@ dependencies = [
 
 [[package]]
 name = "seyir"
-version = "4.0.0"
+version = "4.0.1"
 dependencies = [
  "arabic_reshaper",
  "arboard",

@@ -884,3 +884,5 @@ Edit titles, keywords and capture time in Image Properties. To edit several phot
 This file is read-only.	Файлът е само за четене.
 Embedded metadata editing supports JPEG, PNG and WebP.	Редактиране на метаданни за JPEG, PNG и WebP.
 Embedded metadata editing is available for files up to 128 MiB.	Можете да редактирате метаданните на файлове до 128 MiB.
+Use × or Esc to close a dialog. Choose Keep editing to return to an unfinished preview.	Затворете диалоговия прозорец с × или Esc. Изберете „Продължи редактирането“, за да се върнете към визуализацията.
+Close tool panel	Затваряне на панела на инструмента

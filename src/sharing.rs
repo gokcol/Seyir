@@ -346,6 +346,17 @@ impl Preview {
     }
 }
 impl Batch {
+    #[cfg(test)]
+    pub(super) fn prepare_result_for_test(&mut self, folder: &std::path::Path) {
+        self.begin(folder);
+        let (tx, rx) = mpsc::channel();
+        self.events = Some(rx);
+        for _ in &self.paths {
+            tx.send(Progress::File(Ok(()))).unwrap();
+        }
+        tx.send(Progress::Done).unwrap();
+    }
+
     pub(super) fn start(&mut self, ctx: &egui::Context, folder: PathBuf) {
         let ctx = ctx.clone();
         let (tx, rx) = mpsc::channel();
@@ -630,15 +641,18 @@ impl Viewer {
             .frame(crate::theme::floating(ctx).inner_margin(16))
             .show(ctx, |ui| {
                 ui.set_width(354.);
-                ui.heading(tr(if batch.filtering {
-                    "Batch filters"
-                } else {
-                    "Batch export…"
-                }));
-                anchor.handle(ui);
                 if self.picker.is_some() {
                     ui.disable();
                 }
+                super::panel_ui::dialog_heading(
+                    ui,
+                    tr(if batch.filtering {
+                        "Batch filters"
+                    } else {
+                        "Batch export…"
+                    }),
+                );
+                anchor.handle(ui);
                 let proof_plan = batch.effective();
                 if let Some(proof) = &mut batch.proof {
                     let n = batch.paths.len();
@@ -774,14 +788,22 @@ impl Viewer {
         if self.picker.is_some() {
             return;
         }
-        if !modal.should_close() && batch.destination.confirm(ctx, choose) {
+        // should_close consumes Escape, so evaluate it exactly once.
+        if modal.should_close() {
+            if batch.proof.take().is_some() {
+                return;
+            }
+            if batch.events.is_some() && !batch.done {
+                if !modal.backdrop_response.clicked() {
+                    batch.cancel.store(true, Ordering::Relaxed);
+                    batch.delivery.conflict = None;
+                }
+            } else {
+                self.batch = None;
+            }
+        } else if batch.destination.confirm(ctx, choose) {
             let folder = batch.destination.path.clone();
             self.pick_in(PickKind::Batch, folder.as_deref());
-        } else if modal.should_close()
-            && (batch.events.is_none() || batch.done)
-            && batch.proof.take().is_none()
-        {
-            self.batch = None;
         }
     }
 }

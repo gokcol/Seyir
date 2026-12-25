@@ -136,6 +136,7 @@ pub(super) struct Dialog {
     update: bool,
     error: Option<String>,
     cancelled: bool,
+    quit_on_discard: bool,
 }
 impl Dialog {
     fn new(paths: Vec<PathBuf>, viewed: Option<ImageMetadata>, mode: Mode) -> Self {
@@ -157,6 +158,7 @@ impl Dialog {
             update: false,
             error: None,
             cancelled: false,
+            quit_on_discard: false,
         }
     }
     fn edit(&self) -> privacy::Fields {
@@ -516,6 +518,9 @@ impl Viewer {
             self.after_privacy(&dialog);
         }
         let waiting = self.picker.is_some();
+        // check_close cancelled the OS request while this modal owns the photo.
+        // Only finish quitting after a safe exit, including any underlying image edits.
+        let quit = !self.closing && ctx.input(|i| i.viewport().close_requested());
         let mut pick = false;
         let mut close = false;
         let mut dismiss = false;
@@ -635,18 +640,33 @@ impl Viewer {
                     }
                 });
             });
-        if !waiting && dialog.task.is_none() && !pick && (modal.should_close() || dismiss) {
-            match dialog.page {
-                Page::Review | Page::Discard => dialog.page = Page::Options,
-                Page::Confirm => dialog.page = Page::Review,
-                Page::Options if dialog.edit().iter().any(Option::is_some) => {
-                    dialog.page = Page::Discard
+        if !waiting && !pick && !close && (modal.should_close() || dismiss || quit) {
+            if let Some(task) = &dialog.task {
+                // Stop between files. Keep the dialog until the worker reports
+                // its outcome, including any files already saved.
+                if quit || !modal.backdrop_response.clicked() {
+                    task.cancel.store(true, Ordering::Relaxed);
                 }
-                _ => close = true,
+            } else {
+                match dialog.page {
+                    Page::Discard => dialog.page = Page::Options,
+                    Page::Confirm => dialog.page = Page::Review,
+                    Page::Options | Page::Review if dialog.edit().iter().any(Option::is_some) => {
+                        dialog.quit_on_discard = quit;
+                        dialog.page = Page::Discard;
+                    }
+                    _ => close = true,
+                }
             }
         }
         if !close {
+            if dialog.page != Page::Discard {
+                dialog.quit_on_discard = false;
+            }
             self.privacy = Some(dialog);
+        } else if (quit || dialog.quit_on_discard) && !self.guard_edits(super::Destination::Close) {
+            self.closing = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         if pick {
             self.pick(PickKind::PrivacyCopies);
@@ -747,6 +767,113 @@ mod tests {
     }
 
     #[test]
+    fn closing_or_escaping_a_metadata_draft_never_writes_or_loses_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("draft.jpg");
+        image::RgbImage::new(20, 13).save(&path).unwrap();
+        let original = fs::read(&path).unwrap();
+        let info = metadata::read(&path).unwrap();
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        v.open_privacy(&ctx, vec![path.clone()], Some(info), Mode::Edit);
+        v.privacy.as_mut().unwrap().draft.title = "Keep this".into();
+        let frame = |v: &mut Viewer, input| {
+            ctx.run(input, |ctx| {
+                v.check_close(ctx);
+                v.show_privacy(ctx);
+            })
+        };
+        frame(&mut v, Default::default());
+        let mut close = egui::RawInput::default();
+        close
+            .viewports
+            .get_mut(&egui::ViewportId::ROOT)
+            .unwrap()
+            .events
+            .push(egui::ViewportEvent::Close);
+        let response = frame(&mut v, close);
+        assert!(
+            response.viewport_output[&egui::ViewportId::ROOT]
+                .commands
+                .contains(&egui::ViewportCommand::CancelClose)
+        );
+        let d = v.privacy.as_ref().unwrap();
+        assert_eq!(d.draft.title, "Keep this");
+        assert!(!v.closing && d.task.is_none());
+        assert!(d.page == Page::Discard && d.quit_on_discard);
+        // Esc at the confirmation is Keep editing, never Discard.
+        frame(
+            &mut v,
+            egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                ..Default::default()
+            },
+        );
+        assert!(v.privacy.as_ref().unwrap().page == Page::Options);
+        assert!(!v.privacy.as_ref().unwrap().quit_on_discard);
+        crate::viewer::image_edit::click_dialog(&mut v, &ctx, Viewer::show_privacy, "Close");
+        assert!(v.privacy.as_ref().unwrap().page == Page::Discard);
+        crate::viewer::image_edit::click_dialog(&mut v, &ctx, Viewer::show_privacy, "Keep editing");
+        assert_eq!(v.privacy.as_ref().unwrap().draft.title, "Keep this");
+        assert_eq!(fs::read(path).unwrap(), original);
+    }
+
+    #[test]
+    fn metadata_edit_requires_changes_and_confirmation_before_writing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photo.jpg");
+        image::RgbImage::new(20, 13).save(&path).unwrap();
+        let original = fs::read(&path).unwrap();
+        let info = metadata::read(&path).unwrap();
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        v.open_privacy(&ctx, vec![path.clone()], Some(info), Mode::Edit);
+        let click = |v: &mut Viewer, label| {
+            crate::viewer::image_edit::click_dialog(v, &ctx, Viewer::show_privacy, label);
+        };
+        click(&mut v, "Preview changes");
+        let d = v.privacy.as_mut().unwrap();
+        assert!(d.task.is_none() && d.page == Page::Options);
+        d.draft.title = "Beach".into();
+        click(&mut v, "Preview changes");
+        finish(v.privacy.as_mut().unwrap(), Page::Review);
+        click(&mut v, "Update Original");
+        assert!(v.privacy.as_ref().unwrap().page == Page::Confirm);
+        click(&mut v, "Cancel");
+        assert!(v.privacy.as_ref().unwrap().page == Page::Review);
+        click(&mut v, "Back");
+        click(&mut v, "Cancel");
+        assert!(v.privacy.as_ref().unwrap().page == Page::Discard);
+        click(&mut v, "Keep editing");
+        assert_eq!(v.privacy.as_ref().unwrap().draft.title, "Beach");
+        assert_eq!(fs::read(&path).unwrap(), original);
+        click(&mut v, "Preview changes");
+        finish(v.privacy.as_mut().unwrap(), Page::Review);
+        click(&mut v, "Update Original");
+        assert_eq!(fs::read(&path).unwrap(), original);
+        click(&mut v, "Update Original");
+        finish(v.privacy.as_mut().unwrap(), Page::Done);
+        click(&mut v, "Done");
+        assert!(v.privacy.is_none());
+        assert_eq!(
+            metadata::read(&path).unwrap().editable.unwrap().title,
+            "Beach"
+        );
+    }
+
+    #[test]
     fn single_file_form_prefills_and_tracks_only_edited_fields() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("photo.jpg");
@@ -801,6 +928,8 @@ fn small_window_keeps_actions_visible_in_each_theme_and_language() {
                     &["Save as Copy", "Update Originals", "Back"][..],
                 ),
                 (Page::Confirm, &["Update Originals", "Cancel"][..]),
+                (Page::Discard, &["Keep editing", "Discard"][..]),
+                (Page::Done, &["Done"][..]),
             ] {
                 viewer.privacy.as_mut().unwrap().page = page;
                 let mut frame = || {

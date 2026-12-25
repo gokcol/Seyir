@@ -118,6 +118,9 @@ mod whats_new;
 
 #[path = "browse.rs"]
 mod browse;
+#[cfg(test)]
+#[path = "dialog_tests.rs"]
+mod dialog_tests;
 #[path = "privacy_panel.rs"]
 mod privacy_panel;
 #[path = "sharing.rs"]
@@ -2856,7 +2859,7 @@ impl Viewer {
             .frame(crate::theme::floating(ctx).inner_margin(16))
             .show(ctx, |ui| {
                 ui.set_width((ctx.content_rect().width() - 56.).clamp(260., 360.));
-                ui.heading(tr("Keyboard Shortcuts"));
+                panel_ui::dialog_heading(ui, tr("Keyboard Shortcuts"));
                 ui.add_space(8.);
                 egui::ScrollArea::vertical()
                     .max_height((ctx.content_rect().height() - 136.).max(100.))
@@ -2948,9 +2951,7 @@ impl Viewer {
                         );
                     });
                 ui.add_space(8.);
-                if ui.add(ActionButton::new(Glyph::Close, "Close")).clicked() {
-                    ui.close();
-                }
+                panel_ui::close_footer(ui);
             });
         if response.should_close() {
             self.shortcuts_open = false;

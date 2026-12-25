@@ -884,3 +884,5 @@ Edit titles, keywords and capture time in Image Properties. To edit several phot
 This file is read-only.	هذا الملف للقراءة فقط.
 Embedded metadata editing supports JPEG, PNG and WebP.	يمكن تحرير البيانات الوصفية لملفات JPEG وPNG وWebP.
 Embedded metadata editing is available for files up to 128 MiB.	يمكن تحرير البيانات الوصفية للملفات حتى 128 MiB.
+Use × or Esc to close a dialog. Choose Keep editing to return to an unfinished preview.	أغلق مربع الحوار باستخدام × أو Esc. اختر «مواصلة التحرير» للعودة إلى المعاينة.
+Close tool panel	إغلاق لوحة الأداة

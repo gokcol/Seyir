@@ -884,3 +884,5 @@ Edit titles, keywords and capture time in Image Properties. To edit several phot
 This file is read-only.	Tệp này chỉ đọc.
 Embedded metadata editing supports JPEG, PNG and WebP.	Có thể sửa siêu dữ liệu trong tệp JPEG, PNG và WebP.
 Embedded metadata editing is available for files up to 128 MiB.	Có thể sửa siêu dữ liệu của tệp tối đa 128 MiB.
+Use × or Esc to close a dialog. Choose Keep editing to return to an unfinished preview.	Dùng × hoặc Esc để đóng hộp thoại. Chọn “Tiếp tục chỉnh sửa” để quay lại bản xem trước.
+Close tool panel	Đóng bảng công cụ

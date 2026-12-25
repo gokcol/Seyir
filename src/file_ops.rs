@@ -222,13 +222,16 @@ fn ensure_file(path: &Path) -> Result<(), String> {
     }
 }
 
+pub(crate) fn valid_stem(stem: &str) -> bool {
+    !stem.trim().is_empty()
+        && !matches!(stem, "." | "..")
+        && !stem.contains(['/', '\0'])
+        && !(cfg!(windows) && stem.contains(['\\', ':', '*', '?', '"', '<', '>', '|']))
+}
+
 /// Edit only the stem so a rename preserves the original file format and extension.
 pub(crate) fn rename(path: &Path, stem: &str) -> Result<PathBuf, String> {
-    if stem.trim().is_empty()
-        || matches!(stem, "." | "..")
-        || stem.contains(['/', '\0'])
-        || (cfg!(windows) && stem.contains(['\\', ':', '*', '?', '"', '<', '>', '|']))
-    {
+    if !valid_stem(stem) {
         return Err("Enter a file name without path separators or reserved characters.".into());
     }
     let mut name = std::ffi::OsString::from(stem);

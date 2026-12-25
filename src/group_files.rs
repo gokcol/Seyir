@@ -114,7 +114,7 @@ impl Viewer {
             .frame(crate::theme::floating(ctx).inner_margin(16))
             .show(ctx, |ui| {
                 ui.set_width(354.);
-                ui.heading(format!("{} · {count}", tr(title)));
+                crate::viewer::panel_ui::dialog_heading(ui, format!("{} · {count}", tr(title)));
                 if prompt.rename {
                     let input = ui.add(
                         egui::TextEdit::singleline(&mut prompt.name)
@@ -156,7 +156,11 @@ impl Viewer {
                     }
                     confirm = ui
                         .add_enabled(
-                            !prompt.rename || !prompt.name.trim().is_empty(),
+                            !prompt.rename
+                                || (file_ops::valid_stem(prompt.name.trim())
+                                    && (count > 1
+                                        || prompt.paths[0].file_stem()
+                                            != Some(std::ffi::OsStr::new(prompt.name.trim())))),
                             ActionButton::new(icon, title).active(true),
                         )
                         .clicked();

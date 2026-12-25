@@ -2,6 +2,12 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
+## What’s new in Seyir 4.0.1 (build 80)
+
+- Use **×** to close a dialog. **Esc** dismisses the active tool or dialog first. If a preview has pending edits, choose **Keep editing** to return to it. Settings take effect immediately and **Done** closes the panel.
+- **Metadata & Privacy** protects your draft when you close the main window. **Preview changes** lets you review the result before saving a copy or confirming an update to the original.
+- In **Edit Area**, hold **Clean preview** to hide the guides and **Hold to compare** to see the original. **Apply** groups the edits into one Undo step. Use **Re-edit Areas…** while the result is current, or **Saved Edit → Save Editable Version** to keep that group for later.
+
 ## What’s new in Seyir 4.0.0 (build 79)
 
 ### Metadata & Privacy

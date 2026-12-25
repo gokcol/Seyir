@@ -252,113 +252,117 @@ impl Viewer {
                     ctx.request_repaint();
                 }
                 ui.spacing_mut().interact_size.y = 30.;
-                ui.horizontal_wrapped(|ui| {
-                    ui.heading(tr("Quick Grid"));
-                    ui.weak(
-                        grid.matches
-                            .as_ref()
-                            .map_or(entries.len(), Vec::len)
-                            .to_string(),
-                    );
-                    ui.separator();
-                    let before = self.sort;
-                    if self.browse.scope.selection.is_none() {
-                        egui::ComboBox::from_id_salt("grid-order")
-                            .selected_text(tr(match self.sort {
-                                Sort::Name => "Name",
-                                Sort::Taken => "Date taken",
-                                Sort::Modified => "Newest first",
-                            }))
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(&mut self.sort, Sort::Name, tr("Name"));
-                                ui.selectable_value(
-                                    &mut self.sort,
-                                    Sort::Modified,
-                                    tr("Newest first"),
-                                );
-                                ui.selectable_value(&mut self.sort, Sort::Taken, tr("Date taken"));
-                            });
-                    }
-                    let old = (grid.groups.period, grid.groups.stacks);
-                    if before != self.sort {
-                        grid.groups.period = 0;
-                        grid.groups.stacks = false;
-                    }
-                    if self.browse.scope.selection.is_none() {
-                        ui.menu_button(tr("Group by date"), |ui| {
-                            for (v, key) in ["Off", "Day", "Month", "Year"].into_iter().enumerate()
-                            {
-                                if ui
-                                    .selectable_value(&mut grid.groups.period, v as u8, tr(key))
-                                    .clicked()
-                                {
-                                    ui.close();
-                                }
-                            }
-                            ui.separator();
-                            ui.checkbox(&mut grid.groups.stacks, tr("Photo Stacks"));
-                        });
-                    }
-                    if old != (grid.groups.period, grid.groups.stacks) {
-                        if grid.groups.period != 0 || grid.groups.stacks {
-                            self.sort = Sort::Taken;
+                close = super::panel_ui::header_row(ui, "Close", |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.heading(tr("Quick Grid"));
+                        ui.weak(
+                            grid.matches
+                                .as_ref()
+                                .map_or(entries.len(), Vec::len)
+                                .to_string(),
+                        );
+                        ui.separator();
+                        let before = self.sort;
+                        if self.browse.scope.selection.is_none() {
+                            egui::ComboBox::from_id_salt("grid-order")
+                                .selected_text(tr(match self.sort {
+                                    Sort::Name => "Name",
+                                    Sort::Taken => "Date taken",
+                                    Sort::Modified => "Newest first",
+                                }))
+                                .show_ui(ui, |ui| {
+                                    ui.selectable_value(&mut self.sort, Sort::Name, tr("Name"));
+                                    ui.selectable_value(
+                                        &mut self.sort,
+                                        Sort::Modified,
+                                        tr("Newest first"),
+                                    );
+                                    ui.selectable_value(
+                                        &mut self.sort,
+                                        Sort::Taken,
+                                        tr("Date taken"),
+                                    );
+                                });
                         }
-                        grid.groups.expanded.clear();
-                        grid.update_entries(entries, entries);
-                    }
-                    refresh = before != self.sort;
-                    if ui
-                        .add(
-                            ActionButton::new(Glyph::Filter, "Filter")
-                                .active(self.browse.scope.filter != Default::default()),
-                        )
-                        .clicked()
-                    {
-                        filter = true;
-                    }
-                    if !self.browse.scope.all_picks
-                        && ui
+                        let old = (grid.groups.period, grid.groups.stacks);
+                        if before != self.sort {
+                            grid.groups.period = 0;
+                            grid.groups.stacks = false;
+                        }
+                        if self.browse.scope.selection.is_none() {
+                            ui.menu_button(tr("Group by date"), |ui| {
+                                for (v, key) in
+                                    ["Off", "Day", "Month", "Year"].into_iter().enumerate()
+                                {
+                                    if ui
+                                        .selectable_value(&mut grid.groups.period, v as u8, tr(key))
+                                        .clicked()
+                                    {
+                                        ui.close();
+                                    }
+                                }
+                                ui.separator();
+                                ui.checkbox(&mut grid.groups.stacks, tr("Photo Stacks"));
+                            });
+                        }
+                        if old != (grid.groups.period, grid.groups.stacks) {
+                            if grid.groups.period != 0 || grid.groups.stacks {
+                                self.sort = Sort::Taken;
+                            }
+                            grid.groups.expanded.clear();
+                            grid.update_entries(entries, entries);
+                        }
+                        refresh = before != self.sort;
+                        if ui
                             .add(
-                                ActionButton::new(Glyph::Picks, "Picks")
-                                    .toggle(self.browse.scope.filter.picks),
+                                ActionButton::new(Glyph::Filter, "Filter")
+                                    .active(self.browse.scope.filter != Default::default()),
                             )
                             .clicked()
-                    {
-                        self.browse.scope.filter.picks ^= true;
-                        refresh = true;
-                    }
-                    if self.browse.scope.active()
-                        && (!self.browse.scope.all_picks
-                            || self.browse.scope.filter != Default::default())
-                        && ui.add(ActionButton::new(Glyph::Grid, "Show All")).clicked()
-                    {
-                        self.browse.scope = Scope {
-                            all_picks: self.browse.scope.all_picks,
-                            ..Default::default()
-                        };
-                        refresh = true;
-                    }
-                    let thumb = ui
-                        .scope(|ui| {
-                            ui.spacing_mut().interact_size.y = 18.;
-                            crate::theme::adjustment_slider(
-                                ui,
-                                egui::Slider::new(&mut grid.scale, 0.9..=2.5).show_value(false),
-                                100.,
-                            )
-                        })
-                        .inner
-                        .on_hover_text(tr("Thumbnail size"));
-                    let reset = crate::theme::repeat_click(ui, &thumb);
-                    if reset {
-                        grid.scale = (self.thumbnail_size.scale() * 1.35).clamp(1., 2.3);
-                    }
-                    if thumb.changed() || reset {
-                        grid.focus = true;
-                    }
-                    close = ui
-                        .add(ActionButton::new(Glyph::Close, "Close").key("Esc"))
-                        .clicked();
+                        {
+                            filter = true;
+                        }
+                        if !self.browse.scope.all_picks
+                            && ui
+                                .add(
+                                    ActionButton::new(Glyph::Picks, "Picks")
+                                        .toggle(self.browse.scope.filter.picks),
+                                )
+                                .clicked()
+                        {
+                            self.browse.scope.filter.picks ^= true;
+                            refresh = true;
+                        }
+                        if self.browse.scope.active()
+                            && (!self.browse.scope.all_picks
+                                || self.browse.scope.filter != Default::default())
+                            && ui.add(ActionButton::new(Glyph::Grid, "Show All")).clicked()
+                        {
+                            self.browse.scope = Scope {
+                                all_picks: self.browse.scope.all_picks,
+                                ..Default::default()
+                            };
+                            refresh = true;
+                        }
+                        let thumb = ui
+                            .scope(|ui| {
+                                ui.spacing_mut().interact_size.y = 18.;
+                                crate::theme::adjustment_slider(
+                                    ui,
+                                    egui::Slider::new(&mut grid.scale, 0.9..=2.5).show_value(false),
+                                    100.,
+                                )
+                            })
+                            .inner
+                            .on_hover_text(tr("Thumbnail size"));
+                        let reset = crate::theme::repeat_click(ui, &thumb);
+                        if reset {
+                            grid.scale = (self.thumbnail_size.scale() * 1.35).clamp(1., 2.3);
+                        }
+                        if thumb.changed() || reset {
+                            grid.focus = true;
+                        }
+                    });
                 });
                 ui.add_space(4.);
                 let mut focused = None;

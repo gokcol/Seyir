@@ -597,34 +597,84 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
     }
 }
 
+/// Use the same focus, hover and touch treatment as the rest of the panel.
+/// Returning the response lets non-modal panels use their own dismissal path.
+pub(crate) fn close_button(ui: &mut egui::Ui) -> egui::Response {
+    ui.add(ActionButton::new(Glyph::Close, "Close").compact(true))
+}
+
+/// Reserve the close target before laying out translated headings and file names.
+pub(super) fn header_row(ui: &mut egui::Ui, exit: &str, title: impl FnOnce(&mut egui::Ui)) -> bool {
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), 0.),
+        egui::Layout::right_to_left(egui::Align::Min),
+        |ui| {
+            let close = ui
+                .add(ActionButton::new(Glyph::Close, exit).compact(true))
+                .clicked();
+            ui.vertical(title);
+            close
+        },
+    )
+    .inner
+}
+
+/// Route dismissal through the modal's regular Cancel/Escape handler.
+pub(crate) fn dialog_header(ui: &mut egui::Ui, title: impl FnOnce(&mut egui::Ui)) {
+    if header_row(ui, "Close", title) {
+        ui.close();
+    }
+}
+
+pub(crate) fn dialog_heading(ui: &mut egui::Ui, text: impl Into<egui::RichText>) {
+    dialog_header(ui, |ui| {
+        ui.heading(text);
+    });
+}
+
+pub(crate) fn close_footer(ui: &mut egui::Ui) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), 0.),
+        egui::Layout::right_to_left(egui::Align::Center),
+        |ui| {
+            if dialog_button(ui, Glyph::Check, "Close", true).clicked() {
+                ui.close();
+            }
+        },
+    );
+}
+
 pub(crate) fn dialog_title(ui: &mut egui::Ui, icon: Glyph, title: &str, subtitle: Option<&str>) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 11.;
-        let (badge, _) = ui.allocate_exact_size(Vec2::splat(40.), Sense::hover());
-        let visual = ui.visuals();
-        let accent = visual.selection.stroke.color;
-        let (_, ink) =
-            crate::theme::selected_tool_colors(visual.panel_fill, accent, visual.text_color());
-        let face = visual.selection.bg_fill;
-        ui.painter().rect(
-            badge,
-            7,
-            face,
-            Stroke::new(1.0_f32, face.lerp_to_gamma(accent, 0.27)),
-            egui::StrokeKind::Inside,
-        );
-        glyph(ui, badge.shrink(6.), icon, ink);
-        let heading =
-            egui::Label::new(RichText::new(crate::i18n::tr(title)).size(20.).strong()).wrap();
-        if let Some(subtitle) = subtitle {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.;
+    dialog_header(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 11.;
+            let (badge, _) = ui.allocate_exact_size(Vec2::splat(40.), Sense::hover());
+            let visual = ui.visuals();
+            let accent = visual.selection.stroke.color;
+            let (_, ink) =
+                crate::theme::selected_tool_colors(visual.panel_fill, accent, visual.text_color());
+            let face = visual.selection.bg_fill;
+            ui.painter().rect(
+                badge,
+                7,
+                face,
+                Stroke::new(1.0_f32, face.lerp_to_gamma(accent, 0.27)),
+                egui::StrokeKind::Inside,
+            );
+            glyph(ui, badge.shrink(6.), icon, ink);
+            let heading =
+                egui::Label::new(RichText::new(crate::i18n::tr(title)).size(20.).strong()).wrap();
+            if let Some(subtitle) = subtitle {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.;
+                    ui.add(heading);
+                    ui.add(egui::Label::new(RichText::new(subtitle).size(12.).weak()).truncate())
+                        .on_hover_text(subtitle);
+                });
+            } else {
                 ui.add(heading);
-                ui.add(egui::Label::new(RichText::new(subtitle).size(12.).weak()).wrap());
-            });
-        } else {
-            ui.add(heading);
-        }
+            }
+        });
     });
 }
 

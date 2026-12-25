@@ -140,7 +140,19 @@ impl Movable {
     pub(super) fn handle(&self, ui: &mut egui::Ui) {
         // Register after title labels so dragging text also moves the panel.
         let header = ui.min_rect();
-        let rect = Rect::from_min_size(header.min, Vec2::new(header.width(), 26.));
+        // Do not let the drag handle cover the header close button.
+        let reserved = if crate::theme::touch(ui.ctx()) {
+            40.
+        } else {
+            32.
+        };
+        let rect = Rect::from_min_size(
+            header.min,
+            Vec2::new(
+                (header.width() - reserved - ui.spacing().item_spacing.x).max(0.),
+                26.,
+            ),
+        );
         let drag = ui
             .interact(rect, self.key, egui::Sense::drag())
             .on_hover_cursor(egui::CursorIcon::Grab);

@@ -229,9 +229,12 @@ impl Viewer {
                     ui.disable();
                 }
                 if let Some(paths) = &self.file_controls.batch {
-                    ui.heading(format!("{} · {}", tr(action.label()), paths.len()));
+                    super::panel_ui::dialog_heading(
+                        ui,
+                        format!("{} · {}", tr(action.label()), paths.len()),
+                    );
                 } else {
-                    ui.heading(tr(action.label()));
+                    super::panel_ui::dialog_heading(ui, tr(action.label()));
                     ui.add(egui::Label::new(path_name(source)).truncate())
                         .on_hover_text(source.display().to_string());
                 }
@@ -514,43 +517,51 @@ impl Viewer {
         } else if controls.destination.is_some() {
             self.destination_picker(ctx);
         } else if let Some(rename) = &mut controls.rename {
-            let response = egui::Modal::new("rename-image".into()).show(ctx, |ui| {
-                ui.set_width(300.);
-                ui.heading(tr("Rename image"));
-                let field = egui::TextEdit::singleline(&mut rename.stem)
-                    .desired_width(225.)
-                    .show(ui);
-                if rename.focus {
-                    rename.focus = false;
-                    field.response.request_focus();
-                    let mut state = field.state;
-                    state
-                        .cursor
-                        .set_char_range(Some(egui::text::CCursorRange::select_all(&field.galley)));
-                    state.store(ctx, field.response.id);
-                }
-                if let Some(ext) = rename.path.extension() {
-                    ui.weak(format!(
-                        "The .{} extension will be kept.",
-                        ext.to_string_lossy()
-                    ));
-                }
-                if let Some(error) = &controls.error {
-                    ui.colored_label(ui.visuals().error_fg_color, error);
-                }
-                ui.horizontal_wrapped(|ui| {
-                    let submit = ui
-                        .add(ActionButton::new(Glyph::Rename, "Rename").active(true))
-                        .clicked()
-                        || (field.response.lost_focus()
-                            && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-                    if ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked() {
-                        ui.close();
+            let response = egui::Modal::new("rename-image".into())
+                .frame(crate::theme::floating(ctx).inner_margin(16))
+                .show(ctx, |ui| {
+                    ui.set_width(300.);
+                    crate::viewer::panel_ui::dialog_heading(ui, tr("Rename image"));
+                    let field = egui::TextEdit::singleline(&mut rename.stem)
+                        .desired_width(225.)
+                        .show(ui);
+                    if rename.focus {
+                        rename.focus = false;
+                        field.response.request_focus();
+                        let mut state = field.state;
+                        state
+                            .cursor
+                            .set_char_range(Some(egui::text::CCursorRange::select_all(
+                                &field.galley,
+                            )));
+                        state.store(ctx, field.response.id);
                     }
-                    submit
-                })
-                .inner
-            });
+                    if let Some(ext) = rename.path.extension() {
+                        ui.weak(format!(
+                            "The .{} extension will be kept.",
+                            ext.to_string_lossy()
+                        ));
+                    }
+                    if let Some(error) = &controls.error {
+                        ui.colored_label(ui.visuals().error_fg_color, error);
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        let valid = file_ops::valid_stem(&rename.stem)
+                            && rename.path.file_stem() != Some(std::ffi::OsStr::new(&rename.stem));
+                        if ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked() {
+                            ui.close();
+                        }
+                        ui.add_enabled(
+                            valid,
+                            ActionButton::new(Glyph::Rename, "Rename").active(true),
+                        )
+                        .clicked()
+                            || (valid
+                                && field.response.lost_focus()
+                                && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+                    })
+                    .inner
+                });
             if response.inner {
                 let old = rename.path.clone();
                 let stem = rename.stem.clone();
@@ -562,17 +573,18 @@ impl Viewer {
                 controls.error = None;
             }
         } else if let Some(error) = &controls.error {
-            let response = egui::Modal::new("source-file-error".into()).show(ctx, |ui| {
-                ui.set_max_width(320.);
-                egui::ScrollArea::vertical()
-                    .max_height(ctx.content_rect().height() * 0.55)
-                    .show(ui, |ui| {
-                        ui.label(error);
-                    });
-                if ui.add(ActionButton::new(Glyph::Close, "Close")).clicked() {
-                    ui.close();
-                }
-            });
+            let response = egui::Modal::new("source-file-error".into())
+                .frame(crate::theme::floating(ctx).inner_margin(16))
+                .show(ctx, |ui| {
+                    ui.set_width(320.);
+                    super::panel_ui::dialog_heading(ui, tr("File"));
+                    egui::ScrollArea::vertical()
+                        .max_height(ctx.content_rect().height() * 0.55)
+                        .show(ui, |ui| {
+                            ui.label(error);
+                        });
+                    super::panel_ui::close_footer(ui);
+                });
             if response.should_close() {
                 controls.error = None;
             }

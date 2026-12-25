@@ -544,7 +544,7 @@ mod tests {
         let image = RgbaImage::from_pixel(400, 300, Rgba([90, 40, 20, 255]));
         assert_eq!(ed.crop.apply_areas(image)[(200, 150)][3], 0);
         // The new adjustment's settings carry the same title as the menu entry.
-        ed.tap("Close");
+        ed.tap("Close tool panel");
         ed.right_click(photo.center());
         assert!(egui::Popup::is_any_open(&ed.ctx));
         assert!(ed.label("Make Transparent").is_none());
@@ -672,6 +672,45 @@ mod tests {
             ed.tap("Select Area");
             assert!(ed.label("Copy Selection").is_some());
             assert!(ed.label("Lift Selection").is_some());
+        }
+    }
+
+    #[test]
+    fn clean_preview_keeps_live_adjustments_and_compare_shows_the_input_until_release() {
+        for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
+            let mut ed = Editor::new();
+            theme::set_appearance(&ed.ctx, theme);
+            theme::apply(&ed.ctx, crate::layout::Layout::StudioDesk);
+            ed.tap("Add adjustment");
+            ed.tap("Black & White");
+            // The area strip also uses the composed texture for its thumbnail.
+            // Check only the photo on the main canvas.
+            let center = ed.photo().center();
+            let drawn = |frame: &egui::FullOutput, texture| {
+                frame.shapes.iter().any(|s| {
+                    matches!(&s.shape, egui::Shape::Mesh(m)
+                        if m.texture_id == texture && m.calc_bounds().contains(center))
+                })
+            };
+            let live = ed.frame(vec![]);
+            let result = ed.crop.toolbar.composed_texture().unwrap();
+            assert!(drawn(&live, result));
+            let before = ed.crop.areas[0].effect.clone();
+            for (name, expect_result) in [("Clean preview", true), ("Hold to compare", false)] {
+                let pos = ed.label(name).unwrap();
+                ed.frame(primary_touch(TouchPhase::Start, pos));
+                let held = ed.frame(vec![]);
+                assert!(drawn(&held, egui::TextureId::Managed(12345)));
+                assert_eq!(drawn(&held, result), expect_result, "{name}");
+                assert!(command_position(&held, "Close tool panel").is_none());
+                assert!(command_position(&held, "Close").is_none());
+                ed.frame(primary_touch(TouchPhase::End, pos));
+                assert!(drawn(&ed.frame(vec![]), result));
+                assert!(ed.label("Close tool panel").is_some());
+                assert!(ed.crop.areas[0].effect.same_edit(&before));
+            }
+            ed.tap("Undo");
+            assert!(!ed.crop.areas[0].effect.stacked());
         }
     }
 
@@ -861,7 +900,7 @@ mod tests {
             assert_eq!(ed.crop.apply_areas(original), painted);
             assert_eq!(ed.photo(), photo);
             assert_eq!(ed.label("Adjust"), bar);
-            ed.tap("Close");
+            ed.tap("Close tool panel");
             ed.frame(vec![Event::PointerMoved(center)]);
             assert!(ed.crop.stamp_preview.is_none());
         }
@@ -1087,7 +1126,7 @@ mod tests {
                 }
                 ed.tap("Sharpen");
                 assert!(ed.crop.areas[0].effect.mode() == Mode::Sharpen);
-                ed.tap("Close");
+                ed.tap("Close tool panel");
                 assert!(ed.label("Strength").is_none());
                 ed.tap("Adjust");
                 ed.tap("Shadows & Highlights");

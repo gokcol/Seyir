@@ -884,3 +884,5 @@ Edit titles, keywords and capture time in Image Properties. To edit several phot
 This file is read-only.	ไฟล์นี้อ่านได้อย่างเดียว
 Embedded metadata editing supports JPEG, PNG and WebP.	แก้ไขข้อมูลเมตาที่ฝังใน JPEG, PNG และ WebP ได้
 Embedded metadata editing is available for files up to 128 MiB.	แก้ไขข้อมูลเมตาของไฟล์ขนาดไม่เกิน 128 MiB ได้
+Use × or Esc to close a dialog. Choose Keep editing to return to an unfinished preview.	กด × หรือ Esc เพื่อปิดกล่องโต้ตอบ เลือก “แก้ไขต่อ” เพื่อกลับไปยังภาพตัวอย่าง
+Close tool panel	ปิดแผงเครื่องมือ

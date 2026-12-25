@@ -41,7 +41,9 @@ impl ExportOptions {
         } else {
             path_name(path)
         };
-        panel_ui::title(ui, icon, title, Some((&name, &path.display().to_string())));
+        panel_ui::dialog_header(ui, |ui| {
+            panel_ui::title(ui, icon, title, Some((&name, &path.display().to_string())));
+        });
         if let Some(proof) = &mut self.proof {
             if proof.show(ui) {
                 self.proof = None;
@@ -1276,15 +1278,18 @@ mod tests {
             )
         };
         frame(&mut viewer);
+        // By File Size shows an estimate until its worker has read the source.
+        // Wait for that state instead of assuming it is ready after two frames.
+        let panel = viewer.export.as_mut().unwrap().resize.as_mut().unwrap();
+        let start = std::time::Instant::now();
+        while panel.sizes.original_bytes().is_none() {
+            panel.sizes.poll();
+            assert!(start.elapsed() < std::time::Duration::from_secs(5));
+            std::thread::yield_now();
+        }
+        assert_eq!(panel.sizes.original_bytes(), Some(15_456_123));
         // Keep the numeric field distinct from the 100% graduation.
-        viewer
-            .export
-            .as_mut()
-            .unwrap()
-            .resize
-            .as_mut()
-            .unwrap()
-            .manual = Size::Percent(80);
+        panel.manual = Size::Percent(80);
         for &lang in Language::ALL {
             lang.activate();
             theme::install_ui_font(&ctx, false);

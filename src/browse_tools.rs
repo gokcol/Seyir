@@ -47,8 +47,9 @@ impl Viewer {
         let modal = egui::Modal::new("jump-number".into())
             .frame(theme::floating(ctx).inner_margin(15))
             .show(ctx, |ui| {
-                ui.strong(tr("Go to image"));
-                ui.horizontal(|ui| {
+                ui.set_width(320.);
+                super::panel_ui::dialog_heading(ui, tr("Go to image"));
+                ui.horizontal_wrapped(|ui| {
                     let response = ui.add(
                         egui::TextEdit::singleline(&mut field)
                             .desired_width(88.)
@@ -72,10 +73,7 @@ impl Viewer {
                     {
                         choice = value;
                     }
-                    if ui
-                        .add(ActionButton::new(Glyph::Close, "Cancel").compact(true))
-                        .clicked()
-                    {
+                    if ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked() {
                         ui.close();
                     }
                 });

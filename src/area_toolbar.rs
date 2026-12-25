@@ -422,7 +422,8 @@ impl CropSelection {
                             let title = egui::Label::new(egui::RichText::new(tr(label)).strong())
                                 .truncate();
                             if compact {
-                                let button = ActionButton::new(Glyph::Close, "Close").compact(true);
+                                let button = ActionButton::new(Glyph::Close, "Close tool panel")
+                                    .compact(true);
                                 let reserve = 4. * (button.width(ui) + ui.spacing().item_spacing.x);
                                 ui.allocate_ui(
                                     vec2((ui.available_width() - reserve).max(1.), 18.),
@@ -435,7 +436,10 @@ impl CropSelection {
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
                                     close = ui
-                                        .add(ActionButton::new(Glyph::Close, "Close").compact(true))
+                                        .add(
+                                            ActionButton::new(Glyph::Close, "Close tool panel")
+                                                .compact(true),
+                                        )
                                         .clicked();
                                     if compact {
                                         action = self.menu.transfer_buttons(ui, true);

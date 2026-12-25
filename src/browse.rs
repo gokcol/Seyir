@@ -641,7 +641,7 @@ impl Viewer {
             .frame(crate::theme::floating(ctx).inner_margin(16))
             .show(ctx, |ui| {
                 ui.set_width(330.);
-                ui.heading(tr("Filter"));
+                crate::viewer::panel_ui::dialog_heading(ui, tr("Filter"));
                 ui.add_space(6.);
                 ui.horizontal(|ui| {
                     ui.add(

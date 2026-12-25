@@ -115,20 +115,16 @@ impl Proof {
                 Err(_) => Some(Err(tr("Export Preview").to_owned())),
             };
         }
-        let mut close = false;
         ui.horizontal(|ui| {
             ui.strong(tr("Export Preview"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                close = ui
-                    .add(ActionButton::new(Glyph::Close, "Close").compact(true))
-                    .clicked();
                 ui.toggle_value(&mut self.zoom, "1:1");
             });
         });
         let (r, res) = ui.allocate_exact_size(
             vec2(
                 ui.available_width(),
-                (ui.ctx().content_rect().height() - 225.).clamp(100., 365.),
+                (ui.ctx().content_rect().height() - 252.).clamp(100., 365.),
             ),
             egui::Sense::click_and_drag(),
         );
@@ -138,7 +134,13 @@ impl Proof {
                 ui.put(r, egui::Spinner::new());
             }
             Some(Err(message)) => {
-                ui.colored_label(ui.visuals().error_fg_color, message.as_str());
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(message.as_str()).color(ui.visuals().error_fg_color),
+                    )
+                    .truncate(),
+                )
+                .on_hover_text(message.as_str());
             }
             Some(Ok(img)) => {
                 let px = &img.pixels;
@@ -185,7 +187,15 @@ impl Proof {
                 ui.weak(&img.summary);
             }
         }
-        close
+        ui.allocate_ui_with_layout(
+            vec2(ui.available_width(), 0.),
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                ui.add(ActionButton::new(Glyph::Check, "Close").active(true))
+                    .clicked()
+            },
+        )
+        .inner
     }
 }
 

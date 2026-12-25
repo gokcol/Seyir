@@ -99,7 +99,7 @@ impl Viewer {
             .frame(crate::theme::floating(ctx).inner_margin(egui::Margin::same(14)))
             .show(ctx, |ui| {
                 ui.set_width(340.);
-                ui.heading(tr("Find in This Folder"));
+                crate::viewer::panel_ui::dialog_heading(ui, tr("Find in This Folder"));
                 let field_id = ui.make_persistent_id("filename");
                 if !find.focused && ui.is_enabled() && !ui.is_sizing_pass() {
                     ui.memory_mut(|m| m.request_focus(field_id));

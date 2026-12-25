@@ -95,7 +95,7 @@ impl Viewer {
                 ui.horizontal(|ui| {
                     ui.heading(tr("Collections"));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("×").clicked() {
+                        if super::panel_ui::close_button(ui).clicked() {
                             ui.close();
                         }
                         if let Some(old) = sets.undo.as_ref()
@@ -199,6 +199,7 @@ impl Viewer {
                 if let Some(error) = &sets.error {
                     ui.colored_label(ui.visuals().error_fg_color, error);
                 }
+                super::panel_ui::close_footer(ui);
             });
         if response.should_close() || open.is_some() {
             sets.open = false;

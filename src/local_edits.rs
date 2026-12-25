@@ -265,6 +265,11 @@ impl Viewer {
             self.refresh_folder();
         }
     }
+    #[cfg(test)]
+    pub(super) fn prepare_delete_dialog(&mut self) {
+        self.local.pending_delete = Some(Version::read(self.file.clone().unwrap()).unwrap());
+    }
+
     pub(super) fn show_delete_saved_edit(&mut self, ctx: &egui::Context) {
         if self.local.pending_delete.is_none() {
             return;

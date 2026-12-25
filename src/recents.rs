@@ -117,11 +117,7 @@ fn move_to_front(paths: &mut Vec<PathBuf>, path: &Path) {
 
 impl super::Viewer {
     pub(super) fn visual_recents(&mut self, ctx: &eframe::egui::Context) {
-        use super::{
-            egui,
-            panel_ui::{ActionButton, Glyph},
-            path_name, tr,
-        };
+        use super::{egui, path_name, tr};
         if !self.tools.recents {
             return;
         }
@@ -136,17 +132,7 @@ impl super::Viewer {
             .show(ctx, |ui| {
                 let width = (ctx.content_rect().width() - 56.).clamp(220., 640.);
                 ui.set_width(width);
-                ui.horizontal(|ui| {
-                    ui.heading(tr("Recently viewed"));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add(ActionButton::new(Glyph::Close, "Close").compact(true))
-                            .clicked()
-                        {
-                            ui.close();
-                        }
-                    });
-                });
+                super::panel_ui::dialog_heading(ui, tr("Recently viewed"));
                 ui.separator();
                 let cols = (width / 145.).floor().max(1.) as usize;
                 let side = (width + ui.spacing().item_spacing.x) / cols as f32
@@ -205,6 +191,7 @@ impl super::Viewer {
                             });
                         }
                     });
+                super::panel_ui::close_footer(ui);
             });
         if modal.should_close() || selected.is_some() {
             self.tools.recents = false;

@@ -129,96 +129,93 @@ impl Board {
             .show(ctx, |ui| {
                 let size = (ctx.content_rect().size() - Vec2::splat(48.)).max(vec2(220., 160.));
                 ui.set_width(size.x);
-                ui.horizontal_wrapped(|ui| {
-                    ui.strong(tr(if self.paths.len() == 2 {
-                        "Compare Side by Side"
-                    } else {
-                        "Compare"
-                    }))
-                    .on_hover_text(tr("Hold M to magnify · Alt/Option-drag to align"));
-                    ui.label(self.paths.len().to_string());
-                    if self.paths.len() > PAGE {
+                close = super::panel_ui::header_row(ui, "End Compare", |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.strong(tr(if self.paths.len() == 2 {
+                            "Compare Side by Side"
+                        } else {
+                            "Compare"
+                        }))
+                        .on_hover_text(tr("Hold M to magnify · Alt/Option-drag to align"));
+                        ui.label(self.paths.len().to_string());
+                        if self.paths.len() > PAGE {
+                            if ui
+                                .add_enabled(
+                                    self.start > 0,
+                                    ActionButton::new(Glyph::Previous, "Previous image")
+                                        .compact(true),
+                                )
+                                .clicked()
+                            {
+                                self.start -= PAGE;
+                                self.refresh();
+                            }
+                            ui.label(format!(
+                                "{}/{}",
+                                self.start / PAGE + 1,
+                                self.paths.len().div_ceil(PAGE)
+                            ));
+                            if ui
+                                .add_enabled(
+                                    self.start + PAGE < self.paths.len(),
+                                    ActionButton::new(Glyph::Next, "Next image").compact(true),
+                                )
+                                .clicked()
+                            {
+                                self.start += PAGE;
+                                self.refresh();
+                            }
+                        }
+                        let undo = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, Key::Z);
                         if ui
                             .add_enabled(
-                                self.start > 0,
-                                ActionButton::new(Glyph::Previous, "Previous image").compact(true),
+                                !self.removed.is_empty(),
+                                ActionButton::new(Glyph::Undo, "Undo").compact(true),
+                            )
+                            .clicked()
+                            || ui.input_mut(|i| i.consume_shortcut(&undo))
+                        {
+                            self.undo();
+                        }
+                        if self.paths.len() == 2
+                            && ui
+                                .add(ActionButton::new(Glyph::Swap, "Swap sides").compact(true))
+                                .clicked()
+                        {
+                            self.paths.swap(0, 1);
+                        }
+                        if ui
+                            .add(
+                                ActionButton::new(Glyph::Detail, "Magnify under pointer")
+                                    .key(tr("Hold M"))
+                                    .compact(true)
+                                    .toggle(self.magnify),
                             )
                             .clicked()
                         {
-                            self.start -= PAGE;
-                            self.refresh();
+                            self.magnify = !self.magnify;
                         }
-                        ui.label(format!(
-                            "{}/{}",
-                            self.start / PAGE + 1,
-                            self.paths.len().div_ceil(PAGE)
-                        ));
+                        ui.checkbox(sharp, tr("Sharpness"))
+                            .on_hover_text(tr("Relative detail in these previews"));
                         if ui
-                            .add_enabled(
-                                self.start + PAGE < self.paths.len(),
-                                ActionButton::new(Glyph::Next, "Next image").compact(true),
-                            )
+                            .add(ActionButton::new(Glyph::Refresh, "Fit Image").compact(true))
                             .clicked()
                         {
-                            self.start += PAGE;
-                            self.refresh();
+                            self.zoom_to(1.);
+                            self.magnify = false;
                         }
-                    }
-                    let undo = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, Key::Z);
-                    if ui
-                        .add_enabled(
-                            !self.removed.is_empty(),
-                            ActionButton::new(Glyph::Undo, "Undo").compact(true),
-                        )
-                        .clicked()
-                        || ui.input_mut(|i| i.consume_shortcut(&undo))
-                    {
-                        self.undo();
-                    }
-                    if self.paths.len() == 2
-                        && ui
-                            .add(ActionButton::new(Glyph::Swap, "Swap sides").compact(true))
-                            .clicked()
-                    {
-                        self.paths.swap(0, 1);
-                    }
-                    if ui
-                        .add(
-                            ActionButton::new(Glyph::Detail, "Magnify under pointer")
-                                .key(tr("Hold M"))
-                                .compact(true)
-                                .toggle(self.magnify),
-                        )
-                        .clicked()
-                    {
-                        self.magnify = !self.magnify;
-                    }
-                    ui.checkbox(sharp, tr("Sharpness"))
-                        .on_hover_text(tr("Relative detail in these previews"));
-                    if ui
-                        .add(ActionButton::new(Glyph::Refresh, "Fit Image").compact(true))
-                        .clicked()
-                    {
-                        self.zoom_to(1.);
-                        self.magnify = false;
-                    }
-                    if ui
-                        .add(
-                            egui::Slider::new(&mut self.zoom, 1.0..=12.0)
-                                .logarithmic(true)
-                                .suffix("×")
-                                .fixed_decimals(1),
-                        )
-                        .changed()
-                    {
-                        self.zoom_to(self.zoom);
-                    }
-                    if ui
-                        .add(ActionButton::new(Glyph::Close, "End Compare").compact(true))
-                        .clicked()
-                    {
-                        close = true;
-                    }
+                        if ui
+                            .add(
+                                egui::Slider::new(&mut self.zoom, 1.0..=12.0)
+                                    .logarithmic(true)
+                                    .suffix("×")
+                                    .fixed_decimals(1),
+                            )
+                            .changed()
+                        {
+                            self.zoom_to(self.zoom);
+                        }
+                    });
                 });
                 if let Some(e) = &self.error {
                     ui.colored_label(ui.visuals().error_fg_color, e);

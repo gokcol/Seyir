@@ -17,7 +17,12 @@ const LANGUAGES: &str = "Choose from 23 languages";
 pub(super) const WELCOME_WIDTH: f32 = 536.;
 
 // Keep the heading identical to the command, then show how it helps on a real photo.
-const HIGHLIGHTS: [(Glyph, &str, &str); 4] = [
+const HIGHLIGHTS: [(Glyph, &str, &str); 5] = [
+    (
+        Glyph::Undo,
+        "Unsaved changes",
+        "Use × or Esc to close a dialog. Choose Keep editing to return to an unfinished preview.",
+    ),
     (
         Glyph::Rename,
         "Edit Metadata",
@@ -108,6 +113,8 @@ fn claim(path: &Path) -> io::Result<bool> {
     marker.rewind()?;
     marker.set_len(0)?;
     marker.write_all(VERSION.as_bytes())?;
+    // Release the claim even if a concurrent launch briefly inherited the file.
+    marker.unlock()?;
     Ok(true)
 }
 
@@ -265,6 +272,7 @@ pub(super) fn card(ui: &mut Ui, dismissible: bool) -> Action {
                                 tone,
                             );
                             let example = match icon {
+                                Glyph::Undo => "Esc",
                                 Glyph::Rename => "EXIF",
                                 Glyph::Pin => "GPS",
                                 Glyph::Lock(true) => "XMP",

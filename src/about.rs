@@ -244,17 +244,19 @@ impl Viewer {
                     return;
                 }
                 // Keep the controls within reach on a short window, even during a check.
-                let banner = (height - 268.).clamp(110., 169.);
+                let footer = if theme::touch(ctx) { 44. } else { 34. };
+                let banner = (height - 268. - footer).clamp(72., 169.);
                 if heading(ui, self.app_icon.id(), banner) {
                     ui.close();
                 }
-                let body = height - banner - ui.spacing().item_spacing.y;
+                let body = height - banner - footer - ui.spacing().item_spacing.y;
                 egui::ScrollArea::vertical()
                     .id_salt("about-details")
                     .max_height(body)
                     .min_scrolled_height(body)
                     .auto_shrink([false, true])
                     .show(ui, |ui| self.about_details(ui, frame));
+                panel_ui::close_footer(ui);
             });
         if response.should_close() {
             self.about = None;
@@ -322,10 +324,7 @@ impl Viewer {
                 self.about = Some(Page::Overview);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui
-                    .add(panel_ui::ActionButton::new(Glyph::Close, "Close").compact(true))
-                    .clicked()
-                {
+                if panel_ui::close_button(ui).clicked() {
                     ui.close();
                 }
                 #[cfg(all(target_os = "macos", feature = "github-updates", not(mac_app_store)))]
@@ -334,8 +333,8 @@ impl Viewer {
         });
         egui::ScrollArea::vertical()
             .id_salt("about-highlights")
-            .max_height(height - 48.)
-            .min_scrolled_height(height - 48.)
+            .max_height(height - 90.)
+            .min_scrolled_height(height - 90.)
             .auto_shrink([false, true])
             .show(ui, |ui| {
                 if whats_new::card(ui, false) == whats_new::Action::Language {
@@ -344,6 +343,7 @@ impl Viewer {
                     ui.close();
                 }
             });
+        panel_ui::close_footer(ui);
     }
 }
 

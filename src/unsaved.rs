@@ -272,6 +272,9 @@ impl Viewer {
             .frame(crate::theme::floating(ctx).inner_margin(16))
             .show(ctx, |ui| {
                 ui.set_width((ctx.content_rect().width() - 56.).clamp(260., 380.));
+                if busy {
+                    ui.disable();
+                }
                 dialog_title(
                     ui,
                     Glyph::Save,

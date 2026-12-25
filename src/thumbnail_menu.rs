@@ -1,7 +1,7 @@
 //! Thumbnail actions operate on the clicked photo or its selection, in visible order.
 use super::{
-    ActionButton, Canvas, Destination, Glyph, ImageMetadata, Loaded, Reference, Reply, Viewer,
-    metadata, path_name, post, preview, quick_grid, reveal, reveal_label,
+    Canvas, Destination, ImageMetadata, Loaded, Reference, Reply, Viewer, metadata, path_name,
+    post, preview, quick_grid, reveal, reveal_label,
 };
 use crate::{
     archive,
@@ -272,26 +272,18 @@ impl Viewer {
             .frame(theme::floating(ctx).inner_margin(12))
             .show(ctx, |ui| {
                 ui.set_width(available.x.min(if quick { 1024. } else { 388. }));
-                ui.horizontal(|ui| {
+                super::panel_ui::dialog_header(ui, |ui| {
                     ui.strong(tr(match &view {
                         Inspection::Look(..) => "Quick Look",
                         Inspection::Loading(title, _) | Inspection::Error(title, _) => title,
                         _ => "Image Properties",
                     }));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add(ActionButton::new(Glyph::Close, "Close").compact(true))
-                            .clicked()
-                        {
-                            ui.close();
-                        }
-                    });
                 });
                 ui.separator();
                 match &mut view {
                     Inspection::Look(path, preview) => {
                         let (rect, _) = ui.allocate_exact_size(
-                            egui::vec2(ui.available_width(), (available.y - 54.).min(860.)),
+                            egui::vec2(ui.available_width(), (available.y - 96.).min(860.)),
                             egui::Sense::hover(),
                         );
                         preview.show(ui.painter(), rect, path, self.thumbnails.texture(path));
@@ -300,8 +292,8 @@ impl Viewer {
                         ui.add(egui::Label::new(path_name(path)).truncate())
                             .on_hover_text(path.display().to_string());
                         egui::ScrollArea::vertical()
-                            .max_height(available.y - 88.)
-                            .min_scrolled_height((available.y - 88.).max(60.))
+                            .max_height(available.y - 132.)
+                            .min_scrolled_height((available.y - 132.).max(60.))
                             .show(ui, |ui| {
                                 super::image_details(ui, info, info.dimensions, &info.format);
                                 ui.separator();
@@ -312,13 +304,18 @@ impl Viewer {
                             });
                     }
                     Inspection::Error(_, error) => {
-                        ui.colored_label(ui.visuals().error_fg_color, error.as_str());
+                        egui::ScrollArea::vertical()
+                            .max_height(available.y - 100.)
+                            .show(ui, |ui| {
+                                ui.colored_label(ui.visuals().error_fg_color, error.as_str());
+                            });
                     }
                     Inspection::Loading(..) => {
                         ui.spinner();
                     }
                     Inspection::Compare(..) => unreachable!(),
                 }
+                super::panel_ui::close_footer(ui);
             });
         if let Some((path, info, mode)) = privacy {
             self.open_privacy(ctx, vec![path], Some(info), mode);

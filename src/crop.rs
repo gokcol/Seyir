@@ -700,9 +700,7 @@ impl CropSelection {
                 self.preview(ui, texture, size, preview, &frame);
                 ui.add_space(10.);
 
-                let bounds = self
-                    .current_selection(&frame)
-                    .and_then(|rect| pixel_bounds(rect, frame.size));
+                let (changed, bounds) = self.pending_crop(size);
                 let mut action = None;
                 ui.horizontal(|ui| {
                     if let Some(CropAction::Apply { width, height, .. }) = bounds {
@@ -710,7 +708,7 @@ impl CropSelection {
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .add_enabled_ui(bounds.is_some(), |ui| {
+                            .add_enabled_ui(changed && bounds.is_some(), |ui| {
                                 dialog_button(ui, Glyph::Check, "Apply Crop", true)
                             })
                             .inner
@@ -1065,15 +1063,35 @@ impl CropSelection {
             self.trim_dialog(ctx, texture, size);
             return None;
         }
-        if was_inking && !popup && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        // Use an overlay so the photo and selection stay in the same place.
+        let close = !self.clean
+            && !self.compare
+            && egui::Area::new("area-close".into())
+                .anchor(egui::Align2::RIGHT_TOP, vec2(-10., 10.))
+                .movable(false)
+                .order(egui::Order::Middle)
+                .show(ctx, |ui| {
+                    theme::floating(ctx)
+                        .inner_margin(2)
+                        .show(ui, |ui| crate::viewer::panel_ui::close_button(ui).clicked())
+                        .inner
+                })
+                .inner;
+        // The corner button belongs to the editor. Escape first dismisses a
+        // nested tool (drawing, picking, handles or the adjustments palette).
+        if close {
+            return Some(CropAction::Cancel);
+        }
+        let escape = !popup && ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        if was_inking && escape {
             self.ink = None;
             return None;
         }
-        if was_drawing && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        if was_drawing && escape {
             self.stop_selection(true);
             return None;
         }
-        if !popup && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        if escape {
             if self.modify.enabled {
                 self.modify = Default::default();
                 return None;
@@ -1088,17 +1106,35 @@ impl CropSelection {
         action
     }
 
+    #[cfg(test)]
+    pub(crate) fn open_trim_for_test(&mut self) {
+        self.trim_editor = Some(Trim {
+            pasted: false,
+            editor: Box::new(Self::new(self.angle())),
+        });
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_trimming(&self) -> bool {
+        self.trim_editor.is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn show_trim_for_test(&mut self, ctx: &egui::Context) {
+        self.trim_dialog(ctx, egui::TextureId::default(), [90, 60]);
+    }
+
     fn trim_dialog(&mut self, ctx: &egui::Context, texture: egui::TextureId, size: [u32; 2]) {
         let trim = self.trim_editor.as_mut().unwrap();
         let pasted = trim.pasted;
-        let (texture, size) = if pasted {
-            let Some((id, dims, _)) = self.areas[self.active].effect.crop_source() else {
+        let (texture, size, original) = if pasted {
+            let Some((id, dims, rect)) = self.areas[self.active].effect.crop_source() else {
                 self.trim_editor = None;
                 return;
             };
-            (id, dims)
+            (id, dims, Some(rect))
         } else {
-            (texture, size)
+            (texture, size, self.photo_crop)
         };
         let editor = &mut trim.editor;
         let frame = editor.frame(size);
@@ -1126,7 +1162,16 @@ impl CropSelection {
                     if dialog_button(ui, Glyph::Close, "Cancel", false).clicked() {
                         return Some(false);
                     }
-                    if dialog_button(ui, Glyph::Check, "Apply Crop", true).clicked() {
+                    let pixels =
+                        |r: Option<Rect>| pixel_bounds(r.unwrap_or(frame.limit), frame.size);
+                    let changed = pixels(editor.current_selection(&frame)) != pixels(original);
+                    if ui
+                        .add_enabled(
+                            changed,
+                            ActionButton::new(Glyph::Check, "Apply Crop").active(true),
+                        )
+                        .clicked()
+                    {
                         return Some(true);
                     }
                     None

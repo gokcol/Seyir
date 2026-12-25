@@ -234,14 +234,7 @@ impl Organizer {
             .frame(crate::theme::floating(ctx).inner_margin(17))
             .show(ctx, |ui| {
                 ui.set_width((ctx.content_rect().width() - 64.).clamp(270., 486.));
-                ui.horizontal(|ui| {
-                    ui.heading(tr("Folder tools"));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(ActionButton::new(Glyph::Close, "Close")).clicked() {
-                            ui.close()
-                        }
-                    });
-                });
+                super::panel_ui::dialog_heading(ui, tr("Folder tools"));
                 ui.add(egui::Label::new(work::display_name(root.as_os_str())).truncate());
                 ui.separator();
                 if self.pending.is_some() {
@@ -250,6 +243,7 @@ impl Organizer {
                         ui.strong(self.progress.count.load(Relaxed).to_string());
                         ui.label(tr("images"));
                     });
+                    super::panel_ui::close_footer(ui);
                     return;
                 }
                 if ui
@@ -275,7 +269,10 @@ impl Organizer {
                         self.start(ctx, root.to_owned(), true, true)
                     }
                 });
-                let Some(result) = &self.results else { return };
+                let Some(result) = &self.results else {
+                    super::panel_ui::close_footer(ui);
+                    return;
+                };
                 ui.separator();
                 let skipped = self.progress.skipped.load(Relaxed);
                 if skipped > 0 {
@@ -306,7 +303,7 @@ impl Organizer {
                             groups.len()
                         ));
                         egui::ScrollArea::vertical()
-                            .max_height((ctx.content_rect().height() - 250.).clamp(75., 320.))
+                            .max_height((ctx.content_rect().height() - 294.).clamp(75., 320.))
                             .show_rows(ui, 30., groups.len(), |ui, rows| {
                                 for group in &groups[rows] {
                                     let short = group[0].strip_prefix(root).unwrap_or(&group[0]);
@@ -330,6 +327,7 @@ impl Organizer {
                             });
                     }
                 }
+                super::panel_ui::close_footer(ui);
             });
         if response.should_close() {
             return Some(Vec::new());
