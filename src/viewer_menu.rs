@@ -352,7 +352,7 @@ impl Command {
                 }
             }
             Self::Shortcuts => v.shortcuts_open = true,
-            Self::About => v.about_open = true,
+            Self::About => v.about = Some(super::about::Page::Overview),
             Self::Fit => v.canvas.fit(),
             Self::Actual => v.canvas.set_zoom(1.),
             Self::Zoom(factor) => v.canvas.step_zoom(factor),

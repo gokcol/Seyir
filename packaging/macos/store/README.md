@@ -21,7 +21,7 @@ The preview is at `dist/mac-app-store/local/Seyir Store Preview.app`. It uses th
 2. Press an arrow key and cancel the folder picker. The original image should remain visible. Try again and select the containing folder. Check arrow navigation, Quick Grid and the filmstrip.
 3. Star the folder. Quit, relaunch and open the folder from Favourites. Quit again and reopen a recent photo. Test a removable drive after disconnecting and reconnecting it.
 4. Use copies to test Save As in a new folder, Duplicate, Rename, Copy to a favourite, Move and Trash/Undo. Check that a conflicting name is protected. Check print preview and Copy and Open Bediz, which uses the clipboard in this edition.
-5. Check About → Privacy & Support and Settings → Updates. The privacy page is bundled for offline use. The build stages the same page and logo in `dist/mac-app-store/pages/` for GitHub Pages. Review the English copy and contact address before publishing. Use the published page’s `#privacy` and `#support` anchors in App Store Connect.
+5. Open About Seyir and verify Privacy & Support, What’s new and the Mac App Store update source. Confirm there is no manual update check or GitHub link. The privacy page is bundled for offline use. The build stages the same page and logo in `dist/mac-app-store/pages/` for GitHub Pages. Review the English copy and contact address before publishing. Use the published page’s `#privacy` and `#support` anchors in App Store Connect.
 
 ## Distribution packaging
 

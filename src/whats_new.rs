@@ -14,7 +14,7 @@ use std::{
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const TITLE: &str = "What’s new";
 const LANGUAGES: &str = "Choose from 23 languages";
-const WELCOME_WIDTH: f32 = 536.;
+pub(super) const WELCOME_WIDTH: f32 = 536.;
 
 // Keep the heading identical to the command, then show how it helps on a real photo.
 const HIGHLIGHTS: [(Glyph, &str, &str); 4] = [
@@ -167,7 +167,7 @@ fn skyline(ui: &Ui, rect: egui::Rect, ink: egui::Color32, demo: bool) {
     }
 }
 
-/// Also available under Settings → Updates.
+/// Also available from About Seyir → What’s new.
 pub(super) fn card(ui: &mut Ui, dismissible: bool) -> Action {
     use egui::Color32;
     let mut action = Action::None;
@@ -366,7 +366,7 @@ mod tests {
         assert!(!path.exists());
         viewer.loading = false;
         viewer.file = None;
-        viewer.settings_tab = SettingsTab::Updates;
+        viewer.settings_tab = SettingsTab::Playback;
         let _ = draw(&mut viewer, vec![]);
         let top = draw(&mut viewer, vec![]);
         assert!(path.exists());

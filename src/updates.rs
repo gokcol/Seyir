@@ -12,7 +12,7 @@ mod windows;
 pub(crate) use windows::{open_review, store_install};
 
 #[cfg(target_os = "macos")]
-const RELEASES_URL: &str = "https://github.com/gokcol/Seyir/releases";
+pub(crate) const RELEASES_URL: &str = "https://github.com/gokcol/Seyir/releases";
 #[cfg(any(windows, test))]
 const STORE_PRODUCT_ID: &str = "9N817551Z1JQ";
 
@@ -105,18 +105,15 @@ impl State {
 
     pub(crate) fn show(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
         self.poll();
-        ui.strong(concat!("Seyir ", env!("CARGO_PKG_VERSION")));
         #[cfg(target_os = "macos")]
         let source = "GitHub Releases";
         #[cfg(target_os = "windows")]
         let source = "Microsoft Store";
-        ui.weak(format!("{} · {source}", tr("Update source")));
-        ui.add_space(8.);
+        ui.small(format!("{} · {source}", tr("Update source")));
+        ui.add_space(3.);
         if self.pending.is_some() {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label(tr("Checking for updates…"));
-            });
+            ui.spinner();
+            ui.label(tr("Checking for updates…"));
         } else if dialog_button(ui, Glyph::Refresh, "Check for Updates", true).clicked() {
             self.start(ui.ctx(), frame);
         }
@@ -150,15 +147,10 @@ impl State {
         }
 
         #[cfg(target_os = "macos")]
+        if let Some(Ok(Update::Available { url, .. })) = &self.result
+            && dialog_button(ui, Glyph::Reveal, "View release", true).clicked()
         {
-            ui.add_space(6.);
-            let (label, url) = match &self.result {
-                Some(Ok(Update::Available { url, .. })) => ("View release", url.as_str()),
-                _ => ("Release notes", RELEASES_URL),
-            };
-            if dialog_button(ui, Glyph::Reveal, label, false).clicked() {
-                ui.ctx().open_url(egui::OpenUrl::new_tab(url));
-            }
+            ui.ctx().open_url(egui::OpenUrl::new_tab(url));
         }
         #[cfg(target_os = "windows")]
         {
@@ -260,6 +252,61 @@ mod tests {
             );
         }
         Language::English.activate();
+    }
+
+    #[test]
+    fn manual_check_status_and_retry_do_not_launch_an_update_source() {
+        let ctx = egui::Context::default();
+        let frame = eframe::Frame::_new_kittest();
+        let draw = |state: &mut State| {
+            let mut labels = Vec::new();
+            let output = ctx.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    ui.set_width(380.);
+                    ui.vertical_centered(|ui| state.show(ui, &frame));
+                });
+            });
+            assert!(
+                !output
+                    .platform_output
+                    .commands
+                    .iter()
+                    .any(|command| matches!(command, egui::OutputCommand::OpenUrl(_)))
+            );
+            for shape in output.shapes {
+                if let Shape::Text(t) = shape.shape {
+                    labels.push(t.galley.text().to_string());
+                }
+            }
+            labels
+        };
+        let mut state = State::default();
+        let initial = draw(&mut state);
+        assert!(state.pending.is_none());
+        assert!(initial.iter().any(|s| s == tr("Check for Updates")));
+        let (tx, rx) = mpsc::channel();
+        state.pending = Some(rx);
+        let pending = draw(&mut state);
+        assert!(pending.iter().any(|s| s == tr("Checking for updates…")));
+        assert!(!pending.iter().any(|s| s == tr("Check for Updates")));
+        tx.send(Err("Offline".into())).unwrap();
+        let failed = draw(&mut state);
+        assert!(failed.iter().any(|s| s == "Offline"));
+        assert!(failed.iter().any(|s| s == tr("Check for Updates")));
+        state.result = Some(Ok(Update::Current));
+        let current = draw(&mut state);
+        assert!(current.iter().any(|s| s == tr("Seyir is up to date.")));
+        assert!(!current.iter().any(|s| s == tr("View release")));
+        #[cfg(target_os = "macos")]
+        {
+            state.result = Some(Ok(Update::Available {
+                version: "9.0.0".into(),
+                url: format!("{RELEASES_URL}/tag/v9.0.0"),
+            }));
+            let available = draw(&mut state);
+            assert!(available.iter().any(|s| s.contains("9.0.0")));
+            assert!(available.iter().any(|s| s == tr("View release")));
+        }
     }
 
     #[test]

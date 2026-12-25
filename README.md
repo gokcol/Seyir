@@ -2,7 +2,7 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
-## What’s new in Seyir 4.0.0 (build 78)
+## What’s new in Seyir 4.0.0 (build 79)
 
 ### Metadata & Privacy
 
@@ -17,7 +17,7 @@ Choose **Preview changes** to check each file. **Save as Copy** writes changed f
 
 Seyir works on the file on disk. Save any pending photo edits first if you want them in the result. JPEG, PNG and WebP files up to 128 MiB are supported. Metadata changes preserve the compressed image data, including JPEG scans, without re-encoding. Archive entries, multi-picture JPEGs and unsafe metadata layouts may need to be exported first.
 
-On Windows, **Settings → Updates → Check for Updates** offers a direct link to Seyir in Microsoft Store when an update is available.
+Open **About Seyir** to check for updates or read **What’s new**. On Windows, a direct link to Seyir in Microsoft Store appears when an update is available.
 
 ## What’s new in Seyir 3.9.0 (build 77)
 
@@ -98,7 +98,7 @@ Open **Edit Image → Edit Area** and draw a selection. The floating toolbar kee
 - In the main folder browser, use ⌘-click / Ctrl-click or Shift-click to select photos. Right-click a selected photo and choose **Add to Collage** to start a collage with the selection.
 - Drop photos onto an empty collage frame to fill it and the next available frames. The photos stay in place when you save and reopen a partially filled project. **Open Image** and the collage photo pickers filter for supported image formats.
 - In **Edit Image → Resize Image…**, drag a slider or type an exact percentage, pixel dimension or file size. Dragging inside a number field selects text without changing the size. Each slider stops at the original size by default. Turn on **Allow enlargement** for larger percentages or dimensions. File size marks adapt to each image. One live preview shows how the pixel dimensions and estimated file size change.
-- On Windows, when **Settings → Updates** finds an update, **View Seyir in Microsoft Store** opens Seyir’s page directly in the Store app.
+- On Windows, when **About Seyir → Check for Updates** finds an update, **View Seyir in Microsoft Store** opens Seyir’s page directly in the Store app.
 - In **Browse**, use **Back**, **Forward**, **Up** or the clickable folder path. Open **Locations** to jump to a connected drive or turn on **Show Hidden Folders**.
 - Right-click the photo you’re viewing and choose **Add to Collage** to place it in the first frame. Applied edits and rotation carry over. The folder browser opens alongside the collage so you can add more photos. Choose **☰ → Collage → Create Collage…** to start with an empty layout. **Recent Projects** reopens saved collages.
 - **Quick Jump** lets you scan a folder without opening every picture. Hover over the filename and photo count, then drag along the preview bar. Release to open the photo. In full screen, move to the lower left to reveal the count. Quick Grid shows the current date as you scroll through date groups.
@@ -133,7 +133,7 @@ Open **Edit Image → Edit Area** and draw a selection. The floating toolbar kee
 
 ## What’s new in Seyir 3.3.2 (build 52)
 
-- **What’s new** now walks you through real edits in your language. For example, try changing a shirt’s color while preserving the folds, or blur a face and pixelate a license plate in one pass. Find the guide in **Settings → Updates**.
+- **What’s new** now walks you through real edits in your language. For example, try changing a shirt’s color while preserving the folds, or blur a face and pixelate a license plate in one pass. Find the guide in **About Seyir → What’s new**.
 
 - Choose **Edit → Edit Area…** or right-click an image and choose **Edit Image → Edit Area…**. Under **Adjust**, blur, pixelate, adjust shadows and highlights, replace a sampled color, convert to black and white, sharpen, fill, or use the Healing Brush for small spots.
 - Open **Select Area** and choose **Rectangle**, **Ellipse** or **Polygon** to limit an effect or trim an insert. Click to add polygon points. Double-click, press Enter or click the first point to close the shape. Drag individual points to refine it. The strip above **Apply** shows a live thumbnail for each area. Select a thumbnail to return to that edit.
@@ -277,11 +277,11 @@ To build a standalone local Mac preview, run `sh scripts/preview-macos.sh`. The 
 
 Open **Settings** from **More Tools**, or with **⌘+,** on macOS or **Ctrl+,** on Windows. **Interface → Appearance** offers **System** (the default), **Light**, and **Dark**. System follows the operating system as it changes. The choice applies immediately and is remembered across launches. **Interface** also switches among six layouts and controls the folder and properties panels. **Floating Controls** provides an icon-only dock. Open **More Tools** with the **☰** button at the right end of the toolbar or floating dock. In **Tool Rail**, look just below the Seyir logo. Hover over the button for a short tip. Image Properties starts off by default. **Playback** sets folder and slideshow transitions independently, along with the slideshow interval and looping.
 
-After an update, the start screen shows **What’s new** once in your selected language. Opening a photo directly leaves the card for your next visit to the start screen. You can close it with × or revisit the highlights in **Settings → Updates**. Select **Choose from 23 languages** to go to the language picker.
+After an update, the start screen shows **What’s new** once in your selected language. Opening a photo directly leaves the card for your next visit to the start screen. You can close it with × or revisit the highlights in **About Seyir → What’s new**. Select **Choose from 23 languages** to go to the language picker.
 
-**Settings → Updates** shows the installed version and checks for newer releases. The standalone Mac edition checks GitHub Releases. The Mac App Store handles updates for its edition. Windows uses Microsoft Store update detection, which requires a Store-installed MSIX package. When an update is available, choose **View Seyir in Microsoft Store** to open Seyir’s page in the Store app.
+Open **About Seyir** from the Seyir menu on Mac, the Help menu on Windows, or the bottom of **Settings**. Choose **Check for Updates** under the installed version to run a manual check. The standalone Mac edition checks GitHub Releases and includes a **Release notes** link under **What’s new**. The Mac App Store edition relies on Apple for updates and has no manual check. On Windows, update detection requires a Microsoft Store installation. If an update is available, **View Seyir in Microsoft Store** opens Seyir’s page in the Store app.
 
-The Microsoft Store edition has a **Rate Seyir** link in **Settings → Updates**. After one week a dismissible link also appears in Interface settings. It never opens a review window automatically.
+The Microsoft Store edition has a **Rate Seyir** link in **About Seyir**. After one week a dismissible link also appears in Interface settings. It never opens a review window automatically.
 
 ## Formats
 

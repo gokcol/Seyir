@@ -265,7 +265,6 @@ enum ExportKind {
 enum SettingsTab {
     Interface,
     Playback,
-    Updates,
 }
 
 struct ExportImage {
@@ -526,7 +525,7 @@ pub struct Viewer {
     lock_zoom: bool,
     thumbnail_size: layout::ThumbnailSize,
     shortcuts_open: bool,
-    about_open: bool,
+    about: Option<about::Page>,
     caption_since: Instant,
     boundary_hint: Option<&'static str>,
     browse_transition: TransitionStyle,
@@ -753,7 +752,7 @@ impl Viewer {
             lock_zoom: preferences.lock_zoom,
             thumbnail_size: preferences.thumbnail_size,
             shortcuts_open: false,
-            about_open: false,
+            about: None,
             caption_since: Instant::now(),
             boundary_hint: None,
             browse_transition: preferences.browse_transition,
@@ -2029,7 +2028,7 @@ impl Viewer {
             || self.saving_image
             || self.info.saving
             || self.shortcuts_open
-            || self.about_open
+            || self.about.is_some()
             || show.paused
             || self.loading
             || self.picker.is_some()
@@ -2495,7 +2494,7 @@ impl Viewer {
             || self.browse.sets.open
             || self.tool_dialog()
             || self.shortcuts_open
-            || self.about_open
+            || self.about.is_some()
             || self.folder_find.is_some()
             || self.browse.draft.is_some()
             || self.batch.is_some()
@@ -2974,7 +2973,7 @@ impl Viewer {
         }
     }
 
-    fn settings(&mut self, ctx: &egui::Context, app_frame: &eframe::Frame) {
+    fn settings(&mut self, ctx: &egui::Context) {
         use panel_ui::{dialog_button, dialog_tab, dialog_title, setting_switch};
         let frame = crate::theme::floating(ctx).inner_margin(egui::Margin::same(16));
         let mut appearance = self.appearance;
@@ -2994,11 +2993,10 @@ impl Viewer {
                 ui.set_width((ctx.content_rect().width() - 56.).clamp(264., 358.));
                 dialog_title(ui, Glyph::Settings, "Settings", None);
                 ui.add_space(9.);
-                ui.columns_const::<3, _>(|columns| {
+                ui.columns_const::<2, _>(|columns| {
                     for (column, (tab, icon, label)) in columns.iter_mut().zip([
                         (SettingsTab::Interface, Glyph::Interface, "Interface"),
                         (SettingsTab::Playback, Glyph::Play, "Playback"),
-                        (SettingsTab::Updates, Glyph::Refresh, "Updates"),
                     ]) {
                         if dialog_tab(column, icon, label, self.settings_tab == tab).clicked() {
                             self.settings_tab = tab;
@@ -3011,19 +3009,6 @@ impl Viewer {
                     .auto_shrink([false, true])
                     .max_height((ctx.content_rect().height() - 158.).max(160.))
                     .show(ui, |ui| {
-                        if self.settings_tab == SettingsTab::Updates {
-                            self.updates.show(ui, app_frame);
-                            #[cfg(windows)]
-                            if self.review != crate::review::Review::Unavailable {
-                                ui.separator();
-                                self.review_button(ui);
-                            }
-                            ui.add_space(10.);
-                            if whats_new::card(ui, false) == whats_new::Action::Language {
-                                self.settings_tab = SettingsTab::Interface;
-                            }
-                            return None;
-                        }
                         if self.settings_tab == SettingsTab::Playback {
                             ui.strong(tr("Folder navigation"));
                             setting_switch(
@@ -3133,7 +3118,7 @@ impl Viewer {
                 ui.add_space(12.);
                 ui.horizontal(|ui| {
                     if dialog_button(ui, Glyph::Info, "About Seyir", false).clicked() {
-                        self.about_open = true;
+                        self.about = Some(about::Page::Overview);
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if dialog_button(ui, Glyph::Check, "Done", true).clicked() {
@@ -4025,12 +4010,12 @@ impl eframe::App for Viewer {
         }
         if self.pending_leave.is_some() {
             self.unsaved_prompt(ctx);
-        } else if self.about_open {
-            self.show_about(ctx);
+        } else if let Some(page) = self.about {
+            self.show_about(ctx, frame, page);
         } else if self.shortcuts_open {
             self.show_shortcuts(ctx);
         } else if self.settings_open {
-            self.settings(ctx, frame);
+            self.settings(ctx);
         } else if self.export.is_some() {
             self.export_options(ctx);
         } else if self.save_confirmation.is_some() {
@@ -5961,7 +5946,6 @@ mod tests {
             &eframe::CreationContext::_new_kittest(ctx.clone()),
             OpenQueue::default(),
         );
-        let frame = eframe::Frame::_new_kittest();
         let file = PathBuf::from("File/Settings.jpg");
         v.file = Some(file.clone());
         for &lang in crate::i18n::Language::ALL {
@@ -5976,14 +5960,19 @@ mod tests {
                 )),
                 ..Default::default()
             };
-            let _ = ctx.run(render(), |ctx| v.settings(ctx, &frame));
-            let out = ctx.run(render(), |ctx| v.settings(ctx, &frame));
+            let _ = ctx.run(render(), |ctx| v.settings(ctx));
+            let out = ctx.run(render(), |ctx| v.settings(ctx));
             assert!(
                 out.shapes
                     .iter()
                     .any(|s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.job.text==title))
             );
-            for tab in ["Interface", "Playback", "Updates"] {
+            for old in ["Updates", "Check for Updates", "What’s new"] {
+                assert!(!out.shapes.iter().any(
+                    |s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.job.text==tr(old))
+                ));
+            }
+            for tab in ["Interface", "Playback", "About Seyir"] {
                 let text = out
                     .shapes
                     .iter()

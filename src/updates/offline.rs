@@ -9,10 +9,9 @@ pub(crate) use version::version_number;
 pub(crate) struct State {}
 
 impl State {
-    pub(crate) fn show(&mut self, ui: &mut egui::Ui, _frame: &eframe::Frame) {
-        ui.strong(concat!("Seyir ", env!("CARGO_PKG_VERSION")));
+    pub(crate) fn show(&mut self, _ui: &mut egui::Ui, _frame: &eframe::Frame) {
         #[cfg(mac_app_store)]
-        ui.weak(format!(
+        _ui.small(format!(
             "{} · Mac App Store",
             crate::i18n::tr("Update source")
         ));

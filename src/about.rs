@@ -2,12 +2,19 @@
 use super::{
     SettingsTab, Viewer,
     panel_ui::{self, Glyph},
+    whats_new,
 };
 use crate::{i18n::tr, theme};
 use eframe::egui::{self, Align, Color32, Layout, Rect, RichText, Sense, Stroke, Ui, Vec2, vec2};
 
 const CREDIT: &str = "Image viewer by Orhan Gökçöl";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum Page {
+    Overview,
+    News,
+}
 
 fn version() -> String {
     if cfg!(feature = "preview") {
@@ -140,12 +147,13 @@ fn landscape(ui: &Ui, rect: Rect) {
     }
 }
 
-fn heading(ui: &mut Ui, icon: egui::TextureId) -> bool {
-    let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), 169.), Sense::hover());
-    let scene = Rect::from_min_max(area.min, area.max - vec2(0., 42.));
+fn heading(ui: &mut Ui, icon: egui::TextureId, height: f32) -> bool {
+    let diameter = (height * 0.62).min(96.);
+    let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let scene = Rect::from_min_max(area.min, area.max - vec2(0., diameter * 0.5 - 6.));
     landscape(ui, scene);
     let center = scene.center_bottom() - vec2(0., 6.);
-    let mark = Rect::from_center_size(center, Vec2::splat(96.));
+    let mark = Rect::from_center_size(center, Vec2::splat(diameter));
     ui.painter().rect_filled(
         mark.shrink(2.).translate(vec2(0., 2.)),
         24,
@@ -217,70 +225,125 @@ fn version_button(ui: &mut Ui) {
 }
 
 impl Viewer {
-    pub(super) fn show_about(&mut self, ctx: &egui::Context) {
-        let width = (ctx.content_rect().width() - 48.).clamp(260., 380.);
-        let frame = theme::floating(ctx).corner_radius(20).inner_margin(9);
-        let response = egui::Modal::new("about-seyir".into())
-            .frame(frame)
+    pub(super) fn show_about(&mut self, ctx: &egui::Context, frame: &eframe::Frame, page: Page) {
+        let bounds = ctx.content_rect();
+        let max_width = if page == Page::News {
+            whats_new::WELCOME_WIDTH
+        } else {
+            380.
+        };
+        let width = (bounds.width() - 48.).clamp(260., max_width);
+        let height = (bounds.height() - 44.).max(236.);
+        let response = egui::Modal::new(egui::Id::new(("about-seyir", page)))
+            .frame(theme::floating(ctx).corner_radius(20).inner_margin(9))
             .show(ctx, |ui| {
                 ui.set_width(width);
                 ui.spacing_mut().item_spacing = vec2(8., 4.);
-                if heading(ui, self.app_icon.id()) {
+                if page == Page::News {
+                    self.about_news(ui, height);
+                    return;
+                }
+                // Keep the controls within reach on a short window, even during a check.
+                let banner = (height - 268.).clamp(110., 169.);
+                if heading(ui, self.app_icon.id(), banner) {
                     ui.close();
                 }
-                ui.vertical_centered(|ui| {
-                    ui.label(RichText::new("Seyir").size(31.).strong());
-                    let size = theme::caption_size(ui, tr(CREDIT), 14., width - 12.);
-                    ui.label(RichText::new(tr(CREDIT)).size(size).weak());
-                    ui.add_space(6.);
-                    version_button(ui);
-                });
-                ui.add_space(11.);
-                ui.allocate_ui_with_layout(
-                    vec2(width, 38.),
-                    Layout::left_to_right(Align::Center),
-                    |ui| {
-                        let side = (width - 8.) * 0.5;
-                        let action = |ui: &mut Ui, label: &str, glyph| {
-                            let label = tr(label);
-                            let size = theme::caption_size(ui, label, 13., side - 42.);
-                            let id = ui.id().with(label);
-                            let button = egui::Button::new((
-                                egui::Atom::custom(id, Vec2::splat(17.)),
-                                RichText::new(label).size(size),
-                            ))
-                            .min_size(vec2(side, 38.))
-                            .corner_radius(11)
-                            .atom_ui(ui);
-                            if let Some(rect) = button.rect(id) {
-                                panel_ui::glyph(ui, rect, glyph, ui.visuals().text_color());
-                            }
-                            button.response.clicked()
-                        };
-                        if action(ui, "What’s new", Glyph::Enhance) {
-                            self.settings_tab = SettingsTab::Updates;
-                            self.settings_open = true;
-                            ui.close();
-                        }
-                        if action(ui, "Keyboard Shortcuts", Glyph::Keyboard) {
-                            self.shortcuts_open = true;
-                            ui.close();
-                        }
-                    },
-                );
-                #[cfg(mac_app_store)]
-                ui.vertical_centered(|ui| {
-                    if ui.link(tr("Privacy & Support")).clicked()
-                        && !crate::mac_store::open_support()
-                    {
-                        self.report(Err("gokcol@gmail.com".into()));
-                        ui.close();
-                    }
-                });
+                let body = height - banner - ui.spacing().item_spacing.y;
+                egui::ScrollArea::vertical()
+                    .id_salt("about-details")
+                    .max_height(body)
+                    .min_scrolled_height(body)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| self.about_details(ui, frame));
             });
         if response.should_close() {
-            self.about_open = false;
+            self.about = None;
         }
+    }
+
+    fn about_details(&mut self, ui: &mut Ui, frame: &eframe::Frame) {
+        let width = ui.available_width();
+        ui.vertical_centered(|ui| {
+            ui.label(RichText::new("Seyir").size(31.).strong());
+            let size = theme::caption_size(ui, tr(CREDIT), 14., width - 12.);
+            ui.label(RichText::new(tr(CREDIT)).size(size).weak());
+            ui.add_space(4.);
+            version_button(ui);
+            self.updates.show(ui, frame);
+        });
+        ui.add_space(8.);
+        ui.allocate_ui_with_layout(
+            vec2(width, 38.),
+            Layout::left_to_right(Align::Center),
+            |ui| {
+                let side = (width - 8.) * 0.5;
+                let action = |ui: &mut Ui, label: &str, glyph| {
+                    let label = tr(label);
+                    let size = theme::caption_size(ui, label, 13., side - 42.);
+                    let id = ui.id().with(label);
+                    let button = egui::Button::new((
+                        egui::Atom::custom(id, Vec2::splat(17.)),
+                        RichText::new(label).size(size),
+                    ))
+                    .min_size(vec2(side, 38.))
+                    .corner_radius(11)
+                    .atom_ui(ui);
+                    if let Some(rect) = button.rect(id) {
+                        panel_ui::glyph(ui, rect, glyph, ui.visuals().text_color());
+                    }
+                    button.response.clicked()
+                };
+                if action(ui, "What’s new", Glyph::Enhance) {
+                    self.about = Some(Page::News);
+                }
+                if action(ui, "Keyboard Shortcuts", Glyph::Keyboard) {
+                    self.shortcuts_open = true;
+                    ui.close();
+                }
+            },
+        );
+
+        #[cfg(windows)]
+        if self.review != crate::review::Review::Unavailable {
+            ui.vertical_centered(|ui| self.review_button(ui));
+        }
+        #[cfg(mac_app_store)]
+        ui.vertical_centered(|ui| {
+            if ui.link(tr("Privacy & Support")).clicked() && !crate::mac_store::open_support() {
+                self.report(Err("gokcol@gmail.com".into()));
+                ui.close();
+            }
+        });
+    }
+
+    fn about_news(&mut self, ui: &mut Ui, height: f32) {
+        ui.horizontal(|ui| {
+            if panel_ui::dialog_button(ui, Glyph::Previous, "Back", false).clicked() {
+                self.about = Some(Page::Overview);
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui
+                    .add(panel_ui::ActionButton::new(Glyph::Close, "Close").compact(true))
+                    .clicked()
+                {
+                    ui.close();
+                }
+                #[cfg(all(target_os = "macos", feature = "github-updates", not(mac_app_store)))]
+                ui.hyperlink_to(tr("Release notes"), crate::updates::RELEASES_URL);
+            });
+        });
+        egui::ScrollArea::vertical()
+            .id_salt("about-highlights")
+            .max_height(height - 48.)
+            .min_scrolled_height(height - 48.)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                if whats_new::card(ui, false) == whats_new::Action::Language {
+                    self.settings_tab = SettingsTab::Interface;
+                    self.settings_open = true;
+                    ui.close();
+                }
+            });
     }
 }
 
@@ -305,7 +368,7 @@ mod tests {
                     events,
                     ..Default::default()
                 },
-                |ctx| v.show_about(ctx),
+                |ctx| v.show_about(ctx, &eframe::Frame::_new_kittest(), v.about.unwrap()),
             )
         };
         let click = |v: &mut Viewer, label: &str| {
@@ -331,16 +394,35 @@ mod tests {
             frame(v, vec![button(true)]);
             frame(v, vec![button(false)])
         };
-        v.about_open = true;
+        v.about = Some(Page::Overview);
         assert!(v.image_dialog_open());
         let out = click(&mut v, &version());
         assert!(out.platform_output.commands.iter().any(|c| matches!(c,egui::OutputCommand::CopyText(s) if s.contains(VERSION) && s.contains(std::env::consts::ARCH) && !s.contains("private.png"))));
-        assert!(v.about_open);
+        assert_eq!(v.about, Some(Page::Overview));
         click(&mut v, tr("What’s new"));
-        assert!(!v.about_open && v.settings_open && v.settings_tab == SettingsTab::Updates);
-        v.about_open = true;
+        assert_eq!(v.about, Some(Page::News));
+        assert!(!v.settings_open);
+        frame(&mut v, vec![]);
+        let news = frame(&mut v, vec![]);
+        let shows = |label: &str| {
+            news.shapes
+                .iter()
+                .any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text()==label))
+        };
+        assert!(shows(tr("What’s new")));
+        assert!(shows(&format!("SEYIR   /   {VERSION}")));
+        assert_eq!(
+            shows(tr("Release notes")),
+            cfg!(all(
+                target_os = "macos",
+                feature = "github-updates",
+                not(mac_app_store)
+            ))
+        );
+        click(&mut v, tr("Back"));
+        assert_eq!(v.about, Some(Page::Overview));
         click(&mut v, tr("Keyboard Shortcuts"));
-        assert!(!v.about_open && v.shortcuts_open);
+        assert!(v.about.is_none() && v.shortcuts_open);
         assert_eq!(v.canvas.angle, 90.);
     }
 
@@ -351,7 +433,7 @@ mod tests {
             &eframe::CreationContext::_new_kittest(ctx.clone()),
             Default::default(),
         );
-        v.about_open = true;
+        v.about = Some(Page::Overview);
         let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(680., 420.));
         let draw = |v: &mut Viewer| {
             ctx.run(
@@ -359,7 +441,7 @@ mod tests {
                     screen_rect: Some(screen),
                     ..Default::default()
                 },
-                |ctx| v.show_about(ctx),
+                |ctx| v.show_about(ctx, &eframe::Frame::_new_kittest(), v.about.unwrap()),
             )
         };
         for style in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
@@ -370,6 +452,22 @@ mod tests {
                 theme::install_ui_font(&ctx, false);
                 draw(&mut v);
                 let out = draw(&mut v);
+                let labels = out
+                    .shapes
+                    .iter()
+                    .filter_map(|shape| match &shape.shape {
+                        egui::Shape::Text(t) => Some(t.galley.text()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>();
+                assert_eq!(labels.iter().filter(|&&s| s == version()).count(), 1);
+                assert!(!labels.contains(&concat!("Seyir ", env!("CARGO_PKG_VERSION"))));
+                #[cfg(mac_app_store)]
+                {
+                    assert!(!labels.contains(&tr("Check for Updates")));
+                    assert!(labels.iter().any(|s| s.contains("Mac App Store")));
+                    assert!(!labels.iter().any(|s| s.contains("GitHub")));
+                }
                 assert_eq!(
                     ctx.style().visuals.dark_mode,
                     style == egui::ThemePreference::Dark
@@ -378,6 +476,8 @@ mod tests {
                     "Seyir",
                     tr(CREDIT),
                     &version(),
+                    #[cfg(any(windows, all(feature = "github-updates", not(mac_app_store))))]
+                    tr("Check for Updates"),
                     tr("What’s new"),
                     tr("Keyboard Shortcuts"),
                     #[cfg(mac_app_store)]
