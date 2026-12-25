@@ -3004,10 +3004,22 @@ impl Viewer {
                     }
                 });
                 ui.add_space(9.);
+                // Reserve the footer before sizing the scroll area. On a font or
+                // language change the modal may still have its previous height.
+                let header = ui.next_widget_position().y - ui.min_rect().top();
+                let footer_gap = 12.;
+                let footer = footer_gap + ui.spacing().item_spacing.y + 40.;
+                let body = (ctx.content_rect().height()
+                    - frame.total_margin().sum().y
+                    - header
+                    - footer
+                    - 16.)
+                    .max(100.);
                 let selected = egui::ScrollArea::vertical()
                     .id_salt(self.settings_tab)
                     .auto_shrink([false, true])
-                    .max_height((ctx.content_rect().height() - 158.).max(160.))
+                    .max_height(body)
+                    .min_scrolled_height(body)
                     .show(ui, |ui| {
                         if self.settings_tab == SettingsTab::Playback {
                             ui.strong(tr("Folder navigation"));
@@ -3115,7 +3127,7 @@ impl Viewer {
                         selected
                     })
                     .inner;
-                ui.add_space(12.);
+                ui.add_space(footer_gap);
                 ui.horizontal(|ui| {
                     if dialog_button(ui, Glyph::Info, "About Seyir", false).clicked() {
                         self.about = Some(about::Page::Overview);
@@ -5941,6 +5953,11 @@ mod tests {
 
     #[test]
     fn language_switch_translates_settings_and_keeps_user_paths() {
+        check_settings_at_height(640.);
+        check_settings_at_height(420.);
+    }
+
+    fn check_settings_at_height(height: f32) {
         let ctx = egui::Context::default();
         let mut v = Viewer::new(
             &eframe::CreationContext::_new_kittest(ctx.clone()),
@@ -5956,7 +5973,7 @@ mod tests {
             let render = || egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
-                    egui::vec2(680., 640.),
+                    egui::vec2(680., height),
                 )),
                 ..Default::default()
             };
@@ -5972,7 +5989,7 @@ mod tests {
                     |s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.job.text==tr(old))
                 ));
             }
-            for tab in ["Interface", "Playback", "About Seyir"] {
+            for tab in ["Interface", "Playback", "About Seyir", "Done"] {
                 let text = out
                     .shapes
                     .iter()
@@ -5982,12 +5999,14 @@ mod tests {
                         }
                         _ => None,
                     })
-                    .unwrap_or_else(|| panic!("Missing {lang:?} tab {tab}"));
+                    .unwrap_or_else(|| panic!("Missing {lang:?} control {tab}"));
                 assert!(
                     text.1
                         .expand(1.)
                         .contains_rect(text.0.visual_bounding_rect()),
-                    "{lang:?} {tab} does not fit"
+                    "{lang:?} {tab} does not fit: {:?} in {:?}",
+                    text.0.visual_bounding_rect(),
+                    text.1
                 );
             }
             assert_eq!(v.file.as_ref(), Some(&file));
