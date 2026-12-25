@@ -223,10 +223,11 @@ fn ensure_file(path: &Path) -> Result<(), String> {
 }
 
 pub(crate) fn valid_stem(stem: &str) -> bool {
-    !stem.trim().is_empty()
-        && !matches!(stem, "." | "..")
-        && !stem.contains(['/', '\0'])
-        && !(cfg!(windows) && stem.contains(['\\', ':', '*', '?', '"', '<', '>', '|']))
+    let reserved = cfg!(windows) && stem.contains(['\\', ':', '*', '?', '"', '<', '>', '|']);
+    !(stem.trim().is_empty()
+        || matches!(stem, "." | "..")
+        || stem.contains(['/', '\0'])
+        || reserved)
 }
 
 /// Edit only the stem so a rename preserves the original file format and extension.
