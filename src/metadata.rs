@@ -1,5 +1,6 @@
-//! Image inspection and lossless in-file XMP updates.
+//! Image inspection, lossless metadata updates and privacy controls.
 mod container;
+pub(crate) mod privacy;
 mod xmp;
 
 use image::ImageDecoder;
@@ -10,7 +11,7 @@ use std::{
     time::SystemTime,
 };
 
-const MAX_EDIT_FILE_BYTES: u64 = 128 * 1024 * 1024;
+pub(crate) const MAX_EDIT_FILE_BYTES: u64 = 128 * 1024 * 1024;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct EditableMetadata {
@@ -20,6 +21,7 @@ pub(crate) struct EditableMetadata {
     pub copyright: String,
     /// Comma-separated subject keywords.
     pub keywords: String,
+    pub taken: String,
 }
 
 #[derive(Clone, Debug)]
@@ -195,13 +197,20 @@ pub(crate) fn read(path: &Path) -> Result<ImageMetadata, String> {
     let mut edit_note = None;
     if let Some(kind) = container::Format::detect(&signature[..signature_length]) {
         if revision.len > MAX_EDIT_FILE_BYTES {
-            edit_note =
-                Some("Embedded metadata editing is available for files up to 128 MiB.".into());
+            edit_note = Some(privacy::LIMIT.into());
         } else {
             let bytes = read_editable_bytes(&path, &revision)?;
             match kind.inspect(&bytes).and_then(|layout| {
-                let fields = layout.packet.as_deref().map(xmp::read).transpose()?;
-                Ok((fields.unwrap_or_default(), layout.edit_note))
+                let mut fields = layout
+                    .packet
+                    .as_deref()
+                    .map(xmp::read)
+                    .transpose()?
+                    .unwrap_or_default();
+                if let Some((_, date)) = details.iter().find(|(k, _)| k == "Date taken") {
+                    fields.taken = date.replacen(':', "-", 2);
+                }
+                Ok((fields, layout.edit_note))
             }) {
                 Ok((fields, restriction)) => {
                     if restriction.is_some() || original.permissions().readonly() {
@@ -215,7 +224,7 @@ pub(crate) fn read(path: &Path) -> Result<ImageMetadata, String> {
             }
         }
     } else {
-        edit_note = Some("Embedded metadata editing supports JPEG, PNG and WebP.".into());
+        edit_note = Some(privacy::UNSUPPORTED.into());
     }
 
     revision.check(&fs::metadata(&path).map_err(io_error)?)?;
@@ -244,42 +253,11 @@ pub(crate) fn write(
     if original_fields == updated {
         return read(&path);
     }
-    let original = read_editable_bytes(&path, &previous.revision)?;
-    let kind = container::Format::detect(&original)
-        .ok_or_else(|| "This image format does not support writing metadata.".to_owned())?;
-    let layout = kind.inspect(&original)?;
-    if let Some(reason) = layout.edit_note.as_ref() {
-        return Err(reason.clone());
+    let change = privacy::Change::Edit(updated.changes(original_fields));
+    let preview = privacy::preview(&path, change.into(), Some(previous))?;
+    if preview.summary.changed() {
+        preview.save(None)?;
     }
-    let xmp = xmp::update(layout.packet.as_deref(), original_fields, updated)?;
-    let parent = path
-        .parent()
-        .ok_or_else(|| "The image has no containing folder.".to_owned())?;
-    let permissions = fs::metadata(&path).map_err(io_error)?.permissions();
-    if permissions.readonly() {
-        return Err("This file is read-only.".into());
-    }
-    #[cfg(mac_app_store)]
-    let (_staging, mut replacement) =
-        crate::mac_store::staging_file(&path, parent).map_err(io_error)?;
-    #[cfg(not(mac_app_store))]
-    let mut replacement = tempfile::NamedTempFile::new_in(parent).map_err(io_error)?;
-    kind.rewrite(
-        &original,
-        &layout,
-        xmp.as_bytes(),
-        replacement.as_file_mut(),
-    )?;
-    replacement.as_file_mut().flush().map_err(io_error)?;
-    replacement
-        .as_file()
-        .set_permissions(permissions)
-        .map_err(io_error)?;
-    replacement.as_file().sync_all().map_err(io_error)?;
-    verify_original(&path, &previous.revision, &original)?;
-    replacement
-        .persist(&path)
-        .map_err(|error| io_error(error.error))?;
     read(&path)
 }
 
@@ -402,6 +380,11 @@ fn exif_details(bytes: &[u8]) -> Vec<(String, String)> {
                 subdirectory = u32_at(entry + 8);
                 continue;
             }
+            if tag == 0x8825 && kind == 4 && count == 1 && u32_at(entry + 8).is_some_and(|p| p != 0)
+            {
+                entries.push(("Location".into(), "GPS".into()));
+                continue;
+            }
             if count == 1
                 && tag == 0x8827
                 && kind == 3
@@ -498,6 +481,7 @@ mod tests {
             author: "Orhan".into(),
             copyright: "2026".into(),
             keywords: "trees, test".into(),
+            taken: String::new(),
         };
         let after = write(&path, &before, &fields).unwrap();
         assert_eq!(after.editable.as_ref(), Some(&fields));

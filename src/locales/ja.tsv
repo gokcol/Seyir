@@ -181,7 +181,6 @@ Saving…	保存中…
 Check for Updates	アップデートを確認
 Checking for updates…	アップデートを確認中…
 Seyir is up to date.	Seyir は最新です。
-Open Store Updates	ストアの更新を開く
 View Seyir in Microsoft Store	Microsoft Store で Seyir を表示
 Release notes	リリースノート
 Rate Seyir in Microsoft Store	Microsoft Store で Seyir を評価
@@ -852,3 +851,36 @@ Hold M over a photo to magnify the same detail across the group. Zoom in and dra
 Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	選択範囲を滑らかにしたり、境界を調整したりできます。グラデーションやソフト消しゴムで効果を写真になじませます。
 Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	ファイル名テンプレートで書き出す写真に連番を付けます。名前が重複した場合は、スキップ、コピーの名前変更、置き換えを選べます。
 Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	形に合わせて写真をフレームに配置します。レイアウトを変更したり、デザインを保ったまますべての写真を置き換えたりできます。
+Metadata & Privacy	メタデータとプライバシー
+Edit Metadata	メタデータを編集
+Remove Location	位置情報を削除
+Remove Personal Information	個人情報を削除
+Remove All Metadata	すべてのメタデータを削除
+Keep orientation	向きを保持
+Keep color profile	カラープロファイルを保持
+Preview changes	変更をプレビュー
+Save as Copy	コピーを保存
+Update Original	元のファイルを更新
+Update Originals	元のファイルを一括更新
+Changes	変更
+No changes	変更なし
+Location	位置情報
+Comments	コメント
+Thumbnail	サムネイル
+Color profile	カラープロファイル
+Cancelled	キャンセルしました
+Discard changes?	変更を破棄しますか？
+Enter a valid date and time.	正しい日時を入力してください。
+This metadata layout cannot be changed safely.	このメタデータ構造は安全に変更できません。
+Could not finish processing the files.	ファイルの処理を完了できませんでした。
+Save pending edits first. Read-only files require a copy.	先に編集内容を保存してください。読み取り専用の場合はコピーが必要です。
+This overwrites the original files. Metadata changes cannot be undone.	元のファイルを上書きします。メタデータの変更は取り消せません。
+Uses the file on disk. Image pixels are not re-encoded.	ディスク上のファイルを使用し、画像のピクセルは再エンコードしません。
+Select fields to change. Leave a selected field blank to clear it.	変更する項目を選択します。選択した項目を空欄にすると内容が消去されます。
+Removes GPS and location tags. Places mentioned in captions or shown in the photo remain.	GPS と位置情報のタグを削除します。説明文の地名や写真に写っている場所は残ります。
+Removes location, author, identifiers, comments, XMP and IPTC. Keeps capture time and basic camera settings.	位置情報、作者、識別子、コメント、XMP、IPTC を削除します。撮影日時とカメラの基本設定は保持します。
+Removes embedded metadata, including capture time and tags. Keep orientation and color to preserve appearance.	撮影日時やタグを含む埋め込みメタデータを削除します。見た目を維持するには向きと色を保持してください。
+Edit titles, keywords and capture time in Image Properties. To edit several photos, select them and right-click.	画像のプロパティでタイトル、キーワード、撮影日時を編集できます。複数の写真を編集するには選択して右クリックします。
+This file is read-only.	このファイルは読み取り専用です。
+Embedded metadata editing supports JPEG, PNG and WebP.	JPEG、PNG、WebP の埋め込みメタデータを編集できます。
+Embedded metadata editing is available for files up to 128 MiB.	128 MiB 以下のファイルのメタデータを編集できます。

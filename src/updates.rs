@@ -93,20 +93,14 @@ impl State {
 
     #[cfg(any(windows, test))]
     fn store_button(&self, ui: &mut egui::Ui) -> Option<String> {
-        let available = matches!(self.result, Some(Ok(Update::StoreUpdateAvailable)));
-        let label = if available {
-            "View Seyir in Microsoft Store"
-        } else {
-            "Open Store Updates"
-        };
-        if !dialog_button(ui, Glyph::Reveal, label, available).clicked() {
+        if self.pending.is_some() || !matches!(self.result, Some(Ok(Update::StoreUpdateAvailable)))
+        {
             return None;
         }
-        Some(if available {
-            format!("ms-windows-store://pdp/?ProductId={STORE_PRODUCT_ID}")
-        } else {
-            "ms-windows-store://downloadsandupdates".into()
-        })
+        ui.add_space(6.);
+        dialog_button(ui, Glyph::Reveal, "View Seyir in Microsoft Store", true)
+            .clicked()
+            .then(|| format!("ms-windows-store://pdp/?ProductId={STORE_PRODUCT_ID}"))
     }
 
     pub(crate) fn show(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
@@ -155,9 +149,9 @@ impl State {
             }
         }
 
-        ui.add_space(6.);
         #[cfg(target_os = "macos")]
         {
+            ui.add_space(6.);
             let (label, url) = match &self.result {
                 Some(Ok(Update::Available { url, .. })) => ("View release", url.as_str()),
                 _ => ("Release notes", RELEASES_URL),
@@ -234,6 +228,17 @@ mod tests {
         assert_eq!(frame(vec![button(false)]).1.as_deref(), Some(expected));
     }
 
+    fn no_store_button(state: &State) {
+        let ctx = egui::Context::default();
+        let _ = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let before = ui.cursor();
+                assert!(state.store_button(ui).is_none());
+                assert_eq!(before, ui.cursor());
+            });
+        });
+    }
+
     #[test]
     fn store_update_opens_seyir_product_page_in_all_languages() {
         let (sender, receiver) = mpsc::channel();
@@ -242,11 +247,7 @@ mod tests {
             ..Default::default()
         };
         state.poll();
-        check_button(
-            &state,
-            "Open Store Updates",
-            "ms-windows-store://downloadsandupdates",
-        );
+        no_store_button(&state);
         sender.send(Ok(Update::StoreUpdateAvailable)).unwrap();
         state.poll();
         assert!(state.pending.is_none());
@@ -262,7 +263,7 @@ mod tests {
     }
 
     #[test]
-    fn store_keeps_general_updates_link_without_a_confirmed_update() {
+    fn no_store_link_without_a_confirmed_update() {
         for result in [
             None,
             Some(Ok(Update::Current)),
@@ -273,11 +274,7 @@ mod tests {
                 result,
                 ..Default::default()
             };
-            check_button(
-                &state,
-                "Open Store Updates",
-                "ms-windows-store://downloadsandupdates",
-            );
+            no_store_button(&state);
         }
     }
 }

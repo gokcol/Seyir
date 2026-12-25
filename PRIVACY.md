@@ -6,6 +6,10 @@ Seyir is a desktop image viewer by Orhan Gökçöl. This policy covers the macOS
 
 ## Images, metadata, and folders
 
+**Metadata & Privacy** processes the selected files on your device. Previewing changes leaves files untouched. Saving a copy preserves the source, including its metadata. Updating originals replaces each confirmed file individually. These operations apply only to embedded data in those files. Separate sidecar files, backups, saved projects, and previously shared copies can still contain the original information.
+
+**Remove Location** targets standard location tags. Place names in captions, file names, proprietary camera data or the picture itself may still identify a location. **Remove Personal Information** also clears embedded XMP and IPTC records, maker notes and comments. **Remove All Metadata** can retain orientation and color profiles. Review the resulting copy before sharing.
+
 Seyir reads files in the folders you browse and opens and processes images on your device. Image metadata may contain personal information. Seyir reads metadata to display image properties and writes changes to supported files when you choose to save them. Viewing, editing, and exporting images do not send your files or metadata to the developer. Seyir requires no app account and has no in-app advertising, analytics, or automatic crash-report uploads.
 
 ## Preferences and recent images

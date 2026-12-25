@@ -181,7 +181,6 @@ Saving…	Guardando…
 Check for Updates	Buscar actualizaciones
 Checking for updates…	Buscando actualizaciones…
 Seyir is up to date.	Seyir está actualizado.
-Open Store Updates	Ver actualizaciones de Store
 View Seyir in Microsoft Store	Ver Seyir en Microsoft Store
 Release notes	Notas de la versión
 Rate Seyir in Microsoft Store	Valorar Seyir en Microsoft Store
@@ -852,3 +851,36 @@ Hold M over a photo to magnify the same detail across the group. Zoom in and dra
 Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	Suaviza la selección o perfecciona su borde. Usa un degradado o el borrador suave para integrar el ajuste en la foto.
 Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	Numera las fotos exportadas con una plantilla de nombres. Si el nombre ya existe, omite el archivo, cambia el nombre de la copia o reemplaza el archivo.
 Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	Asigna las fotos a los marcos según su forma. Cambia la distribución o reemplaza todas las fotos conservando el diseño.
+Metadata & Privacy	Metadatos y privacidad
+Edit Metadata	Editar metadatos
+Remove Location	Eliminar ubicación
+Remove Personal Information	Eliminar información personal
+Remove All Metadata	Eliminar todos los metadatos
+Keep orientation	Conservar orientación
+Keep color profile	Conservar perfil de color
+Preview changes	Revisar cambios
+Save as Copy	Guardar una copia
+Update Original	Actualizar original
+Update Originals	Actualizar originales
+Changes	Cambios
+No changes	Sin cambios
+Location	Ubicación
+Comments	Comentarios
+Thumbnail	Miniatura
+Color profile	Perfil de color
+Cancelled	Cancelado
+Discard changes?	¿Descartar los cambios?
+Enter a valid date and time.	Introduce una fecha y hora válidas.
+This metadata layout cannot be changed safely.	Esta estructura de metadatos no se puede modificar con seguridad.
+Could not finish processing the files.	No se pudo terminar de procesar los archivos.
+Save pending edits first. Read-only files require a copy.	Guarda primero las ediciones pendientes. Los archivos de solo lectura requieren una copia.
+This overwrites the original files. Metadata changes cannot be undone.	Se sobrescribirán los originales. Los cambios en los metadatos no se pueden deshacer.
+Uses the file on disk. Image pixels are not re-encoded.	Usa el archivo del disco. Los píxeles no se vuelven a codificar.
+Select fields to change. Leave a selected field blank to clear it.	Selecciona los campos que quieras cambiar. Deja un campo marcado en blanco para borrarlo.
+Removes GPS and location tags. Places mentioned in captions or shown in the photo remain.	Elimina etiquetas GPS y de ubicación. Los lugares mencionados en el texto o visibles en la foto permanecen.
+Removes location, author, identifiers, comments, XMP and IPTC. Keeps capture time and basic camera settings.	Elimina ubicación, autor, identificadores, comentarios, XMP e IPTC. Conserva la fecha de captura y los ajustes básicos de cámara.
+Removes embedded metadata, including capture time and tags. Keep orientation and color to preserve appearance.	Elimina los metadatos incrustados, incluidas la fecha y las etiquetas. Conserva la orientación y el color para mantener el aspecto.
+Edit titles, keywords and capture time in Image Properties. To edit several photos, select them and right-click.	Edita títulos, palabras clave y fecha de captura en Propiedades de imagen. Para varias fotos, selecciónalas y haz clic derecho.
+This file is read-only.	Este archivo es de solo lectura.
+Embedded metadata editing supports JPEG, PNG and WebP.	Se pueden editar los metadatos de JPEG, PNG y WebP.
+Embedded metadata editing is available for files up to 128 MiB.	Puedes editar metadatos en archivos de hasta 128 MiB.

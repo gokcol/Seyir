@@ -181,7 +181,6 @@ Saving…	מתבצעת שמירה…
 Check for Updates	בדיקת עדכונים
 Checking for updates…	מתבצעת בדיקת עדכונים…
 Seyir is up to date.	הגרסה של Seyir עדכנית.
-Open Store Updates	פתיחת עדכוני החנות
 View Seyir in Microsoft Store	הצגת Seyir ב-Microsoft Store
 Release notes	הערות גרסה
 Rate Seyir in Microsoft Store	דירוג Seyir ב־Microsoft Store
@@ -852,3 +851,36 @@ Hold M over a photo to magnify the same detail across the group. Zoom in and dra
 Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	החליקו את הבחירה או שפרו את הקצה שלה. השתמשו במעבר הדרגתי או במחק רך כדי לשלב את השינוי בתמונה.
 Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	מספרו תמונות בייצוא בעזרת תבנית לשם הקובץ. אם השם כבר תפוס, דלגו על הקובץ, שנו את שם העותק או החליפו את הקובץ.
 Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	התאימו תמונות למסגרות לפי צורתן. שנו את הפריסה או החליפו את כל התמונות תוך שמירה על העיצוב.
+Metadata & Privacy	מטא־נתונים ופרטיות
+Edit Metadata	עריכת מטא־נתונים
+Remove Location	הסרת מיקום
+Remove Personal Information	הסרת מידע אישי
+Remove All Metadata	הסרת כל המטא־נתונים
+Keep orientation	שמירת כיוון התמונה
+Keep color profile	שמירת פרופיל הצבע
+Preview changes	תצוגה מקדימה של השינויים
+Save as Copy	שמירת עותק
+Update Original	עדכון המקור
+Update Originals	עדכון קובצי המקור
+Changes	שינויים
+No changes	ללא שינויים
+Location	מיקום
+Comments	הערות
+Thumbnail	תמונה ממוזערת
+Color profile	פרופיל צבע
+Cancelled	בוטל
+Discard changes?	למחוק את השינויים?
+Enter a valid date and time.	יש להזין תאריך ושעה תקינים.
+This metadata layout cannot be changed safely.	לא ניתן לשנות בבטחה את מבנה המטא־נתונים הזה.
+Could not finish processing the files.	עיבוד הקבצים לא הושלם.
+Save pending edits first. Read-only files require a copy.	יש לשמור תחילה עריכות ממתינות. לקבצים לקריאה בלבד דרוש עותק.
+This overwrites the original files. Metadata changes cannot be undone.	קובצי המקור יוחלפו. לא ניתן לבטל שינויים במטא־נתונים.
+Uses the file on disk. Image pixels are not re-encoded.	משתמש בקובץ שבדיסק ללא קידוד מחדש של הפיקסלים.
+Select fields to change. Leave a selected field blank to clear it.	בחרו שדות לשינוי. כדי למחוק תוכן של שדה מסומן השאירו אותו ריק.
+Removes GPS and location tags. Places mentioned in captions or shown in the photo remain.	מסיר תגיות GPS ומיקום. מקומות המוזכרים בכיתובים או הנראים בתמונה נשארים.
+Removes location, author, identifiers, comments, XMP and IPTC. Keeps capture time and basic camera settings.	מסיר מיקום, יוצר, מזהים, הערות, XMP ו־IPTC. שומר את זמן הצילום והגדרות המצלמה הבסיסיות.
+Removes embedded metadata, including capture time and tags. Keep orientation and color to preserve appearance.	מסיר מטא־נתונים מוטמעים כולל זמן צילום ותגיות. שמרו על הכיוון והצבע כדי לשמר את המראה.
+Edit titles, keywords and capture time in Image Properties. To edit several photos, select them and right-click.	ערכו כותרות, מילות מפתח וזמן צילום במאפייני התמונה. לעריכת כמה תמונות בחרו אותן ולחצו לחיצה ימנית.
+This file is read-only.	קובץ זה לקריאה בלבד.
+Embedded metadata editing supports JPEG, PNG and WebP.	ניתן לערוך מטא־נתונים של קובצי JPEG, PNG ו־WebP.
+Embedded metadata editing is available for files up to 128 MiB.	אפשר לערוך מטא־נתונים בקבצים עד 128 MiB.

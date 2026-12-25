@@ -181,7 +181,6 @@ Saving…	Sparar…
 Check for Updates	Sök efter uppdateringar
 Checking for updates…	Söker efter uppdateringar…
 Seyir is up to date.	Seyir är uppdaterat.
-Open Store Updates	Öppna Store-uppdateringar
 View Seyir in Microsoft Store	Visa Seyir i Microsoft Store
 Release notes	Versionsinformation
 Rate Seyir in Microsoft Store	Betygsätt Seyir i Microsoft Store
@@ -852,3 +851,36 @@ Hold M over a photo to magnify the same detail across the group. Zoom in and dra
 Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	Jämna ut markeringen eller förfina kanten. Använd en toning eller det mjuka suddgummit så att ändringen smälter in i fotot.
 Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	Numrera exporterade foton med en filnamnsmall. Om namnet är upptaget kan du hoppa över filen, döpa om kopian eller ersätta filen.
 Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	Matcha foton med ramar efter form. Byt layout eller ersätt alla foton och behåll din design.
+Metadata & Privacy	Metadata och integritet
+Edit Metadata	Redigera metadata
+Remove Location	Ta bort plats
+Remove Personal Information	Ta bort personuppgifter
+Remove All Metadata	Ta bort alla metadata
+Keep orientation	Behåll orientering
+Keep color profile	Behåll färgprofil
+Preview changes	Granska ändringar
+Save as Copy	Spara som kopia
+Update Original	Uppdatera originalet
+Update Originals	Uppdatera originalen
+Changes	Ändringar
+No changes	Inga ändringar
+Location	Plats
+Comments	Kommentarer
+Thumbnail	Miniatyrbild
+Color profile	Färgprofil
+Cancelled	Avbrutet
+Discard changes?	Förkasta ändringarna?
+Enter a valid date and time.	Ange giltigt datum och klockslag.
+This metadata layout cannot be changed safely.	Dessa metadata kan inte ändras säkert.
+Could not finish processing the files.	Det gick inte att slutföra filbearbetningen.
+Save pending edits first. Read-only files require a copy.	Spara först dina ändringar. Skrivskyddade filer kräver en kopia.
+This overwrites the original files. Metadata changes cannot be undone.	Originalfilerna skrivs över. Ändringar i metadata kan inte ångras.
+Uses the file on disk. Image pixels are not re-encoded.	Använder filen på disken. Bildpunkterna kodas inte om.
+Select fields to change. Leave a selected field blank to clear it.	Markera fälten du vill ändra. Lämna ett markerat fält tomt för att rensa det.
+Removes GPS and location tags. Places mentioned in captions or shown in the photo remain.	Tar bort GPS- och platstaggar. Platser i bildtexter och på fotot finns kvar.
+Removes location, author, identifiers, comments, XMP and IPTC. Keeps capture time and basic camera settings.	Tar bort plats, upphovsperson, identifierare, kommentarer, XMP och IPTC. Behåller fototid och grundläggande kamerainställningar.
+Removes embedded metadata, including capture time and tags. Keep orientation and color to preserve appearance.	Tar bort inbäddade metadata, inklusive fototid och taggar. Behåll orientering och färg för samma utseende.
+Edit titles, keywords and capture time in Image Properties. To edit several photos, select them and right-click.	Redigera titlar, nyckelord och fototid i Bildegenskaper. Markera flera foton och högerklicka för att redigera dem tillsammans.
+This file is read-only.	Filen är skrivskyddad.
+Embedded metadata editing supports JPEG, PNG and WebP.	Metadata kan redigeras i JPEG, PNG och WebP.
+Embedded metadata editing is available for files up to 128 MiB.	Metadata kan redigeras i filer upp till 128 MiB.

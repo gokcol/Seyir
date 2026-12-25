@@ -181,7 +181,6 @@ Saving…	Enregistrement…
 Check for Updates	Rechercher des mises à jour
 Checking for updates…	Recherche de mises à jour…
 Seyir is up to date.	Seyir est à jour.
-Open Store Updates	Ouvrir les mises à jour du Store
 View Seyir in Microsoft Store	Voir Seyir dans le Microsoft Store
 Release notes	Notes de version
 Rate Seyir in Microsoft Store	Évaluer Seyir sur Microsoft Store
@@ -852,3 +851,36 @@ Hold M over a photo to magnify the same detail across the group. Zoom in and dra
 Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	Lissez la sélection ou affinez son contour. Utilisez un dégradé ou la gomme douce pour fondre la retouche dans la photo.
 Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	Numérotez les photos exportées avec un modèle de nom. Si le nom existe déjà, ignorez le fichier, renommez la copie ou remplacez le fichier.
 Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	Associez les photos aux cadres selon leur forme. Changez la disposition ou remplacez toutes les photos en conservant votre composition.
+Metadata & Privacy	Métadonnées et confidentialité
+Edit Metadata	Modifier les métadonnées
+Remove Location	Supprimer la localisation
+Remove Personal Information	Supprimer les données personnelles
+Remove All Metadata	Supprimer toutes les métadonnées
+Keep orientation	Conserver l’orientation
+Keep color profile	Conserver le profil colorimétrique
+Preview changes	Vérifier les modifications
+Save as Copy	Enregistrer une copie
+Update Original	Mettre à jour l’original
+Update Originals	Mettre à jour les originaux
+Changes	Modifications
+No changes	Aucune modification
+Location	Lieu
+Comments	Commentaires
+Thumbnail	Miniature
+Color profile	Profil colorimétrique
+Cancelled	Annulé
+Discard changes?	Abandonner les modifications ?
+Enter a valid date and time.	Saisissez une date et une heure valides.
+This metadata layout cannot be changed safely.	La structure des métadonnées ne permet pas de modification sûre.
+Could not finish processing the files.	Impossible de terminer le traitement des fichiers.
+Save pending edits first. Read-only files require a copy.	Enregistrez vos retouches. Les fichiers en lecture seule nécessitent une copie.
+This overwrites the original files. Metadata changes cannot be undone.	Les fichiers originaux seront écrasés. La modification des métadonnées est irréversible.
+Uses the file on disk. Image pixels are not re-encoded.	Utilise le fichier sur disque. Les pixels ne sont pas réencodés.
+Select fields to change. Leave a selected field blank to clear it.	Sélectionnez les champs à modifier. Laissez un champ coché vide pour l’effacer.
+Removes GPS and location tags. Places mentioned in captions or shown in the photo remain.	Supprime les balises GPS et de lieu. Les lieux cités en légende ou visibles sur la photo restent présents.
+Removes location, author, identifiers, comments, XMP and IPTC. Keeps capture time and basic camera settings.	Supprime le lieu, l’auteur, les identifiants, les commentaires, XMP et IPTC. Conserve la date de prise de vue et les réglages de base.
+Removes embedded metadata, including capture time and tags. Keep orientation and color to preserve appearance.	Supprime les métadonnées intégrées, dont la date de prise de vue et les mots-clés. Gardez l’orientation et les couleurs pour préserver l’aspect.
+Edit titles, keywords and capture time in Image Properties. To edit several photos, select them and right-click.	Modifiez les titres, les mots-clés et la date de prise de vue dans les propriétés de l’image. Pour plusieurs photos, sélectionnez-les et faites un clic droit.
+This file is read-only.	Ce fichier est en lecture seule.
+Embedded metadata editing supports JPEG, PNG and WebP.	Les métadonnées intégrées sont modifiables pour JPEG, PNG et WebP.
+Embedded metadata editing is available for files up to 128 MiB.	Les métadonnées sont modifiables pour les fichiers de 128 Mio maximum.

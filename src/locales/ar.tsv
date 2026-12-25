@@ -181,7 +181,6 @@ Saving…	جار الحفظ…
 Check for Updates	البحث عن تحديثات
 Checking for updates…	جار البحث عن تحديثات…
 Seyir is up to date.	لديك أحدث إصدار من Seyir.
-Open Store Updates	فتح تحديثات المتجر
 View Seyir in Microsoft Store	عرض Seyir في Microsoft Store
 Release notes	ملاحظات الإصدار
 Rate Seyir in Microsoft Store	تقييم Seyir في Microsoft Store
@@ -852,3 +851,36 @@ Hold M over a photo to magnify the same detail across the group. Zoom in and dra
 Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	نعّم التحديد أو حسّن حافته. استخدم التدرج أو الممحاة الناعمة لدمج التعديل بسلاسة في الصورة.
 Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	رقّم الصور المصدّرة بقالب لاسم الملف. إذا كان الاسم مستخدماً، تخطّ الملف أو أعد تسمية النسخة أو استبدل الملف.
 Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	طابق الصور مع الإطارات بحسب الشكل. غيّر التخطيط أو استبدل كل الصور مع الاحتفاظ بالتصميم.
+Metadata & Privacy	البيانات الوصفية والخصوصية
+Edit Metadata	تحرير البيانات الوصفية
+Remove Location	إزالة الموقع
+Remove Personal Information	إزالة المعلومات الشخصية
+Remove All Metadata	إزالة كل البيانات الوصفية
+Keep orientation	الاحتفاظ بالاتجاه
+Keep color profile	الاحتفاظ بملف تعريف الألوان
+Preview changes	معاينة التغييرات
+Save as Copy	حفظ نسخة
+Update Original	تحديث الأصل
+Update Originals	تحديث الملفات الأصلية
+Changes	التغييرات
+No changes	لا تغييرات
+Location	الموقع
+Comments	التعليقات
+Thumbnail	صورة مصغرة
+Color profile	ملف تعريف الألوان
+Cancelled	تم الإلغاء
+Discard changes?	تجاهل التغييرات؟
+Enter a valid date and time.	أدخل تاريخًا ووقتًا صالحين.
+This metadata layout cannot be changed safely.	لا يمكن تغيير بنية البيانات الوصفية هذه بأمان.
+Could not finish processing the files.	تعذّر إكمال معالجة الملفات.
+Save pending edits first. Read-only files require a copy.	احفظ التعديلات أولًا. تتطلب ملفات القراءة فقط حفظ نسخة.
+This overwrites the original files. Metadata changes cannot be undone.	سيتم استبدال الملفات الأصلية. لا يمكن التراجع عن تغييرات البيانات الوصفية.
+Uses the file on disk. Image pixels are not re-encoded.	يستخدم الملف على القرص دون إعادة ترميز وحدات البكسل.
+Select fields to change. Leave a selected field blank to clear it.	حدد الحقول المراد تغييرها. اترك الحقل المحدد فارغًا لمحو محتواه.
+Removes GPS and location tags. Places mentioned in captions or shown in the photo remain.	يزيل وسوم GPS والموقع. تبقى الأماكن المذكورة في الوصف أو الظاهرة في الصورة.
+Removes location, author, identifiers, comments, XMP and IPTC. Keeps capture time and basic camera settings.	يزيل الموقع والمؤلف والمعرّفات والتعليقات وبيانات XMP وIPTC. يحتفظ بوقت التصوير وإعدادات الكاميرا الأساسية.
+Removes embedded metadata, including capture time and tags. Keep orientation and color to preserve appearance.	يزيل البيانات الوصفية المضمنة بما فيها وقت التصوير والوسوم. احتفظ بالاتجاه والألوان للحفاظ على المظهر.
+Edit titles, keywords and capture time in Image Properties. To edit several photos, select them and right-click.	عدّل العناوين والكلمات المفتاحية ووقت التصوير في خصائص الصورة. لتعديل عدة صور، حددها وانقر بزر الفأرة الأيمن.
+This file is read-only.	هذا الملف للقراءة فقط.
+Embedded metadata editing supports JPEG, PNG and WebP.	يمكن تحرير البيانات الوصفية لملفات JPEG وPNG وWebP.
+Embedded metadata editing is available for files up to 128 MiB.	يمكن تحرير البيانات الوصفية للملفات حتى 128 MiB.

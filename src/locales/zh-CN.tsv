@@ -181,7 +181,6 @@ Saving…	正在保存…
 Check for Updates	检查更新
 Checking for updates…	正在检查更新…
 Seyir is up to date.	Seyir 已是最新版本。
-Open Store Updates	打开商店更新
 View Seyir in Microsoft Store	在 Microsoft Store 中查看 Seyir
 Release notes	发行说明
 Rate Seyir in Microsoft Store	在 Microsoft Store 评价 Seyir
@@ -852,3 +851,36 @@ Hold M over a photo to magnify the same detail across the group. Zoom in and dra
 Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	平滑选区或优化边缘。使用渐变或柔边橡皮擦，让调整效果自然融入照片。
 Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	使用文件名模板为导出的照片编号。如有重名，可跳过文件、重命名副本或替换原有文件。
 Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	按形状将照片匹配到相框。可以更改布局，也可以保留设计并替换全部照片。
+Metadata & Privacy	元数据与隐私
+Edit Metadata	编辑元数据
+Remove Location	移除位置信息
+Remove Personal Information	移除个人信息
+Remove All Metadata	移除所有元数据
+Keep orientation	保留方向
+Keep color profile	保留色彩配置文件
+Preview changes	预览更改
+Save as Copy	保存副本
+Update Original	更新原文件
+Update Originals	批量更新原文件
+Changes	更改
+No changes	无更改
+Location	位置
+Comments	注释
+Thumbnail	缩略图
+Color profile	色彩配置文件
+Cancelled	已取消
+Discard changes?	放弃更改？
+Enter a valid date and time.	请输入有效的日期和时间。
+This metadata layout cannot be changed safely.	无法安全修改此元数据结构。
+Could not finish processing the files.	未能完成文件处理。
+Save pending edits first. Read-only files require a copy.	请先保存待处理的编辑。只读文件需保存副本。
+This overwrites the original files. Metadata changes cannot be undone.	将覆盖原文件。元数据更改无法撤销。
+Uses the file on disk. Image pixels are not re-encoded.	使用磁盘上的文件，图像像素不会重新编码。
+Select fields to change. Leave a selected field blank to clear it.	勾选要更改的字段。将已勾选的字段留空可清除其内容。
+Removes GPS and location tags. Places mentioned in captions or shown in the photo remain.	移除 GPS 和位置标签。说明中提及或照片中可见的地点将保留。
+Removes location, author, identifiers, comments, XMP and IPTC. Keeps capture time and basic camera settings.	移除位置、作者、标识符、注释、XMP 和 IPTC。保留拍摄时间和基本相机设置。
+Removes embedded metadata, including capture time and tags. Keep orientation and color to preserve appearance.	移除包括拍摄时间和标签在内的嵌入式元数据。保留方向和色彩可维持原有外观。
+Edit titles, keywords and capture time in Image Properties. To edit several photos, select them and right-click.	在图像属性中编辑标题、关键词和拍摄时间。要批量编辑，请选中多张照片并右键单击。
+This file is read-only.	此文件为只读。
+Embedded metadata editing supports JPEG, PNG and WebP.	支持编辑 JPEG、PNG 和 WebP 的嵌入式元数据。
+Embedded metadata editing is available for files up to 128 MiB.	支持编辑最大 128 MiB 文件的元数据。

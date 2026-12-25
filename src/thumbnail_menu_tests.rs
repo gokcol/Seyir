@@ -97,6 +97,7 @@ impl Browser {
                     }
                 }
                 self.v.show_inspection(ctx);
+                self.v.show_privacy(ctx);
             },
         )
     }
@@ -200,6 +201,7 @@ fn thumbnail_menus_follow_targets_and_keep_management_out() {
             "Compare Selected",
             "Start Slideshow",
             "Apply Filter…",
+            "Metadata & Privacy",
             "Add to Collage",
         ] {
             assert!(text(&group, name).is_some(), "{surface:?} missing {name}");
@@ -242,6 +244,7 @@ fn thumbnail_menus_follow_targets_and_keep_management_out() {
             "Rename…",
             "Move to Trash",
             "Apply Filter…",
+            "Metadata & Privacy",
             "Start Slideshow",
         ] {
             assert!(
@@ -427,6 +430,7 @@ fn thumbnail_menus_fit_small_windows_in_all_languages_and_themes() {
                     "Compare Selected",
                     "Start Slideshow",
                     "Apply Filter…",
+                    "Metadata & Privacy",
                     "Add to Collage",
                 ],
                 language,
@@ -454,4 +458,75 @@ fn open_menu_keeps_its_targets_if_selection_changes() {
     let without_current = b.menu(3);
     assert!(text(&without_current, "Compare with Current").is_none());
     assert!(text(&without_current, "Quick Look").is_some());
+}
+
+#[test]
+fn privacy_opens_for_selected_files_or_one_photo_without_changing_current() {
+    for surface in [
+        Surface::Folder,
+        Surface::Strip,
+        Surface::Grid,
+        Surface::Filmstrip,
+    ] {
+        let mut b = Browser::new(surface);
+        b.select(1);
+        b.select(2);
+        b.menu(1);
+        b.command("Metadata & Privacy");
+        let out = b.draw();
+        assert!(text(&out, "Preview changes").is_some(), "{surface:?}");
+        assert_eq!(b.v.file.as_ref(), Some(&b.paths[0]));
+        b.command("Cancel");
+        assert!(b.v.privacy.is_none());
+        b.menu(3);
+        b.command("Image Properties");
+        b.loaded();
+        b.command("Remove Location");
+        assert!(b.v.privacy.is_some());
+        assert!(b.v.tools.inspection.is_none());
+        assert_eq!(b.v.file.as_ref(), Some(&b.paths[0]));
+    }
+}
+
+#[test]
+fn update_original_requires_preview_and_explicit_confirmation() {
+    let mut b = Browser::new(Surface::Grid);
+    let path = b.paths[2].clone();
+    let info = metadata::read(&path).unwrap();
+    let mut fields = info.editable.clone().unwrap();
+    fields.author = "Test author".into();
+    metadata::write(&path, &info, &fields).unwrap();
+    let before = std::fs::read(&path).unwrap();
+    b.menu(2);
+    b.command("Image Properties");
+    b.loaded();
+    b.command("Remove Personal Information");
+    b.command("Preview changes");
+    let wait_for = |b: &mut Browser, key: &str| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while text(&b.draw(), key).is_none() {
+            assert!(Instant::now() < deadline, "missing {key}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    wait_for(&mut b, "Update Original");
+    assert!(text(&b.draw(), "Save as Copy").is_some());
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    b.command("Update Original");
+    b.command("Cancel");
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    b.command("Update Original");
+    b.command("Update Original");
+    wait_for(&mut b, "Done");
+    assert!(
+        metadata::read(&path)
+            .unwrap()
+            .editable
+            .unwrap()
+            .author
+            .is_empty()
+    );
+    b.command("Done");
+    assert!(b.v.privacy.is_none());
+    assert_eq!(b.v.file.as_ref(), Some(&b.paths[0]));
 }

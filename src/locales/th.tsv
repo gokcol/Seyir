@@ -181,7 +181,6 @@ Saving…	กำลังบันทึก…
 Check for Updates	ตรวจหาการอัปเดต
 Checking for updates…	กำลังตรวจหาการอัปเดต…
 Seyir is up to date.	Seyir เป็นเวอร์ชันล่าสุดแล้ว
-Open Store Updates	เปิดการอัปเดตใน Store
 View Seyir in Microsoft Store	ดู Seyir ใน Microsoft Store
 Release notes	บันทึกประจำรุ่น
 Rate Seyir in Microsoft Store	ให้คะแนน Seyir ใน Microsoft Store
@@ -852,3 +851,36 @@ Hold M over a photo to magnify the same detail across the group. Zoom in and dra
 Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	เกลี่ยหรือปรับขอบพื้นที่เลือกให้ละเอียด ใช้การไล่ระดับหรือยางลบขอบนุ่มเพื่อให้ผลการปรับกลมกลืนกับรูปภาพ
 Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	ใช้แม่แบบชื่อไฟล์เพื่อใส่หมายเลขรูปที่ส่งออก หากชื่อซ้ำ ให้ข้ามไฟล์ เปลี่ยนชื่อสำเนา หรือแทนที่ไฟล์
 Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	จับคู่รูปภาพกับกรอบตามรูปทรง เปลี่ยนเค้าโครงหรือแทนที่รูปภาพทั้งหมดโดยคงการออกแบบเดิมไว้
+Metadata & Privacy	ข้อมูลเมตาและความเป็นส่วนตัว
+Edit Metadata	แก้ไขข้อมูลเมตา
+Remove Location	ลบตำแหน่งที่ตั้ง
+Remove Personal Information	ลบข้อมูลส่วนบุคคล
+Remove All Metadata	ลบข้อมูลเมตาทั้งหมด
+Keep orientation	คงแนวภาพ
+Keep color profile	คงโปรไฟล์สี
+Preview changes	ดูตัวอย่างการเปลี่ยนแปลง
+Save as Copy	บันทึกสำเนา
+Update Original	อัปเดตต้นฉบับ
+Update Originals	อัปเดตต้นฉบับทั้งหมด
+Changes	การเปลี่ยนแปลง
+No changes	ไม่มีการเปลี่ยนแปลง
+Location	ตำแหน่งที่ตั้ง
+Comments	ความคิดเห็น
+Thumbnail	ภาพย่อ
+Color profile	โปรไฟล์สี
+Cancelled	ยกเลิกแล้ว
+Discard changes?	ทิ้งการเปลี่ยนแปลงหรือไม่
+Enter a valid date and time.	ป้อนวันที่และเวลาที่ถูกต้อง
+This metadata layout cannot be changed safely.	ไม่สามารถเปลี่ยนโครงสร้างข้อมูลเมตานี้ได้อย่างปลอดภัย
+Could not finish processing the files.	ไม่สามารถประมวลผลไฟล์จนเสร็จได้
+Save pending edits first. Read-only files require a copy.	บันทึกการแก้ไขก่อน ไฟล์แบบอ่านอย่างเดียวต้องบันทึกเป็นสำเนา
+This overwrites the original files. Metadata changes cannot be undone.	ไฟล์ต้นฉบับจะถูกเขียนทับ การเปลี่ยนแปลงข้อมูลเมตาจะไม่สามารถย้อนกลับได้
+Uses the file on disk. Image pixels are not re-encoded.	ใช้ไฟล์บนดิสก์โดยไม่เข้ารหัสพิกเซลใหม่
+Select fields to change. Leave a selected field blank to clear it.	เลือกช่องที่ต้องการแก้ไข เว้นช่องที่เลือกไว้ว่างเพื่อล้างข้อมูล
+Removes GPS and location tags. Places mentioned in captions or shown in the photo remain.	ลบแท็ก GPS และตำแหน่งที่ตั้ง สถานที่ที่ระบุในคำบรรยายหรือปรากฏในภาพจะยังคงอยู่
+Removes location, author, identifiers, comments, XMP and IPTC. Keeps capture time and basic camera settings.	ลบตำแหน่ง ผู้สร้าง ตัวระบุ ความคิดเห็น XMP และ IPTC คงเวลาถ่ายและการตั้งค่ากล้องพื้นฐาน
+Removes embedded metadata, including capture time and tags. Keep orientation and color to preserve appearance.	ลบข้อมูลเมตาที่ฝังไว้ รวมถึงเวลาถ่ายและแท็ก คงแนวภาพและสีเพื่อรักษารูปลักษณ์เดิม
+Edit titles, keywords and capture time in Image Properties. To edit several photos, select them and right-click.	แก้ไขชื่อ คำสำคัญ และเวลาถ่ายในคุณสมบัติรูปภาพ หากต้องการแก้ไขหลายภาพ ให้เลือกแล้วคลิกขวา
+This file is read-only.	ไฟล์นี้อ่านได้อย่างเดียว
+Embedded metadata editing supports JPEG, PNG and WebP.	แก้ไขข้อมูลเมตาที่ฝังใน JPEG, PNG และ WebP ได้
+Embedded metadata editing is available for files up to 128 MiB.	แก้ไขข้อมูลเมตาของไฟล์ขนาดไม่เกิน 128 MiB ได้

@@ -6,10 +6,10 @@ use std::{
     ops::Range,
 };
 
-const JPEG_XMP: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
-const JPEG_EXTENDED_XMP: &[u8] = b"http://ns.adobe.com/xmp/extension/\0";
+pub(super) const JPEG_XMP: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
+pub(super) const JPEG_EXTENDED_XMP: &[u8] = b"http://ns.adobe.com/xmp/extension/\0";
 const PNG_HEADER: &[u8] = b"\x89PNG\r\n\x1a\n";
-const PNG_XMP: &[u8] = b"XML:com.adobe.xmp\0";
+pub(super) const PNG_XMP: &[u8] = b"XML:com.adobe.xmp\0";
 const MAX_XMP_BYTES: usize = 1024 * 1024;
 
 #[derive(Clone, Copy, Debug)]
@@ -23,10 +23,10 @@ pub(super) struct Layout {
     pub packet: Option<Vec<u8>>,
     pub edit_note: Option<String>,
     replace: Range<usize>,
-    webp: Option<WebpHeader>,
+    pub(super) webp: Option<WebpHeader>,
 }
 
-enum WebpHeader {
+pub(super) enum WebpHeader {
     Existing,
     Add([u8; 10]),
 }
@@ -172,7 +172,7 @@ fn write_slices(out: &mut impl Write, data: &[&[u8]]) -> Result<(), String> {
     Ok(())
 }
 
-fn malformed() -> String {
+pub(super) fn malformed() -> String {
     "The image container is damaged or uses an unsupported metadata layout.".into()
 }
 

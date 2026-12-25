@@ -181,7 +181,6 @@ Saving…	Đang lưu…
 Check for Updates	Kiểm tra cập nhật
 Checking for updates…	Đang kiểm tra cập nhật…
 Seyir is up to date.	Seyir đã được cập nhật.
-Open Store Updates	Mở cập nhật Store
 View Seyir in Microsoft Store	Xem Seyir trong Microsoft Store
 Release notes	Ghi chú phát hành
 Rate Seyir in Microsoft Store	Đánh giá Seyir trên Microsoft Store
@@ -852,3 +851,36 @@ Hold M over a photo to magnify the same detail across the group. Zoom in and dra
 Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	Làm mượt vùng chọn hoặc tinh chỉnh cạnh. Dùng chuyển sắc hoặc tẩy mềm để hòa hiệu ứng vào ảnh.
 Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	Đánh số ảnh xuất bằng mẫu tên tệp. Nếu trùng tên, bạn có thể bỏ qua tệp, đổi tên bản sao hoặc thay thế tệp.
 Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	Ghép ảnh với khung theo hình dạng. Đổi bố cục hoặc thay tất cả ảnh mà vẫn giữ thiết kế.
+Metadata & Privacy	Siêu dữ liệu và quyền riêng tư
+Edit Metadata	Sửa siêu dữ liệu
+Remove Location	Xóa vị trí
+Remove Personal Information	Xóa thông tin cá nhân
+Remove All Metadata	Xóa toàn bộ siêu dữ liệu
+Keep orientation	Giữ hướng ảnh
+Keep color profile	Giữ cấu hình màu
+Preview changes	Xem trước thay đổi
+Save as Copy	Lưu bản sao
+Update Original	Cập nhật bản gốc
+Update Originals	Cập nhật các bản gốc
+Changes	Thay đổi
+No changes	Không thay đổi
+Location	Vị trí
+Comments	Ghi chú
+Thumbnail	Ảnh thu nhỏ
+Color profile	Cấu hình màu
+Cancelled	Đã hủy
+Discard changes?	Bỏ thay đổi?
+Enter a valid date and time.	Nhập ngày và giờ hợp lệ.
+This metadata layout cannot be changed safely.	Không thể sửa cấu trúc siêu dữ liệu này một cách an toàn.
+Could not finish processing the files.	Không thể hoàn tất xử lý tệp.
+Save pending edits first. Read-only files require a copy.	Hãy lưu các chỉnh sửa trước. Với tệp chỉ đọc, cần lưu bản sao.
+This overwrites the original files. Metadata changes cannot be undone.	Tệp gốc sẽ bị ghi đè. Không thể hoàn tác thay đổi siêu dữ liệu.
+Uses the file on disk. Image pixels are not re-encoded.	Dùng tệp trên ổ đĩa. Các điểm ảnh không bị mã hóa lại.
+Select fields to change. Leave a selected field blank to clear it.	Chọn các trường cần sửa. Để trống trường đã chọn để xóa nội dung.
+Removes GPS and location tags. Places mentioned in captions or shown in the photo remain.	Xóa thẻ GPS và vị trí. Các địa danh trong chú thích hoặc xuất hiện trên ảnh vẫn còn.
+Removes location, author, identifiers, comments, XMP and IPTC. Keeps capture time and basic camera settings.	Xóa vị trí, tác giả, mã định danh, ghi chú, XMP và IPTC. Giữ thời gian chụp và cài đặt máy ảnh cơ bản.
+Removes embedded metadata, including capture time and tags. Keep orientation and color to preserve appearance.	Xóa siêu dữ liệu nhúng, kể cả thời gian chụp và thẻ. Giữ hướng và màu để ảnh trông như cũ.
+Edit titles, keywords and capture time in Image Properties. To edit several photos, select them and right-click.	Sửa tiêu đề, từ khóa và thời gian chụp trong Thuộc tính ảnh. Để sửa nhiều ảnh, hãy chọn ảnh rồi nhấp chuột phải.
+This file is read-only.	Tệp này chỉ đọc.
+Embedded metadata editing supports JPEG, PNG and WebP.	Có thể sửa siêu dữ liệu trong tệp JPEG, PNG và WebP.
+Embedded metadata editing is available for files up to 128 MiB.	Có thể sửa siêu dữ liệu của tệp tối đa 128 MiB.

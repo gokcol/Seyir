@@ -181,7 +181,6 @@ Saving…	Kaydediliyor…
 Check for Updates	Güncellemeleri denetle
 Checking for updates…	Güncellemeler denetleniyor…
 Seyir is up to date.	Seyir güncel.
-Open Store Updates	Mağaza güncellemelerini aç
 View Seyir in Microsoft Store	Seyir’i Microsoft Store’da görüntüle
 Release notes	Sürüm notları
 Rate Seyir in Microsoft Store	Seyir’i Microsoft Store’da değerlendir
@@ -852,3 +851,36 @@ Hold M over a photo to magnify the same detail across the group. Zoom in and dra
 Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	Seçimi yumuşatın veya kenarını iyileştirin. Ayarın fotoğrafla kaynaşması için geçiş ya da yumuşak silgi kullanın.
 Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	Dışa aktarılan fotoğrafları dosya adı şablonuyla numaralandırın. Aynı ad varsa dosyayı atlayın, kopyayı yeniden adlandırın veya mevcut dosyayı değiştirin.
 Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	Fotoğrafları şekillerine göre çerçevelerle eşleştirin. Yerleşimi değiştirin veya tasarımı koruyarak tüm fotoğrafları yenileyin.
+Metadata & Privacy	Üstveri ve Gizlilik
+Edit Metadata	Üstveriyi Düzenle
+Remove Location	Konumu Kaldır
+Remove Personal Information	Kişisel Bilgileri Kaldır
+Remove All Metadata	Tüm Üstveriyi Kaldır
+Keep orientation	Yönü koru
+Keep color profile	Renk profilini koru
+Preview changes	Değişiklikleri önizle
+Save as Copy	Kopya olarak kaydet
+Update Original	Aslını güncelle
+Update Originals	Asıllarını güncelle
+Changes	Değişiklikler
+No changes	Değişiklik yok
+Location	Konum
+Comments	Yorumlar
+Thumbnail	Küçük resim
+Color profile	Renk profili
+Cancelled	İptal edildi
+Discard changes?	Değişiklikler silinsin mi?
+Enter a valid date and time.	Geçerli bir tarih ve saat girin.
+This metadata layout cannot be changed safely.	Bu üstveri yapısı güvenle değiştirilemiyor.
+Could not finish processing the files.	Dosyalar işlenirken bir sorun oluştu.
+Save pending edits first. Read-only files require a copy.	Önce bekleyen düzenlemeleri kaydedin. Salt okunur dosyalar için kopya gerekir.
+This overwrites the original files. Metadata changes cannot be undone.	Özgün dosyaların üzerine yazılacak. Üstveri değişiklikleri geri alınamaz.
+Uses the file on disk. Image pixels are not re-encoded.	Diskteki dosya kullanılır. Görüntü pikselleri yeniden kodlanmaz.
+Select fields to change. Leave a selected field blank to clear it.	Değiştirilecek alanları seçin. Seçili bir alanı temizlemek için boş bırakın.
+Removes GPS and location tags. Places mentioned in captions or shown in the photo remain.	GPS ve konum etiketlerini kaldırır. Açıklamalarda geçen veya fotoğrafta görünen yerler kalır.
+Removes location, author, identifiers, comments, XMP and IPTC. Keeps capture time and basic camera settings.	Konum, yazar, tanımlayıcılar, yorumlar, XMP ve IPTC bilgilerini kaldırır. Çekim zamanı ve temel kamera ayarları korunur.
+Removes embedded metadata, including capture time and tags. Keep orientation and color to preserve appearance.	Çekim zamanı ve etiketler dahil gömülü üstveriyi kaldırır. Görünümün değişmemesi için yönü ve rengi koruyun.
+Edit titles, keywords and capture time in Image Properties. To edit several photos, select them and right-click.	Görüntü Özellikleri’nde başlıkları, anahtar sözcükleri ve çekim zamanını düzenleyin. Birden çok fotoğraf için fotoğrafları seçip sağ tıklayın.
+This file is read-only.	Bu dosya salt okunur.
+Embedded metadata editing supports JPEG, PNG and WebP.	JPEG, PNG ve WebP dosyalarında gömülü üstveri düzenlenebilir.
+Embedded metadata editing is available for files up to 128 MiB.	En fazla 128 MiB boyutundaki dosyaların üstverisi düzenlenebilir.

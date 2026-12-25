@@ -1,0 +1,839 @@
+//! A single review flow for the inspector, filmstrip, browser and Quick Grid.
+use super::{
+    ActionButton, EditableMetadata, Glyph, ImageMetadata, PickKind, TransitionStyle, Viewer, egui,
+    panel_ui, path_name, tr,
+};
+use crate::{
+    metadata::privacy::{self, Change, LABELS, Preview},
+    theme,
+};
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        mpsc,
+    },
+};
+
+const TITLE: &str = "Metadata & Privacy";
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    Edit,
+    Location,
+    Personal,
+    All,
+}
+impl Mode {
+    const LIST: [Self; 4] = [Self::Edit, Self::Location, Self::Personal, Self::All];
+    fn name(self) -> &'static str {
+        match self {
+            Self::Edit => "Edit Metadata",
+            Self::Location => "Remove Location",
+            Self::Personal => "Remove Personal Information",
+            Self::All => "Remove All Metadata",
+        }
+    }
+    fn icon(self) -> Glyph {
+        match self {
+            Self::Edit => Glyph::Rename,
+            Self::Location => Glyph::Pin,
+            Self::Personal => Glyph::Lock(true),
+            Self::All => Glyph::Trash,
+        }
+    }
+    fn help(self) -> &'static str {
+        match self {
+            Self::Edit => "Select fields to change. Leave a selected field blank to clear it.",
+            Self::Location => {
+                "Removes GPS and location tags. Places mentioned in captions or shown in the photo remain."
+            }
+            Self::Personal => {
+                "Removes location, author, identifiers, comments, XMP and IPTC. Keeps capture time and basic camera settings."
+            }
+            Self::All => {
+                "Removes embedded metadata, including capture time and tags. Keep orientation and color to preserve appearance."
+            }
+        }
+    }
+}
+pub(super) fn properties(ui: &mut egui::Ui, info: &ImageMetadata, enabled: bool) -> Option<Mode> {
+    ui.strong(tr(TITLE));
+    if let Some(note) = &info.edit_note {
+        ui.small(tr(note));
+    }
+    let mut open = None;
+    if !matches!(
+        info.format.to_lowercase().as_str(),
+        "jpeg" | "jpg" | "png" | "webp"
+    ) || info.byte_len > crate::metadata::MAX_EDIT_FILE_BYTES
+        || info
+            .edit_note
+            .as_deref()
+            .is_some_and(|s| s.starts_with("Read-only archive"))
+    {
+        return None;
+    }
+    ui.add_enabled_ui(enabled, |ui| {
+        for mode in Mode::LIST {
+            if mode == Mode::Edit && info.editable.is_none() {
+                continue;
+            }
+            if ui
+                .add(ActionButton::row(mode.icon(), tr(mode.name())))
+                .on_hover_text(tr(mode.help()))
+                .clicked()
+            {
+                open = Some(mode);
+            }
+        }
+    });
+    if let Some(data) = &info.editable {
+        for (key, value) in LABELS.into_iter().zip(data.values()).take(5) {
+            if !value.is_empty() {
+                panel_ui::detail(ui, key, value);
+            }
+        }
+    }
+    open
+}
+
+#[derive(PartialEq, Eq, Clone, Copy)]
+enum Page {
+    Options,
+    Review,
+    Confirm,
+    Done,
+    Discard,
+}
+struct Item {
+    path: PathBuf,
+    result: Result<Preview, String>,
+    saved: Option<PathBuf>,
+}
+struct Task {
+    rx: mpsc::Receiver<Vec<Item>>,
+    cancel: Arc<AtomicBool>,
+    count: Arc<AtomicUsize>,
+    writing: bool,
+}
+impl Drop for Task {
+    fn drop(&mut self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+}
+pub(super) struct Dialog {
+    paths: Vec<PathBuf>,
+    viewed: Option<ImageMetadata>,
+    draft: EditableMetadata,
+    selected: [bool; 6],
+    mode: Mode,
+    orientation: bool,
+    profile: bool,
+    page: Page,
+    task: Option<Task>,
+    rows: Vec<Item>,
+    update: bool,
+    error: Option<String>,
+    cancelled: bool,
+}
+impl Dialog {
+    fn new(paths: Vec<PathBuf>, viewed: Option<ImageMetadata>, mode: Mode) -> Self {
+        let draft = viewed
+            .as_ref()
+            .and_then(|info| info.editable.clone())
+            .unwrap_or_default();
+        Self {
+            paths,
+            viewed,
+            draft,
+            selected: [false; 6],
+            mode,
+            orientation: true,
+            profile: true,
+            page: Page::Options,
+            task: None,
+            rows: Vec::new(),
+            update: false,
+            error: None,
+            cancelled: false,
+        }
+    }
+    fn edit(&self) -> privacy::Fields {
+        if let Some(original) = self.viewed.as_ref().and_then(|info| info.editable.as_ref()) {
+            self.draft.changes(original)
+        } else {
+            let fields = self.draft.values();
+            std::array::from_fn(|i| self.selected[i].then(|| fields[i].to_owned()))
+        }
+    }
+    fn change(&self) -> Change {
+        match self.mode {
+            Mode::Edit => Change::Edit(self.edit()),
+            Mode::Location => Change::Location,
+            Mode::Personal => Change::Personal,
+            Mode::All => Change::All {
+                orientation: self.orientation,
+                profile: self.profile,
+            },
+        }
+    }
+    fn start(&mut self, ctx: &egui::Context, writing: bool, folder: Option<PathBuf>) {
+        if self.task.is_some() || (writing && self.rows.len() != self.paths.len()) {
+            return;
+        }
+        let change = Arc::new(self.change());
+        let paths = self.paths.clone();
+        let viewed = self.viewed.clone();
+        let mut rows = std::mem::take(&mut self.rows);
+        if !writing {
+            rows.clear();
+        }
+        self.error = None;
+        self.cancelled = false;
+        let (tx, rx) = mpsc::channel();
+        let task = Task {
+            rx,
+            cancel: Default::default(),
+            count: Default::default(),
+            writing,
+        };
+        let (count, cancel, ctx) = (task.count.clone(), task.cancel.clone(), ctx.clone());
+        self.task = Some(task);
+        std::thread::spawn(move || {
+            for (i, path) in paths.into_iter().enumerate() {
+                if cancel.load(Ordering::Relaxed) {
+                    break;
+                }
+                if writing {
+                    let row = &mut rows[i];
+                    if let Ok(p) = &row.result
+                        && p.summary.changed()
+                    {
+                        match p.save(folder.as_deref()) {
+                            Ok(dest) => row.saved = Some(dest),
+                            Err(message) => row.result = Err(message),
+                        }
+                    }
+                } else {
+                    let result = privacy::preview(&path, Arc::clone(&change), viewed.as_ref());
+                    rows.push(Item {
+                        path,
+                        result,
+                        saved: None,
+                    });
+                }
+                count.store(i + 1, Ordering::Relaxed);
+                if i % 16 == 0 {
+                    ctx.request_repaint();
+                }
+            }
+            let _ = tx.send(rows);
+            ctx.request_repaint();
+        });
+    }
+    pub(super) fn save_copies(&mut self, ctx: &egui::Context, path: PathBuf) {
+        if self.page == Page::Review && !self.update && self.rows.len() == self.paths.len() {
+            self.start(ctx, true, Some(path));
+        }
+    }
+    fn poll(&mut self) -> bool {
+        let Some(task) = &self.task else { return false };
+        let writing = task.writing;
+        match task.rx.try_recv() {
+            Ok(rows) => {
+                self.cancelled = task.cancel.load(Ordering::Relaxed);
+                self.rows = rows;
+                self.page = if writing {
+                    Page::Done
+                } else if self.cancelled {
+                    self.rows.clear();
+                    Page::Options
+                } else {
+                    Page::Review
+                };
+            }
+            Err(mpsc::TryRecvError::Empty) => return false,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.error = Some("Could not finish processing the files.".to_owned());
+                self.page = if writing { Page::Done } else { Page::Options };
+            }
+        }
+        self.task = None;
+        writing
+    }
+    fn options(&mut self, ui: &mut egui::Ui) {
+        let can_edit = self.viewed.as_ref().is_none_or(|v| v.editable.is_some());
+        egui::ComboBox::from_id_salt("privacy-action")
+            .width(ui.available_width())
+            .selected_text(tr(self.mode.name()))
+            .show_ui(ui, |ui| {
+                for mode in Mode::LIST {
+                    if can_edit || mode != Mode::Edit {
+                        ui.selectable_value(&mut self.mode, mode, tr(mode.name()));
+                    }
+                }
+            });
+        ui.add_space(5.);
+        if self.mode != Mode::Edit || self.viewed.is_none() {
+            crate::i18n::paragraph(ui, self.mode.help(), true);
+        }
+        if self.mode == Mode::All {
+            ui.checkbox(&mut self.orientation, tr("Keep orientation"));
+            ui.checkbox(&mut self.profile, tr("Keep color profile"));
+        }
+        if self.mode == Mode::Edit {
+            ui.add_space(5.);
+            ui.weak("XMP");
+            for (i, (label, field)) in LABELS.into_iter().zip(self.draft.inputs()).enumerate() {
+                if i == 5 {
+                    ui.separator();
+                    ui.weak(format!("EXIF · {}", privacy::FORMAT_HINT));
+                }
+                ui.push_id(i, |ui| {
+                    if self.viewed.is_some() && i < 5 {
+                        panel_ui::field(ui, label, field, i == 1);
+                        return;
+                    }
+                    let title = if self.viewed.is_some() {
+                        ui.label(tr(label))
+                    } else {
+                        ui.checkbox(&mut self.selected[i], tr(label))
+                    };
+                    if self.viewed.is_some() || self.selected[i] {
+                        let mut edit = if i == 1 {
+                            egui::TextEdit::multiline(field).desired_rows(2)
+                        } else {
+                            egui::TextEdit::singleline(field)
+                        };
+                        if i == 5 {
+                            edit = edit.hint_text(privacy::FORMAT_HINT).char_limit(19);
+                        }
+                        ui.add(
+                            edit.desired_width(f32::INFINITY)
+                                .margin(egui::Margin::symmetric(7, 5)),
+                        )
+                        .labelled_by(title.id);
+                    }
+                });
+            }
+        }
+    }
+    fn update_label(&self) -> &'static str {
+        if self.paths.len() > 1 {
+            "Update Originals"
+        } else {
+            "Update Original"
+        }
+    }
+    fn contents(&mut self, ui: &mut egui::Ui) {
+        let page = self.page;
+        let update = self.update_label();
+        let max = (ui.ctx().content_rect().height()
+            - if page == Page::Review { 225. } else { 188. })
+        .max(85.);
+        egui::ScrollArea::vertical()
+            .id_salt(("metadata-options", page as u8))
+            .auto_shrink([false, true])
+            .max_height(max)
+            .min_scrolled_height(max)
+            .show(ui, |ui| {
+                match page {
+                    Page::Options => {
+                        self.options(ui);
+                        ui.add_space(6.);
+                        crate::i18n::paragraph(
+                            ui,
+                            "Uses the file on disk. Image pixels are not re-encoded.",
+                            true,
+                        );
+                        if self.mode == Mode::Edit && self.change().validate().is_err() {
+                            ui.colored_label(ui.visuals().error_fg_color,tr(privacy::INVALID_DATE));
+                        }
+                    }
+                    Page::Review | Page::Done => self.summary(ui),
+                    Page::Confirm => {
+                        ui.strong(format!("{} · {}", tr(update), self.changed().count()));
+                        crate::i18n::paragraph(
+                            ui,
+                            "This overwrites the original files. Metadata changes cannot be undone.",
+                            false,
+                        );
+                    }
+                    Page::Discard => { ui.label(tr("Discard changes?")); }
+                }
+                if let Some(e) = &self.error {
+                    ui.colored_label(ui.visuals().error_fg_color,tr(e));
+                }
+            });
+    }
+    fn changed(&self) -> impl Iterator<Item = &Preview> {
+        self.rows
+            .iter()
+            .filter_map(|r| r.result.as_ref().ok())
+            .filter(|p| p.summary.changed())
+    }
+    fn summary(&self, ui: &mut egui::Ui) {
+        let done = self.page == Page::Done;
+        let n = self.rows.iter().filter(|r| r.saved.is_some()).count();
+        let errors = self.rows.iter().filter(|r| r.result.is_err()).count();
+        let total = self.changed().count();
+        let processed = if done { n } else { total };
+        ui.horizontal_wrapped(|ui| {
+            for (key, n) in [
+                (if done { "Saved" } else { "Changes" }, processed),
+                ("Skipped", self.rows.len() - processed - errors),
+                ("Failed", errors),
+            ] {
+                if n > 0 || key == "Saved" {
+                    ui.strong(format!("{} · {n}", tr(key)));
+                }
+            }
+        });
+        if !done {
+            ui.strong(tr(self.mode.name()));
+            if self.mode == Mode::Edit {
+                for (key, value) in LABELS.iter().zip(self.edit()) {
+                    if let Some(value) = value {
+                        panel_ui::detail(
+                            ui,
+                            key,
+                            if value.is_empty() {
+                                tr("Remove")
+                            } else {
+                                &value
+                            },
+                        );
+                    }
+                }
+            } else {
+                crate::i18n::paragraph(ui, self.mode.help(), true);
+                if self.mode == Mode::All {
+                    if self.orientation {
+                        ui.label(format!("✓ {}", tr("Keep orientation")));
+                    }
+                    if self.profile {
+                        ui.label(format!("✓ {}", tr("Keep color profile")));
+                    }
+                }
+            }
+        }
+        if self.cancelled {
+            ui.weak(tr("Cancelled"));
+        }
+        ui.separator();
+        egui::ScrollArea::vertical()
+            .id_salt("privacy-items")
+            .max_height(192.)
+            .min_scrolled_height(192.)
+            .auto_shrink([false, true])
+            .show_rows(ui, 43., self.rows.len(), |ui, range| {
+                for i in range {
+                    let row = &self.rows[i];
+                    let p = row.saved.as_ref().unwrap_or(&row.path);
+                    ui.add(egui::Label::new(egui::RichText::new(path_name(p)).strong()).truncate())
+                        .on_hover_text(p.display().to_string());
+                    let (text, ink) = match &row.result {
+                        Err(e) => (tr(e).to_string(), ui.visuals().error_fg_color),
+                        _ if done => (
+                            tr(if row.saved.is_some() {
+                                "Saved"
+                            } else {
+                                "Skipped"
+                            })
+                            .into(),
+                            ui.visuals().text_color(),
+                        ),
+                        Ok(p) if !p.summary.changed() => {
+                            (tr("No changes").into(), ui.visuals().weak_text_color())
+                        }
+                        Ok(p) => (
+                            p.summary
+                                .labels()
+                                .iter()
+                                .map(|s| tr(s))
+                                .collect::<Vec<_>>()
+                                .join(" · "),
+                            ui.visuals().text_color(),
+                        ),
+                    };
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(&text).small().color(ink)).truncate(),
+                    )
+                    .on_hover_text(&text);
+                    ui.add_space(3.);
+                }
+            });
+    }
+}
+
+impl Viewer {
+    pub(super) fn open_privacy(
+        &mut self,
+        ctx: &egui::Context,
+        paths: Vec<PathBuf>,
+        viewed: Option<ImageMetadata>,
+        mode: Mode,
+    ) {
+        if paths.is_empty() || self.info.saving || self.saving_image || self.privacy.is_some() {
+            return;
+        }
+        self.stop_slideshow(ctx);
+        self.privacy = Some(Box::new(Dialog::new(paths, viewed, mode)));
+    }
+    fn after_privacy(&mut self, dialog: &Dialog) {
+        let mut reload = false;
+        let mut changed = false;
+        for item in &dialog.rows {
+            if item.saved.is_some() {
+                changed = true;
+                if dialog.update {
+                    self.thumbnails.remove(&item.path);
+                    reload |= Some(&item.path) == self.file.as_ref();
+                }
+            }
+        }
+        if reload {
+            if dialog.mode == Mode::All
+                && (!dialog.orientation || !dialog.profile)
+                && !self.image_changed()
+            {
+                self.load_file(self.file.clone().unwrap(), TransitionStyle::Instant, true);
+            } else {
+                self.clear_info();
+                self.read_info();
+            }
+        }
+        if changed {
+            self.refresh_folder();
+        }
+    }
+    pub(super) fn show_privacy(&mut self, ctx: &egui::Context) {
+        let Some(mut dialog) = self.privacy.take() else {
+            return;
+        };
+        if dialog.poll() {
+            self.after_privacy(&dialog);
+        }
+        let waiting = self.picker.is_some();
+        let mut pick = false;
+        let mut close = false;
+        let mut dismiss = false;
+        let modal = egui::Modal::new(egui::Id::new("metadata-privacy"))
+            .frame(theme::floating(ctx).inner_margin(16))
+            .show(ctx, |ui| {
+                if waiting {
+                    ui.disable();
+                }
+                ui.set_width((ctx.content_rect().width() - 58.).clamp(235., 432.));
+                let subtitle = if dialog.paths.len() == 1 {
+                    path_name(&dialog.paths[0])
+                } else {
+                    crate::i18n::count_label(dialog.paths.len(), false)
+                };
+                panel_ui::dialog_title(ui, dialog.mode.icon(), TITLE, Some(&subtitle));
+                ui.separator();
+                if let Some(task) = &dialog.task {
+                    let n = task.count.load(Ordering::Relaxed);
+                    ui.label(tr(if task.writing {
+                        "Saving metadata…"
+                    } else {
+                        "Preview changes"
+                    }));
+                    ui.add(
+                        egui::ProgressBar::new(n as f32 / dialog.paths.len() as f32)
+                            .text(format!("{n} / {}", dialog.paths.len())),
+                    );
+                    if ui
+                        .add_enabled(
+                            !task.cancel.load(Ordering::Relaxed),
+                            ActionButton::new(Glyph::Close, "Cancel"),
+                        )
+                        .clicked()
+                    {
+                        task.cancel.store(true, Ordering::Relaxed);
+                    }
+                    return;
+                }
+                dialog.contents(ui);
+                let page = dialog.page;
+                let update = dialog.update_label();
+                ui.separator();
+                ui.horizontal_wrapped(|ui| match page {
+                    Page::Options => {
+                        let valid = dialog.mode != Mode::Edit
+                            || (dialog.edit().iter().any(Option::is_some)
+                                && dialog.change().validate().is_ok());
+                        if ui
+                            .add_enabled(
+                                valid,
+                                ActionButton::new(Glyph::Eye, "Preview changes").active(true),
+                            )
+                            .clicked()
+                        {
+                            dialog.start(ctx, false, None);
+                        }
+                        dismiss = ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked();
+                    }
+                    Page::Review => {
+                        let any = dialog.changed().next().is_some();
+                        let clean = !self.image_changed() && !self.metadata_changed();
+                        let writable = any
+                            && dialog.changed().all(|p| {
+                                p.writable && (self.file.as_ref() != Some(&p.path) || clean)
+                            });
+                        if ui
+                            .add_enabled(
+                                any,
+                                ActionButton::new(Glyph::Copy, "Save as Copy").active(true),
+                            )
+                            .clicked()
+                        {
+                            dialog.update = false;
+                            pick = true;
+                        }
+                        if ui
+                            .add_enabled(writable, ActionButton::new(Glyph::Save, update))
+                            .on_disabled_hover_text(tr(
+                                "Save pending edits first. Read-only files require a copy.",
+                            ))
+                            .clicked()
+                        {
+                            dialog.page = Page::Confirm;
+                        }
+                        if ui.add(ActionButton::new(Glyph::Previous, "Back")).clicked() {
+                            dialog.page = Page::Options;
+                        }
+                    }
+                    Page::Confirm => {
+                        if ui
+                            .add(ActionButton::new(Glyph::Save, update).active(true))
+                            .clicked()
+                        {
+                            dialog.update = true;
+                            dialog.start(ctx, true, None);
+                        }
+                        if ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked() {
+                            dialog.page = Page::Review;
+                        }
+                    }
+                    Page::Done => {
+                        close = ui
+                            .add(ActionButton::new(Glyph::Check, "Done").active(true))
+                            .clicked();
+                    }
+                    Page::Discard => {
+                        if ui
+                            .add(ActionButton::new(Glyph::Previous, "Keep editing"))
+                            .clicked()
+                        {
+                            dialog.page = Page::Options;
+                        }
+                        close = ui
+                            .add(ActionButton::new(Glyph::Reject, "Discard"))
+                            .clicked();
+                    }
+                });
+            });
+        if !waiting && dialog.task.is_none() && !pick && (modal.should_close() || dismiss) {
+            match dialog.page {
+                Page::Review | Page::Discard => dialog.page = Page::Options,
+                Page::Confirm => dialog.page = Page::Review,
+                Page::Options if dialog.edit().iter().any(Option::is_some) => {
+                    dialog.page = Page::Discard
+                }
+                _ => close = true,
+            }
+        }
+        if !close {
+            self.privacy = Some(dialog);
+        }
+        if pick {
+            self.pick(PickKind::PrivacyCopies);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::metadata;
+    use std::{
+        fs,
+        time::{Duration, Instant},
+    };
+
+    fn finish(d: &mut Dialog, expected: Page) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while d.task.is_some() {
+            assert!(Instant::now() < deadline);
+            d.poll();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(d.page == expected, "{:?}", d.error);
+    }
+
+    #[test]
+    fn mixed_batch_preview_back_copy_and_partial_update() {
+        let ctx = egui::Context::default();
+        let dir = tempfile::tempdir().unwrap();
+        let photos = (0..12)
+            .map(|n| {
+                let file = dir.path().join(format!("photo{n}.png"));
+                image::RgbImage::new(20, 13).save(&file).unwrap();
+                let info = metadata::read(&file).unwrap();
+                metadata::write(
+                    &file,
+                    &info,
+                    &EditableMetadata {
+                        title: format!("Photo {n}"),
+                        author: "Jo".into(),
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+                file
+            })
+            .collect::<Vec<_>>();
+        let bad = dir.path().join("broken.png");
+        fs::write(&bad, b"bad").unwrap();
+        let mut paths = photos.clone();
+        paths.push(bad.clone());
+        let mut d = Dialog::new(paths.clone(), None, Mode::Location);
+        d.start(&ctx, false, None);
+        finish(&mut d, Page::Review);
+        assert!(
+            d.rows
+                .iter()
+                .take(12)
+                .all(|r| !r.result.as_ref().unwrap().summary.changed())
+        );
+        assert!(d.rows[12].result.is_err());
+        d.page = Page::Options;
+        d.mode = Mode::Edit;
+        d.selected[2] = true;
+        d.draft.title = "must not change".into();
+        d.start(&ctx, false, None);
+        finish(&mut d, Page::Review);
+        assert_eq!(d.rows.len(), paths.len());
+        d.save_copies(&ctx, dir.path().into());
+        finish(&mut d, Page::Done);
+        for (i, item) in d.rows.iter().take(12).enumerate() {
+            let fields = metadata::read(item.saved.as_ref().unwrap())
+                .unwrap()
+                .editable
+                .unwrap();
+            assert_eq!(fields.title, format!("Photo {i}"));
+            assert!(fields.author.is_empty());
+            assert_eq!(
+                metadata::read(&photos[i]).unwrap().editable.unwrap().author,
+                "Jo"
+            );
+        }
+        let mut d = Dialog::new(paths, None, Mode::Personal);
+        d.start(&ctx, false, None);
+        finish(&mut d, Page::Review);
+        fs::write(&photos[1], b"external change").unwrap();
+        d.update = true;
+        d.start(&ctx, true, None);
+        finish(&mut d, Page::Done);
+        assert_eq!(d.rows.iter().filter(|r| r.saved.is_some()).count(), 11);
+        assert_eq!(fs::read(&photos[1]).unwrap(), b"external change");
+        assert_eq!(fs::read(bad).unwrap(), b"bad");
+        assert_eq!(
+            metadata::read(&photos[2]).unwrap().editable,
+            Some(EditableMetadata::default())
+        );
+    }
+
+    #[test]
+    fn single_file_form_prefills_and_tracks_only_edited_fields() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photo.jpg");
+        image::RgbImage::new(20, 13).save(&path).unwrap();
+        let info = metadata::read(&path).unwrap();
+        let info = metadata::write(
+            &path,
+            &info,
+            &EditableMetadata {
+                author: "Jo".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let mut d = Dialog::new(vec![path], Some(info), Mode::Edit);
+        assert_eq!(d.draft.author, "Jo");
+        assert!(d.edit().iter().all(Option::is_none));
+        d.draft.taken = "2025-12-01 12:20:11".into();
+        assert_eq!(d.edit().iter().filter(|v| v.is_some()).count(), 1);
+        d.draft.author.clear();
+        assert_eq!(d.edit()[2].as_deref(), Some(""));
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn small_window_keeps_actions_visible_in_each_theme_and_language() {
+    use crate::i18n::Language;
+    let ctx = egui::Context::default();
+    let mut viewer = Viewer::new(
+        &eframe::CreationContext::_new_kittest(ctx.clone()),
+        Default::default(),
+    );
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(480., 360.));
+    for &language in Language::ALL {
+        language.activate();
+        crate::theme::install_ui_font(&ctx, false);
+        for dark in [false, true] {
+            ctx.set_visuals(if dark {
+                egui::Visuals::dark()
+            } else {
+                egui::Visuals::light()
+            });
+            let mut dialog =
+                Dialog::new(vec!["one.jpg".into(), "two.jpg".into()], None, Mode::Edit);
+            dialog.selected.fill(true);
+            viewer.privacy = Some(Box::new(dialog));
+            for (page, labels) in [
+                (Page::Options, &["Preview changes", "Cancel"][..]),
+                (
+                    Page::Review,
+                    &["Save as Copy", "Update Originals", "Back"][..],
+                ),
+                (Page::Confirm, &["Update Originals", "Cancel"][..]),
+            ] {
+                viewer.privacy.as_mut().unwrap().page = page;
+                let mut frame = || {
+                    ctx.run(
+                        egui::RawInput {
+                            screen_rect: Some(screen),
+                            ..Default::default()
+                        },
+                        |ctx| viewer.show_privacy(ctx),
+                    )
+                };
+                for _ in 0..3 {
+                    frame();
+                }
+                let out = frame();
+                for label in labels {
+                    let bounds = out
+                        .shapes
+                        .iter()
+                        .find_map(|shape| match &shape.shape {
+                            egui::Shape::Text(t) if t.galley.text() == tr(label) => {
+                                Some(egui::Rect::from_min_size(t.pos, t.galley.size()))
+                            }
+                            _ => None,
+                        })
+                        .unwrap_or_else(|| panic!("{language:?} missing {label}"));
+                    assert!(
+                        screen.contains_rect(bounds),
+                        "{language:?} clipped {label} {bounds:?}"
+                    );
+                }
+            }
+        }
+    }
+    Language::English.activate();
+}

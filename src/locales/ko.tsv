@@ -181,7 +181,6 @@ Saving…	저장 중…
 Check for Updates	업데이트 확인
 Checking for updates…	업데이트 확인 중…
 Seyir is up to date.	Seyir가 최신 버전입니다.
-Open Store Updates	스토어 업데이트 열기
 View Seyir in Microsoft Store	Microsoft Store에서 Seyir 보기
 Release notes	릴리스 노트
 Rate Seyir in Microsoft Store	Microsoft Store에서 Seyir 평가
@@ -852,3 +851,36 @@ Hold M over a photo to magnify the same detail across the group. Zoom in and dra
 Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	선택 영역을 매끄럽게 하거나 가장자리를 다듬으세요. 그라디언트나 부드러운 지우개로 조정 효과를 사진에 자연스럽게 섞을 수 있습니다.
 Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	파일 이름 서식으로 내보낼 사진에 번호를 매기세요. 이름이 겹치면 건너뛰거나 사본의 이름을 바꾸거나 파일을 교체할 수 있습니다.
 Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	모양에 따라 사진을 프레임에 맞추세요. 레이아웃을 바꾸거나 디자인을 유지하면서 모든 사진을 교체할 수 있습니다.
+Metadata & Privacy	메타데이터 및 개인정보
+Edit Metadata	메타데이터 편집
+Remove Location	위치 삭제
+Remove Personal Information	개인정보 삭제
+Remove All Metadata	모든 메타데이터 삭제
+Keep orientation	방향 유지
+Keep color profile	색상 프로필 유지
+Preview changes	변경 사항 미리 보기
+Save as Copy	사본 저장
+Update Original	원본 업데이트
+Update Originals	원본 일괄 업데이트
+Changes	변경 사항
+No changes	변경 사항 없음
+Location	위치
+Comments	댓글
+Thumbnail	썸네일
+Color profile	색상 프로필
+Cancelled	취소됨
+Discard changes?	변경 사항을 버릴까요?
+Enter a valid date and time.	올바른 날짜와 시간을 입력하세요.
+This metadata layout cannot be changed safely.	이 메타데이터 구조는 안전하게 변경할 수 없습니다.
+Could not finish processing the files.	파일 처리를 완료하지 못했습니다.
+Save pending edits first. Read-only files require a copy.	먼저 편집 내용을 저장하세요. 읽기 전용 파일은 사본이 필요합니다.
+This overwrites the original files. Metadata changes cannot be undone.	원본 파일을 덮어씁니다. 메타데이터 변경은 취소할 수 없습니다.
+Uses the file on disk. Image pixels are not re-encoded.	디스크에 있는 파일을 사용하며 픽셀을 다시 인코딩하지 않습니다.
+Select fields to change. Leave a selected field blank to clear it.	변경할 필드를 선택하세요. 선택한 필드를 비워 두면 내용이 지워집니다.
+Removes GPS and location tags. Places mentioned in captions or shown in the photo remain.	GPS 및 위치 태그를 삭제합니다. 설명에 언급된 장소나 사진에 보이는 장소는 그대로 남습니다.
+Removes location, author, identifiers, comments, XMP and IPTC. Keeps capture time and basic camera settings.	위치, 작성자, 식별자, 댓글, XMP, IPTC를 삭제합니다. 촬영 시간과 기본 카메라 설정은 유지합니다.
+Removes embedded metadata, including capture time and tags. Keep orientation and color to preserve appearance.	촬영 시간과 태그를 포함한 내장 메타데이터를 삭제합니다. 원래 모습대로 보려면 방향과 색상을 유지하세요.
+Edit titles, keywords and capture time in Image Properties. To edit several photos, select them and right-click.	이미지 속성에서 제목, 키워드, 촬영 시간을 편집하세요. 여러 사진을 선택한 후 마우스 오른쪽 버튼을 누르면 함께 편집할 수 있습니다.
+This file is read-only.	읽기 전용 파일입니다.
+Embedded metadata editing supports JPEG, PNG and WebP.	JPEG, PNG, WebP의 내장 메타데이터를 편집할 수 있습니다.
+Embedded metadata editing is available for files up to 128 MiB.	128 MiB 이하인 파일의 메타데이터를 편집할 수 있습니다.

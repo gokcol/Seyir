@@ -181,7 +181,6 @@ Saving…	Opslaan…
 Check for Updates	Zoeken naar updates
 Checking for updates…	Zoeken naar updates…
 Seyir is up to date.	Seyir is up-to-date.
-Open Store Updates	Store-updates openen
 View Seyir in Microsoft Store	Seyir bekijken in Microsoft Store
 Release notes	Versieopmerkingen
 Rate Seyir in Microsoft Store	Seyir beoordelen in Microsoft Store
@@ -852,3 +851,36 @@ Hold M over a photo to magnify the same detail across the group. Zoom in and dra
 Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	Maak de selectie gladder of verfijn de rand. Laat de aanpassing met een verloop of de zachte gum opgaan in de foto.
 Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	Nummer geëxporteerde foto’s met een naamsjabloon. Als een naam al bestaat, kun je het bestand overslaan, de kopie hernoemen of het bestand vervangen.
 Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	Koppel foto’s aan kaders op basis van hun vorm. Verander de indeling of vervang alle foto’s met behoud van je ontwerp.
+Metadata & Privacy	Metadata en privacy
+Edit Metadata	Metadata bewerken
+Remove Location	Locatie verwijderen
+Remove Personal Information	Persoonsgegevens verwijderen
+Remove All Metadata	Alle metadata verwijderen
+Keep orientation	Stand behouden
+Keep color profile	Kleurprofiel behouden
+Preview changes	Wijzigingen bekijken
+Save as Copy	Kopie opslaan
+Update Original	Origineel bijwerken
+Update Originals	Originelen bijwerken
+Changes	Wijzigingen
+No changes	Geen wijzigingen
+Location	Locatie
+Comments	Opmerkingen
+Thumbnail	Miniatuur
+Color profile	Kleurprofiel
+Cancelled	Geannuleerd
+Discard changes?	Wijzigingen verwerpen?
+Enter a valid date and time.	Voer een geldige datum en tijd in.
+This metadata layout cannot be changed safely.	Deze metadata kunnen niet veilig worden gewijzigd.
+Could not finish processing the files.	De bestanden konden niet volledig worden verwerkt.
+Save pending edits first. Read-only files require a copy.	Sla eerst openstaande bewerkingen op. Voor alleen-lezenbestanden is een kopie nodig.
+This overwrites the original files. Metadata changes cannot be undone.	De originele bestanden worden overschreven. Wijzigingen in metadata zijn definitief.
+Uses the file on disk. Image pixels are not re-encoded.	Gebruikt het bestand op schijf. De pixels worden niet opnieuw gecodeerd.
+Select fields to change. Leave a selected field blank to clear it.	Selecteer de te wijzigen velden. Laat een aangevinkt veld leeg om het te wissen.
+Removes GPS and location tags. Places mentioned in captions or shown in the photo remain.	Verwijdert GPS- en locatietags. Plaatsen in bijschriften of op de foto blijven zichtbaar.
+Removes location, author, identifiers, comments, XMP and IPTC. Keeps capture time and basic camera settings.	Verwijdert locatie, auteur, identificatiegegevens, opmerkingen, XMP en IPTC. Behoudt opnametijd en basisinstellingen van de camera.
+Removes embedded metadata, including capture time and tags. Keep orientation and color to preserve appearance.	Verwijdert ingesloten metadata, inclusief opnametijd en tags. Behoud stand en kleur voor dezelfde weergave.
+Edit titles, keywords and capture time in Image Properties. To edit several photos, select them and right-click.	Bewerk titels, trefwoorden en opnametijd in Afbeeldingseigenschappen. Selecteer meerdere foto’s en klik met rechts om ze samen te bewerken.
+This file is read-only.	Dit bestand is alleen-lezen.
+Embedded metadata editing supports JPEG, PNG and WebP.	Metadata bewerken kan bij JPEG, PNG en WebP.
+Embedded metadata editing is available for files up to 128 MiB.	Metadata bewerken kan bij bestanden tot 128 MiB.

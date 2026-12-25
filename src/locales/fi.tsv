@@ -181,7 +181,6 @@ Saving…	Tallennetaan…
 Check for Updates	Tarkista päivitykset
 Checking for updates…	Tarkistetaan päivityksiä…
 Seyir is up to date.	Seyir on ajan tasalla.
-Open Store Updates	Avaa Storen päivitykset
 View Seyir in Microsoft Store	Näytä Seyir Microsoft Storessa
 Release notes	Julkaisutiedot
 Rate Seyir in Microsoft Store	Arvioi Seyir Microsoft Storessa
@@ -852,3 +851,36 @@ Hold M over a photo to magnify the same detail across the group. Zoom in and dra
 Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	Tasoita valintaa tai tarkenna sen reunaa. Häivytä säätö kuvaan liukuvärillä tai pehmeällä pyyhekumilla.
 Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	Numeroi vietävät kuvat tiedostonimimallilla. Jos nimi on käytössä, ohita tiedosto, nimeä kopio uudelleen tai korvaa tiedosto.
 Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	Sovita kuvat kehyksiin muodon mukaan. Muuta asettelua tai vaihda kaikki kuvat säilyttäen sommittelu.
+Metadata & Privacy	Metatiedot ja tietosuoja
+Edit Metadata	Muokkaa metatietoja
+Remove Location	Poista sijainti
+Remove Personal Information	Poista henkilötiedot
+Remove All Metadata	Poista kaikki metatiedot
+Keep orientation	Säilytä suunta
+Keep color profile	Säilytä väriprofiili
+Preview changes	Tarkista muutokset
+Save as Copy	Tallenna kopio
+Update Original	Päivitä alkuperäinen
+Update Originals	Päivitä alkuperäiset
+Changes	Muutokset
+No changes	Ei muutoksia
+Location	Sijainti
+Comments	Kommentit
+Thumbnail	Pienoiskuva
+Color profile	Väriprofiili
+Cancelled	Peruttu
+Discard changes?	Hylätäänkö muutokset?
+Enter a valid date and time.	Anna kelvollinen päivä ja kellonaika.
+This metadata layout cannot be changed safely.	Näitä metatietoja ei voi muuttaa turvallisesti.
+Could not finish processing the files.	Tiedostojen käsittelyä ei voitu viimeistellä.
+Save pending edits first. Read-only files require a copy.	Tallenna muokkaukset ensin. Vain luku -tiedostoista tarvitaan kopio.
+This overwrites the original files. Metadata changes cannot be undone.	Alkuperäiset tiedostot korvataan. Metatietojen muutoksia ei voi kumota.
+Uses the file on disk. Image pixels are not re-encoded.	Käyttää levyllä olevaa tiedostoa. Kuvapisteitä ei koodata uudelleen.
+Select fields to change. Leave a selected field blank to clear it.	Valitse muokattavat kentät. Tyhjennä kenttä jättämällä se valittuna tyhjäksi.
+Removes GPS and location tags. Places mentioned in captions or shown in the photo remain.	Poistaa GPS- ja sijaintitunnisteet. Kuvatekstien paikannimet ja kuvassa näkyvät paikat säilyvät.
+Removes location, author, identifiers, comments, XMP and IPTC. Keeps capture time and basic camera settings.	Poistaa sijainnin, tekijän, tunnisteet, kommentit sekä XMP- ja IPTC-tiedot. Säilyttää kuvausajan ja kameran perusasetukset.
+Removes embedded metadata, including capture time and tags. Keep orientation and color to preserve appearance.	Poistaa upotetut metatiedot, myös kuvausajan ja avainsanat. Säilytä suunta ja väri, jotta ulkoasu säilyy.
+Edit titles, keywords and capture time in Image Properties. To edit several photos, select them and right-click.	Muokkaa otsikkoja, avainsanoja ja kuvausaikaa kuvan ominaisuuksissa. Valitse useita kuvia ja napsauta hiiren oikeaa painiketta.
+This file is read-only.	Tiedosto on vain luku -tilassa.
+Embedded metadata editing supports JPEG, PNG and WebP.	Voit muokata JPEG-, PNG- ja WebP-kuvien metatietoja.
+Embedded metadata editing is available for files up to 128 MiB.	Metatietoja voi muokata enintään 128 MiB:n tiedostoissa.

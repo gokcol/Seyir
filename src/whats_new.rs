@@ -19,24 +19,24 @@ const WELCOME_WIDTH: f32 = 536.;
 // Keep the heading identical to the command, then show how it helps on a real photo.
 const HIGHLIGHTS: [(Glyph, &str, &str); 4] = [
     (
-        Glyph::Swap,
-        "Compare",
-        "Hold M over a photo to magnify the same detail across the group. Zoom in and drag with Alt or Option to align one photo.",
+        Glyph::Rename,
+        "Edit Metadata",
+        "Edit titles, keywords and capture time in Image Properties. To edit several photos, select them and right-click.",
     ),
     (
-        Glyph::NewSelection,
-        "Modify Selection",
-        "Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.",
+        Glyph::Pin,
+        "Remove Location",
+        "Removes GPS and location tags. Places mentioned in captions or shown in the photo remain.",
     ),
     (
-        Glyph::Folder,
-        "Batch export…",
-        "Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.",
+        Glyph::Lock(true),
+        "Remove Personal Information",
+        "Removes location, author, identifiers, comments, XMP and IPTC. Keeps capture time and basic camera settings.",
     ),
     (
-        Glyph::Collage,
-        "Arrange photos",
-        "Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.",
+        Glyph::Trash,
+        "Remove All Metadata",
+        "Removes embedded metadata, including capture time and tags. Keep orientation and color to preserve appearance.",
     ),
 ];
 
@@ -265,10 +265,10 @@ pub(super) fn card(ui: &mut Ui, dismissible: bool) -> Action {
                                 tone,
                             );
                             let example = match icon {
-                                Glyph::Swap => "M · 3×",
-                                Glyph::NewSelection => "0 → 100%",
-                                Glyph::Folder => "001 → 002",
-                                Glyph::Collage => "3 × 3",
+                                Glyph::Rename => "EXIF",
+                                Glyph::Pin => "GPS",
+                                Glyph::Lock(true) => "XMP",
+                                Glyph::Trash => "ICC",
                                 _ => unreachable!(),
                             };
                             p.text(

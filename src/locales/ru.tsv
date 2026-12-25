@@ -181,7 +181,6 @@ Saving…	Сохранение…
 Check for Updates	Проверить обновления
 Checking for updates…	Проверка обновлений…
 Seyir is up to date.	Установлена последняя версия Seyir.
-Open Store Updates	Открыть обновления в Store
 View Seyir in Microsoft Store	Открыть Seyir в Microsoft Store
 Release notes	Что нового
 Rate Seyir in Microsoft Store	Оценить Seyir в Microsoft Store
@@ -852,3 +851,36 @@ Hold M over a photo to magnify the same detail across the group. Zoom in and dra
 Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	Сгладьте выделение или уточните край. Используйте градиент или мягкий ластик для плавного перехода от правки к исходному фото.
 Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	Нумеруйте снимки при экспорте по шаблону имени. Если имя занято, пропустите файл, переименуйте копию или замените файл.
 Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	Подберите рамки для фото по форме. Измените макет или замените все снимки, сохранив оформление.
+Metadata & Privacy	Метаданные и конфиденциальность
+Edit Metadata	Изменить метаданные
+Remove Location	Удалить геоданные
+Remove Personal Information	Удалить личные данные
+Remove All Metadata	Удалить все метаданные
+Keep orientation	Сохранить ориентацию
+Keep color profile	Сохранить цветовой профиль
+Preview changes	Проверить изменения
+Save as Copy	Сохранить копию
+Update Original	Обновить оригинал
+Update Originals	Обновить оригиналы
+Changes	Изменения
+No changes	Нет изменений
+Location	Место
+Comments	Комментарии
+Thumbnail	Миниатюра
+Color profile	Цветовой профиль
+Cancelled	Отменено
+Discard changes?	Отменить изменения?
+Enter a valid date and time.	Введите корректные дату и время.
+This metadata layout cannot be changed safely.	Структура метаданных не позволяет безопасно их изменить.
+Could not finish processing the files.	Не удалось завершить обработку файлов.
+Save pending edits first. Read-only files require a copy.	Сначала сохраните правки. Для файлов только для чтения нужна копия.
+This overwrites the original files. Metadata changes cannot be undone.	Оригиналы будут перезаписаны. Изменения метаданных нельзя отменить.
+Uses the file on disk. Image pixels are not re-encoded.	Используется файл с диска. Пиксели не перекодируются.
+Select fields to change. Leave a selected field blank to clear it.	Отметьте нужные поля. Чтобы очистить отмеченное поле, оставьте его пустым.
+Removes GPS and location tags. Places mentioned in captions or shown in the photo remain.	Удаляет GPS и метки местоположения. Места в подписях и на самом фото останутся.
+Removes location, author, identifiers, comments, XMP and IPTC. Keeps capture time and basic camera settings.	Удаляет место, автора, идентификаторы, комментарии, XMP и IPTC. Сохраняет время съёмки и основные настройки камеры.
+Removes embedded metadata, including capture time and tags. Keep orientation and color to preserve appearance.	Удаляет встроенные метаданные, включая время съёмки и метки. Сохраните ориентацию и цвет для прежнего вида.
+Edit titles, keywords and capture time in Image Properties. To edit several photos, select them and right-click.	Меняйте названия, ключевые слова и время съёмки в свойствах изображения. Для нескольких фото выделите их и нажмите правой кнопкой мыши.
+This file is read-only.	Файл доступен только для чтения.
+Embedded metadata editing supports JPEG, PNG and WebP.	Редактирование метаданных доступно для JPEG, PNG и WebP.
+Embedded metadata editing is available for files up to 128 MiB.	Можно изменять метаданные файлов до 128 МиБ.

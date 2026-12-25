@@ -118,6 +118,8 @@ mod whats_new;
 
 #[path = "browse.rs"]
 mod browse;
+#[path = "privacy_panel.rs"]
+mod privacy_panel;
 #[path = "sharing.rs"]
 mod sharing;
 enum Reply {
@@ -217,6 +219,7 @@ enum PickKind {
     Destination,
     SaveAs(ExportImage, Size, output::Sharing, &'static str),
     Batch,
+    PrivacyCopies,
     CollageOpen,
     CollageFolder,
     CollageProject,
@@ -463,6 +466,7 @@ pub struct Viewer {
     local: local_edits::LocalEdits,
     organizer: Option<organize::Organizer>,
     batch: Option<sharing::Batch>,
+    privacy: Option<Box<privacy_panel::Dialog>>,
     collage: Option<collage::Editor>,
     folder_generation: Arc<std::sync::atomic::AtomicU64>,
     nearby: Latest<Vec<PathBuf>>,
@@ -684,6 +688,7 @@ impl Viewer {
             local: local_edits::LocalEdits::new(post(tx.clone(), ctx.clone())),
             organizer: None,
             batch: None,
+            privacy: None,
             collage: None,
             replies: rx,
             sender: tx,
@@ -1611,7 +1616,10 @@ impl Viewer {
         if image {
             dialog = dialog.add_filter(crate::i18n::native("Images"), decode::EXTENSIONS);
         }
-        let folder_title = if matches!(kind, PickKind::Destination | PickKind::Batch) {
+        let folder_title = if matches!(
+            kind,
+            PickKind::Destination | PickKind::Batch | PickKind::PrivacyCopies
+        ) {
             "Choose destination folder"
         } else {
             "Open image folder"
@@ -1741,6 +1749,11 @@ impl Viewer {
                     PickKind::CollageSave => {
                         if let Some(editor) = &mut self.collage {
                             editor.save(ctx, path);
+                        }
+                    }
+                    PickKind::PrivacyCopies => {
+                        if let Some(dialog) = &mut self.privacy {
+                            dialog.save_copies(ctx, path);
                         }
                     }
                     PickKind::Batch => {
@@ -2486,6 +2499,7 @@ impl Viewer {
             || self.folder_find.is_some()
             || self.browse.draft.is_some()
             || self.batch.is_some()
+            || self.privacy.is_some()
             || self.collage.is_some()
             || self.file_controls.modal_open()
             || self.picker.is_some()
@@ -3858,7 +3872,7 @@ impl Viewer {
             }
             return;
         };
-        let mut save_metadata = false;
+        let mut mode = None;
         egui::ScrollArea::vertical()
             .id_salt("image-info-body")
             .show(ui, |ui| {
@@ -3875,64 +3889,12 @@ impl Viewer {
                 ui.add_space(7.);
                 ui.separator();
                 ui.add_space(5.);
-                ui.label(RichText::new(tr("Metadata")).size(14.).strong());
-                if let Some(note) = &info.edit_note {
-                    ui.small(tr(note));
-                }
-                let Some(draft) = &mut self.info.draft else {
-                    return;
-                };
-                ui.add_enabled_ui(!self.info.saving && !self.saving_image, |ui| {
-                    panel_ui::field(ui, "Title", &mut draft.title, false);
-                    panel_ui::field(ui, "Description", &mut draft.description, true);
-                    panel_ui::field(ui, "Author", &mut draft.author, false);
-                    panel_ui::field(ui, "Copyright", &mut draft.copyright, false);
-                    panel_ui::field(ui, "Keywords (comma separated)", &mut draft.keywords, false);
-                    let changed = info.editable.as_ref() != Some(draft);
-                    ui.add_space(3.);
-                    ui.horizontal_wrapped(|ui| {
-                        if ui
-                            .add_enabled_ui(changed, |ui| {
-                                panel_ui::action(
-                                    ui,
-                                    Glyph::Check,
-                                    "Save metadata",
-                                    Some("Save metadata"),
-                                    true,
-                                )
-                            })
-                            .inner
-                            .clicked()
-                        {
-                            save_metadata = true;
-                        }
-                        if ui
-                            .add_enabled_ui(changed, |ui| {
-                                panel_ui::action(
-                                    ui,
-                                    Glyph::Refresh,
-                                    "Reset metadata",
-                                    Some("Reset"),
-                                    false,
-                                )
-                            })
-                            .inner
-                            .clicked()
-                            && let Some(original) = &info.editable
-                        {
-                            *draft = original.clone();
-                        }
-                    });
-                });
-                if self.info.saving {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.weak(tr("Saving metadata…"));
-                    });
-                }
+                mode = privacy_panel::properties(ui, info, !self.info.saving && !self.saving_image);
             });
-        if save_metadata {
-            self.write_metadata(ui.ctx());
+        if let Some(mode) = mode
+            && let Some(path) = path
+        {
+            self.open_privacy(ui.ctx(), vec![path], Some(info.clone()), mode);
         }
     }
 
@@ -4084,6 +4046,7 @@ impl eframe::App for Viewer {
         self.show_organizer(ctx);
         self.show_collections(ctx);
         self.show_batch(ctx);
+        self.show_privacy(ctx);
         if let Some(editor) = &mut self.collage {
             editor.track_file_drag(ctx, frame);
         }

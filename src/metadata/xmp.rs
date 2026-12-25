@@ -124,6 +124,7 @@ pub(super) fn read(packet: &[u8]) -> Result<EditableMetadata, String> {
         author,
         copyright,
         keywords,
+        taken: String::new(),
     })
 }
 
@@ -294,6 +295,7 @@ mod tests {
             author: "Orhan, Ayşe".into(),
             copyright: "Text 'quoted'".into(),
             keywords: "photo, kitty".into(),
+            taken: String::new(),
         };
         let packet = update(None, &EditableMetadata::default(), &fields).unwrap();
         assert_eq!(read(packet.as_bytes()).unwrap(), fields);

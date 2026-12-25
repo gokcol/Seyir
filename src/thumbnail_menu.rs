@@ -1,7 +1,7 @@
 //! Thumbnail actions operate on the clicked photo or its selection, in visible order.
 use super::{
     ActionButton, Canvas, Destination, Glyph, ImageMetadata, Loaded, Reference, Reply, Viewer,
-    metadata, panel_ui, path_name, post, preview, quick_grid, reveal, reveal_label,
+    metadata, path_name, post, preview, quick_grid, reveal, reveal_label,
 };
 use crate::{
     archive,
@@ -24,6 +24,7 @@ enum Action {
     Collage,
     Copy,
     Properties,
+    Privacy,
     Reveal,
     Pair,
     Stack,
@@ -104,6 +105,9 @@ impl Viewer {
             Action::Stack => self.tools.board = Some(super::compare_grid::Board::new(ctx, stack)),
             Action::Pair => self.selection_action(ctx, quick_grid::Action::Compare, paths),
             Action::Filter => self.filter_photos(paths),
+            Action::Privacy => {
+                self.open_privacy(ctx, paths, None, super::privacy_panel::Mode::Location)
+            }
             Action::Slideshow => {
                 if !self.guard_edits(Destination::Slideshow(paths.clone())) {
                     self.play_selection(ctx, paths);
@@ -222,6 +226,7 @@ impl Viewer {
             }
             item(ui, Icon::Play, "Start Slideshow", Action::Slideshow);
             item(ui, Icon::LightColor, "Apply Filter…", Action::Filter);
+            item(ui, Icon::Info, "Metadata & Privacy", Action::Privacy);
         } else {
             if !self.copying {
                 item(ui, Icon::Copy, "Copy Image", Action::Copy);
@@ -262,6 +267,7 @@ impl Viewer {
         }
         let quick = matches!(view, Inspection::Look(..));
         let available = ctx.content_rect().size() - egui::Vec2::splat(56.);
+        let mut privacy = None;
         let modal = egui::Modal::new("thumbnail-inspection".into())
             .frame(theme::floating(ctx).inner_margin(12))
             .show(ctx, |ui| {
@@ -295,20 +301,13 @@ impl Viewer {
                             .on_hover_text(path.display().to_string());
                         egui::ScrollArea::vertical()
                             .max_height(available.y - 88.)
+                            .min_scrolled_height((available.y - 88.).max(60.))
                             .show(ui, |ui| {
                                 super::image_details(ui, info, info.dimensions, &info.format);
-                                if let Some(data) = &info.editable {
-                                    for (key, value) in [
-                                        ("Title", &data.title),
-                                        ("Description", &data.description),
-                                        ("Author", &data.author),
-                                        ("Copyright", &data.copyright),
-                                        ("Keywords", &data.keywords),
-                                    ] {
-                                        if !value.is_empty() {
-                                            panel_ui::detail(ui, key, value);
-                                        }
-                                    }
+                                ui.separator();
+                                if let Some(mode) = super::privacy_panel::properties(ui, info, true)
+                                {
+                                    privacy = Some((path.clone(), info.as_ref().clone(), mode));
                                 }
                             });
                     }
@@ -321,7 +320,10 @@ impl Viewer {
                     Inspection::Compare(..) => unreachable!(),
                 }
             });
-        if !(modal.should_close() || quick && ctx.input(|i| i.key_pressed(egui::Key::Space))) {
+        if let Some((path, info, mode)) = privacy {
+            self.open_privacy(ctx, vec![path], Some(info), mode);
+        } else if !(modal.should_close() || quick && ctx.input(|i| i.key_pressed(egui::Key::Space)))
+        {
             self.tools.inspection = Some(view);
         }
     }

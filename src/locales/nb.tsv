@@ -181,7 +181,6 @@ Saving…	Lagrer…
 Check for Updates	Se etter oppdateringer
 Checking for updates…	Ser etter oppdateringer…
 Seyir is up to date.	Seyir er oppdatert.
-Open Store Updates	Åpne Store-oppdateringer
 View Seyir in Microsoft Store	Vis Seyir i Microsoft Store
 Release notes	Versjonsmerknader
 Rate Seyir in Microsoft Store	Gi Seyir en vurdering i Microsoft Store
@@ -852,3 +851,36 @@ Hold M over a photo to magnify the same detail across the group. Zoom in and dra
 Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	Jevn ut markeringen eller finjuster kanten. Bruk en gradering eller det myke viskelæret til å la justeringen gli inn i bildet.
 Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	Nummerer eksporterte bilder med en filnavnmal. Hvis navnet er i bruk, kan du hoppe over filen, gi kopien nytt navn eller erstatte filen.
 Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	Fordel bildene i rammer etter form. Endre oppsettet eller bytt ut alle bildene og behold utformingen.
+Metadata & Privacy	Metadata og personvern
+Edit Metadata	Rediger metadata
+Remove Location	Fjern sted
+Remove Personal Information	Fjern personopplysninger
+Remove All Metadata	Fjern alle metadata
+Keep orientation	Behold retning
+Keep color profile	Behold fargeprofil
+Preview changes	Se gjennom endringer
+Save as Copy	Lagre en kopi
+Update Original	Oppdater originalen
+Update Originals	Oppdater originalene
+Changes	Endringer
+No changes	Ingen endringer
+Location	Sted
+Comments	Kommentarer
+Thumbnail	Miniatyrbilde
+Color profile	Fargeprofil
+Cancelled	Avbrutt
+Discard changes?	Forkaste endringene?
+Enter a valid date and time.	Angi gyldig dato og klokkeslett.
+This metadata layout cannot be changed safely.	Disse metadataene kan ikke endres trygt.
+Could not finish processing the files.	Kunne ikke fullføre behandlingen av filene.
+Save pending edits first. Read-only files require a copy.	Lagre endringene først. Skrivebeskyttede filer krever en kopi.
+This overwrites the original files. Metadata changes cannot be undone.	Originalfilene overskrives. Endringer i metadata kan ikke angres.
+Uses the file on disk. Image pixels are not re-encoded.	Bruker filen på disken. Pikslene kodes ikke på nytt.
+Select fields to change. Leave a selected field blank to clear it.	Velg feltene du vil endre. La et avmerket felt stå tomt for å tømme det.
+Removes GPS and location tags. Places mentioned in captions or shown in the photo remain.	Fjerner GPS- og stedstagger. Steder i bildetekster og på bildet forblir synlige.
+Removes location, author, identifiers, comments, XMP and IPTC. Keeps capture time and basic camera settings.	Fjerner sted, opphavsperson, identifikatorer, kommentarer, XMP og IPTC. Beholder opptakstid og grunnleggende kamerainnstillinger.
+Removes embedded metadata, including capture time and tags. Keep orientation and color to preserve appearance.	Fjerner innebygde metadata, inkludert opptakstid og tagger. Behold retning og farge for samme utseende.
+Edit titles, keywords and capture time in Image Properties. To edit several photos, select them and right-click.	Rediger titler, nøkkelord og opptakstid i Bildeegenskaper. Merk flere bilder og høyreklikk for å redigere dem samlet.
+This file is read-only.	Filen er skrivebeskyttet.
+Embedded metadata editing supports JPEG, PNG and WebP.	Metadata kan redigeres i JPEG, PNG og WebP.
+Embedded metadata editing is available for files up to 128 MiB.	Metadata kan redigeres i filer på opptil 128 MiB.

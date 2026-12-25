@@ -49,7 +49,7 @@ impl Viewer {
         }
     }
 
-    fn image_changed(&self) -> bool {
+    pub(super) fn image_changed(&self) -> bool {
         self.pasted()
             || !self.local_is_current()
                 && self.picture.is_some()

@@ -2,6 +2,23 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
+## What’s new in Seyir 4.0.0 (build 78)
+
+### Metadata & Privacy
+
+Open **Image Properties → Metadata & Privacy** for one photo. For a batch, select photos in the folder browser, filmstrip or Quick Grid, then right-click and choose **Metadata & Privacy**.
+
+- **Edit Metadata** changes the XMP title, description, author, copyright and keywords. Enter the date taken as `YYYY-MM-DD HH:MM:SS` to set the EXIF capture time. In a batch, only checked fields change. Leave a checked field empty to clear it.
+- **Remove Location** clears standard GPS and location fields in EXIF, XMP and IPTC. Check captions and visible landmarks separately.
+- **Remove Personal Information** removes location, embedded thumbnails, owner and serial numbers, comments, camera maker notes and entire XMP and IPTC records, including titles and keywords. It keeps basic EXIF camera settings, capture time, orientation and color profiles.
+- **Remove All Metadata** also clears capture time and camera settings. Keep the orientation and color profile options selected to preserve the appearance. Clearing either can change how the photo looks in a viewer.
+
+Choose **Preview changes** to check each file. **Save as Copy** writes changed files into a folder you choose and avoids name conflicts. **Update Original** requires confirmation and cannot be undone. The review lists unchanged and unsupported files. If you cancel a batch, completed saves remain in place.
+
+Seyir works on the file on disk. Save any pending photo edits first if you want them in the result. JPEG, PNG and WebP files up to 128 MiB are supported. Metadata changes preserve the compressed image data, including JPEG scans, without re-encoding. Archive entries, multi-picture JPEGs and unsafe metadata layouts may need to be exported first.
+
+On Windows, **Settings → Updates → Check for Updates** offers a direct link to Seyir in Microsoft Store when an update is available.
+
 ## What’s new in Seyir 3.9.0 (build 77)
 
 ### Browse and compare
@@ -253,7 +270,7 @@ To build a standalone local Mac preview, run `sh scripts/preview-macos.sh`. The 
 - **Manage Images → Duplicate** opens an independent copy beside the original, using names such as `Photo copy.jpg` and `Photo copy 2.jpg`. Unsaved edits carry over to the open copy.
 - **Manage Images** also includes **Rename…** and **Move to Trash**. Rename keeps the extension. Move to Trash advances in folder order, following the browsing loop setting. Click **Undo** in the notification or choose **Manage Images → Undo Move to Trash** to restore the most recently trashed image. Undo remains available during the session.
 - **Image Properties** shows dimensions, format, file size, modification date, and available EXIF or color profile information. Reveal the source in Finder or Explorer from the same panel.
-- **Save metadata** writes title, description, author, copyright, and comma-separated keywords as embedded XMP in JPEG, PNG, and WebP. It preserves the encoded image and unrelated metadata. Changes are applied atomically and stale edits are rejected. The Info panel explains when a file cannot be edited.
+- **Image Properties → Metadata & Privacy** lets you edit tags and capture time or remove private information. Preview the changes and save a copy or confirm an update to the original. Seyir skips files that have changed since preview.
 - **Edit in Bediz** sends supported originals to a Bediz build with file handoff support. Viewer-only formats and pixel edits open as a rendered PNG copy. With a rotated, supported original, choose **Open original** or **Open rendered PNG copy**. Installed older builds offer **Copy and open Bediz**, followed by Paste.
 - With the image focused, **Shift+F10** opens its context menu. **Edit Image** has keyboard focus. Press **→** to enter it, then **Enter** to choose an edit.
 - **Slideshow** plays the current folder in order by default. Turn on **Shuffle** to start from the current image and visit each photo once per pass. Previous retraces the shuffled order. Set the default in **Settings → Playback**, or change shuffle, interval, loop, and transition during playback. Escape ends the show. **Full Screen** hides the viewer controls and leaves the image context menu available. Use **← / →** to browse in full screen. Escape or F11 returns to the window.
@@ -262,7 +279,7 @@ Open **Settings** from **More Tools**, or with **⌘+,** on macOS or **Ctrl+,** 
 
 After an update, the start screen shows **What’s new** once in your selected language. Opening a photo directly leaves the card for your next visit to the start screen. You can close it with × or revisit the highlights in **Settings → Updates**. Select **Choose from 23 languages** to go to the language picker.
 
-**Settings → Updates** shows the installed version and checks for newer releases. macOS checks GitHub Releases. Windows uses Microsoft Store update detection, which requires a Store-installed MSIX package. When an update is available, choose **View Seyir in Microsoft Store** to open Seyir’s page in the Store app. Otherwise, **Open Store Updates** takes you to the general updates page.
+**Settings → Updates** shows the installed version and checks for newer releases. The standalone Mac edition checks GitHub Releases. The Mac App Store handles updates for its edition. Windows uses Microsoft Store update detection, which requires a Store-installed MSIX package. When an update is available, choose **View Seyir in Microsoft Store** to open Seyir’s page in the Store app.
 
 The Microsoft Store edition has a **Rate Seyir** link in **Settings → Updates**. After one week a dismissible link also appears in Interface settings. It never opens a review window automatically.
 
