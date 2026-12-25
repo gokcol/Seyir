@@ -102,6 +102,7 @@ pub(super) fn valid(plan: &Plan) -> bool {
         && plan.spacing <= 42
         && plan.margin <= 80
         && plan.corners <= 50
+        && plan.canvas.is_none_or(Plan::valid_canvas)
         && RATIOS.contains(&plan.ratio)
         && (plan.edges().contains(&plan.long_edge)
             || matches!(plan.long_edge, 1080 | 1350 | 1800 | 1920))

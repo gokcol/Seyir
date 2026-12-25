@@ -159,6 +159,10 @@ fn rotated_edit_document_preserves_overlap_order_hidden_areas_and_crop() {
         effect.quick_tool(&ctx, [Mode::Pixelate, Mode::Fill, Mode::Mono][i % 3]);
         effect.shape = Shape::Ellipse;
         effect.feather = (i * 3) as u8;
+        if i % 2 == 0 {
+            effect.mask.gradient = Some(i as i16 * 6);
+            effect.mask.dab(pos2(0.42, 0.6), 20);
+        }
         effect.rotation = i as f32 * 7.5;
         editor.areas.push(Area {
             rect: Rect::from_center_size(
@@ -183,7 +187,7 @@ fn rotated_edit_document_preserves_overlap_order_hidden_areas_and_crop() {
             .areas
             .iter()
             .zip(&restored.areas)
-            .all(|(a, b)| a.locked == b.locked)
+            .all(|(a, b)| a.locked == b.locked && a.effect.mask == b.effect.mask)
     );
     assert_eq!(image, base);
     assert_eq!(restored.active, editor.active);

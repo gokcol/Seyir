@@ -222,6 +222,7 @@ enum PickKind {
     CollageProject,
     CollagePhotos(Option<usize>),
     DesignPhotos,
+    ReplaceAll,
     InsertFile,
     CollageReplace,
     CollageSave,
@@ -235,6 +236,7 @@ impl PickKind {
                 | Self::CollagePhotos(_)
                 | Self::CollageReplace
                 | Self::DesignPhotos
+                | Self::ReplaceAll
                 | Self::InsertFile
         )
     }
@@ -503,6 +505,7 @@ pub struct Viewer {
     reference: Option<Reference>,
     compare_next: Option<(u64, PathBuf)>,
     animation: Option<animation::Player>,
+    copied_edits: Arc<Vec<image_edit::Operation>>,
     copied_adjustments: Option<light_color::Adjustments>,
     app_icon: egui::TextureHandle,
     layout: Layout,
@@ -730,6 +733,7 @@ impl Viewer {
             reference: None,
             compare_next: None,
             animation: None,
+            copied_edits: Default::default(),
             copied_adjustments: None,
             app_icon,
             layout,
@@ -885,6 +889,9 @@ impl Viewer {
                                     || a.taken != b.taken
                                     || a.modified != b.modified
                             });
+                        if images_changed {
+                            self.tools.grid_return = None;
+                        }
                         if images_changed && let Some(grid) = &mut self.tools.grid {
                             grid.update_entries(old, new);
                         }
@@ -1020,7 +1027,10 @@ impl Viewer {
                     self.local.update_editable(v)
                 }
                 Reply::LocalAvailable(id, version) if id == self.local.request => {
-                    self.local.update(version)
+                    self.local.update(version);
+                    // The path index can only suggest an edit until the probe
+                    // checks both saved formats against these decoded pixels.
+                    self.verify_edit_badge();
                 }
                 Reply::Local(token, result) => self.finish_local(ctx, token, result),
                 Reply::Menu(id) => self.native_menu_event(ctx, &id),
@@ -1703,6 +1713,11 @@ impl Viewer {
                     PickKind::CollageProject => {
                         if let Some(editor) = &mut self.collage {
                             editor.save_project(ctx, path);
+                        }
+                    }
+                    PickKind::ReplaceAll => {
+                        if let Some(editor) = &mut self.collage {
+                            editor.replace_all(paths);
                         }
                     }
                     PickKind::DesignPhotos => {
@@ -2457,6 +2472,7 @@ impl Viewer {
 
     fn image_dialog_open(&self) -> bool {
         self.tools.search.is_some()
+            || self.tools.number.is_some()
             || self.tools.board.is_some()
             || self.tools.inspection.is_some()
             || self.tools.recents
@@ -3434,6 +3450,18 @@ impl Viewer {
                                     ui.close();
                                 }
                                 let tools = view_tools::Tool::Organize;
+                                if tools.enabled(self)
+                                    && let Some(root) = &self.folder
+                                    && ui
+                                        .add(ActionButton::new(Glyph::Folder, "Include subfolders"))
+                                        .clicked()
+                                {
+                                    self.organizer = Some(organize::Organizer::include_subfolders(
+                                        ui.ctx(),
+                                        root.clone(),
+                                    ));
+                                    ui.close();
+                                }
                                 if ui
                                     .add_enabled(
                                         tools.enabled(self),
@@ -4028,6 +4056,7 @@ impl eframe::App for Viewer {
             self.workspace(ctx);
             self.folder_peek(ctx);
             self.quick_jump(ctx);
+            self.jump_number(ctx);
         }
         if !ctx.input(|input| input.pointer.primary_down()) {
             self.edit_history.finish_rotation(self.canvas.angle);
@@ -5326,6 +5355,8 @@ impl Viewer {
             can_redo: self.edit_history.can_redo(),
             can_revert: self.has_pixel_edits() || self.canvas.angle != 0.,
             can_reedit: self.can_reedit(),
+            can_copy_edits: self.can_copy_edits(),
+            can_paste_edits: self.can_transform_image() && !self.copied_edits.is_empty(),
             bediz: match self.bediz {
                 None => crate::chrome::BedizCommand::Unavailable,
                 Some(false) => crate::chrome::BedizCommand::Clipboard { busy: self.copying },
@@ -5347,6 +5378,8 @@ impl Viewer {
             EditAction::Crop => self.start_crop(ctx),
             EditAction::EditArea => self.start_region_effect(ctx, region_effect::Mode::Select),
             EditAction::Reedit => self.reedit(ctx),
+            EditAction::CopyEdits => self.copy_edits(),
+            EditAction::PasteEdits => self.paste_edits(ctx),
             EditAction::Resize => {
                 self.stop_slideshow(ctx);
                 self.open_export(ExportKind::Resize);

@@ -18,6 +18,8 @@ fn results(v: &Viewer, ctx: &egui::Context, query: &str) -> Vec<(Command, String
     let mut commands = vec![
         EditArea,
         Reedit,
+        CopyEdits,
+        PasteEdits,
         Crop,
         LightColor,
         Resize,

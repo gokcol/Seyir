@@ -369,6 +369,7 @@ impl CropSelection {
             Command::Modify => {
                 self.toolbar.close_panel();
                 self.clean = false;
+                self.modify = Default::default();
                 self.modify.enabled = true;
                 self.modify.stop_drag();
             }

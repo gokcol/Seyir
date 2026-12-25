@@ -822,7 +822,33 @@ Suggest fit for panoramas	اقتراح ملاءمة الصور البانورا�
 Show photo details briefly	عرض تفاصيل الصورة لفترة وجيزة
 Save thumbnails on disk	حفظ الصور المصغرة على القرص
 Clear thumbnail cache	مسح ذاكرة الصور المصغرة
-Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	قارن حتى ست صور معًا. حرّكها وكبّرها بالتزامن وأضف أفضلها إلى مختاراتك.
-Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	انقر بزر الفأرة الأيمن على التحديد واسحب حوافه. انسخ التأثيرات إلى منطقة أخرى مع الحفاظ على حدودها.
-Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	صدّر الصور في ملف ZIP. حدّد الحجم الإجمالي للبريد الإلكتروني وأعد محاولة تصدير الصور التي فشلت فقط.
-Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	اسحب المعاينة الصغيرة للتنقل في الصورة المكبّرة. اختر خلفية للصور الشفافة من الإعدادات.
+Go to image	انتقل إلى صورة
+Saved edits only	التعديلات المحفوظة فقط
+Preview only	معاينة فقط
+Hold M to magnify · Alt/Option-drag to align	اضغط مطولاً على M للتكبير · اسحب مع Alt أو Option للمحاذاة
+Smooth selection	تنعيم التحديد
+Refine edge	تحسين الحافة
+Gradient selection	تحديد متدرج
+Soft eraser	ممحاة ناعمة
+Selection presets	إعدادات التحديد المسبقة
+Copy edits	نسخ التعديلات
+Paste edits	لصق التعديلات
+Edits copied	تم نسخ التعديلات
+Too many edits	تعديلات كثيرة جداً
+Arrange photos	ترتيب الصور
+Smart arrangement	ترتيب ذكي
+Shuffle layout	تخطيط عشوائي
+Match framing	مطابقة التأطير
+Replace all photos…	استبدال كل الصور…
+Custom size	حجم مخصص
+Filename template	قالب اسم الملف
+An image already exists there.	توجد صورة بهذا الاسم بالفعل.
+Apply to all	تطبيق على الكل
+Skip	تخطي
+Rename automatically	إعادة التسمية تلقائياً
+Replace	استبدال
+Failed	تعذّر
+Hold M over a photo to magnify the same detail across the group. Zoom in and drag with Alt or Option to align one photo.	ضع المؤشر على صورة واضغط مطولاً على M لتكبير نفس التفاصيل في المجموعة. كبّر واسحب مع Alt أو Option لمحاذاة صورة واحدة.
+Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	نعّم التحديد أو حسّن حافته. استخدم التدرج أو الممحاة الناعمة لدمج التعديل بسلاسة في الصورة.
+Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	رقّم الصور المصدّرة بقالب لاسم الملف. إذا كان الاسم مستخدماً، تخطّ الملف أو أعد تسمية النسخة أو استبدل الملف.
+Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	طابق الصور مع الإطارات بحسب الشكل. غيّر التخطيط أو استبدل كل الصور مع الاحتفاظ بالتصميم.

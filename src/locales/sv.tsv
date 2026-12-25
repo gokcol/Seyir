@@ -822,7 +822,33 @@ Suggest fit for panoramas	Föreslå anpassning för panoraman
 Show photo details briefly	Visa fotodetaljer kort
 Save thumbnails on disk	Spara miniatyrer på disk
 Clear thumbnail cache	Rensa miniatyrcachen
-Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	Jämför upp till sex foton samtidigt. Panorera och zooma tillsammans och lägg din favorit i urvalet.
-Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	Högerklicka på en markering och dra i kanterna. Kopiera effekter till ett annat område med bibehållen kontur.
-Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	Exportera foton som ZIP. Begränsa totalstorleken för e-post och försök igen med bara de foton som misslyckades.
-Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	Dra i den lilla förhandsvisningen för att flytta dig i ett förstorat foto. Välj bakgrund för genomskinliga bilder i inställningarna.
+Go to image	Gå till bild
+Saved edits only	Endast sparade ändringar
+Preview only	Endast förhandsvisning
+Hold M to magnify · Alt/Option-drag to align	Håll M för att förstora · Dra med Alt/Option för att passa in
+Smooth selection	Jämna ut markering
+Refine edge	Förfina kant
+Gradient selection	Tonad markering
+Soft eraser	Mjukt suddgummi
+Selection presets	Förval för markering
+Copy edits	Kopiera ändringar
+Paste edits	Klistra in ändringar
+Edits copied	Ändringar kopierade
+Too many edits	För många ändringar
+Arrange photos	Ordna foton
+Smart arrangement	Smart placering
+Shuffle layout	Slumpa layout
+Match framing	Matcha utsnitt
+Replace all photos…	Ersätt alla foton…
+Custom size	Anpassad storlek
+Filename template	Mall för filnamn
+An image already exists there.	Det finns redan en bild med det namnet.
+Apply to all	Använd för alla
+Skip	Hoppa över
+Rename automatically	Byt namn automatiskt
+Replace	Ersätt
+Failed	Misslyckade
+Hold M over a photo to magnify the same detail across the group. Zoom in and drag with Alt or Option to align one photo.	Håll M över ett foto för att förstora samma detalj i hela gruppen. Zooma in och dra med Alt eller Option för att passa in ett foto.
+Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	Jämna ut markeringen eller förfina kanten. Använd en toning eller det mjuka suddgummit så att ändringen smälter in i fotot.
+Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	Numrera exporterade foton med en filnamnsmall. Om namnet är upptaget kan du hoppa över filen, döpa om kopian eller ersätta filen.
+Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	Matcha foton med ramar efter form. Byt layout eller ersätt alla foton och behåll din design.

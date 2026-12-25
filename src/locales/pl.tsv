@@ -822,7 +822,33 @@ Suggest fit for panoramas	Sugeruj dopasowanie panoram
 Show photo details briefly	Pokazuj krótko szczegóły zdjęcia
 Save thumbnails on disk	Zapisuj miniatury na dysku
 Clear thumbnail cache	Wyczyść pamięć miniatur
-Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	Porównuj do sześciu zdjęć naraz. Przesuwaj je i powiększaj razem, a najlepsze dodaj do wybranych.
-Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	Kliknij zaznaczenie prawym przyciskiem i przeciągnij krawędzie. Skopiuj efekty do innego obszaru, zachowując jego kontur.
-Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	Eksportuj zdjęcia do ZIP. Ustal łączny limit rozmiaru dla poczty i ponów tylko nieudane eksporty.
-Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	Przeciągnij mały podgląd, aby poruszać się po powiększeniu. W ustawieniach wybierz tło przezroczystych obrazów.
+Go to image	Przejdź do obrazu
+Saved edits only	Tylko zapisane zmiany
+Preview only	Tylko podgląd
+Hold M to magnify · Alt/Option-drag to align	Przytrzymaj M, aby powiększyć · Przeciągnij z Alt/Option, aby wyrównać
+Smooth selection	Wygładź zaznaczenie
+Refine edge	Popraw krawędź
+Gradient selection	Zaznaczenie gradientowe
+Soft eraser	Miękka gumka
+Selection presets	Ustawienia zaznaczenia
+Copy edits	Kopiuj zmiany
+Paste edits	Wklej zmiany
+Edits copied	Skopiowano zmiany
+Too many edits	Za dużo zmian
+Arrange photos	Rozmieść zdjęcia
+Smart arrangement	Inteligentne rozmieszczenie
+Shuffle layout	Losuj układ
+Match framing	Dopasuj kadr
+Replace all photos…	Zastąp wszystkie zdjęcia…
+Custom size	Własny rozmiar
+Filename template	Szablon nazwy pliku
+An image already exists there.	Obraz o tej nazwie już istnieje.
+Apply to all	Zastosuj do wszystkich
+Skip	Pomiń
+Rename automatically	Zmień nazwę automatycznie
+Replace	Zastąp
+Failed	Nieudane
+Hold M over a photo to magnify the same detail across the group. Zoom in and drag with Alt or Option to align one photo.	Przytrzymaj M nad zdjęciem, aby powiększyć ten sam szczegół w całej grupie. Powiększ widok i przeciągnij z Alt lub Option, aby wyrównać jedno zdjęcie.
+Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	Wygładź zaznaczenie lub popraw jego krawędź. Użyj gradientu lub miękkiej gumki, aby wtopić korektę w zdjęcie.
+Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	Numeruj eksportowane zdjęcia za pomocą szablonu nazwy. Jeśli nazwa jest zajęta, pomiń plik, zmień nazwę kopii lub zastąp plik.
+Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	Dobierz zdjęcia do ramek według kształtu. Zmień układ lub zastąp wszystkie zdjęcia, zachowując projekt.

@@ -11,6 +11,7 @@ struct Library {
 #[derive(Default)]
 pub(super) struct Extras {
     library: Library,
+    pub(super) dimensions: Option<[String; 2]>,
     pub(super) style: Option<text::Lettering>,
     pub(super) nudge: Option<Vec2>,
 }
@@ -137,6 +138,7 @@ impl Editor {
                 ))
                 .clicked()
             {
+                self.plan.canvas = None;
                 self.plan.ratio = ratio;
                 self.plan.long_edge = edge;
                 self.jpeg = true;

@@ -822,7 +822,33 @@ Suggest fit for panoramas	Πρόταση προσαρμογής πανοραμά
 Show photo details briefly	Σύντομη εμφάνιση στοιχείων φωτογραφίας
 Save thumbnails on disk	Αποθήκευση μικρογραφιών στον δίσκο
 Clear thumbnail cache	Εκκαθάριση μνήμης μικρογραφιών
-Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	Συγκρίνετε έως έξι φωτογραφίες μαζί. Μετακινήστε τις και μεγεθύνετέ τις ταυτόχρονα και κρατήστε την αγαπημένη στις επιλογές.
-Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	Κάντε δεξί κλικ σε μια επιλογή και σύρετε τις άκρες της. Αντιγράψτε τα εφέ σε άλλη περιοχή διατηρώντας το περίγραμμά της.
-Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	Εξαγάγετε φωτογραφίες σε ZIP. Ορίστε συνολικό όριο για email και επαναλάβετε μόνο τις αποτυχημένες εξαγωγές.
-Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	Σύρετε τη μικρή προεπισκόπηση για πλοήγηση στη μεγέθυνση. Επιλέξτε φόντο για διαφανείς εικόνες στις ρυθμίσεις.
+Go to image	Μετάβαση σε εικόνα
+Saved edits only	Μόνο αποθηκευμένες αλλαγές
+Preview only	Μόνο προεπισκόπηση
+Hold M to magnify · Alt/Option-drag to align	Κρατήστε το M για μεγέθυνση · Σύρετε με Alt/Option για ευθυγράμμιση
+Smooth selection	Εξομάλυνση επιλογής
+Refine edge	Βελτίωση περιγράμματος
+Gradient selection	Επιλογή με διαβάθμιση
+Soft eraser	Απαλή γόμα
+Selection presets	Προρυθμίσεις επιλογής
+Copy edits	Αντιγραφή αλλαγών
+Paste edits	Επικόλληση αλλαγών
+Edits copied	Οι αλλαγές αντιγράφηκαν
+Too many edits	Πάρα πολλές αλλαγές
+Arrange photos	Διάταξη φωτογραφιών
+Smart arrangement	Έξυπνη διάταξη
+Shuffle layout	Τυχαία διάταξη
+Match framing	Αντιστοίχιση κάδρου
+Replace all photos…	Αντικατάσταση όλων των φωτογραφιών…
+Custom size	Προσαρμοσμένο μέγεθος
+Filename template	Πρότυπο ονόματος αρχείου
+An image already exists there.	Υπάρχει ήδη εικόνα με αυτό το όνομα.
+Apply to all	Εφαρμογή σε όλα
+Skip	Παράλειψη
+Rename automatically	Αυτόματη μετονομασία
+Replace	Αντικατάσταση
+Failed	Αποτυχίες
+Hold M over a photo to magnify the same detail across the group. Zoom in and drag with Alt or Option to align one photo.	Κρατήστε το M πάνω σε μια φωτογραφία για να μεγεθύνετε την ίδια λεπτομέρεια σε όλη την ομάδα. Μεγεθύνετε και σύρετε με Alt ή Option για ευθυγράμμιση.
+Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	Εξομαλύνετε την επιλογή ή βελτιώστε το περίγραμμά της. Με διαβάθμιση ή απαλή γόμα η προσαρμογή ενσωματώνεται ομαλά στη φωτογραφία.
+Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	Αριθμήστε τις φωτογραφίες κατά την εξαγωγή με πρότυπο ονόματος. Αν το όνομα υπάρχει, παραλείψτε το αρχείο, μετονομάστε το αντίγραφο ή αντικαταστήστε το αρχείο.
+Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	Ταιριάξτε τις φωτογραφίες στα πλαίσια ανάλογα με το σχήμα. Αλλάξτε διάταξη ή αντικαταστήστε τις φωτογραφίες διατηρώντας το σχέδιο.

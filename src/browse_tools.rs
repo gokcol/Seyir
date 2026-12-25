@@ -21,10 +21,11 @@ fn jump_id() -> egui::Id {
 impl Viewer {
     pub(super) fn jump_target(&self, ui: &egui::Ui, rect: Rect) {
         if ui.rect_contains_pointer(rect)
-            && !ui.input(|i| i.pointer.any_down())
+            && ui.input(|i| !i.pointer.any_down() || i.pointer.primary_pressed())
             && let Some((current, total)) = self.image_position()
             && total > 1
         {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             ui.ctx().data_mut(|d| {
                 d.get_temp_mut_or_insert_with(jump_id(), || Jump {
                     anchor: rect,
@@ -33,6 +34,63 @@ impl Viewer {
                 })
                 .anchor = rect;
             });
+        }
+    }
+    pub(super) fn jump_number(&mut self, ctx: &egui::Context) {
+        let Some(mut field) = self.tools.number.take() else {
+            return;
+        };
+        let Some((current, total)) = self.image_position() else {
+            return;
+        };
+        let mut choice = None;
+        let modal = egui::Modal::new("jump-number".into())
+            .frame(theme::floating(ctx).inner_margin(15))
+            .show(ctx, |ui| {
+                ui.strong(tr("Go to image"));
+                ui.horizontal(|ui| {
+                    let response = ui.add(
+                        egui::TextEdit::singleline(&mut field)
+                            .desired_width(88.)
+                            .char_limit(10)
+                            .hint_text(current.to_string()),
+                    );
+                    response.request_focus();
+                    ui.label(format!("/ {total}"));
+                    let value = field
+                        .trim()
+                        .parse::<usize>()
+                        .ok()
+                        .filter(|n| (1..=total).contains(n));
+                    if ui
+                        .add_enabled(
+                            value.is_some(),
+                            ActionButton::new(Glyph::Next, "Go to image").compact(true),
+                        )
+                        .clicked()
+                        || ui.input(|i| i.key_pressed(egui::Key::Enter))
+                    {
+                        choice = value;
+                    }
+                    if ui
+                        .add(ActionButton::new(Glyph::Close, "Cancel").compact(true))
+                        .clicked()
+                    {
+                        ui.close();
+                    }
+                });
+            });
+        if let Some(n) = choice {
+            if current != n {
+                self.navigate_to(
+                    self.entries[self.entries.len() - total + n - 1]
+                        .path
+                        .clone(),
+                    n > current,
+                );
+            }
+        } else if !modal.should_close() && !ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.tools.number = Some(field);
         }
     }
     pub(super) fn quick_jump(&mut self, ctx: &egui::Context) {
@@ -55,6 +113,15 @@ impl Viewer {
             || egui::Popup::is_any_open(ctx)
             || ctx.input(|i| i.key_pressed(egui::Key::Escape))
         {
+            return;
+        }
+        if ctx.input(|i| {
+            i.pointer.primary_clicked()
+                && i.pointer
+                    .interact_pos()
+                    .is_some_and(|p| jump.anchor.contains(p))
+        }) {
+            self.tools.number = Some(String::new());
             return;
         }
         let first = self.entries.len() - total;
@@ -141,7 +208,12 @@ impl Viewer {
                     jump.index + 1 > current,
                 );
             }
-        } else if jump.dragging
+        } else if ctx.input(|i| {
+            i.pointer.primary_down()
+                && i.pointer
+                    .press_origin()
+                    .is_some_and(|p| jump.anchor.contains(p))
+        }) || jump.dragging
             || ctx.input(|i| {
                 i.pointer
                     .latest_pos()
@@ -287,6 +359,44 @@ mod tests {
             pressed,
             modifiers: Modifiers::NONE,
         }
+    }
+    #[test]
+    fn tap_position_then_enter_number_skips_folders_and_rejects_out_of_range() {
+        let ctx = egui::Context::default();
+        let mut v = viewer(&ctx);
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join("folder")).unwrap();
+        let paths = ["a.png", "b.png", "c.png"].map(|name| root.path().join(name));
+        for path in &paths {
+            image::RgbaImage::new(8, 8).save(path).unwrap();
+        }
+        v.entries = crate::work::folder(root.path()).unwrap();
+        v.folder = Some(root.path().into());
+        v.file = Some(paths[0].clone());
+        let target = Rect::from_min_size(pos2(24., 555.), vec2(175., 30.));
+        let p = target.center();
+        let frame = |v: &mut Viewer, events| {
+            let _ = ctx.run(input(events), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| v.jump_target(ui, target));
+                v.quick_jump(ctx);
+                v.jump_number(ctx);
+            });
+        };
+        frame(&mut v, vec![]);
+        frame(&mut v, vec![Event::PointerMoved(p), press(p, true)]);
+        frame(&mut v, vec![press(p, false), Event::PointerGone]);
+        assert!(v.tools.number.is_some());
+        frame(&mut v, vec![]);
+        let enter = || key_event(Key::Enter, Modifiers::NONE, true);
+        v.tools.number = Some("4".into());
+        frame(&mut v, vec![enter()]);
+        assert!(v.tools.number.is_some());
+        assert_eq!(v.file.as_ref(), Some(&paths[0]));
+        frame(&mut v, vec![key_event(Key::Enter, Modifiers::NONE, false)]);
+        v.tools.number = Some("3".into());
+        frame(&mut v, vec![enter()]);
+        assert!(v.tools.number.is_none());
+        assert_eq!(v.file.as_ref(), Some(&paths[2]));
     }
     #[test]
     fn quick_jump_skips_directories_and_waits_for_release() {

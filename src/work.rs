@@ -204,6 +204,7 @@ pub struct Entry {
     pub path: PathBuf,
     pub name: String,
     pub directory: bool,
+    pub(crate) edited: bool,
     pub(crate) archive_member: bool,
     pub(crate) taken: Option<chrono::NaiveDateTime>,
     pub(crate) modified: Option<SystemTime>,
@@ -215,6 +216,7 @@ impl Entry {
             name: display_name(path.file_name().unwrap_or_default()),
             path,
             directory: false,
+            edited: false,
             archive_member: false,
             taken: None,
             modified: None,
@@ -324,6 +326,7 @@ pub(crate) fn scan_directory(
             name: display_name(&entry.file_name()),
             taken: None,
             directory,
+            edited: false,
             archive_member: false,
             modified: if order == Sort::Modified {
                 entry.metadata().ok().and_then(|info| info.modified().ok())
@@ -343,7 +346,9 @@ pub(crate) fn scan_directory(
 }
 
 pub(crate) fn sort_entries(entries: &mut [Entry], order: Sort) {
-    entries.sort_by(|left, right| {
+    // Keep large recursive searches in place. The full path breaks ties
+    // between matching names from different folders in Picks.
+    entries.sort_unstable_by(|left, right| {
         right
             .directory
             .cmp(&left.directory)
@@ -353,6 +358,7 @@ pub(crate) fn sort_entries(entries: &mut [Entry], order: Sort) {
                 Sort::Taken => right.taken.cmp(&left.taken),
             })
             .then_with(|| natural(&left.name, &right.name))
+            .then_with(|| left.path.cmp(&right.path))
     });
 }
 

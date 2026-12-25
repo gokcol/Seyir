@@ -398,7 +398,7 @@ impl SelectionDraft {
         set_paths(area, result, fixed);
     }
 }
-fn set_paths(area: &mut Area, result: Paths, fixed: bool) {
+pub(super) fn set_paths(area: &mut Area, result: Paths, fixed: bool) {
     let mut paths: Vec<Vec<Pos2>> = result
         .into_iter()
         .map(|path| {

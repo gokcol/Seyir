@@ -19,6 +19,7 @@ enum Panel {
 
 struct Tint {
     shape: Shape,
+    mask: crate::viewer::region_effect::MaskEdit,
     size: [u32; 2],
     texture: egui::TextureHandle,
 }
@@ -40,6 +41,7 @@ pub(super) struct Toolbar {
     panel: Panel,
     focus_tool: bool,
     manual: Option<Pos2>,
+    presets: crate::viewer::region_effect::PresetMenu,
 }
 
 impl Toolbar {
@@ -254,7 +256,13 @@ impl CropSelection {
                             } else if grip.double_clicked() {
                                 self.toolbar.manual = None;
                             }
-                            if draft {
+                            if let Some(radius) = &mut self.modify.eraser {
+                                ui.add(egui::Slider::new(radius, 1..=30).suffix("%"))
+                                    .on_hover_text(tr("Brush size"));
+                                if ui.add(ActionButton::new(Glyph::Check, "Done")).clicked() {
+                                    self.modify = Default::default();
+                                }
+                            } else if draft {
                                 ui.vertical(|ui| {
                                     if self.ink.is_some() {
                                         ui.set_width(410.);
@@ -469,6 +477,13 @@ impl CropSelection {
                                 ui.push_id(key, |ui| match panel {
                                     Panel::Closed => {}
                                     Panel::Adjust | Panel::Add | Panel::Insert => {
+                                        if panel == Panel::Adjust
+                                            && area.effect.accepts_effects()
+                                            && self.toolbar.presets.show(ui, &mut area.effect)
+                                        {
+                                            settings = true;
+                                            return;
+                                        }
                                         (settings, action, hover, preserved) =
                                             area.effect.tool_menu(
                                                 ui,
@@ -508,6 +523,9 @@ impl CropSelection {
                                                 }
                                             }
                                         });
+                                        if area.precision_controls(ui, size, &mut self.modify) {
+                                            close = true;
+                                        }
                                         if let Some(tool) = selected {
                                             match tool {
                                                 Tool::Rectangle => {
@@ -727,16 +745,20 @@ impl CropSelection {
             let size = [dims.x, dims.y].map(|s| s.round().max(1.) as u32);
             let tint = self.toolbar.tint.get_or_insert_with(|| Tint {
                 shape: shape.clone(),
+                mask: area.effect.mask.clone(),
                 size,
                 texture: ui.ctx().load_texture(
                     "selection tint",
-                    shape.tint_image(size),
+                    shape.mask_tint(size, &area.effect.mask),
                     egui::TextureOptions::LINEAR,
                 ),
             });
-            if tint.shape != *shape || tint.size != size {
-                tint.texture
-                    .set(shape.tint_image(size), egui::TextureOptions::LINEAR);
+            if tint.shape != *shape || tint.size != size || tint.mask != area.effect.mask {
+                tint.mask = area.effect.mask.clone();
+                tint.texture.set(
+                    shape.mask_tint(size, &area.effect.mask),
+                    egui::TextureOptions::LINEAR,
+                );
                 tint.shape = shape.clone();
                 tint.size = size;
             }

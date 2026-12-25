@@ -14,7 +14,7 @@ impl Plan {
         }
         Ok(original)
     }
-    fn encode_copy(&self, path: &Path) -> Result<Vec<u8>, String> {
+    pub(super) fn encode_copy(&self, path: &Path) -> Result<Vec<u8>, String> {
         let image = self.source(path)?;
         let (pix, size) = self.render(&image.pixels);
         let format = match self.suffix() {
@@ -77,8 +77,9 @@ fn archive(
     folder: &Path,
     limit: Option<u64>,
     cancel: &AtomicBool,
+    names: (&str, &[usize]),
     mut progress: impl FnMut(Result<(), String>),
-) -> Result<(), String> {
+) -> Result<u64, String> {
     let err = |e: std::io::Error| e.to_string();
     let ziperr = |e: zip::result::ZipError| e.to_string();
     let mut temp = tempfile::NamedTempFile::new_in(folder).map_err(err)?;
@@ -86,14 +87,30 @@ fn archive(
     let options =
         zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     let mut count = 0;
+    let mut used = std::collections::HashSet::new();
     for (idx, path) in paths.iter().enumerate() {
         if cancel.load(Ordering::Relaxed) {
             return Err(tr("Cancel").into());
         }
         match plan.encode_copy(path) {
             Ok(bytes) => {
-                zip.start_file(entry_name(path, idx, plan.suffix()), options)
-                    .map_err(ziperr)?;
+                let n = names.1.get(idx).copied().unwrap_or(idx + 1);
+                let name = if names.0.trim().is_empty() {
+                    entry_name(path, n - 1, plan.suffix())
+                } else {
+                    super::names::template_name(names.0, path, n, plan.suffix())
+                };
+                // A stem next to a number can make two names identical,
+                // e.g. 'a1' + '2' and 'a' + '12'. Also consider extraction
+                // on a case-insensitive filesystem.
+                let mut unique = name.clone();
+                let mut suffix = 2;
+                while !used.insert(unique.to_lowercase()) {
+                    let stem = name.rsplit_once('.').map_or(name.as_str(), |(s, _)| s);
+                    unique = format!("{stem} {suffix}.{}", plan.suffix());
+                    suffix += 1;
+                }
+                zip.start_file(unique, options).map_err(ziperr)?;
                 zip.write_all(&bytes).map_err(err)?;
                 count += 1;
                 progress(Ok(()));
@@ -103,7 +120,7 @@ fn archive(
     }
     zip.finish().map_err(ziperr)?;
     if count == 0 {
-        return Ok(());
+        return Ok(0);
     }
     if cancel.load(Ordering::Relaxed) {
         return Err(tr("Cancel").into());
@@ -119,7 +136,7 @@ fn archive(
             format!("Seyir {n}.zip")
         };
         match temp.persist_noclobber(folder.join(name)) {
-            Ok(_) => return Ok(()),
+            Ok(_) => return Ok(length),
             Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => temp = e.file,
             Err(e) => return Err(e.error.to_string()),
         }
@@ -187,6 +204,12 @@ impl Estimate {
 
 #[derive(Default)]
 pub(super) struct Delivery {
+    pub(super) template: String,
+    pub(super) originals: Arc<Vec<PathBuf>>,
+    pub(super) conflict: Option<super::names::Conflict>,
+    pub(super) skipped: usize,
+    pub(super) input: u64,
+    pub(super) output: u64,
     pub(super) zip: bool,
     pub(super) mb: u32,
     estimate: Option<Estimate>,
@@ -253,7 +276,20 @@ impl Batch {
     pub(super) fn begin(&mut self, folder: &Path) {
         self.done = false;
         self.delivery.open_error = None;
-        if !self.sheet && !self.delivery.zip && self.delivery.numbers.is_empty() {
+        self.delivery.conflict = None;
+        self.delivery.skipped = 0;
+        self.delivery.input = 0;
+        self.delivery.output = 0;
+        if self.delivery.originals.is_empty() {
+            self.delivery.originals = Arc::new(self.paths.clone());
+        }
+        if !self.sheet
+            && self.delivery.numbers.is_empty()
+            && (self.delivery.zip || !self.delivery.template.trim().is_empty())
+        {
+            self.delivery.numbers = (1..=self.paths.len()).collect();
+        }
+        if !self.sheet && self.delivery.numbers.is_empty() {
             let mut names = std::collections::HashMap::new();
             self.delivery.numbers = self
                 .paths
@@ -285,6 +321,20 @@ impl Batch {
         self.start(ctx, folder);
     }
     pub(super) fn finished(&mut self, ui: &mut egui::Ui) {
+        if self.delivery.output > 0 {
+            let (input, output) = (self.delivery.input, self.delivery.output);
+            let saved = if input > output {
+                format!(" · −{:.0}%", 100. * (input - output) as f64 / input as f64)
+            } else {
+                String::new()
+            };
+            ui.label(format!(
+                "{} → {}{}",
+                super::super::bytes_label(input),
+                super::super::bytes_label(output),
+                saved
+            ));
+        }
         let Some(folder) = self.delivery.folder.clone() else {
             return;
         };
@@ -318,16 +368,23 @@ pub(super) fn run_archive(
     folder: &Path,
     limit: Option<u64>,
     cancel: &AtomicBool,
-    tx: &mpsc::Sender<Progress>,
-    ctx: &egui::Context,
+    (tx, ctx): (&mpsc::Sender<Progress>, &egui::Context),
+    names: (&str, &[usize]),
 ) {
-    let result = archive(plan, paths, folder, limit, cancel, |result| {
+    let mut input = 0;
+    let mut i = 0;
+    let result = archive(plan, paths, folder, limit, cancel, names, |result| {
+        if result.is_ok() {
+            input += crate::archive::byte_len(&paths[i]).unwrap_or_default();
+        }
+        i += 1;
         let _ = tx.send(Progress::File(result));
         ctx.request_repaint();
     });
-    if let Err(e) = result {
-        let _ = tx.send(Progress::Aborted(e));
-    }
+    let _ = tx.send(match result {
+        Ok(output) => Progress::Bytes(input, output),
+        Err(e) => Progress::Aborted(e),
+    });
 }
 fn open_folder(folder: &Path) -> Result<(), String> {
     #[cfg(mac_app_store)]
@@ -365,6 +422,30 @@ mod tests {
         }
     }
     #[test]
+    fn retry_keeps_template_numbers_and_disambiguates_equal_zip_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = ["a1.png", "a.png"].map(|p| dir.path().join(p));
+        for p in &paths {
+            RgbaImage::new(8, 8).save(p).unwrap();
+        }
+        archive(
+            &plan(),
+            &paths,
+            dir.path(),
+            None,
+            &AtomicBool::new(false),
+            ("{name}#", &[2, 12]),
+            |r| r.unwrap(),
+        )
+        .unwrap();
+        let zip = zip::ZipArchive::new(std::fs::File::open(dir.path().join("Seyir.zip")).unwrap())
+            .unwrap();
+        assert_eq!(zip.len(), 2);
+        let names = zip.file_names().collect::<Result<Vec<_>, _>>().unwrap();
+        assert!(names.iter().any(|n| n == "a12.jpg"));
+        assert!(names.iter().any(|n| n == "a12 2.jpg"));
+    }
+    #[test]
     fn email_total_includes_zip_directory_preserves_existing_and_skips_corrupt() {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path();
@@ -382,7 +463,7 @@ mod tests {
         let mut results = vec![];
         let cancel = AtomicBool::new(false);
         std::fs::write(d.join("Seyir.zip"), b"keep").unwrap();
-        archive(&p, &paths, d, Some(limit), &cancel, |r| {
+        archive(&p, &paths, d, Some(limit), &cancel, ("", &[]), |r| {
             results.push(r.is_ok())
         })
         .unwrap();
@@ -400,9 +481,9 @@ mod tests {
             assert!(image::load_from_memory(&bytes).is_ok());
         }
         assert!(!entry_name(Path::new("..\\bad.png"), 0, "png").contains('\\'));
-        assert!(archive(&p, &paths, d, Some(8), &cancel, |_| {}).is_err());
+        assert!(archive(&p, &paths, d, Some(8), &cancel, ("", &[]), |_| {}).is_err());
         cancel.store(true, Ordering::Relaxed);
-        assert!(archive(&p, &paths, d, None, &cancel, |_| {}).is_err());
+        assert!(archive(&p, &paths, d, None, &cancel, ("", &[]), |_| {}).is_err());
         assert!(!d.join("Seyir 3.zip").exists());
     }
     #[test]

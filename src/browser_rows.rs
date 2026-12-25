@@ -77,6 +77,13 @@ impl Rows<'_> {
             missing.push(entry.path.clone());
         }
 
+        if entry.edited {
+            let mut space = preview;
+            if preview.width() < 36. {
+                space.min.y = preview.bottom() - 20.;
+            }
+            gallery::edit_badge(ui, space);
+        }
         if !self.picks && (self.marks.picks.contains(&entry.path) || rejected) {
             gallery::badge(ui, preview, rejected, 1.);
         }

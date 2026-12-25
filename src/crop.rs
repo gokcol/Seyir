@@ -9,6 +9,8 @@ mod area_history;
 mod area_menu;
 #[path = "area_modify.rs"]
 mod area_modify;
+#[path = "area_precision.rs"]
+mod area_precision;
 #[path = "area_rotation.rs"]
 mod area_rotation;
 #[path = "area_selection.rs"]
@@ -1273,7 +1275,11 @@ impl CropSelection {
             && self.ink.is_none()
             && !picking
         {
-            self.modify_input(ui, &interaction, image, frame.size);
+            if let Some(radius) = self.modify.eraser {
+                self.erase_motion(ui, &interaction, image, frame.size, radius);
+            } else {
+                self.modify_input(ui, &interaction, image, frame.size);
+            }
         } else if menu_open {
             // The menu owns its opening gesture, including the finger-up event.
         } else if let Some(ink) = self.ink.as_mut() {
@@ -1565,7 +1571,16 @@ impl CropSelection {
                     return action;
                 }
                 if self.modify.enabled {
-                    self.draw_handles(ui, image, frame.size);
+                    if let Some(radius) = self.modify.eraser {
+                        if let Some(pos) = interaction.hover_pos() {
+                            let radius = rect.size().min_elem() * f32::from(radius) / 100.;
+                            painter.circle_stroke(pos, radius, (3., Color32::BLACK));
+                            painter.circle_stroke(pos, radius, (1.5, Color32::WHITE));
+                        }
+                    } else {
+                        self.draw_handles(ui, image, frame.size);
+                        self.precision_loupe(ui, image, frame.size, texture, source_size);
+                    }
                     return action;
                 }
                 for p in active.vertices(frame.size) {

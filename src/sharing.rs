@@ -194,6 +194,8 @@ pub(super) use presets::recipes;
 
 #[path = "batch_delivery.rs"]
 mod delivery;
+#[path = "batch_names.rs"]
+mod names;
 #[derive(Clone, PartialEq)]
 struct Plan {
     edited: bool,
@@ -226,23 +228,21 @@ impl Plan {
         }
         (pixels, size)
     }
+    #[cfg(test)]
     fn single(&self, path: &Path, folder: &Path, number: usize) -> Result<(), String> {
-        let suffix = self.suffix();
-        let mut name = path.file_stem().ok_or("Missing file name")?.to_owned();
-        if number > 1 {
-            name.push(format!(" copy {number}.{suffix}"));
-        } else {
-            name.push(format!(" copy.{suffix}"));
-        }
-        let target = folder.join(name);
-        let image = self.source(path)?;
-        let (adjusted, size) = self.render(&image.pixels);
-        self.sharing
-            .export(&target, &adjusted, 0., size, false, (path, &image.pixels))
+        use std::io::Write;
+        let dest = folder.join(names::target_name(path, number, self.suffix(), ""));
+        let bytes = self.encode_copy(path)?;
+        crate::output::write_file(&dest, None, |f| {
+            f.write_all(&bytes).map_err(|e| e.to_string())
+        })
     }
 }
 
 enum Progress {
+    Conflict(names::Conflict),
+    Skipped,
+    Bytes(u64, u64),
     Aborted(String),
     File(Result<(), String>),
     Done,
@@ -359,39 +359,52 @@ impl Batch {
         let filenames = self.filenames;
         let paths = self.paths.clone();
         let cancel = self.cancel.clone();
+        let template = self.delivery.template.clone();
+        let sources = self.delivery.originals.clone();
         std::thread::spawn(move || {
-            if sheet {
-                for (page, group) in paths.chunks(presets::PER_PAGE).enumerate() {
+            if zip && !sheet {
+                delivery::run_archive(
+                    &plan,
+                    &paths,
+                    &folder,
+                    limit,
+                    &cancel,
+                    (&tx, &ctx),
+                    (&template, &numbers),
+                );
+            } else {
+                let mut writer = names::Writer::new(&ctx, &tx, &cancel, &sources);
+                for (index, group) in paths
+                    .chunks(if sheet { presets::PER_PAGE } else { 1 })
+                    .enumerate()
+                {
                     if cancel.load(Ordering::Relaxed) {
                         break;
                     }
-                    let result = presets::sheet(group, &folder, page + 1, filenames, &cancel);
-                    if tx.send(Progress::File(result)).is_err() {
+                    let path = &group[0];
+                    let name = if sheet {
+                        PathBuf::from(format!("Contact Sheet {:03}.png", index + 1))
+                    } else {
+                        names::target_name(path, numbers[index], plan.suffix(), &template)
+                    };
+                    let result = writer.write(folder.join(name), group, || {
+                        if sheet {
+                            presets::sheet_bytes(group, filenames, &cancel)
+                        } else {
+                            plan.encode_copy(path)
+                        }
+                    });
+                    let progress = match result {
+                        Ok(true) => Progress::File(Ok(())),
+                        Ok(false) if cancel.load(Ordering::Relaxed) => break,
+                        Ok(false) => Progress::Skipped,
+                        Err(e) => Progress::File(Err(format!("{} · {e}", path_name(path)))),
+                    };
+                    if tx.send(progress).is_err() {
                         return;
                     }
                     ctx.request_repaint();
                 }
-                let _ = tx.send(Progress::Done);
-                ctx.request_repaint();
-                return;
-            }
-            if zip {
-                delivery::run_archive(&plan, &paths, &folder, limit, &cancel, &tx, &ctx);
-                let _ = tx.send(Progress::Done);
-                ctx.request_repaint();
-                return;
-            }
-            for (path, number) in paths.into_iter().zip(numbers) {
-                if cancel.load(Ordering::Relaxed) {
-                    break;
-                }
-                let result = plan
-                    .single(&path, &folder, number)
-                    .map_err(|e| format!("{} · {e}", path_name(&path)));
-                if tx.send(Progress::File(result)).is_err() {
-                    return;
-                }
-                ctx.request_repaint();
             }
             let _ = tx.send(Progress::Done);
             ctx.request_repaint();
@@ -404,9 +417,7 @@ impl Batch {
             tr(if self.selection { "Selection" } else { "Picks" }),
             self.paths.len()
         ));
-        if self.sheet || !self.plan.edited {
-            ui.weak(tr("Uses saved originals. Existing files are skipped."));
-        }
+
         ui.horizontal_wrapped(|ui| {
             if !self.filtering {
                 ui.selectable_value(&mut self.sheet, false, tr("Images"));
@@ -434,6 +445,7 @@ impl Batch {
             return;
         }
         self.delivery_options(ui);
+        self.filenames_ui(ui);
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(90.);
@@ -666,10 +678,20 @@ impl Viewer {
                 if let Some(rx) = &batch.events {
                     while !batch.done {
                         match rx.try_recv() {
+                            Ok(Progress::Conflict(prompt)) => {
+                                batch.delivery.conflict = Some(prompt)
+                            }
+                            Ok(Progress::Skipped) => batch.delivery.skipped += 1,
+                            Ok(Progress::Bytes(input, output)) => {
+                                batch.delivery.input += input;
+                                batch.delivery.output += output;
+                            }
                             Ok(Progress::File(Ok(()))) => batch.saved += 1,
                             Ok(Progress::File(Err(e))) => {
                                 if !batch.sheet {
-                                    batch.delivery.failed.push(batch.saved + batch.errors.len());
+                                    batch.delivery.failed.push(
+                                        batch.saved + batch.delivery.skipped + batch.errors.len(),
+                                    );
                                 }
                                 batch.errors.push(e)
                             }
@@ -684,7 +706,7 @@ impl Viewer {
                             Err(mpsc::TryRecvError::Empty) => break,
                         }
                     }
-                    let count = batch.saved + batch.errors.len();
+                    let count = batch.saved + batch.delivery.skipped + batch.errors.len();
                     let total = if batch.sheet {
                         batch.paths.len().div_ceil(presets::PER_PAGE)
                     } else {
@@ -692,7 +714,20 @@ impl Viewer {
                     };
                     ui.add(egui::ProgressBar::new(count as f32 / total as f32).show_percentage());
                     ui.label(format!("{} · {} / {}", tr("Saved"), batch.saved, total));
+                    if batch.delivery.skipped > 0 {
+                        ui.label(format!("{} · {}", tr("Skipped"), batch.delivery.skipped));
+                    }
+                    if let Some(conflict) = &mut batch.delivery.conflict
+                        && conflict.show(ui)
+                    {
+                        batch.delivery.conflict = None;
+                    }
                     if !batch.errors.is_empty() {
+                        ui.label(format!(
+                            "{} · {}",
+                            tr("Failed"),
+                            batch.errors.len().max(batch.delivery.failed.len())
+                        ));
                         egui::ScrollArea::vertical()
                             .max_height(160.)
                             .show(ui, |ui| {
@@ -711,6 +746,7 @@ impl Viewer {
                         .clicked()
                     {
                         batch.cancel.store(true, Ordering::Relaxed);
+                        batch.delivery.conflict = None;
                     }
                 } else {
                     egui::ScrollArea::vertical()

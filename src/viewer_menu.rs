@@ -43,6 +43,8 @@ enum Command {
     CopyResized,
     Crop,
     Reedit,
+    CopyEdits,
+    PasteEdits,
     EditArea,
     Resize,
     LightColor,
@@ -137,6 +139,8 @@ impl Command {
             Self::CopySharing => "Copy for Sharing",
             Self::CopyResized => "Copy Resized…",
             Self::Reedit => "Re-edit Areas…",
+            Self::CopyEdits => "Copy edits",
+            Self::PasteEdits => "Paste edits",
             Self::EditArea => "Edit Area…",
             Self::Crop => "Crop…",
             Self::Resize => "Resize Image…",
@@ -264,6 +268,8 @@ impl Command {
             Self::Recents => !v.browse.private && !v.recents.paths().is_empty(),
             Self::Area(..) => v.can_transform_image(),
             Self::Reedit => v.can_reedit(),
+            Self::CopyEdits => v.can_copy_edits(),
+            Self::PasteEdits => v.can_transform_image() && !v.copied_edits.is_empty(),
             Self::EditArea
             | Self::Crop
             | Self::Resize
@@ -319,6 +325,8 @@ impl Command {
             Self::CopyResized => v.open_export(ExportKind::Copy),
             Self::Crop => v.apply_image_edit(ctx, EditAction::Crop),
             Self::Reedit => v.reedit(ctx),
+            Self::CopyEdits => v.copy_edits(),
+            Self::PasteEdits => v.paste_edits(ctx),
             Self::EditArea => v.apply_image_edit(ctx, EditAction::EditArea),
             Self::Resize => v.apply_image_edit(ctx, EditAction::Resize),
             Self::LightColor => v.apply_image_edit(ctx, EditAction::LightColor),
@@ -523,7 +531,12 @@ impl MenuBar {
         let edit = self.submenu("&Edit");
         self.add(&edit, &[Undo, Redo], v, ctx)?;
         edit.append(&separator())?;
-        self.add(&edit, &[Copy, CopySharing, CopyResized], v, ctx)?;
+        self.add(
+            &edit,
+            &[Copy, CopySharing, CopyResized, CopyEdits, PasteEdits],
+            v,
+            ctx,
+        )?;
         edit.append(&separator())?;
         self.add(&edit, &[Crop, EditArea, Reedit], v, ctx)?;
         self.add(

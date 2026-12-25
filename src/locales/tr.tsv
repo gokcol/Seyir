@@ -822,7 +822,33 @@ Suggest fit for panoramas	Panoramalarda sığdırma öner
 Show photo details briefly	Fotoğraf bilgilerini kısa süre göster
 Save thumbnails on disk	Küçük resimleri diske kaydet
 Clear thumbnail cache	Küçük resim önbelleğini temizle
-Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	Aynı anda altı fotoğrafa kadar karşılaştırın. Birlikte kaydırıp yakınlaştırın ve en beğendiğinizi seçilenlere ekleyin.
-Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	Seçime sağ tıklayıp kenarlarını sürükleyin. Başka bir alanın sınırlarını değiştirmeden efektleri oraya kopyalayın.
-Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	Fotoğrafları ZIP olarak dışa aktarın. E-posta için toplam boyutu sınırlayın ve yalnızca başarısız olanları yeniden deneyin.
-Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	Yakınlaştırdığınız fotoğrafta gezinmek için küçük önizlemeyi sürükleyin. Ayarlar’dan saydam görüntüler için arka plan seçin.
+Go to image	Görsele git
+Saved edits only	Yalnızca kayıtlı düzenlemeler
+Preview only	Yalnızca önizleme
+Hold M to magnify · Alt/Option-drag to align	Büyütmek için M’yi basılı tutun · Hizalamak için Alt/Option ile sürükleyin
+Smooth selection	Seçimi yumuşat
+Refine edge	Kenarı iyileştir
+Gradient selection	Geçişli seçim
+Soft eraser	Yumuşak silgi
+Selection presets	Seçim ön ayarları
+Copy edits	Düzenlemeleri kopyala
+Paste edits	Düzenlemeleri yapıştır
+Edits copied	Düzenlemeler kopyalandı
+Too many edits	Çok fazla düzenleme var
+Arrange photos	Fotoğrafları düzenle
+Smart arrangement	Akıllı yerleşim
+Shuffle layout	Yerleşimi karıştır
+Match framing	Kadrajı eşleştir
+Replace all photos…	Tüm fotoğrafları değiştir…
+Custom size	Özel boyut
+Filename template	Dosya adı şablonu
+An image already exists there.	Burada aynı adlı bir görsel var.
+Apply to all	Tümüne uygula
+Skip	Atla
+Rename automatically	Otomatik adlandır
+Replace	Değiştir
+Failed	Başarısız
+Hold M over a photo to magnify the same detail across the group. Zoom in and drag with Alt or Option to align one photo.	Gruptaki aynı ayrıntıyı büyütmek için imleci bir fotoğrafa getirip M’yi basılı tutun. Tek fotoğrafı hizalamak için yakınlaştırıp Alt veya Option ile sürükleyin.
+Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	Seçimi yumuşatın veya kenarını iyileştirin. Ayarın fotoğrafla kaynaşması için geçiş ya da yumuşak silgi kullanın.
+Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	Dışa aktarılan fotoğrafları dosya adı şablonuyla numaralandırın. Aynı ad varsa dosyayı atlayın, kopyayı yeniden adlandırın veya mevcut dosyayı değiştirin.
+Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	Fotoğrafları şekillerine göre çerçevelerle eşleştirin. Yerleşimi değiştirin veya tasarımı koruyarak tüm fotoğrafları yenileyin.

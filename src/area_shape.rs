@@ -167,9 +167,13 @@ impl Shape {
         }
     }
 
-    pub(crate) fn tint_image(&self, [w, h]: [u32; 2]) -> egui::ColorImage {
+    #[cfg(test)]
+    pub(crate) fn tint_image(&self, size: [u32; 2]) -> egui::ColorImage {
+        self.mask_tint(size, &MaskEdit::default())
+    }
+    pub(crate) fn mask_tint(&self, [w, h]: [u32; 2], edit: &MaskEdit) -> egui::ColorImage {
         let frame = Placement::new([0, 0, w, h], 0., [w, h]);
-        let coverage = self.coverage(&frame);
+        let coverage = self.coverage(&frame).modulate(&frame, edit);
         let mut pixels = Vec::with_capacity((w * h) as usize);
         for y in 0..h {
             for x in 0..w {
@@ -338,4 +342,119 @@ fn feather_fades_inwards_on_curves_rectangles_and_rotated_polygons() {
             assert!(softened > 100);
         }
     }
+}
+
+// Weight in the frame's own coordinates so resizing or rotating never bakes a
+// low-resolution mask into an editable version.
+#[derive(Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct MaskEdit {
+    pub(crate) gradient: Option<i16>,
+    dabs: std::sync::Arc<Vec<(Pos2, u8)>>,
+}
+impl MaskEdit {
+    pub(crate) fn valid(&self) -> bool {
+        self.gradient
+            .is_none_or(|angle| (-180..=180).contains(&angle))
+            && self.dabs.len() <= 16384
+            && self.dabs.iter().all(|(p, r)| {
+                p.is_finite() && p.x.abs() <= 2. && p.y.abs() <= 2. && (1..=30).contains(r)
+            })
+    }
+    pub(crate) fn empty(&self) -> bool {
+        self.gradient.is_none() && self.dabs.is_empty()
+    }
+    pub(crate) fn bytes(&self) -> usize {
+        std::mem::size_of_val(self.dabs.as_slice())
+    }
+    pub(crate) fn clear_erasing(&mut self) {
+        self.dabs = Default::default();
+    }
+    pub(crate) fn dab(&mut self, p: Pos2, radius: u8) {
+        if self.dabs.len() < 16384 && p.x.abs() <= 2. && p.y.abs() <= 2. {
+            std::sync::Arc::make_mut(&mut self.dabs).push((p, radius));
+        }
+    }
+}
+impl Coverage {
+    pub(super) fn modulate(self, frame: &Placement, edit: &MaskEdit) -> Self {
+        if edit.empty() {
+            return self;
+        }
+        let [_, _, w, h] = frame.bounds;
+        let mut mask = match self {
+            Self::Full => {
+                let Some(mut m) = Mask::new(w, h) else {
+                    return Self::Empty;
+                };
+                m.data_mut().fill(255);
+                m
+            }
+            Self::Path { mask, .. } => mask,
+            Self::Empty => return Self::Empty,
+        };
+        if let Some(angle) = edit.gradient {
+            let axis = Vec2::angled(f32::from(angle).to_radians());
+            let slope = axis / frame.size.dot(axis.abs()).max(1.);
+            for (i, value) in mask.data_mut().iter_mut().enumerate() {
+                let pos = frame.local(i as u32 % w, i as u32 / w);
+                *value = (f32::from(*value) * (0.5 + pos.dot(slope)).clamp(0., 1.)).round() as u8;
+            }
+        }
+        for &(pt, percent) in edit.dabs.iter() {
+            let c = frame.project(pt.to_vec2());
+            let radius = (frame.size.min_elem() * f32::from(percent) * 0.01).max(1.);
+            let from = (c - Vec2::splat(radius)).floor().max(Vec2::ZERO);
+            let to = (c + Vec2::splat(radius))
+                .ceil()
+                .min(vec2(w as f32, h as f32));
+            for y in from.y as u32..to.y as u32 {
+                for x in from.x as u32..to.x as u32 {
+                    let d =
+                        (vec2(x as f32 + 0.5, y as f32 + 0.5) - c).length_sq() / (radius * radius);
+                    if d < 1. {
+                        let value = &mut mask.data_mut()[(y * w + x) as usize];
+                        *value = (f32::from(*value) * (1. - 0.68 * (1. - d).powi(2))).round() as u8;
+                    }
+                }
+            }
+        }
+        Self::Path { mask, w }
+    }
+}
+
+#[test]
+fn erased_gradient_round_trips_and_tracks_the_rotated_area_at_any_resolution() {
+    let mut mask = MaskEdit {
+        gradient: Some(0),
+        ..Default::default()
+    };
+    let old = mask.clone();
+    mask.dab(pos2(0.5, 0.5), 19);
+    let mask: MaskEdit = serde_json::from_slice(&serde_json::to_vec(&mask).unwrap()).unwrap();
+    assert!(mask.valid());
+    assert_eq!(old.bytes(), 0);
+    for size in [100, 300] {
+        for angle in [0., 90.] {
+            let placement = Placement::new([0, 0, size, size], angle, [size, size]);
+            let data = Shape::Ellipse
+                .coverage(&placement)
+                .modulate(&placement, &mask);
+            let mid = size / 2;
+            let (a, b) = if angle == 0. {
+                ((size / 4, mid), (size * 3 / 4, mid))
+            } else {
+                ((mid, size / 4), (mid, size * 3 / 4))
+            };
+            assert!(data.at(a.0, a.1) < 78 && data.at(b.0, b.1) > 176);
+            assert!(data.at(mid, mid) < 48);
+            assert_eq!(data.at(0, 0), 0);
+        }
+    }
+    assert!(
+        !MaskEdit {
+            gradient: Some(181),
+            ..old
+        }
+        .valid()
+    );
 }

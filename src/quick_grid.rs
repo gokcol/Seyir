@@ -13,7 +13,22 @@ mod actions;
 mod groups;
 pub(super) use actions::Action;
 
+// Keep the native scroll offset (including a partially visible row) on a
+// round trip. Never retain thumbnails, arbitrary selections or group indexes.
+pub(super) struct ReturnTo {
+    scroll: f32,
+    path: PathBuf,
+    sort: Sort,
+    query: String,
+    scale: f32,
+    period: u8,
+    stacks: bool,
+    expanded: std::collections::HashSet<PathBuf>,
+}
 pub(super) struct Grid {
+    opened: Option<f64>,
+    scroll: f32,
+    restore_scroll: bool,
     pub(super) selection: gallery::Selection,
     pub(super) choosing_collage: bool,
     pub(super) scope: Scope,
@@ -134,6 +149,9 @@ impl Viewer {
         }
         self.end_review();
         let mut grid = Grid {
+            opened: None,
+            scroll: 0.,
+            restore_scroll: false,
             selection: Default::default(),
             choosing_collage: false,
             selection_state: None,
@@ -163,13 +181,40 @@ impl Viewer {
         if !self.browse.private {
             grid.groups.best = self.extras.folders.best.clone();
         }
-        if grid.groups.period != 0 || grid.groups.stacks {
+        let restore = self.tools.grid_return.take().filter(|r| {
+            !self.browse.private && Some(&r.path) == self.file.as_ref() && r.sort == self.sort
+        });
+        if let Some(last) = restore {
+            grid.scale = last.scale;
+            grid.scroll = last.scroll;
+            grid.restore_scroll = true;
+            grid.query = last.query;
+            grid.groups.period = last.period;
+            grid.groups.stacks = last.stacks;
+            grid.groups.expanded = last.expanded;
+            grid.filter(&self.entries[self.entries.partition_point(|e| e.directory)..]);
+            grid.focus = false;
+        } else if grid.groups.period != 0 || grid.groups.stacks {
             grid.filter(&self.entries[self.entries.partition_point(|e| e.directory)..]);
         }
         self.tools.grid = Some(grid);
     }
     pub(super) fn select_grid(&mut self, path: PathBuf, rect: Rect) {
-        self.tools.grid = None;
+        if let Some(grid) = self.tools.grid.take()
+            && !self.browse.private
+            && !grid.choosing_collage
+        {
+            self.tools.grid_return = Some(ReturnTo {
+                scroll: grid.scroll,
+                path: path.clone(),
+                query: grid.query,
+                scale: grid.scale,
+                period: grid.groups.period,
+                stacks: grid.groups.stacks,
+                expanded: grid.groups.expanded,
+                sort: self.sort,
+            });
+        }
         if self.file.as_ref() != Some(&path) || self.picture.is_none() {
             self.load_file(path, TransitionStyle::Instant, true)
         }
@@ -198,6 +243,14 @@ impl Viewer {
         egui::CentralPanel::default()
             .frame(crate::theme::bar(ctx, 16))
             .show(ctx, |ui| {
+                let now = ui.input(|i| i.time);
+                let duration = ui.style().animation_time.min(0.13);
+                let age = (now - *grid.opened.get_or_insert(now)) as f32;
+                if duration > 0. && age < duration {
+                    let t = (age / duration).clamp(0., 1.);
+                    ui.multiply_opacity(1. - 0.36 * (1. - t).powi(3));
+                    ctx.request_repaint();
+                }
                 ui.spacing_mut().interact_size.y = 30.;
                 ui.horizontal_wrapped(|ui| {
                     ui.heading(tr("Quick Grid"));
@@ -429,6 +482,9 @@ impl Viewer {
                 }
                 let file = &entries[grid.index(index)].path;
                 let area = ui.available_rect_before_wrap();
+                if std::mem::take(&mut grid.restore_scroll) && !grid.focus {
+                    gallery::restore_grid_scroll(ui, grid.scroll);
+                }
                 let out = gallery::sheet(
                     ui,
                     gallery::Sheet {
@@ -537,6 +593,7 @@ impl Viewer {
                     });
                     context = Some((response, targets));
                 }
+                grid.scroll = out.scroll;
                 missing = out.missing;
             });
         let paths = action.map(|command| match command {
@@ -753,6 +810,45 @@ mod tests {
                 ],
             );
         }
+    }
+    #[test]
+    fn return_to_filtered_grid_keeps_view_without_recentering_the_open_image() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("day.png");
+        image::RgbaImage::new(4, 4).save(&file).unwrap();
+        v.entries = vec![
+            Entry::selected(file.clone()),
+            Entry::selected("night.png".into()),
+        ];
+        v.entries
+            .extend((0..100).map(|i| Entry::selected(dir.path().join(format!("day-{i}.png")))));
+        v.folder = Some(dir.path().to_owned());
+        v.browse.private = false;
+        v.toggle_grid();
+        let grid = v.tools.grid.as_mut().unwrap();
+        grid.query = "day".to_string();
+        grid.scale = 1.85;
+        grid.filter(&v.entries);
+        grid.scroll = 373.;
+        v.select_grid(
+            file,
+            Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(84., 84.)),
+        );
+        v.toggle_grid();
+        let grid = v.tools.grid.as_ref().unwrap();
+        assert_eq!(grid.query, "day");
+        assert_eq!(grid.scale, 1.85);
+        assert_eq!(grid.matches.as_ref().unwrap().len(), 101);
+        assert!(!grid.focus);
+        for _ in 0..3 {
+            frame(&ctx, &mut v, vec![]);
+        }
+        assert_eq!(v.tools.grid.as_ref().unwrap().scroll, 373.);
     }
     #[test]
     fn multi_select_click_range_drag_filter_and_escape() {

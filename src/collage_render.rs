@@ -350,6 +350,9 @@ fn rounded(r: Rect) -> Rect {
 
 impl Plan {
     pub(super) fn size(&self) -> Vec2 {
+        if let Some([w, h]) = self.canvas {
+            return vec2(w as f32, h as f32);
+        }
         let (w, h) = self.ratio;
         let step = self.long_edge / w.max(h);
         vec2((step * w) as f32, (step * h) as f32)

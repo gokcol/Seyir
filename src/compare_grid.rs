@@ -6,6 +6,8 @@ use eframe::egui::{self, Color32, Context, Key, Pos2, Rect, Vec2, vec2};
 use image::RgbaImage;
 use std::{collections::HashMap, path::PathBuf, sync::mpsc};
 
+#[path = "compare_detail.rs"]
+mod inspection;
 const PAGE: usize = 6;
 type ResultTile = Result<(egui::TextureHandle, f32), String>;
 type Tile = (PathBuf, ResultTile);
@@ -34,11 +36,15 @@ pub(super) struct Board {
     rx: mpsc::Receiver<Tile>,
     worker: Latest<Vec<PathBuf>>,
     zoom: f32,
+    magnify: bool,
     center: Vec2,
+    offsets: HashMap<PathBuf, Vec2>,
+    inspection: inspection::Inspection,
     error: Option<String>,
 }
 impl Board {
     pub(super) fn new(ctx: &Context, paths: Vec<PathBuf>) -> Self {
+        let inspection = inspection::Inspection::new(ctx);
         let (tx, rx) = mpsc::channel();
         let ctx = ctx.clone();
         let worker = Latest::cancellable(move |list: Vec<PathBuf>, cancel| {
@@ -60,10 +66,13 @@ impl Board {
             paths,
             start: 0,
             removed: vec![],
+            offsets: HashMap::new(),
+            inspection,
             worker,
             rx,
             tiles: HashMap::new(),
             zoom: 1.,
+            magnify: false,
             center: Vec2::splat(0.5),
             error: None,
         };
@@ -103,6 +112,7 @@ impl Board {
         self.zoom = next.clamp(1., 12.);
         if self.zoom == 1. {
             self.center = Vec2::splat(0.5);
+            self.offsets.clear();
         }
     }
     fn show(&mut self, ctx: &Context, sharp: &mut bool) -> (bool, Option<PathBuf>) {
@@ -120,7 +130,12 @@ impl Board {
                 let size = (ctx.content_rect().size() - Vec2::splat(48.)).max(vec2(220., 160.));
                 ui.set_width(size.x);
                 ui.horizontal_wrapped(|ui| {
-                    ui.strong(tr("Compare"));
+                    ui.strong(tr(if self.paths.len() == 2 {
+                        "Compare Side by Side"
+                    } else {
+                        "Compare"
+                    }))
+                    .on_hover_text(tr("Hold M to magnify · Alt/Option-drag to align"));
                     ui.label(self.paths.len().to_string());
                     if self.paths.len() > PAGE {
                         if ui
@@ -160,6 +175,24 @@ impl Board {
                     {
                         self.undo();
                     }
+                    if self.paths.len() == 2
+                        && ui
+                            .add(ActionButton::new(Glyph::Swap, "Swap sides").compact(true))
+                            .clicked()
+                    {
+                        self.paths.swap(0, 1);
+                    }
+                    if ui
+                        .add(
+                            ActionButton::new(Glyph::Detail, "Magnify under pointer")
+                                .key(tr("Hold M"))
+                                .compact(true)
+                                .toggle(self.magnify),
+                        )
+                        .clicked()
+                    {
+                        self.magnify = !self.magnify;
+                    }
                     ui.checkbox(sharp, tr("Sharpness"))
                         .on_hover_text(tr("Relative detail in these previews"));
                     if ui
@@ -167,6 +200,7 @@ impl Board {
                         .clicked()
                     {
                         self.zoom_to(1.);
+                        self.magnify = false;
                     }
                     if ui
                         .add(
@@ -189,7 +223,7 @@ impl Board {
                 if let Some(e) = &self.error {
                     ui.colored_label(ui.visuals().error_fg_color, e);
                 }
-                let height = (size.y - (ui.cursor().top() - ui.min_rect().top())).max(96.);
+                let height = (size.y - (ui.cursor().top() - ui.min_rect().top())).max(156.);
                 let (grid, _) = ui.allocate_exact_size(vec2(size.x, height), egui::Sense::hover());
                 let n = self.visible().len();
                 let cols = if n == 1 {
@@ -206,6 +240,7 @@ impl Board {
                     .values()
                     .filter_map(|r| r.as_ref().ok().map(|t| t.1))
                     .fold(0_f32, f32::max);
+                let mut panes = Vec::new();
                 for i in 0..n {
                     let p = &self.paths[self.start + i];
                     let rect = Rect::from_min_size(
@@ -223,7 +258,8 @@ impl Board {
                             let fit = (view.size() / tex.size_vec2()).min_elem().max(0.01);
                             let span = tex.size_vec2() * fit * self.zoom;
                             let overflow = (span - view.size()).max(Vec2::ZERO) * 0.5;
-                            let shift = ((Vec2::splat(0.5) - self.center) * span)
+                            let offset = self.offsets.get(p).copied().unwrap_or_default();
+                            let shift = ((Vec2::splat(0.5) - self.center - offset) * span)
                                 .clamp(-overflow, overflow);
                             let img = Rect::from_center_size(view.center() + shift, span);
                             let r = ui.interact(
@@ -231,23 +267,45 @@ impl Board {
                                 ui.id().with(("compare-picture", i)),
                                 egui::Sense::click_and_drag(),
                             );
-                            ui.painter().with_clip_rect(view).image(
-                                tex.id(),
+                            let pane = inspection::Pane {
+                                path: p.clone(),
+                                view,
                                 img,
-                                Rect::from_min_max(Pos2::ZERO, egui::pos2(1., 1.)),
-                                Color32::WHITE,
-                            );
-                            if r.dragged() {
+                                offset,
+                                preview: tex.id(),
+                            };
+                            self.inspection.paint(ui, &pane);
+                            panes.push(pane);
+                            let magnifying = self.magnify
+                                || ui.input(|i| i.modifiers.is_none() && i.key_down(Key::M));
+                            if magnifying {
+                                r.clone()
+                                    .on_hover_and_drag_cursor(egui::CursorIcon::Crosshair);
+                            } else if self.zoom > 1. {
+                                r.clone().on_hover_and_drag_cursor(if r.dragged() {
+                                    egui::CursorIcon::Grabbing
+                                } else {
+                                    egui::CursorIcon::Grab
+                                });
+                            }
+                            if !magnifying && r.dragged() {
                                 let delta = r.drag_delta() / span;
                                 for a in 0..2 {
                                     if overflow[a] > 0. {
                                         let bound = overflow[a] / span[a];
-                                        self.center[a] = (self.center[a] - delta[a])
-                                            .clamp(0.5 - bound, 0.5 + bound);
+                                        if ui.input(|i| i.modifiers.alt) {
+                                            let next = (self.center[a] + offset[a] - delta[a])
+                                                .clamp(0.5 - bound, 0.5 + bound);
+                                            self.offsets.entry(p.clone()).or_default()[a] =
+                                                next - self.center[a];
+                                        } else {
+                                            self.center[a] = (self.center[a] - delta[a])
+                                                .clamp(0.5 - bound, 0.5 + bound);
+                                        }
                                     }
                                 }
                             }
-                            if r.hovered() || r.dragged() {
+                            if !magnifying && (r.hovered() || r.dragged()) {
                                 let scale = ui.input(|i| {
                                     i.zoom_delta() * (i.smooth_scroll_delta.y * 0.004).exp()
                                 });
@@ -258,6 +316,7 @@ impl Board {
                                 }
                                 if self.zoom == 1. {
                                     self.center = Vec2::splat(0.5);
+                                    self.offsets.clear();
                                 } else if r.double_clicked()
                                     && let Some(pos) = r.interact_pointer_pos()
                                 {
@@ -331,6 +390,7 @@ impl Board {
                         },
                     );
                 }
+                self.inspection.update(ui, &panes, self.zoom, self.magnify);
             });
         if let Some(i) = remove {
             self.eliminate(i);

@@ -822,7 +822,33 @@ Suggest fit for panoramas	Đề xuất cách vừa khung cho ảnh toàn cảnh
 Show photo details briefly	Hiện nhanh thông tin ảnh
 Save thumbnails on disk	Lưu ảnh thu nhỏ trên đĩa
 Clear thumbnail cache	Xóa bộ nhớ đệm ảnh thu nhỏ
-Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	So sánh tối đa sáu ảnh cùng lúc. Di chuyển và thu phóng đồng bộ rồi thêm ảnh ưng ý nhất vào danh sách đã chọn.
-Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	Nhấp chuột phải vào vùng chọn rồi kéo các cạnh. Sao chép hiệu ứng sang vùng khác và giữ nguyên đường viền của vùng đó.
-Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	Xuất ảnh thành tệp ZIP. Đặt giới hạn tổng dung lượng cho email và chỉ thử lại những ảnh xuất lỗi.
-Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	Kéo bản xem trước nhỏ để di chuyển trong ảnh phóng to. Chọn nền cho ảnh trong suốt trong phần cài đặt.
+Go to image	Đi tới ảnh
+Saved edits only	Chỉ hiện chỉnh sửa đã lưu
+Preview only	Chỉ xem trước
+Hold M to magnify · Alt/Option-drag to align	Giữ M để phóng to · Giữ Alt/Option và kéo để căn chỉnh
+Smooth selection	Làm mượt vùng chọn
+Refine edge	Tinh chỉnh cạnh
+Gradient selection	Vùng chọn chuyển sắc
+Soft eraser	Tẩy mềm
+Selection presets	Mẫu vùng chọn
+Copy edits	Sao chép chỉnh sửa
+Paste edits	Dán chỉnh sửa
+Edits copied	Đã sao chép chỉnh sửa
+Too many edits	Quá nhiều chỉnh sửa
+Arrange photos	Sắp xếp ảnh
+Smart arrangement	Sắp xếp thông minh
+Shuffle layout	Xáo trộn bố cục
+Match framing	Khớp khung hình
+Replace all photos…	Thay tất cả ảnh…
+Custom size	Kích thước tùy chỉnh
+Filename template	Mẫu tên tệp
+An image already exists there.	Đã có ảnh cùng tên ở đây.
+Apply to all	Áp dụng cho tất cả
+Skip	Bỏ qua
+Rename automatically	Tự động đổi tên
+Replace	Thay thế
+Failed	Thất bại
+Hold M over a photo to magnify the same detail across the group. Zoom in and drag with Alt or Option to align one photo.	Đặt con trỏ trên ảnh và giữ M để phóng to cùng một chi tiết trong cả nhóm. Phóng to rồi giữ Alt hoặc Option và kéo để căn chỉnh một ảnh.
+Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	Làm mượt vùng chọn hoặc tinh chỉnh cạnh. Dùng chuyển sắc hoặc tẩy mềm để hòa hiệu ứng vào ảnh.
+Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	Đánh số ảnh xuất bằng mẫu tên tệp. Nếu trùng tên, bạn có thể bỏ qua tệp, đổi tên bản sao hoặc thay thế tệp.
+Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	Ghép ảnh với khung theo hình dạng. Đổi bố cục hoặc thay tất cả ảnh mà vẫn giữ thiết kế.

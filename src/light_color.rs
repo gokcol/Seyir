@@ -708,6 +708,8 @@ impl Viewer {
         };
         session.applying = true;
         let values = session.values;
+        self.edit_history
+            .stage(0., super::image_edit::Operation::Color(values));
         let source = source.clone();
         let token = self.image_request;
         let max_side = self.max_texture_side;

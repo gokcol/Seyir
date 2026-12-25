@@ -10,8 +10,8 @@ mod emoji;
 mod healing;
 #[path = "area_stamp.rs"]
 mod stamp;
-pub(crate) use area_shape::Shape;
 use area_shape::{Coverage, Placement, blend};
+pub(crate) use area_shape::{MaskEdit, Shape};
 pub(crate) use stamp::StampPreview;
 
 use super::{
@@ -410,6 +410,7 @@ impl PastedImage {
 
 #[derive(Clone, PartialEq)]
 struct Input {
+    pub(crate) mask: area_shape::MaskEdit,
     feather: u8,
     rotation: f32,
     shape: Shape,
@@ -421,6 +422,7 @@ struct Input {
 
 #[derive(Clone)]
 pub(crate) struct RegionEffect {
+    pub(crate) mask: area_shape::MaskEdit,
     pub(crate) feather: u8,
     pub(crate) rotation: f32,
     item_only: bool,
@@ -449,6 +451,8 @@ pub(crate) struct RegionEffect {
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct SavedEffect {
     #[serde(default)]
+    pub(crate) mask: area_shape::MaskEdit,
+    #[serde(default)]
     stack: adjustments::Stack,
     #[serde(default)]
     stamp: stamp::Stamp,
@@ -465,8 +469,18 @@ pub(crate) struct SavedEffect {
     overlay: Option<(Rect, f32, i32, bool)>,
 }
 
-#[derive(Clone)]
-pub(crate) struct Effects(Settings, adjustments::Stack, u8);
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Effects(Settings, adjustments::Stack, u8, Option<i16>);
+impl Effects {
+    pub(crate) fn valid(&self) -> bool {
+        self.1.valid(self.0)
+            && self.2 <= 100
+            && self.3.is_none_or(|v| (-180..=180).contains(&v))
+            && std::iter::once(&self.0)
+                .chain(&self.1.others)
+                .all(|s| s.mode.stackable() && s.mode != Mode::Stamp)
+    }
+}
 
 impl RegionEffect {
     pub(crate) fn accepts_effects(&self) -> bool {
@@ -474,13 +488,20 @@ impl RegionEffect {
             .all(|s| !s.mode.insert() && !matches!(s.mode, Mode::Stamp | Mode::Heal))
     }
     pub(crate) fn effects(&self) -> Option<Effects> {
-        (self.accepts_effects() && self.mode() != Mode::Select)
-            .then(|| Effects(self.settings, self.stack.clone(), self.feather))
+        (self.accepts_effects() && self.mode() != Mode::Select).then(|| {
+            Effects(
+                self.settings,
+                self.stack.clone(),
+                self.feather,
+                self.mask.gradient,
+            )
+        })
     }
     pub(crate) fn paste_effects(&mut self, ctx: &egui::Context, effects: &Effects) {
         if self.accepts_effects() {
             self.stack = effects.1.clone();
             self.feather = effects.2;
+            self.mask.gradient = effects.3;
             self.rebuild(ctx, effects.0);
         }
     }
@@ -489,6 +510,7 @@ impl RegionEffect {
         let overlay = self.overlay();
         (
             SavedEffect {
+                mask: self.mask.clone(),
                 stack: self.stack.clone(),
                 stamp: self.stamp.clone(),
                 settings: self.settings,
@@ -523,6 +545,7 @@ impl RegionEffect {
         if !record.stack.valid(s)
             || !record.stamp.valid()
             || record.feather > 100
+            || !record.mask.valid()
             || !record.brush.valid()
             || record.overlay.is_some() != pixels.is_some()
             || record.shape.contours().iter().any(|ring| {
@@ -535,6 +558,7 @@ impl RegionEffect {
             return Err(invalid.into());
         }
         e.feather = record.feather;
+        e.mask = record.mask;
         e.rotation = record.rotation;
         e.item_only = record.item_only;
         e.shape = record.shape;
@@ -590,6 +614,7 @@ impl RegionEffect {
         self.steps().eq(other.steps())
             && self.stamp == other.stamp
             && self.feather == other.feather
+            && self.mask == other.mask
             && self.rotation == other.rotation
             && self.item_only == other.item_only
             && self.shape == other.shape
@@ -618,6 +643,7 @@ impl RegionEffect {
         seen: &mut std::collections::HashSet<egui::TextureId>,
     ) -> usize {
         let mut bytes = self.markup.len()
+            + self.mask.bytes()
             + self.stamp.bytes()
             + self.stack.others.len() * std::mem::size_of::<Settings>();
         if seen.insert(self.texture.id()) {
@@ -656,6 +682,7 @@ impl RegionEffect {
         let filtered = settings.render(&source);
         let texture = settings.texture(ctx, &filtered);
         Ok(Self {
+            mask: Default::default(),
             feather: 0,
             shape: Shape::Rectangle,
             rotation: 0.,
@@ -828,6 +855,7 @@ impl RegionEffect {
     fn input(&self, rect: Rect) -> Input {
         let overlay = self.overlay();
         Input {
+            mask: self.mask.clone(),
             feather: self.feather,
             shape: self.shape.clone(),
             rotation: self.rotation,
@@ -838,9 +866,18 @@ impl RegionEffect {
         }
     }
 
+    fn coverage(&self, frame: &Placement) -> Coverage {
+        self.shape
+            .coverage(frame)
+            .soften(frame, self.feather)
+            .modulate(frame, &self.mask)
+    }
     pub(crate) fn prepare_shape(&mut self, ctx: &egui::Context, rect: Rect) {
         if self.composite()
-            || (self.feather == 0 && self.rotation == 0. && self.shape == Shape::Rectangle)
+            || (self.mask.empty()
+                && self.feather == 0
+                && self.rotation == 0.
+                && self.shape == Shape::Rectangle)
             || self.healing()
             || !self.active()
         {
@@ -867,7 +904,7 @@ impl RegionEffect {
         };
         let frame = Placement::new([x, y, w, h], self.rotation, size);
         let [x, y, w, h] = frame.bounds;
-        let mask = self.shape.coverage(&frame).soften(&frame, self.feather);
+        let mask = self.coverage(&frame);
         let mut pixels = RgbaImage::new(w, h);
         if let Some(paste) = self.overlay() {
             paste.composite(&mut pixels, [0, 0], &frame, &mask, self.tiled());
@@ -986,6 +1023,7 @@ impl RegionEffect {
         fresh.stack = Default::default();
         fresh.inputs.clear();
         fresh.feather = 0;
+        fresh.mask = Default::default();
         fresh.shape = Shape::Rectangle;
         fresh.rotation = 0.;
         fresh.item_only = false;
@@ -1039,7 +1077,7 @@ impl RegionEffect {
         let [w, h] = [size.x, size.y].map(|v| (v * scale).round().max(1.) as u32);
         let mut pixels = RgbaImage::new(w, h);
         let frame = Placement::new([0, 0, w, h], 0., [w, h]);
-        let mask = self.shape.coverage(&frame).soften(&frame, self.feather);
+        let mask = self.coverage(&frame);
         overlay.composite(&mut pixels, [0, 0], &frame, &mask, false);
         pixels
     }
@@ -1102,6 +1140,7 @@ impl RegionEffect {
         self.stack = Default::default();
         self.stamp = Default::default();
         self.feather = 0;
+        self.mask = Default::default();
         self.rotation = 0.;
         self.item_only = false;
         if self.healing() {
@@ -1652,7 +1691,7 @@ impl RegionEffect {
         }
         let frame = Placement::new([x, y, w, h], self.rotation, [image.width(), image.height()]);
         let [x, y, _, _] = frame.bounds;
-        let mask = self.shape.coverage(&frame).soften(&frame, self.feather);
+        let mask = self.coverage(&frame);
         if self.settings.mode.insert() {
             if let Some(paste) = self.overlay() {
                 paste.composite(image, [x, y], &frame, &mask, self.tiled());
@@ -2125,6 +2164,33 @@ mod tests {
     }
 
     #[test]
+    fn presets_keep_effect_settings_but_never_include_brush_marks_or_pasted_pixels() {
+        let ctx = egui::Context::default();
+        let im = RgbaImage::from_pixel(24, 24, Rgba([66, 66, 66, 255]));
+        let mut a = RegionEffect::new(&ctx, &im, 0., Mode::Light).unwrap();
+        a.change(
+            &ctx,
+            Settings {
+                shadows: 70,
+                ..a.settings
+            },
+        );
+        a.mask.gradient = Some(35);
+        a.feather = 24;
+        a.mask.dab(egui::pos2(0.5, 0.5), 8);
+        let settings: Effects =
+            serde_json::from_slice(&serde_json::to_vec(&a.effects().unwrap()).unwrap()).unwrap();
+        assert!(settings.valid());
+        let mut b = RegionEffect::new(&ctx, &im, 0., Mode::Select).unwrap();
+        b.paste_effects(&ctx, &settings);
+        assert_eq!(b.settings.shadows, 70);
+        assert_eq!(b.feather, 24);
+        assert_eq!(b.mask.gradient, Some(35));
+        assert_eq!(b.mask.bytes(), 0);
+        let insert = RegionEffect::new(&ctx, &im, 0., Mode::Paste).unwrap();
+        assert!(insert.effects().is_none());
+    }
+    #[test]
     fn edit_area_tones_are_independent_feathered_and_preserve_transparency() {
         let ctx = egui::Context::default();
         let source = RgbaImage::from_fn(100, 60, |x, y| {
@@ -2164,5 +2230,81 @@ mod tests {
         }
         effect.reset(&ctx);
         assert!(!effect.active());
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct PresetMenu {
+    items: Option<Vec<(String, Effects)>>,
+    name: String,
+    error: Option<String>,
+}
+impl PresetMenu {
+    pub(crate) fn show(&mut self, ui: &mut egui::Ui, effect: &mut RegionEffect) -> bool {
+        const FILE: &str = "selection-presets.json";
+        let mut applied = false;
+        ui.collapsing(tr("Selection presets"), |ui| {
+            let items = self.items.get_or_insert_with(|| {
+                let mut rows: Vec<(String, Effects)> =
+                    super::remember::load(FILE).unwrap_or_default();
+                rows.retain(|(name, e)| !name.trim().is_empty() && e.valid());
+                rows
+            });
+            let mut next = None;
+            ui.horizontal_wrapped(|ui| {
+                let width = (ui.available_width() - 46.).max(60.);
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.name)
+                        .hint_text(tr("Preset name"))
+                        .char_limit(48)
+                        .desired_width(width),
+                );
+                let label = self.name.trim();
+                let enabled = !label.is_empty()
+                    && !items.iter().any(|(n, _)| n == label)
+                    && effect.effects().is_some();
+                if ui
+                    .add_enabled(
+                        enabled,
+                        ActionButton::new(Glyph::Save, "Save preset").compact(true),
+                    )
+                    .clicked()
+                {
+                    let mut rows = items.clone();
+                    rows.push((label.to_owned(), effect.effects().unwrap()));
+                    next = Some(rows);
+                }
+            });
+            for (i, (name, recipe)) in items.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    if ui
+                        .add(ActionButton::new(Glyph::Trash, "Remove").compact(true))
+                        .clicked()
+                    {
+                        let mut rows = items.clone();
+                        rows.remove(i);
+                        next = Some(rows);
+                    }
+                    if ui.add(egui::Button::new(name).truncate()).clicked() {
+                        effect.paste_effects(ui.ctx(), recipe);
+                        applied = true;
+                    }
+                });
+            }
+            if let Some(rows) = next {
+                match super::remember::save(FILE, &rows) {
+                    Ok(()) => {
+                        *items = rows;
+                        self.name.clear();
+                        self.error = None;
+                    }
+                    Err(e) => self.error = Some(e.to_string()),
+                }
+            }
+            if let Some(msg) = &self.error {
+                ui.colored_label(ui.visuals().error_fg_color, msg);
+            }
+        });
+        applied
     }
 }

@@ -78,6 +78,7 @@ pub(super) struct Filter {
     min_mp: u32,
     min_kb: u32,
     pub(super) picks: bool,
+    pub(super) edited: bool,
 }
 
 impl Filter {
@@ -224,6 +225,9 @@ impl Scope {
         } else {
             work::scan_folder(path, sort, show_hidden, &cancelled)?
         };
+        if let Some(root) = path_list::config_path("local-edits") {
+            super::local_edits::annotate(&mut entries, &root, &cancelled);
+        }
         let filter = &self.filter;
         let query = filter.name.trim().to_lowercase();
         let camera = filter.camera.trim().to_lowercase();
@@ -232,7 +236,8 @@ impl Scope {
             entries.retain(|e| {
                 !cancelled()
                     && (e.directory
-                        || ((!filter.picks || picks.contains(&e.path))
+                        || ((!filter.edited || e.edited)
+                            && (!filter.picks || picks.contains(&e.path))
                             && (query.is_empty() || work::name_matches(&e.name, &query))
                             && (ext.is_empty()
                                 || e.path
@@ -658,6 +663,7 @@ impl Viewer {
                 if !self.browse.scope.all_picks {
                     ui.checkbox(&mut filter.picks, tr("Show Picks Only"));
                 }
+                ui.checkbox(&mut filter.edited, tr("Saved edits only"));
                 if let Some(m) = &filter.exact
                     && ui
                         .add(ActionButton::new(Glyph::Close, &m.label()).active(true))

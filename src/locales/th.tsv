@@ -822,7 +822,33 @@ Suggest fit for panoramas	แนะนำการปรับภาพพาโ
 Show photo details briefly	แสดงรายละเอียดภาพชั่วครู่
 Save thumbnails on disk	บันทึกภาพขนาดย่อลงดิสก์
 Clear thumbnail cache	ล้างแคชภาพขนาดย่อ
-Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	เปรียบเทียบภาพพร้อมกันได้ถึงหกภาพ เลื่อนและซูมพร้อมกัน แล้วเพิ่มภาพที่ชอบที่สุดลงในรายการที่เลือก
-Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	คลิกขวาบนพื้นที่เลือกแล้วลากขอบ คัดลอกเอฟเฟกต์ไปยังพื้นที่อื่นโดยคงขอบเขตเดิมของพื้นที่นั้น
-Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	ส่งออกภาพเป็น ZIP กำหนดขนาดรวมสำหรับอีเมลและลองส่งออกอีกครั้งเฉพาะภาพที่ล้มเหลว
-Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	ลากภาพตัวอย่างขนาดเล็กเพื่อเลื่อนดูภาพที่ขยาย เลือกพื้นหลังสำหรับภาพโปร่งใสได้ในการตั้งค่า
+Go to image	ไปที่รูปภาพ
+Saved edits only	เฉพาะการแก้ไขที่บันทึกไว้
+Preview only	ตัวอย่างเท่านั้น
+Hold M to magnify · Alt/Option-drag to align	กด M ค้างเพื่อขยาย · กด Alt/Option แล้วลากเพื่อจัดแนว
+Smooth selection	เกลี่ยขอบพื้นที่เลือก
+Refine edge	ปรับขอบให้ละเอียด
+Gradient selection	เลือกแบบไล่ระดับ
+Soft eraser	ยางลบขอบนุ่ม
+Selection presets	ค่าที่ตั้งไว้สำหรับพื้นที่เลือก
+Copy edits	คัดลอกการแก้ไข
+Paste edits	วางการแก้ไข
+Edits copied	คัดลอกการแก้ไขแล้ว
+Too many edits	มีการแก้ไขมากเกินไป
+Arrange photos	จัดเรียงรูปภาพ
+Smart arrangement	จัดเรียงอัจฉริยะ
+Shuffle layout	สุ่มเค้าโครง
+Match framing	ใช้การจัดกรอบเดียวกัน
+Replace all photos…	แทนที่รูปภาพทั้งหมด…
+Custom size	ขนาดกำหนดเอง
+Filename template	แม่แบบชื่อไฟล์
+An image already exists there.	มีรูปภาพชื่อนี้อยู่แล้ว
+Apply to all	ใช้กับทั้งหมด
+Skip	ข้าม
+Rename automatically	เปลี่ยนชื่ออัตโนมัติ
+Replace	แทนที่
+Failed	ไม่สำเร็จ
+Hold M over a photo to magnify the same detail across the group. Zoom in and drag with Alt or Option to align one photo.	ชี้ที่รูปภาพแล้วกด M ค้างเพื่อขยายจุดเดียวกันทั้งกลุ่ม ซูมเข้าแล้วกด Alt หรือ Option พร้อมลากเพื่อจัดแนวรูปเดียว
+Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	เกลี่ยหรือปรับขอบพื้นที่เลือกให้ละเอียด ใช้การไล่ระดับหรือยางลบขอบนุ่มเพื่อให้ผลการปรับกลมกลืนกับรูปภาพ
+Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	ใช้แม่แบบชื่อไฟล์เพื่อใส่หมายเลขรูปที่ส่งออก หากชื่อซ้ำ ให้ข้ามไฟล์ เปลี่ยนชื่อสำเนา หรือแทนที่ไฟล์
+Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	จับคู่รูปภาพกับกรอบตามรูปทรง เปลี่ยนเค้าโครงหรือแทนที่รูปภาพทั้งหมดโดยคงการออกแบบเดิมไว้

@@ -21,22 +21,22 @@ const HIGHLIGHTS: [(Glyph, &str, &str); 4] = [
     (
         Glyph::Swap,
         "Compare",
-        "Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.",
+        "Hold M over a photo to magnify the same detail across the group. Zoom in and drag with Alt or Option to align one photo.",
     ),
     (
         Glyph::NewSelection,
         "Modify Selection",
-        "Right-click a selection and drag its edges. Copy effects to another area without moving its outline.",
+        "Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.",
     ),
     (
         Glyph::Folder,
         "Batch export…",
-        "Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.",
+        "Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.",
     ),
     (
-        Glyph::Eye,
-        "View",
-        "Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.",
+        Glyph::Collage,
+        "Arrange photos",
+        "Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.",
     ),
 ];
 
@@ -265,10 +265,10 @@ pub(super) fn card(ui: &mut Ui, dismissible: bool) -> Action {
                                 tone,
                             );
                             let example = match icon {
-                                Glyph::Swap => "2 × 3",
-                                Glyph::NewSelection => "↔  24 px",
-                                Glyph::Folder => "ZIP · 10 MB",
-                                Glyph::Eye => "200%",
+                                Glyph::Swap => "M · 3×",
+                                Glyph::NewSelection => "0 → 100%",
+                                Glyph::Folder => "001 → 002",
+                                Glyph::Collage => "3 × 3",
                                 _ => unreachable!(),
                             };
                             p.text(

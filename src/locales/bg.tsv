@@ -822,7 +822,33 @@ Suggest fit for panoramas	Предлагай побиране на панора�
 Show photo details briefly	Показвай за кратко данни за снимката
 Save thumbnails on disk	Записвай миниатюрите на диска
 Clear thumbnail cache	Изчисти кеша за миниатюри
-Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	Сравнявайте до шест снимки наведнъж. Движете и увеличавайте ги заедно и добавете най-добрата към избраните.
-Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	Щракнете с десния бутон върху селекцията и плъзнете краищата. Копирайте ефектите в друга област със запазване на контура.
-Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	Изнесете снимките в ZIP. Задайте общ размер за имейл и повторете само неуспешните опити.
-Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	Плъзнете малкия преглед, за да се движите по увеличената снимка. Изберете фон за прозрачни изображения в настройките.
+Go to image	Към изображение
+Saved edits only	Само запазени редакции
+Preview only	Само преглед
+Hold M to magnify · Alt/Option-drag to align	Задръжте M за увеличение · Плъзнете с Alt/Option за подравняване
+Smooth selection	Изглаждане на селекцията
+Refine edge	Уточняване на ръба
+Gradient selection	Градиентна селекция
+Soft eraser	Мека гума
+Selection presets	Настройки на селекцията
+Copy edits	Копиране на редакции
+Paste edits	Поставяне на редакции
+Edits copied	Редакциите са копирани
+Too many edits	Твърде много редакции
+Arrange photos	Подреждане на снимки
+Smart arrangement	Умно подреждане
+Shuffle layout	Случайна подредба
+Match framing	Еднакво кадриране
+Replace all photos…	Замяна на всички снимки…
+Custom size	Размер по избор
+Filename template	Шаблон за име на файл
+An image already exists there.	Вече има изображение с това име.
+Apply to all	Прилагане към всички
+Skip	Пропускане
+Rename automatically	Автоматично преименуване
+Replace	Замяна
+Failed	Неуспешни
+Hold M over a photo to magnify the same detail across the group. Zoom in and drag with Alt or Option to align one photo.	Задръжте M над снимка, за да увеличите същия детайл в цялата група. Увеличете и плъзнете с Alt или Option, за да подравните една снимка.
+Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	Изгладете селекцията или уточнете ръба ѝ. Използвайте градиент или мека гума за плавно преливане на корекцията в снимката.
+Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	Номерирайте снимките при експортиране с шаблон за име. При съвпадение пропуснете файла, преименувайте копието или заменете файла.
+Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	Съчетайте снимките с рамки според формата. Сменете подредбата или заменете всички снимки, като запазите дизайна.

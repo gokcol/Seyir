@@ -822,7 +822,33 @@ Suggest fit for panoramas	パノラマに合う表示を提案
 Show photo details briefly	写真の情報を一時表示
 Save thumbnails on disk	サムネイルをディスクに保存
 Clear thumbnail cache	サムネイルキャッシュを消去
-Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	最大6枚を同時に比較できます。移動やズームを連動させ、気に入った写真をピックに追加できます。
-Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	選択範囲を右クリックして端をドラッグします。別の領域の輪郭を保ったまま効果をコピーできます。
-Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	写真をZIPに書き出せます。メール用に合計サイズを制限し、失敗した写真だけ再試行できます。
-Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	小さなプレビューをドラッグして拡大した写真を移動できます。設定で透明部分の背景を選択できます。
+Go to image	画像へ移動
+Saved edits only	保存済みの編集のみ
+Preview only	プレビューのみ
+Hold M to magnify · Alt/Option-drag to align	M 長押しで拡大 · Alt/Option を押しながらドラッグで位置合わせ
+Smooth selection	選択範囲を滑らかに
+Refine edge	境界を調整
+Gradient selection	グラデーション選択
+Soft eraser	ソフト消しゴム
+Selection presets	選択範囲のプリセット
+Copy edits	編集内容をコピー
+Paste edits	編集内容をペースト
+Edits copied	編集内容をコピーしました
+Too many edits	編集操作が多すぎます
+Arrange photos	写真を配置
+Smart arrangement	自動配置
+Shuffle layout	レイアウトをシャッフル
+Match framing	構図を合わせる
+Replace all photos…	すべての写真を置き換え…
+Custom size	カスタムサイズ
+Filename template	ファイル名テンプレート
+An image already exists there.	同じ名前の画像がすでにあります。
+Apply to all	すべてに適用
+Skip	スキップ
+Rename automatically	自動で名前を変更
+Replace	置き換え
+Failed	失敗
+Hold M over a photo to magnify the same detail across the group. Zoom in and drag with Alt or Option to align one photo.	写真の上で M キーを押し続けると、グループ全体の同じ部分を拡大できます。拡大後、Alt または Option を押しながらドラッグして写真の位置を合わせます。
+Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	選択範囲を滑らかにしたり、境界を調整したりできます。グラデーションやソフト消しゴムで効果を写真になじませます。
+Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	ファイル名テンプレートで書き出す写真に連番を付けます。名前が重複した場合は、スキップ、コピーの名前変更、置き換えを選べます。
+Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	形に合わせて写真をフレームに配置します。レイアウトを変更したり、デザインを保ったまますべての写真を置き換えたりできます。

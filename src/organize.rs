@@ -191,6 +191,12 @@ impl Drop for Organizer {
     }
 }
 impl Organizer {
+    pub(super) fn include_subfolders(ctx: &egui::Context, root: PathBuf) -> Self {
+        let mut scan = Self::default();
+        scan.recursive = true;
+        scan.start(ctx, root, false, false);
+        scan
+    }
     fn start(&mut self, ctx: &egui::Context, path: PathBuf, duplicates: bool, similar: bool) {
         let recursive = self.recursive;
         self.duplicates = duplicates;

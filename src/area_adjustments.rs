@@ -133,6 +133,7 @@ impl RegionEffect {
         next.shape = self.shape.clone();
         next.rotation = self.rotation;
         next.feather = self.feather;
+        next.mask = self.mask.clone();
         Some(std::mem::replace(self, next))
     }
 
@@ -315,7 +316,7 @@ impl RegionEffect {
     pub(crate) fn extract(&self, image: &RgbaImage, rect: [u32; 4]) -> (RgbaImage, [u32; 4]) {
         let frame = Placement::new(rect, self.rotation, [image.width(), image.height()]);
         let [x, y, w, h] = frame.bounds;
-        let mask = self.shape.coverage(&frame).soften(&frame, self.feather);
+        let mask = self.coverage(&frame);
         let pixels = RgbaImage::from_fn(w, h, |i, j| {
             let mut p = image[(x + i, y + j)];
             p[3] = ((u32::from(p[3]) * u32::from(mask.at(i, j)) + 127) / 255) as u8;

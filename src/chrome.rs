@@ -60,6 +60,8 @@ pub(crate) enum Icon {
 pub(crate) enum EditAction {
     EditArea,
     Reedit,
+    CopyEdits,
+    PasteEdits,
     Resize,
     LightColor,
     Crop,
@@ -127,6 +129,8 @@ pub(crate) struct EditTools {
     pub can_redo: bool,
     pub can_revert: bool,
     pub can_reedit: bool,
+    pub can_copy_edits: bool,
+    pub can_paste_edits: bool,
     pub bediz: BedizCommand,
 }
 
@@ -679,6 +683,12 @@ pub(crate) fn edit_panel(
     }
     if menu_item(ui, Icon::LightColor, "Light & Color…", tools.enabled, "") {
         return Some(EditAction::LightColor);
+    }
+    if tools.can_copy_edits && menu_item(ui, Icon::Copy, "Copy edits", true, "") {
+        return Some(EditAction::CopyEdits);
+    }
+    if tools.can_paste_edits && menu_item(ui, Icon::Edit, "Paste edits", true, "") {
+        return Some(EditAction::PasteEdits);
     }
     let action = ui
         .with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {

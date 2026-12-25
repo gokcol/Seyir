@@ -145,6 +145,7 @@ pub(in crate::viewer) fn recipes(
 }
 
 pub(super) const PER_PAGE: usize = 20;
+#[cfg(test)]
 pub(super) fn sheet(
     group: &[PathBuf],
     folder: &Path,
@@ -152,6 +153,19 @@ pub(super) fn sheet(
     names: bool,
     cancel: &AtomicBool,
 ) -> Result<(), String> {
+    use std::io::Write;
+    let data = sheet_bytes(group, names, cancel)?;
+    output::write_file(
+        &folder.join(format!("Contact Sheet {page:03}.png")),
+        None,
+        |f| f.write_all(&data).map_err(|e| e.to_string()),
+    )
+}
+pub(super) fn sheet_bytes(
+    group: &[PathBuf],
+    names: bool,
+    cancel: &AtomicBool,
+) -> Result<Vec<u8>, String> {
     use super::super::collage::render::{Theme, title_image};
     use image::{Rgba, RgbaImage, imageops};
     let mut paper = RgbaImage::from_pixel(2480, 3508, Rgba([255; 4]));
@@ -213,12 +227,12 @@ pub(super) fn sheet(
     if cancel.load(Ordering::Relaxed) {
         return Err(tr("Cancel").into());
     }
-    output::save_as(
-        &folder.join(format!("Contact Sheet {page:03}.png")),
+    Sharing::default().encoded(
+        output::Format::Png,
         &paper,
         0.,
         Size::Original,
-        false,
+        (Path::new(""), &paper),
     )
 }
 

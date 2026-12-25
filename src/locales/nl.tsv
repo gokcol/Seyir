@@ -822,7 +822,33 @@ Suggest fit for panoramas	Aanpassing voor panorama’s voorstellen
 Show photo details briefly	Fotodetails kort tonen
 Save thumbnails on disk	Miniaturen op schijf bewaren
 Clear thumbnail cache	Miniaturencache wissen
-Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	Vergelijk maximaal zes foto’s tegelijk. Verschuif ze samen, zoom in en markeer je favoriet als keuze.
-Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	Klik met rechts op een selectie en versleep de randen. Kopieer effecten naar een ander gebied met behoud van de omtrek.
-Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	Exporteer foto’s als ZIP. Beperk de totale grootte voor e-mail en probeer alleen mislukte exports opnieuw.
-Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	Versleep het kleine voorbeeld om door een ingezoomde foto te bewegen. Kies in Instellingen een achtergrond voor transparante afbeeldingen.
+Go to image	Ga naar afbeelding
+Saved edits only	Alleen opgeslagen bewerkingen
+Preview only	Alleen voorbeeld
+Hold M to magnify · Alt/Option-drag to align	Houd M ingedrukt om te vergroten · Sleep met Alt/Option om uit te lijnen
+Smooth selection	Selectie gladmaken
+Refine edge	Rand verfijnen
+Gradient selection	Selectie met verloop
+Soft eraser	Zachte gum
+Selection presets	Selectievoorinstellingen
+Copy edits	Bewerkingen kopiëren
+Paste edits	Bewerkingen plakken
+Edits copied	Bewerkingen gekopieerd
+Too many edits	Te veel bewerkingen
+Arrange photos	Foto’s rangschikken
+Smart arrangement	Slim rangschikken
+Shuffle layout	Willekeurige indeling
+Match framing	Kadrering overnemen
+Replace all photos…	Alle foto’s vervangen…
+Custom size	Aangepast formaat
+Filename template	Sjabloon voor bestandsnamen
+An image already exists there.	Er bestaat al een afbeelding met die naam.
+Apply to all	Op alles toepassen
+Skip	Overslaan
+Rename automatically	Automatisch hernoemen
+Replace	Vervangen
+Failed	Mislukt
+Hold M over a photo to magnify the same detail across the group. Zoom in and drag with Alt or Option to align one photo.	Houd M ingedrukt boven een foto om hetzelfde detail in de groep te vergroten. Zoom in en sleep met Alt of Option om één foto uit te lijnen.
+Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	Maak de selectie gladder of verfijn de rand. Laat de aanpassing met een verloop of de zachte gum opgaan in de foto.
+Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	Nummer geëxporteerde foto’s met een naamsjabloon. Als een naam al bestaat, kun je het bestand overslaan, de kopie hernoemen of het bestand vervangen.
+Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	Koppel foto’s aan kaders op basis van hun vorm. Verander de indeling of vervang alle foto’s met behoud van je ontwerp.

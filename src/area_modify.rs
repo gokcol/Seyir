@@ -7,6 +7,8 @@ use egui::emath::Rot2;
 #[derive(Default)]
 pub(super) struct Modify {
     pub(super) enabled: bool,
+    pub(super) eraser: Option<u8>,
+    pub(super) last: Option<Pos2>,
     drag: Option<(Pos2, Handle, Rect, Shape)>,
 }
 #[derive(Clone, Copy)]
@@ -155,6 +157,9 @@ fn adjust(area: &mut Area, size: [u32; 2], rect: Rect, shape: &Shape, handle: Ha
 }
 
 impl Modify {
+    pub(super) fn dragging(&self) -> bool {
+        self.drag.is_some()
+    }
     pub(super) fn stop_drag(&mut self) {
         self.drag = None;
     }
@@ -322,6 +327,55 @@ mod tests {
         e.set_effect(RegionEffect::new(ctx, &RgbaImage::new(200, 100), 0., Mode::Blur).unwrap());
         e
     }
+    #[test]
+    fn soft_eraser_drag_is_one_reversible_step_and_locked_areas_ignore_it() {
+        let ctx = egui::Context::default();
+        let mut e = editor(&ctx);
+        let rect = Rect::from_min_size(Pos2::ZERO, vec2(200., 100.));
+        let centre = from_image(rect, e.areas[0].fitted(SIZE)).center();
+        e.begin_history();
+        let draw = |e: &mut CropSelection, events| {
+            let _ = ctx.run(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        let resp = ui.interact(
+                            rect,
+                            egui::Id::new("eraser-test"),
+                            egui::Sense::click_and_drag(),
+                        );
+                        e.erase_motion(ui, &resp, rect, SIZE, 9);
+                    });
+                    e.record_history(ctx);
+                },
+            );
+        };
+        let press = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            pressed,
+            button: egui::PointerButton::Primary,
+            modifiers: egui::Modifiers::NONE,
+        };
+        draw(&mut e, vec![egui::Event::PointerMoved(centre)]);
+        draw(&mut e, vec![press(centre, true)]);
+        let end = centre + vec2(24., 0.);
+        draw(&mut e, vec![egui::Event::PointerMoved(end)]);
+        draw(&mut e, vec![press(end, false)]);
+        let size = e.areas[0].effect.mask.bytes();
+        assert!(size > 0);
+        e.step_area(&ctx, false);
+        assert!(e.areas[0].effect.mask.empty());
+        assert!(!e.can_step_area(false));
+        e.step_area(&ctx, true);
+        assert_eq!(e.areas[0].effect.mask.bytes(), size);
+        e.areas[0].locked = true;
+        draw(&mut e, vec![press(end, true), press(end, false)]);
+        assert_eq!(e.areas[0].effect.mask.bytes(), size);
+    }
+
     #[test]
     fn handle_preserves_opposite_edge_after_rotation_and_undo() {
         let ctx = egui::Context::default();

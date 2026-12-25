@@ -104,15 +104,51 @@ impl LocalEdits {
     }
 }
 
-pub(super) fn location(root: &Path, file: &Path, original: &Decoded) -> PathBuf {
-    // Stable native-path fingerprint plus the decoded original's content and dimensions.
-    let path = file
-        .as_os_str()
+fn fingerprint(file: &Path) -> u64 {
+    file.as_os_str()
         .as_encoded_bytes()
         .iter()
         .fold(0xcbf29ce484222325_u64, |h, b| {
             (h ^ u64::from(*b)).wrapping_mul(0x100000001b3)
-        });
+        })
+}
+// Index the small local directory once per folder scan, not once per thumbnail.
+// A path match is only a candidate. Restore still verifies the original pixels.
+pub(super) fn annotate(entries: &mut [super::Entry], root: &Path, cancelled: &impl Fn() -> bool) {
+    let Ok(dir) = fs::read_dir(root) else { return };
+    let mut ids = std::collections::HashSet::new();
+    for entry in dir.flatten() {
+        if cancelled() {
+            return;
+        }
+        let name = entry.file_name();
+        if let Some(s) = name.to_str()
+            && let Some(stem) = s.strip_suffix(".png").or_else(|| s.strip_suffix(".areas"))
+            && let Some((key, rest)) = stem.split_once('-')
+            && let Some((dims, crc)) = rest.split_once('-')
+            && crc.len() == 8
+            && u32::from_str_radix(crc, 16).is_ok()
+            && let Some((w, h)) = dims.split_once('x')
+            && [w, h].iter().all(|n| n.parse::<u32>().is_ok_and(|v| v > 0))
+            && key.len() == 16
+            && let Ok(id) = u64::from_str_radix(key, 16)
+            && entry.file_type().is_ok_and(|t| t.is_file())
+        {
+            ids.insert(id);
+        }
+    }
+    if ids.is_empty() {
+        return;
+    }
+    for e in entries {
+        if cancelled() {
+            return;
+        }
+        e.edited = !e.directory && ids.contains(&fingerprint(&e.path));
+    }
+}
+pub(super) fn location(root: &Path, file: &Path, original: &Decoded) -> PathBuf {
+    let path = fingerprint(file);
     let original = &original.pixels;
     let (w, h) = original.dimensions();
     let content = crc32fast::hash(original.as_raw());
@@ -214,6 +250,21 @@ impl Viewer {
             });
     }
 
+    pub(super) fn verify_edit_badge(&mut self) {
+        if let Some(i) = self.current_index() {
+            self.entries[i].edited =
+                self.local.editable.is_some() || self.local.available.is_some();
+        }
+    }
+    fn update_badge(&mut self) {
+        self.verify_edit_badge();
+        if self.local.editable.is_none()
+            && self.local.available.is_none()
+            && self.browse.scope.filter.edited
+        {
+            self.refresh_folder();
+        }
+    }
     pub(super) fn show_delete_saved_edit(&mut self, ctx: &egui::Context) {
         if self.local.pending_delete.is_none() {
             return;
@@ -281,6 +332,7 @@ impl Viewer {
                         self.local.update(None);
                     }
                     self.local.request = self.local.request.wrapping_add(1);
+                    self.update_badge();
                     self.report(Ok(tr("Saved edit deleted").into()));
                 }
                 Err(error) => self.delete_saved_edit_error(error, editable),
@@ -468,6 +520,7 @@ impl Viewer {
                 } else {
                     self.local.update(Some(update.version));
                 }
+                self.update_badge();
                 if let Some(loaded) = update.restored {
                     self.receive_image_edit(ctx, Ok(loaded), false);
                     if let Some(session) = update.editor
@@ -717,4 +770,24 @@ mod tests {
         assert_eq!(v.canvas.angle, 180.);
         assert!(path.exists());
     }
+}
+
+#[test]
+fn thumbnail_badges_recognize_both_saved_formats_and_only_the_same_source_path() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut entries =
+        ["a/one.jpg", "a/two.jpg", "b/one.jpg"].map(|s| super::Entry::selected(s.into()));
+    for (i, suffix) in ["png", "areas"].iter().enumerate() {
+        let key = fingerprint(&entries[i].path);
+        fs::write(
+            tmp.path()
+                .join(format!("{key:016x}-10x10-cccccccc.{suffix}")),
+            [],
+        )
+        .unwrap();
+    }
+    let bad = fingerprint(&entries[2].path);
+    fs::write(tmp.path().join(format!("{bad:016x}-temporary.png")), []).unwrap();
+    annotate(&mut entries, tmp.path(), &|| false);
+    assert_eq!(entries.map(|e| e.edited), [true, true, false]);
 }

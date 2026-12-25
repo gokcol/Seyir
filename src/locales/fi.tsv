@@ -822,7 +822,33 @@ Suggest fit for panoramas	Ehdota panoraaman sovitusta
 Show photo details briefly	Näytä kuvan tiedot lyhyesti
 Save thumbnails on disk	Tallenna pikkukuvat levylle
 Clear thumbnail cache	Tyhjennä pikkukuvien välimuisti
-Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	Vertaa jopa kuutta kuvaa kerralla. Siirrä ja zoomaa kuvia yhdessä ja lisää suosikkisi valintoihin.
-Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	Napsauta valintaa hiiren oikealla ja vedä reunoista. Kopioi tehosteet toiselle alueelle sen rajoja muuttamatta.
-Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	Vie kuvat ZIP-tiedostoon. Rajaa yhteiskoko sähköpostia varten ja yritä uudelleen vain epäonnistuneita vientejä.
-Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	Liiku suurennetussa kuvassa vetämällä pientä esikatselua. Valitse asetuksista läpinäkyvien kuvien tausta.
+Go to image	Siirry kuvaan
+Saved edits only	Vain tallennetut muokkaukset
+Preview only	Vain esikatselu
+Hold M to magnify · Alt/Option-drag to align	Suurenna pitämällä M painettuna · Kohdista vetämällä Alt/Option pohjassa
+Smooth selection	Tasoita valinta
+Refine edge	Tarkenna reunaa
+Gradient selection	Liukuvärivalinta
+Soft eraser	Pehmeä pyyhekumi
+Selection presets	Valinnan esiasetukset
+Copy edits	Kopioi muokkaukset
+Paste edits	Liitä muokkaukset
+Edits copied	Muokkaukset kopioitu
+Too many edits	Liikaa muokkauksia
+Arrange photos	Järjestä kuvat
+Smart arrangement	Älykäs asettelu
+Shuffle layout	Satunnainen asettelu
+Match framing	Käytä samaa rajausta
+Replace all photos…	Korvaa kaikki kuvat…
+Custom size	Mukautettu koko
+Filename template	Tiedostonimimalli
+An image already exists there.	Samanniminen kuva on jo olemassa.
+Apply to all	Käytä kaikkiin
+Skip	Ohita
+Rename automatically	Nimeä automaattisesti
+Replace	Korvaa
+Failed	Epäonnistuneet
+Hold M over a photo to magnify the same detail across the group. Zoom in and drag with Alt or Option to align one photo.	Suurenna sama kohta ryhmän kuvissa pitämällä M painettuna kuvan päällä. Lähennä ja kohdista yksi kuva vetämällä Alt tai Option pohjassa.
+Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	Tasoita valintaa tai tarkenna sen reunaa. Häivytä säätö kuvaan liukuvärillä tai pehmeällä pyyhekumilla.
+Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	Numeroi vietävät kuvat tiedostonimimallilla. Jos nimi on käytössä, ohita tiedosto, nimeä kopio uudelleen tai korvaa tiedosto.
+Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	Sovita kuvat kehyksiin muodon mukaan. Muuta asettelua tai vaihda kaikki kuvat säilyttäen sommittelu.

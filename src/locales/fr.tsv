@@ -822,7 +822,33 @@ Suggest fit for panoramas	Proposer un ajustement pour les panoramas
 Show photo details briefly	Afficher brièvement les détails de la photo
 Save thumbnails on disk	Enregistrer les vignettes sur le disque
 Clear thumbnail cache	Vider le cache des vignettes
-Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	Comparez jusqu’à six photos à la fois. Déplacez-les et zoomez ensemble, puis ajoutez votre préférée à la sélection.
-Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	Faites un clic droit sur une sélection et déplacez ses bords. Copiez les effets sur une autre zone en gardant son contour.
-Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	Exportez les photos en ZIP. Limitez le poids total pour l’envoi par e-mail et réessayez uniquement les exports échoués.
-Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	Déplacez le petit aperçu pour parcourir une photo agrandie. Choisissez le fond des images transparentes dans les réglages.
+Go to image	Aller à l’image
+Saved edits only	Modifications enregistrées uniquement
+Preview only	Aperçu uniquement
+Hold M to magnify · Alt/Option-drag to align	Maintenir M pour agrandir · Faire glisser avec Alt/Option pour aligner
+Smooth selection	Lisser la sélection
+Refine edge	Affiner le contour
+Gradient selection	Sélection en dégradé
+Soft eraser	Gomme douce
+Selection presets	Préréglages de sélection
+Copy edits	Copier les retouches
+Paste edits	Coller les retouches
+Edits copied	Retouches copiées
+Too many edits	Trop de retouches
+Arrange photos	Disposer les photos
+Smart arrangement	Disposition intelligente
+Shuffle layout	Disposition aléatoire
+Match framing	Reprendre le cadrage
+Replace all photos…	Remplacer toutes les photos…
+Custom size	Taille personnalisée
+Filename template	Modèle de nom de fichier
+An image already exists there.	Une image de ce nom existe déjà ici.
+Apply to all	Appliquer à tous
+Skip	Ignorer
+Rename automatically	Renommer automatiquement
+Replace	Remplacer
+Failed	Échecs
+Hold M over a photo to magnify the same detail across the group. Zoom in and drag with Alt or Option to align one photo.	Maintenez M sur une photo pour agrandir le même détail dans tout le groupe. Zoomez et faites glisser avec Alt ou Option pour aligner une photo.
+Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	Lissez la sélection ou affinez son contour. Utilisez un dégradé ou la gomme douce pour fondre la retouche dans la photo.
+Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	Numérotez les photos exportées avec un modèle de nom. Si le nom existe déjà, ignorez le fichier, renommez la copie ou remplacez le fichier.
+Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	Associez les photos aux cadres selon leur forme. Changez la disposition ou remplacez toutes les photos en conservant votre composition.

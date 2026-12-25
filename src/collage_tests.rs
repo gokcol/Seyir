@@ -1256,6 +1256,7 @@ fn image_pickers_skip_non_images_without_changing_the_document() {
     for kind in [
         PickKind::CollageReplace,
         PickKind::DesignPhotos,
+        PickKind::ReplaceAll,
         PickKind::CollagePhotos(None),
     ] {
         pick(&mut viewer, kind, vec![log.clone()]);
@@ -2392,4 +2393,35 @@ fn collage_folder_browser_fits_minimum_window_in_both_themes_and_all_languages()
         }
     }
     Language::English.activate();
+}
+
+#[test]
+fn custom_canvas_extremes_keep_frames_and_print_mats_on_the_page() {
+    for n in [2, 3, 4, 7, 9, 10, 16, 49, LIMIT] {
+        let mut p = Plan::default();
+        p.add((0..n).map(|i| PathBuf::from(i.to_string())).collect());
+        p.margin = 80;
+        p.spacing = 42;
+        p.title = "Summer".into();
+        for dims in [
+            [320, 320],
+            [320, 960],
+            [960, 320],
+            [1981, 5911],
+            [6000, 2000],
+        ] {
+            p.canvas = Some(dims);
+            let bounds = Rect::from_min_size(Pos2::ZERO, p.size());
+            for template in Template::ALL {
+                let scene = p.scene(template);
+                assert_eq!(scene.slots.len(), n);
+                for &rect in scene.slots.iter().chain(scene.mats.iter().map(|(r, _)| r)) {
+                    assert!(
+                        rect.is_positive() && bounds.contains_rect(rect),
+                        "{template:?} {n} {dims:?} {rect:?}"
+                    );
+                }
+            }
+        }
+    }
 }

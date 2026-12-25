@@ -822,7 +822,33 @@ Suggest fit for panoramas	建议适合全景图的缩放方式
 Show photo details briefly	短暂显示照片信息
 Save thumbnails on disk	将缩略图保存到磁盘
 Clear thumbnail cache	清除缩略图缓存
-Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	最多同时比较六张照片。同步平移和缩放，将最喜欢的照片加入精选。
-Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	右键单击选区并拖动边缘。将效果复制到另一个区域，同时保留其轮廓。
-Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	将照片导出为 ZIP。可为邮件设置总大小上限，并仅重试导出失败的照片。
-Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	拖动小预览图即可浏览放大的照片。在设置中为透明图像选择背景。
+Go to image	跳转到图片
+Saved edits only	仅显示已保存的编辑
+Preview only	仅预览
+Hold M to magnify · Alt/Option-drag to align	按住 M 放大 · 按住 Alt/Option 拖动以对齐
+Smooth selection	平滑选区
+Refine edge	优化边缘
+Gradient selection	渐变选区
+Soft eraser	柔边橡皮擦
+Selection presets	选区预设
+Copy edits	复制编辑
+Paste edits	粘贴编辑
+Edits copied	已复制编辑
+Too many edits	编辑操作过多
+Arrange photos	排列照片
+Smart arrangement	智能排列
+Shuffle layout	随机布局
+Match framing	匹配取景
+Replace all photos…	替换所有照片…
+Custom size	自定义尺寸
+Filename template	文件名模板
+An image already exists there.	此处已有同名图片。
+Apply to all	全部应用
+Skip	跳过
+Rename automatically	自动重命名
+Replace	替换
+Failed	失败
+Hold M over a photo to magnify the same detail across the group. Zoom in and drag with Alt or Option to align one photo.	将指针移到照片上并按住 M，放大整组照片的相同细节。放大后按住 Alt 或 Option 拖动，即可对齐单张照片。
+Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	平滑选区或优化边缘。使用渐变或柔边橡皮擦，让调整效果自然融入照片。
+Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	使用文件名模板为导出的照片编号。如有重名，可跳过文件、重命名副本或替换原有文件。
+Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	按形状将照片匹配到相框。可以更改布局，也可以保留设计并替换全部照片。

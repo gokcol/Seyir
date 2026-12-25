@@ -65,10 +65,47 @@ impl CropSession {
 
 type Picture = (Arc<Decoded>, egui::TextureHandle);
 
+// A recipe contains only global operations. Pixel data, metadata and inserted
+// content stay on their original photo. The current canvas angle is appended
+// on Copy, or folded into the next operation that rasterizes it.
+#[derive(Clone)]
+pub(super) enum Operation {
+    Color(super::light_color::Adjustments),
+    Rotate(f32),
+    Resize(Size),
+    Flip(bool),
+    Crop([f64; 4]),
+}
+type Recipe = Arc<Vec<Operation>>;
+
+fn replay(source: &image::RgbaImage, steps: &[Operation]) -> Result<image::RgbaImage, String> {
+    let mut pixels = source.clone();
+    for step in steps {
+        match *step {
+            Operation::Rotate(angle) => pixels = canvas::oriented_pixels(&pixels, angle)?,
+            Operation::Color(values) => pixels = values.render(&pixels),
+            Operation::Flip(true) => image::imageops::flip_horizontal_in_place(&mut pixels),
+            Operation::Flip(false) => image::imageops::flip_vertical_in_place(&mut pixels),
+            Operation::Resize(size) => pixels = output::render(&pixels, 0., size)?,
+            Operation::Crop([l, t, r, b]) => {
+                let (w, h) = pixels.dimensions();
+                let scale = |v: f64, n: u32| (v * f64::from(n)).round() as u32;
+                let x = scale(l, w).min(w - 1);
+                let y = scale(t, h).min(h - 1);
+                let width = scale(r, w).clamp(x + 1, w) - x;
+                let height = scale(b, h).clamp(y + 1, h) - y;
+                pixels = image::imageops::crop_imm(&pixels, x, y, width, height).to_image();
+            }
+        }
+    }
+    Ok(pixels)
+}
+
 enum EditStep {
     Rotation(f32),
     Pixels {
         picture: Picture,
+        recipe: Recipe,
         canvas: Box<Canvas>,
     },
 }
@@ -84,10 +121,15 @@ impl EditStep {
         }
     }
 
-    fn swap(&mut self, current: &mut Picture, view: &mut Canvas) {
+    fn swap(&mut self, current: &mut Picture, view: &mut Canvas, applied: &mut Recipe) {
         match self {
             Self::Rotation(angle) => std::mem::swap(angle, &mut view.angle),
-            Self::Pixels { picture, canvas } => {
+            Self::Pixels {
+                picture,
+                canvas,
+                recipe,
+            } => {
+                std::mem::swap(recipe, applied);
                 std::mem::swap(picture, current);
                 std::mem::swap(canvas.as_mut(), view);
             }
@@ -100,11 +142,25 @@ pub(super) struct EditHistory {
     undo: VecDeque<EditStep>,
     redo: VecDeque<EditStep>,
     rotation_start: Option<f32>,
+    recipe: Recipe,
+    pending: Option<Recipe>,
     applying: Option<Box<CropSession>>,
     pub(super) editable: Option<(std::sync::Weak<Decoded>, Box<CropSession>)>,
 }
 
 impl EditHistory {
+    fn with_angle(&self, angle: f32) -> Recipe {
+        let mut steps = self.recipe.clone();
+        if angle != 0. {
+            Arc::make_mut(&mut steps).push(Operation::Rotate(angle));
+        }
+        steps
+    }
+    pub(super) fn stage(&mut self, angle: f32, step: Operation) {
+        let mut steps = self.with_angle(angle);
+        Arc::make_mut(&mut steps).push(step);
+        self.pending = Some(steps);
+    }
     fn push(stack: &mut VecDeque<EditStep>, step: EditStep) {
         stack.push_back(step);
         // Keep at least the last edit, even for an unusually large image.
@@ -140,6 +196,7 @@ impl EditHistory {
                     stack,
                     EditStep::Pixels {
                         picture: picture.clone(),
+                        recipe: self.recipe.clone(),
                         canvas: Box::new(view),
                     },
                 );
@@ -157,6 +214,58 @@ impl EditHistory {
 }
 
 impl Viewer {
+    pub(super) fn can_copy_edits(&self) -> bool {
+        self.can_transform_image()
+            && (!self.edit_history.recipe.is_empty() || self.canvas.angle != 0.)
+    }
+    pub(super) fn copy_edits(&mut self) {
+        if self.can_copy_edits() {
+            self.copied_edits = self.edit_history.with_angle(self.canvas.angle);
+            self.flash_caption("Edits copied");
+        }
+    }
+    pub(super) fn paste_edits(&mut self, ctx: &egui::Context) {
+        if !self.can_transform_image() || self.copied_edits.is_empty() {
+            return;
+        }
+        let Some((source, _)) = &self.picture else {
+            return;
+        };
+        let source = source.clone();
+        let mut steps = Vec::new();
+        if self.canvas.angle != 0. {
+            steps.push(Operation::Rotate(self.canvas.angle));
+        }
+        steps.extend(self.copied_edits.iter().cloned());
+        let mut recipe = self.edit_history.recipe.clone();
+        if recipe.len() + steps.len() > 256 {
+            self.report(Err(crate::i18n::tr("Too many edits").into()));
+            return;
+        }
+        Arc::make_mut(&mut recipe).extend(steps.iter().cloned());
+        self.edit_history.pending = Some(recipe);
+        self.stop_slideshow(ctx);
+        self.editing_image = true;
+        let token = self.image_request;
+        let max_side = self.max_texture_side;
+        let send = post(self.sender.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let result = replay(&source.pixels, &steps).map(|pixels| {
+                Loaded::new(
+                    Arc::new(Decoded {
+                        pixels,
+                        format: source.format.clone(),
+                    }),
+                    max_side,
+                )
+            });
+            send(Reply::ImageEdited {
+                token,
+                result,
+                keep_view: false,
+            });
+        });
+    }
     pub(super) fn clear_image_edits(&mut self) {
         self.clear_status();
         self.preview_exit = None;
@@ -468,6 +577,22 @@ impl Viewer {
             return;
         };
         let mut crop = self.crop.take().expect("active crop");
+        let angle = crop.selection.angle();
+        if area {
+            self.edit_history.pending = Some(self.edit_history.with_angle(angle));
+        } else {
+            let (w, h) = canvas::oriented_size(crop.preview.pixels.dimensions(), angle);
+            let (w, h) = (f64::from(w), f64::from(h));
+            self.edit_history.stage(
+                angle,
+                Operation::Crop([
+                    f64::from(x) / w,
+                    f64::from(y) / h,
+                    f64::from(x + width) / w,
+                    f64::from(y + height) / h,
+                ]),
+            );
+        }
         self.edit_history.applying = area.then(|| {
             crop.selection
                 .prepare_composition(ctx, &crop.preview.pixels);
@@ -511,6 +636,8 @@ impl Viewer {
 
     pub(super) fn resize_image(&mut self, ctx: &egui::Context, image: ExportImage, size: Size) {
         self.editing_image = true;
+        self.edit_history
+            .stage(image.angle, Operation::Resize(size));
         let token = self.image_request;
         let max_side = self.max_texture_side;
         let post = post(self.sender.clone(), ctx.clone());
@@ -539,6 +666,8 @@ impl Viewer {
         let Some(image) = self.output_image() else {
             return;
         };
+        self.edit_history
+            .stage(image.angle, Operation::Flip(horizontal));
         self.editing_image = true;
         let token = self.image_request;
         let max_side = self.max_texture_side;
@@ -580,6 +709,7 @@ impl Viewer {
             self.preview_exit = None;
         }
         let areas = self.edit_history.applying.take();
+        let next_recipe = self.edit_history.pending.take().unwrap_or_default();
         match result {
             Ok(loaded) => {
                 let same_frame = areas.is_some()
@@ -606,7 +736,9 @@ impl Viewer {
                 }
                 if let Some(picture) = previous {
                     self.edit_history.finish_rotation(canvas.angle);
+                    let recipe = std::mem::replace(&mut self.edit_history.recipe, next_recipe);
                     self.edit_history.record(EditStep::Pixels {
+                        recipe,
                         picture,
                         canvas: Box::new(canvas),
                     });
@@ -655,6 +787,7 @@ impl Viewer {
             step.swap(
                 self.picture.as_mut().expect("loaded image"),
                 &mut self.canvas,
+                &mut history.recipe,
             );
             EditHistory::push(to, step);
             self.transition = None;
@@ -1122,6 +1255,47 @@ mod tests {
         assert_eq!(viewer.file, Some(dir.path().join("3.png")));
     }
 
+    #[test]
+    fn copied_operations_use_next_photo_pixels_and_paste_as_one_undo_step() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        v.recents = Default::default();
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.png");
+        let b = dir.path().join("b.png");
+        image::RgbaImage::new(6, 6).save(&a).unwrap();
+        let pixels =
+            image::RgbaImage::from_fn(22, 10, |x, y| image::Rgba([x as u8, y as u8, 33, 255]));
+        pixels.save(&b).unwrap();
+        v.open_file(a);
+        settle(&mut v, &ctx);
+        v.flip_image(&ctx, true);
+        settle(&mut v, &ctx);
+        v.canvas.rotate_by(90.);
+        v.copy_edits();
+        assert_eq!(v.copied_edits.len(), 2);
+        v.revert_image(&ctx);
+        settle(&mut v, &ctx);
+        v.open_file(b.clone());
+        settle(&mut v, &ctx);
+        v.paste_edits(&ctx);
+        settle(&mut v, &ctx);
+        let expected = image::imageops::rotate90(&image::imageops::flip_horizontal(&pixels));
+        assert_eq!(v.picture.as_ref().unwrap().0.pixels, expected);
+        v.step_edit_history(false);
+        assert_eq!(v.picture.as_ref().unwrap().0.pixels, pixels);
+        assert!(!v.can_copy_edits());
+        v.step_edit_history(true);
+        assert_eq!(v.picture.as_ref().unwrap().0.pixels, expected);
+        assert!(v.can_copy_edits());
+        assert_eq!(image::open(b).unwrap().to_rgba8(), pixels);
+        let cropped = replay(&pixels, &[Operation::Crop([0.5, 0., 1., 0.5])]).unwrap();
+        assert_eq!(cropped.dimensions(), (11, 5));
+        assert_eq!(cropped[(0, 0)], pixels[(11, 0)]);
+    }
     #[test]
     fn revert_restores_the_loaded_image_and_undo_recovers_all_edits() {
         use crate::chrome::EditAction;

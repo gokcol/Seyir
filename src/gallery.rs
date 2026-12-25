@@ -24,6 +24,7 @@ pub(crate) use grid_selection::Selection;
 
 #[derive(Default)]
 pub(crate) struct Outcome {
+    pub scroll: f32,
     pub stack: Option<usize>,
     pub best: Option<usize>,
     pub origin: Option<Rect>,
@@ -199,6 +200,14 @@ pub(crate) struct Sheet<'a> {
     pub quick: Option<&'a mut Selection>,
 }
 
+// Reset inertial scrolling as well as the offset. A trackpad flick can
+// otherwise keep moving the rows after the selected photo is closed.
+pub(super) fn restore_grid_scroll(ui: &egui::Ui, offset: f32) {
+    let id = ui.make_persistent_id(egui::Id::new(("contact-sheet-thumbnails", true)));
+    let mut state = egui::scroll_area::State::default();
+    state.offset.y = offset;
+    state.store(ui.ctx(), id);
+}
 pub(crate) fn sheet(
     ui: &mut egui::Ui,
     mut sheet: Sheet<'_>,
@@ -252,6 +261,7 @@ pub(crate) fn sheet(
     }
     let mut outcome = Outcome::default();
     scroll.show_viewport(ui, |ui, viewport| {
+        outcome.scroll = viewport.min.y;
         let bottom = if sheet.quick.as_ref().is_some_and(|s| !s.indices.is_empty()) {
             68.
         } else {
@@ -448,7 +458,9 @@ pub(crate) fn sheet(
                     let p = ui.clip_rect().right_top() + egui::vec2(-102., 26.);
                     crate::viewer::pill(ui, p, label, ((0.95 - age) * 6.).min(1.) as f32);
                     ui.ctx()
-                        .request_repaint_after(std::time::Duration::from_millis(35));
+                        .request_repaint_after(std::time::Duration::from_secs_f64(
+                            (0.78 - age).max(0.035),
+                        ));
                 }
             }
         }
@@ -695,6 +707,15 @@ impl Outcome {
         } else if picked || rejected {
             badge(ui, preview, rejected, 1.);
         }
+        if entry.edited {
+            // The selection check owns the left corner, Picks the right.
+            let mut space = preview;
+            if marked {
+                space.min.x += 22.;
+            }
+            space.max.x -= 22.;
+            edit_badge(ui, space);
+        }
         if selected && self.selected.is_none() {
             self.origin = Some(preview);
         }
@@ -724,6 +745,25 @@ impl Outcome {
             response.on_hover_text(entry.path.display().to_string());
         }
     }
+}
+
+pub(crate) fn edit_badge(ui: &egui::Ui, preview: Rect) {
+    if preview.size().min_elem() < 20. {
+        return;
+    }
+    let c = preview.left_top() + egui::vec2(9., 9.);
+    ui.painter().circle(
+        c,
+        8.,
+        ui.visuals().panel_fill,
+        Stroke::new(1_f32, ui.visuals().selection.stroke.color),
+    );
+    panel_ui::glyph(
+        ui,
+        Rect::from_center_size(c, Vec2::splat(12.)),
+        Glyph::Rename,
+        ui.visuals().selection.stroke.color,
+    );
 }
 
 pub(crate) fn badge(ui: &egui::Ui, preview: Rect, rejected: bool, scale: f32) {

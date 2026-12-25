@@ -19,6 +19,8 @@ pub(super) struct Tools {
     pub recents: bool,
     pub search: Option<super::native_menu::Search>,
     pub grid: Option<Grid>,
+    pub grid_return: Option<super::quick_grid::ReturnTo>,
+    pub number: Option<String>,
     pub hover_photo: Option<(std::path::PathBuf, Rect)>,
     pub peek: Option<super::preview::Preview>,
     pub thumbnail_target: Option<super::thumbnail_menu::Target>,

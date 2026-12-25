@@ -229,7 +229,7 @@ pub(crate) struct StampPreview {
 impl StampPreview {
     pub(crate) fn new(effect: &RegionEffect, mut input: RgbaImage, bounds: [u32; 4]) -> Self {
         let frame = Placement::new(bounds, effect.rotation, [input.width(), input.height()]);
-        let mask = effect.shape.coverage(&frame).soften(&frame, effect.feather);
+        let mask = effect.coverage(&frame);
         for step in effect
             .steps()
             .take(effect.stack.index)

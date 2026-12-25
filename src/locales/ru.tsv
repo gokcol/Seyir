@@ -822,7 +822,33 @@ Suggest fit for panoramas	Предлагать подгонку панорам
 Show photo details briefly	Ненадолго показывать данные снимка
 Save thumbnails on disk	Сохранять миниатюры на диск
 Clear thumbnail cache	Очистить кеш миниатюр
-Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	Сравнивайте до шести фото сразу. Перемещайте и увеличивайте их вместе и добавьте лучший снимок в подборку.
-Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	Щёлкните правой кнопкой по выделению и перетащите его границы. Скопируйте эффекты в другую область, сохранив её контур.
-Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	Экспортируйте фото в ZIP. Ограничьте общий размер для почты и повторите экспорт только для файлов с ошибками.
-Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	Перетаскивайте миниатюру, чтобы перемещаться по увеличенному фото. Выберите фон для прозрачных изображений в настройках.
+Go to image	Перейти к изображению
+Saved edits only	Только сохранённые правки
+Preview only	Только предпросмотр
+Hold M to magnify · Alt/Option-drag to align	Удерживайте M для увеличения · Перетащите с Alt/Option для выравнивания
+Smooth selection	Сгладить выделение
+Refine edge	Уточнить край
+Gradient selection	Градиентное выделение
+Soft eraser	Мягкий ластик
+Selection presets	Наборы настроек выделения
+Copy edits	Копировать правки
+Paste edits	Вставить правки
+Edits copied	Правки скопированы
+Too many edits	Слишком много правок
+Arrange photos	Расположить фото
+Smart arrangement	Умная компоновка
+Shuffle layout	Случайный макет
+Match framing	Повторить кадрирование
+Replace all photos…	Заменить все фото…
+Custom size	Свой размер
+Filename template	Шаблон имени файла
+An image already exists there.	Изображение с таким именем уже есть.
+Apply to all	Применить ко всем
+Skip	Пропустить
+Rename automatically	Переименовать автоматически
+Replace	Заменить
+Failed	Ошибки
+Hold M over a photo to magnify the same detail across the group. Zoom in and drag with Alt or Option to align one photo.	Удерживайте M над снимком, чтобы увеличить одну и ту же деталь во всей группе. Увеличьте масштаб и перетащите фото с Alt или Option для выравнивания.
+Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	Сгладьте выделение или уточните край. Используйте градиент или мягкий ластик для плавного перехода от правки к исходному фото.
+Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	Нумеруйте снимки при экспорте по шаблону имени. Если имя занято, пропустите файл, переименуйте копию или замените файл.
+Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	Подберите рамки для фото по форме. Измените макет или замените все снимки, сохранив оформление.

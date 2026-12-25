@@ -2,6 +2,25 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
+## What’s new in Seyir 3.9.0 (build 77)
+
+### Browse and compare
+
+- Click the image counter and type a number to jump straight to that photo. Hover to scrub through the list. Quick Grid remembers your search, expanded stacks, thumbnail size and scroll position when you return from the photo you opened.
+- In Browse, open the sort menu and choose **Include subfolders** to scan the folder tree. Review the results before opening them as a temporary list. A pencil marks photos with a saved edit. Choose **Saved edits only** in the filter to find them.
+- In a group comparison, hold **M** over a photo or turn on **Magnify under pointer** to inspect the same detail across the group. After movement stops, Seyir reads detail from the original images. Zoom in and drag with **Option** on macOS or **Alt** on Windows to align one photo. **Fit Image** resets alignment. When two photos remain, you can swap sides.
+
+### Fine-tune a selection
+
+- Drag a handle in **Modify Selection** to see a close-up. In **Select Area**, smooth an irregular outline or use **Refine edge** to look for nearby contrast. A gradient fades the adjustment across the selection. Use the soft eraser to reduce its strength along a brush stroke. Each stroke can be undone.
+- Under **Adjust**, save named selection presets for reuse. They remember adjustments, feathering and gradient direction. Each area keeps its own outline and eraser marks.
+- In **Edit Image**, use **Copy edits**, open another photo and choose **Paste edits**. Rotation, flips, proportional crop coordinates, resize dimensions and Light & Color settings transfer together. Undo removes the entire paste. Local areas and inserted content stay with their photo.
+
+### Export and collage
+
+- In **Batch export…**, enter a filename template such as `Trip_###` for `Trip_001`, `Trip_002` and so on. Use `{name}` for the source name. For individual image files, choose whether to skip, rename or replace a conflicting destination. **Apply to all** remembers the choice for this run. Seyir protects the selected sources and earlier copies in the batch. Check counts and file sizes when the export finishes.
+- In **Arrange photos**, match photos to frame proportions, shuffle the layout or replace all photos with a set of the same size. Select several photos and choose **Match framing** to copy the active photo’s zoom and focus. Under **Aspect ratio**, set a custom canvas from 320 to 6000 pixels per side, up to a 3∶1 or 1∶3 ratio.
+
 ## What’s new in Seyir 3.8.0 (build 76)
 
 ### Compare a group
@@ -209,7 +228,7 @@ To build a standalone local Mac preview, run `sh scripts/preview-macos.sh`. The 
 - Animated GIF, PNG and WebP images play automatically. Press **Space** to pause or resume. During a slideshow, Space controls the show. Editing works on the displayed frame. Use **Save As…** to export it as a still image.
 - Hold **M** over a photo for a temporary 3× magnifier. Press **Z** or choose **View → Lock Zoom While Browsing** to keep your zoom level as you move between images. Each photo starts centered. Fit mode fits each new image to the window.
 - Right-click a thumbnail in the folder browser, filmstrip or Quick Grid for **Quick Look**, **Compare with Current**, **Pick** or **Unpick**, **Add to Collage**, **Copy Image**, **Image Properties**, and **Reveal in Finder** or **Reveal in Explorer**. Compare pins the clicked photo beside the image you’re editing. Quick Look closes with Space or Escape.
-- Use ⌘-click on Mac or Ctrl-click on Windows to select individual thumbnails. Shift-click selects a range. Right-click any selected photo to work with the group. Right-clicking outside the selection acts on that photo alone. You can pick or unpick the group, start a collage, or play a slideshow of just the selected photos. **Compare Selected** appears for exactly two photos.
+- Use ⌘-click on Mac or Ctrl-click on Windows to select individual thumbnails. Shift-click selects a range. Right-click any selected photo to work with the group. Right-clicking outside the selection acts on that photo alone. You can pick or unpick the group, start a collage, or play a slideshow of just the selected photos. **Compare Selected** opens two photos side by side or three to six in a group.
 - **Apply Filter…** previews a filter on the selected photos. Choose a filter and a destination folder to export copies from the saved originals. The default is full-resolution PNG.
 - Press **T** or choose **View → Show Filmstrip** to show the folder’s images beneath the canvas without switching layouts. Press T again to hide them. Floating Controls also offers this command under **More Tools**. The strip starts hidden and remembers your choice. In the dedicated Filmstrip layout, T controls the existing folder strip. Full screen and slideshow hide it temporarily.
 - **Settings → Interface → Language** changes the main controls and menus immediately and remembers your choice. On first launch, Seyir uses a supported system language and falls back to English. The 23 options are English, English (GB), Arabic, Bulgarian, Simplified Chinese, Dutch, Finnish, French, German, Greek, Hebrew, Italian, Japanese, Korean, Norwegian Bokmål, Polish, Brazilian Portuguese, Russian, Spanish, Swedish, Thai, Turkish and Vietnamese. Some diagnostic messages and system dialogs may remain in English.
@@ -228,7 +247,7 @@ To build a standalone local Mac preview, run `sh scripts/preview-macos.sh`. The 
 - **Undo** and **Redo** are in **Edit**, **More Tools**, and the image context menu. They step through rotations, crops, flips, and color adjustments on the current image. A rotation slider drag counts as one edit. **Edit → Revert to Original** restores the loaded image and clears rotation in one undoable step. It leaves metadata and the file on disk alone. Use **Ctrl+Z** and **Ctrl+Y** on Windows, or **⌘Z** and **⇧⌘Z** on Mac. Choose **Save Image** to write the current result. Before you leave an edited image, Seyir prompts you to save, discard, or cancel. **Save As…** writes a separate copy. Opening another image starts a fresh history.
 - Right-click an image and choose **Copy Image** for a full-size copy at its displayed angle, or choose **☰ → Manage Images → Copy Resized…** to set a size. **⌘C** on Mac or **Ctrl+C** on Windows also copies the full-size image. **Save As…** exports PNG, JPEG, or WebP with the same resize choices. Both offer percentages and custom dimensions that preserve the aspect ratio.
 - In **Save As…**, choose **Email** (1280 pixels) or **Social media** (2048 pixels) to limit the long edge without enlarging smaller photos. **Sharing → Target size** adjusts JPEG quality and, if needed, reduces dimensions to stay within the chosen limit. Exports remove embedded personal metadata by default. Turn off **Remove personal metadata** to keep supported EXIF and XMP from compatible JPEG, PNG and WebP originals.
-- Choose **File → Batch export…** to export the Picks in the current list. If that list has no Picks, Seyir uses the active selection or filtered results. Review the count, choose JPEG, PNG or WebP, then select a destination. Batch export uses the saved files on disk, skips existing filenames and allows cancellation between photos.
+- Choose **File → Batch export…** to export the Picks in the current list. If that list has no Picks, Seyir uses the active selection or filtered results. Review the count, choose JPEG, PNG or WebP, then select a destination. Batch export can use saved edits, asks how to handle existing image filenames and allows cancellation between photos.
 - **Save Image** applies the displayed edits to supported single-image PNG, JPEG, and WebP originals after confirmation. **Print** opens the system print dialog for the displayed image.
 - **Copy File to Folder…** and **Move to…** in **Manage Images** let you select a favourite folder or browse for a destination. Both transfer the original file under its existing name and protect existing destination files. Copy keeps you in the source folder. Move keeps the image open in its new folder.
 - **Manage Images → Duplicate** opens an independent copy beside the original, using names such as `Photo copy.jpg` and `Photo copy 2.jpg`. Unsaved edits carry over to the open copy.

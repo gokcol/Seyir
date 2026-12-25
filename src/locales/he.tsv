@@ -822,7 +822,33 @@ Suggest fit for panoramas	הצעת התאמה לתמונות פנורמה
 Show photo details briefly	הצגת פרטי התמונה לזמן קצר
 Save thumbnails on disk	שמירת תמונות ממוזערות בדיסק
 Clear thumbnail cache	ניקוי מטמון התמונות הממוזערות
-Compare up to six photos at once. Pan or zoom together and keep your favourite as a Pick.	אפשר להשוות עד שש תמונות יחד. מזיזים ומגדילים אותן במקביל ומוסיפים את הטובה ביותר לבחירות.
-Right-click a selection and drag its edges. Copy effects to another area without moving its outline.	לוחצים לחיצה ימנית על הבחירה וגוררים את הקצוות. אפשר להעתיק אפקטים לאזור אחר תוך שמירה על קווי המתאר שלו.
-Export photos as a ZIP. Choose an email size limit for the whole group and retry failed photos separately.	אפשר לייצא תמונות לקובץ ZIP, להגביל את הגודל הכולל לדוא״ל ולנסות שוב רק את התמונות שנכשלו.
-Drag the small preview to move around a zoomed photo. Choose a background for transparent images in Settings.	גוררים את התצוגה המקדימה הקטנה כדי לנווט בתמונה מוגדלת. בהגדרות אפשר לבחור רקע לתמונות שקופות.
+Go to image	מעבר לתמונה
+Saved edits only	רק עריכות שמורות
+Preview only	תצוגה מקדימה בלבד
+Hold M to magnify · Alt/Option-drag to align	החזיקו M להגדלה · גררו עם Alt או Option ליישור
+Smooth selection	החלקת הבחירה
+Refine edge	שיפור הקצה
+Gradient selection	בחירה מדורגת
+Soft eraser	מחק רך
+Selection presets	הגדרות בחירה שמורות
+Copy edits	העתקת עריכות
+Paste edits	הדבקת עריכות
+Edits copied	העריכות הועתקו
+Too many edits	יותר מדי עריכות
+Arrange photos	סידור תמונות
+Smart arrangement	סידור חכם
+Shuffle layout	פריסה אקראית
+Match framing	התאמת המסגור
+Replace all photos…	החלפת כל התמונות…
+Custom size	גודל מותאם אישית
+Filename template	תבנית לשם הקובץ
+An image already exists there.	כבר קיימת תמונה בשם זה.
+Apply to all	החלה על הכול
+Skip	דילוג
+Rename automatically	שינוי שם אוטומטי
+Replace	החלפה
+Failed	נכשלו
+Hold M over a photo to magnify the same detail across the group. Zoom in and drag with Alt or Option to align one photo.	החזיקו M מעל תמונה כדי להגדיל את אותו פרט בכל הקבוצה. הגדילו וגררו עם Alt או Option כדי ליישר תמונה אחת.
+Smooth a selection or refine its edge. Use a gradient or the soft eraser to blend the adjustment into the photo.	החליקו את הבחירה או שפרו את הקצה שלה. השתמשו במעבר הדרגתי או במחק רך כדי לשלב את השינוי בתמונה.
+Number your exported photos with a filename template. If a name is taken, skip the file, rename the copy or replace it.	מספרו תמונות בייצוא בעזרת תבנית לשם הקובץ. אם השם כבר תפוס, דלגו על הקובץ, שנו את שם העותק או החליפו את הקובץ.
+Match photos to frames by shape. Change the layout or replace all the photos while keeping your design.	התאימו תמונות למסגרות לפי צורתן. שנו את הפריסה או החליפו את כל התמונות תוך שמירה על העיצוב.

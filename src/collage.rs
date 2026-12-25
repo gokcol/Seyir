@@ -109,6 +109,8 @@ struct Plan {
     spacing: u32,
     margin: u32,
     corners: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    canvas: Option<[u32; 2]>,
     ratio: (u32, u32),
     long_edge: u32,
     #[serde(deserialize_with = "project::read_filter")]
@@ -131,6 +133,7 @@ impl Default for Plan {
             spacing: theme.palette().2,
             margin: theme.palette().2,
             corners: 0,
+            canvas: None,
             ratio: (1, 1),
             long_edge: 2400,
             filter: None,
@@ -399,7 +402,7 @@ enum Completed {
     Image(PathBuf),
     Snapshot(tempfile::TempDir, PathBuf),
     Saved(project::Document),
-    Opened(project::Opened),
+    Opened(Box<project::Opened>),
     Recovered(Box<recovery::Restored>),
 }
 
@@ -457,6 +460,7 @@ enum Action {
     BrowseFolder,
     Replace,
     DuplicateDesign,
+    ReplaceAll,
     Save,
     Project,
     Update,
@@ -645,7 +649,9 @@ impl Editor {
     }
 
     fn load_project(&mut self, ctx: &egui::Context, path: PathBuf) {
-        self.start(ctx, move || project::open(path).map(Completed::Opened));
+        self.start(ctx, move || {
+            project::open(path).map(Box::new).map(Completed::Opened)
+        });
     }
 
     fn start(
@@ -1132,6 +1138,7 @@ impl Editor {
             }
         }
         if !self.plan.photos.is_empty() {
+            self.arrangement_controls(ui, action);
             self.text_controls(ui);
             if self.plan.template != Template::Puzzle && self.selected < self.plan.photos.len() {
                 ui.collapsing(tr("Frame style"), |ui| self.frame_controls(ui));
@@ -1147,14 +1154,24 @@ impl Editor {
                 let (w, h) = self.plan.ratio;
                 egui::ComboBox::from_id_salt("collage-ratio")
                     .width(74.)
-                    .selected_text(format!("{w}:{h}"))
+                    .selected_text(if self.plan.canvas.is_some() {
+                        tr("Custom").to_string()
+                    } else {
+                        format!("{w}:{h}")
+                    })
                     .show_ui(ui, |ui| {
                         for (w, h) in RATIOS {
-                            ui.selectable_value(&mut self.plan.ratio, (w, h), format!("{w}:{h}"));
+                            if ui
+                                .selectable_value(&mut self.plan.ratio, (w, h), format!("{w}:{h}"))
+                                .clicked()
+                            {
+                                self.plan.canvas = None;
+                            }
                         }
                     });
             });
         });
+        self.custom_size(ui);
         ui.separator();
         ui.horizontal(|ui| {
             ui.strong(tr("Theme"));
@@ -1630,16 +1647,25 @@ impl Editor {
                         };
                         egui::ComboBox::from_id_salt("collage-size")
                             .width(120.)
-                            .selected_text(dimensions(self.plan.long_edge))
+                            .selected_text(self.plan.canvas.map_or_else(
+                                || dimensions(self.plan.long_edge),
+                                |[w, h]| format!("{w} × {h}"),
+                            ))
                             .show_ui(ui, |ui| {
                                 self.output_presets(ui);
                                 ui.separator();
                                 for &edge in self.plan.edges() {
-                                    ui.selectable_value(
-                                        &mut self.plan.long_edge,
-                                        edge,
-                                        dimensions(edge),
-                                    );
+                                    if ui
+                                        .selectable_label(
+                                            self.plan.canvas.is_none()
+                                                && self.plan.long_edge == edge,
+                                            dimensions(edge),
+                                        )
+                                        .clicked()
+                                    {
+                                        self.plan.canvas = None;
+                                        self.plan.long_edge = edge;
+                                    }
                                 }
                             })
                             .response
@@ -1915,6 +1941,7 @@ impl Viewer {
             Action::Add(frame) => self.pick(PickKind::CollagePhotos(frame)),
             Action::BrowseFolder => self.pick(PickKind::CollageFolder),
             Action::Replace => self.pick(PickKind::CollageReplace),
+            Action::ReplaceAll => self.pick(PickKind::ReplaceAll),
             Action::DuplicateDesign => self.pick(PickKind::DesignPhotos),
             Action::Open => self.pick(PickKind::CollageOpen),
             Action::Save | Action::Project | Action::Update => {
