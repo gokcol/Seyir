@@ -79,14 +79,17 @@ pub(super) enum Operation {
 type Recipe = Arc<Vec<Operation>>;
 
 fn replay(source: &image::RgbaImage, steps: &[Operation]) -> Result<image::RgbaImage, String> {
-    let mut pixels = source.clone();
+    use std::borrow::Cow;
+    let mut pixels = Cow::Borrowed(source);
     for step in steps {
         match *step {
-            Operation::Rotate(angle) => pixels = canvas::oriented_pixels(&pixels, angle)?,
-            Operation::Color(values) => pixels = values.render(&pixels),
-            Operation::Flip(true) => image::imageops::flip_horizontal_in_place(&mut pixels),
-            Operation::Flip(false) => image::imageops::flip_vertical_in_place(&mut pixels),
-            Operation::Resize(size) => pixels = output::render(&pixels, 0., size)?,
+            Operation::Rotate(angle) => {
+                pixels = Cow::Owned(canvas::oriented_pixels(&pixels, angle)?)
+            }
+            Operation::Color(values) => pixels = Cow::Owned(values.render(&pixels)),
+            Operation::Flip(true) => image::imageops::flip_horizontal_in_place(pixels.to_mut()),
+            Operation::Flip(false) => image::imageops::flip_vertical_in_place(pixels.to_mut()),
+            Operation::Resize(size) => pixels = Cow::Owned(output::render(&pixels, 0., size)?),
             Operation::Crop([l, t, r, b]) => {
                 let (w, h) = pixels.dimensions();
                 let scale = |v: f64, n: u32| (v * f64::from(n)).round() as u32;
@@ -94,11 +97,13 @@ fn replay(source: &image::RgbaImage, steps: &[Operation]) -> Result<image::RgbaI
                 let y = scale(t, h).min(h - 1);
                 let width = scale(r, w).clamp(x + 1, w) - x;
                 let height = scale(b, h).clamp(y + 1, h) - y;
-                pixels = image::imageops::crop_imm(&pixels, x, y, width, height).to_image();
+                pixels = Cow::Owned(
+                    image::imageops::crop_imm(pixels.as_ref(), x, y, width, height).to_image(),
+                );
             }
         }
     }
-    Ok(pixels)
+    Ok(pixels.into_owned())
 }
 
 enum EditStep {
@@ -271,6 +276,7 @@ impl Viewer {
         self.preview_exit = None;
         self.tools.original = None;
         self.tools.split = None;
+        self.recovery.reset();
         self.local.reset();
         self.original = None;
         self.animation = None;

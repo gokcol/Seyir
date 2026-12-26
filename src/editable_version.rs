@@ -23,6 +23,16 @@ struct Plan {
 }
 
 pub(crate) fn write(mut file: impl Write, base: &RgbaImage, editor: &CropSelection) -> Result<()> {
+    write_draft(&mut file, Some(base), editor)
+}
+
+// Recovery can share the verified original instead of writing all its pixels
+// on every adjustment. Manually saved documents are always self contained.
+pub(crate) fn write_draft(
+    mut file: impl Write,
+    base: Option<&RgbaImage>,
+    editor: &CropSelection,
+) -> Result<()> {
     let mut images = Vec::new();
     let mut plan = Plan {
         names: editor.areas.iter().map(|a| a.name.clone()).collect(),
@@ -49,7 +59,7 @@ pub(crate) fn write(mut file: impl Write, base: &RgbaImage, editor: &CropSelecti
     out.write_all(&(header.len() as u32).to_le_bytes())?;
     out.write_all(&header)?;
     let mut budget = LIMIT;
-    for image in std::iter::once(base).chain(images.iter().map(|p| p.as_ref())) {
+    for image in base.into_iter().chain(images.iter().map(|p| p.as_ref())) {
         budget = budget
             .checked_sub(image.as_raw().len())
             .ok_or("Editable version is too large")?;
@@ -74,7 +84,17 @@ fn bitmap(r: &mut impl Read, budget: &mut usize) -> Result<RgbaImage> {
     r.read_exact(&mut bytes)?;
     RgbaImage::from_raw(w, h, bytes).ok_or(BAD.into())
 }
-pub(crate) fn read(mut file: impl Read, ctx: &egui::Context) -> Result<(RgbaImage, CropSelection)> {
+pub(crate) fn read(file: impl Read, ctx: &egui::Context) -> Result<(RgbaImage, CropSelection)> {
+    let (base, editor) = read_draft(file, ctx, None, true)?;
+    Ok((base.ok_or(BAD)?, editor))
+}
+
+pub(crate) fn read_draft(
+    mut file: impl Read,
+    ctx: &egui::Context,
+    original: Option<&RgbaImage>,
+    areas: bool,
+) -> Result<(Option<RgbaImage>, CropSelection)> {
     let mut signature = [0; 8];
     file.read_exact(&mut signature)?;
     if signature != *MAGIC {
@@ -95,15 +115,26 @@ pub(crate) fn read(mut file: impl Read, ctx: &egui::Context) -> Result<(RgbaImag
                 .contains_rect(r)
     };
     if plan.areas.len() > 1024
-        || plan.active >= plan.areas.len()
+        || areas == plan.areas.is_empty()
+        || plan.active >= plan.areas.len().max(1)
         || plan.trim.is_some_and(|r| !valid(r))
     {
         return Err(BAD.into());
     }
     let mut budget = LIMIT;
-    let base = bitmap(&mut r, &mut budget)?;
+    let base = original
+        .is_none()
+        .then(|| bitmap(&mut r, &mut budget))
+        .transpose()?;
+    let pixels = original.or(base.as_ref()).ok_or(BAD)?;
     let mut editor = CropSelection::new(plan.angle);
-    let template = RegionEffect::new(ctx, &base, plan.angle, Mode::Select)?;
+    if !areas {
+        if r.read(&mut [0; 1])? != 0 {
+            return Err(BAD.into());
+        }
+        return Ok((base, editor));
+    }
+    let template = RegionEffect::new(ctx, pixels, plan.angle, Mode::Select)?;
     for (visible, rect, saved, has_image) in plan.areas {
         if !valid(rect) {
             return Err(BAD.into());
@@ -130,7 +161,7 @@ pub(crate) fn read(mut file: impl Read, ctx: &egui::Context) -> Result<(RgbaImag
         return Err(BAD.into());
     }
     editor.active = plan.active;
-    editor.prepare_composition(ctx, &base);
+    editor.prepare_composition(ctx, pixels);
     editor.photo_crop = plan.trim;
     editor.reveal = Some(plan.active);
     Ok((base, editor))

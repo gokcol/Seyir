@@ -886,3 +886,11 @@ Embedded metadata editing supports JPEG, PNG and WebP.	支持编辑 JPEG、PNG �
 Embedded metadata editing is available for files up to 128 MiB.	支持编辑最大 128 MiB 文件的元数据。
 Use × or Esc to close a dialog. Choose Keep editing to return to an unfinished preview.	点击 × 或按 Esc 关闭对话框。选择“继续编辑”可返回预览。
 Close tool panel	关闭工具面板
+Recover edits	恢复编辑
+Could not recover edits.	无法恢复编辑。
+After an interruption, reopen the same photo to recover your last draft. Private browsing keeps drafts off disk.	如果工作意外中断，重新打开同一张照片即可恢复上次的草稿。隐私浏览不会将草稿保存到磁盘。
+Hover over a selection tool to see how the shapes combine. Large color adjustments now use less memory.	将指针悬停在选区工具上，即可查看形状如何组合。现在大范围调色占用的内存更少。
+Seyir reuses open photos for thumbnails and skips online-only files when preparing previews.	Seyir 使用已打开的照片生成缩略图，准备预览时会跳过仅在线可用的文件。
+Cloud drives	云盘
+Online only	仅联机可用
+Online only · Open to download	仅联机可用 · 打开即可下载

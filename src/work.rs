@@ -118,6 +118,17 @@ impl ImageCache {
     }
     const BUDGET: usize = 144 * 1024 * 1024;
 
+    // Check the directory entry outside the lock. Never make other photos
+    // wait for a slow volume or for a thumbnail being resampled.
+    pub(crate) fn cached(cache: &Mutex<Self>, path: &Path) -> Option<Arc<Decoded>> {
+        let (before, image) = {
+            let state = cache.lock().ok()?;
+            let entry = state.entries.iter().find(|e| e.path == path)?;
+            (entry.stamp.clone(), entry.image.clone())
+        };
+        (stamp(path).ok()? == before).then_some(image)
+    }
+
     pub fn load(cache: &Mutex<Self>, path: &Path) -> Result<Arc<Decoded>, String> {
         Self::load_with(cache, path, |_, _| {})
     }

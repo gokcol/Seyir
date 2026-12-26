@@ -307,8 +307,9 @@ impl Panel {
                         if room && panel_ui::collage_menu(&row) {
                             target = Some(index);
                         }
+                        let name = entry.path.display().to_string();
                         row.on_hover_cursor(egui::CursorIcon::Grab)
-                            .on_hover_text(entry.path.display().to_string());
+                            .on_hover_text(list.thumbnails.label(&entry.path, &name).as_ref());
                     }
                 });
                 let clicked = add_button(ui, &mut self.selection, room);

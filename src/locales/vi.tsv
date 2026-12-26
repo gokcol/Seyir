@@ -886,3 +886,11 @@ Embedded metadata editing supports JPEG, PNG and WebP.	Có thể sửa siêu d�
 Embedded metadata editing is available for files up to 128 MiB.	Có thể sửa siêu dữ liệu của tệp tối đa 128 MiB.
 Use × or Esc to close a dialog. Choose Keep editing to return to an unfinished preview.	Dùng × hoặc Esc để đóng hộp thoại. Chọn “Tiếp tục chỉnh sửa” để quay lại bản xem trước.
 Close tool panel	Đóng bảng công cụ
+Recover edits	Khôi phục chỉnh sửa
+Could not recover edits.	Không thể khôi phục chỉnh sửa.
+After an interruption, reopen the same photo to recover your last draft. Private browsing keeps drafts off disk.	Sau khi bị gián đoạn, hãy mở lại cùng ảnh đó để khôi phục bản nháp cuối. Chế độ duyệt riêng tư không lưu bản nháp vào ổ đĩa.
+Hover over a selection tool to see how the shapes combine. Large color adjustments now use less memory.	Di chuột lên công cụ chọn để xem cách các hình kết hợp. Việc chỉnh màu trên vùng lớn giờ tốn ít bộ nhớ hơn.
+Seyir reuses open photos for thumbnails and skips online-only files when preparing previews.	Seyir dùng lại ảnh đang mở để tạo hình thu nhỏ và bỏ qua các tệp chỉ có trên mạng khi chuẩn bị bản xem trước.
+Cloud drives	Ổ đĩa đám mây
+Online only	Chỉ trực tuyến
+Online only · Open to download	Chỉ trực tuyến · Mở ảnh để tải xuống

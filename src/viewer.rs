@@ -64,6 +64,8 @@ mod panel_memory;
 pub(crate) mod panel_ui;
 #[path = "recents.rs"]
 mod recents;
+#[path = "edit_recovery.rs"]
+mod recovery;
 #[path = "region_effect.rs"]
 pub(crate) mod region_effect;
 #[path = "remember.rs"]
@@ -110,6 +112,7 @@ mod start_screen;
 mod store_browser;
 #[path = "thumbnail_disk.rs"]
 mod thumbnail_disk;
+use thumbnail_disk::Unavailable;
 #[path = "view_tools.rs"]
 mod view_tools;
 pub(crate) use view_tools::pill;
@@ -118,6 +121,9 @@ mod whats_new;
 
 #[path = "browse.rs"]
 mod browse;
+#[cfg(test)]
+#[path = "cloud_tests.rs"]
+mod cloud_tests;
 #[cfg(test)]
 #[path = "dialog_tests.rs"]
 mod dialog_tests;
@@ -128,14 +134,17 @@ mod sharing;
 enum Reply {
     Menu(muda::MenuId),
     Local(u64, Result<local_edits::Update, String>),
+    Interrupted(u64, recovery::Draft),
+    Recovered(u64, recovery::Draft, Option<Box<recovery::Restored>>),
     EditableAvailable(u64, Option<local_edits::Version>),
     LocalAvailable(u64, Option<local_edits::Version>),
+    FolderPreview(u64, Option<PathBuf>),
     Preview(u64, ([u32; 2], RgbaImage)),
     Image(u64, Result<Loaded, String>),
     Folder(u64, Result<Vec<Entry>, String>),
     #[cfg(mac_app_store)]
     FolderDenied(u64),
-    Thumbnail(usize, PathBuf, u32, Option<RgbaImage>),
+    Thumbnail(usize, PathBuf, u32, Result<RgbaImage, Unavailable>),
     Info(u64, Result<ImageMetadata, String>),
     Overlay(u64, Capture),
     SavedInfo(u64, Result<ImageMetadata, String>),
@@ -176,7 +185,10 @@ impl Loaded {
     }
 }
 
-type FolderRequest = (u64, PathBuf);
+enum ImageRequest {
+    Open(u64, PathBuf),
+    CheckFolderPreview(u64, PathBuf),
+}
 
 /// Both File menus use the same order, picker labels and availability.
 #[derive(Clone, Copy)]
@@ -365,13 +377,15 @@ fn thumbnail_budget(view: Vec2, scale: f32, dpi: f32) -> (usize, u32) {
     (capacity, edge)
 }
 
+const CLOUD_RECHECK: Duration = Duration::from_secs(15);
+
 struct Thumbnail {
     texture: egui::TextureHandle,
     requested_edge: u32,
 }
 
 pub(crate) struct ThumbnailCache {
-    images: HashMap<PathBuf, Option<Thumbnail>>,
+    images: HashMap<PathBuf, Result<Thumbnail, Unavailable>>,
     order: VecDeque<PathBuf>,
     pending: [Option<PathBuf>; 3],
     capacity: usize,
@@ -392,14 +406,37 @@ impl ThumbnailCache {
     }
 
     pub(crate) fn texture(&self, path: &Path) -> Option<&egui::TextureHandle> {
-        self.images.get(path)?.as_ref().map(|item| &item.texture)
+        self.images
+            .get(path)?
+            .as_ref()
+            .ok()
+            .map(|item| &item.texture)
+    }
+
+    pub(crate) fn online_only(&self, path: &Path) -> bool {
+        matches!(self.images.get(path), Some(Err(Unavailable::OnlineOnly(_))))
+    }
+
+    fn opened(&mut self, path: &Path) {
+        if self.online_only(path) {
+            self.remove(path);
+        }
+    }
+
+    pub(crate) fn label<'a>(&self, path: &Path, name: &'a str) -> Cow<'a, str> {
+        if self.online_only(path) {
+            Cow::Owned(format!("{name} · {}", tr("Online only")))
+        } else {
+            Cow::Borrowed(name)
+        }
     }
 
     pub(crate) fn needs(&self, path: &Path, display_edge: f32) -> bool {
         match self.images.get(path) {
             None => true,
-            Some(None) => false,
-            Some(Some(item)) => {
+            Some(Err(Unavailable::Failed)) => false,
+            Some(Err(Unavailable::OnlineOnly(checked))) => checked.elapsed() >= CLOUD_RECHECK,
+            Some(Ok(item)) => {
                 // Small originals may already be at their native resolution.
                 let edge = item.requested_edge as f32;
                 edge < display_edge.min(self.edge as f32)
@@ -410,7 +447,7 @@ impl ThumbnailCache {
 
     fn remove(&mut self, path: &Path) {
         if let Some(item) = self.images.remove(path) {
-            if let Some(item) = item {
+            if let Ok(item) = item {
                 self.pixels -= item.texture.size().iter().product::<usize>();
             }
             self.order.retain(|p| p != path);
@@ -423,21 +460,27 @@ impl ThumbnailCache {
         while (self.order.len() > self.capacity || self.pixels > 32 * 1024 * 1024)
             && let Some(old) = self.order.pop_front()
         {
-            if let Some(Some(item)) = self.images.remove(&old) {
+            if let Some(Ok(item)) = self.images.remove(&old) {
                 self.pixels -= item.texture.size().iter().product::<usize>();
             }
         }
     }
 
-    fn insert(&mut self, path: PathBuf, edge: u32, texture: Option<egui::TextureHandle>) {
-        if let Some(Some(old)) = self.images.get_mut(&path)
-            && (old.requested_edge >= edge || texture.is_none())
+    fn insert(
+        &mut self,
+        path: PathBuf,
+        edge: u32,
+        texture: Result<egui::TextureHandle, Unavailable>,
+    ) {
+        if let Some(Ok(old)) = self.images.get_mut(&path)
+            && !matches!(texture, Err(Unavailable::OnlineOnly(_)))
+            && (old.requested_edge >= edge || texture.is_err())
         {
             old.requested_edge = old.requested_edge.max(edge);
             return;
         }
         self.remove(&path);
-        if let Some(tex) = &texture {
+        if let Ok(tex) = &texture {
             self.pixels += tex.size().iter().product::<usize>();
         }
         self.order.push_back(path.clone());
@@ -459,13 +502,14 @@ pub struct Viewer {
     incoming: OpenQueue,
     replies: mpsc::Receiver<Reply>,
     sender: mpsc::Sender<Reply>,
-    decode: Latest<FolderRequest>,
+    decode: Latest<ImageRequest>,
     folders: Latest<browse::Scan>,
     browse: browse::Browse,
     show_hidden_folders: bool,
     tools: view_tools::Tools,
     extras: navigation::Extras,
     local: local_edits::LocalEdits,
+    recovery: recovery::Recovery,
     organizer: Option<organize::Organizer>,
     batch: Option<sharing::Batch>,
     privacy: Option<Box<privacy_panel::Dialog>>,
@@ -504,7 +548,7 @@ pub struct Viewer {
     crop: Option<image_edit::CropSession>,
     light_color: Option<light_color::Session>,
     max_texture_side: u32,
-    textures: VecDeque<(Arc<Decoded>, egui::TextureHandle)>,
+    textures: VecDeque<(std::sync::Weak<Decoded>, egui::TextureHandle)>,
     thumbnails: ThumbnailCache,
     canvas: Canvas,
     image_menu_anchor: Option<egui::Pos2>,
@@ -578,7 +622,19 @@ impl Viewer {
         let decode = {
             let post = post(tx.clone(), ctx.clone());
             let cache = cache.clone();
-            Latest::cancellable(move |(token, path): FolderRequest, cancelled| {
+            Latest::cancellable(move |request: ImageRequest, cancelled| {
+                let (token, path) = match request {
+                    ImageRequest::CheckFolderPreview(token, path) => {
+                        // A folder visit isn't an explicit request to download
+                        // its first (or remembered) photo. Probe off the UI thread.
+                        let local = !decode::online_only(&path);
+                        if !cancelled() {
+                            post(Reply::FolderPreview(token, local.then_some(path)));
+                        }
+                        return;
+                    }
+                    ImageRequest::Open(token, path) => (token, path),
+                };
                 let mut bytes = None;
                 let result = ImageCache::load_with(&cache, &path, |len, miss| {
                     if crate::archive::parent(&path).is_none() {
@@ -640,15 +696,17 @@ impl Viewer {
                 },
             )
         };
-        let nearby = preload::worker(cache);
+        let nearby = preload::worker(cache.clone());
         // Each slot owns at most one visible request. Refill it from the newest
         // viewport as soon as it finishes, without waiting for a whole batch.
         let disk_cache = thumbnail_disk::Cache::new();
         let thumbs = std::array::from_fn(|slot| {
             let post = post(tx.clone(), ctx.clone());
             let disk = disk_cache.clone();
+            let cache = cache.clone();
             Latest::start(move |(path, edge, ticket): (PathBuf, u32, Option<usize>)| {
-                let image = disk.load(&path, edge, ticket);
+                let image =
+                    disk.load_with(&path, edge, ticket, || ImageCache::cached(&cache, &path));
                 post(Reply::Thumbnail(slot, path, edge, image));
             })
         });
@@ -687,6 +745,7 @@ impl Viewer {
             show_hidden_folders: preferences.show_hidden_folders,
             tools: Default::default(),
             extras: navigation::Extras::load(),
+            recovery: recovery::Recovery::new(),
             local: local_edits::LocalEdits::new(post(tx.clone(), ctx.clone())),
             organizer: None,
             batch: None,
@@ -843,6 +902,7 @@ impl Viewer {
                             }
                             self.clear_status();
                             if let Some(path) = self.file.clone() {
+                                self.thumbnails.opened(&path);
                                 self.record_history(&path);
                             }
                             if let Some((request, second)) = self.compare_next.take()
@@ -867,11 +927,26 @@ impl Viewer {
                     self.entries.clear();
                     self.update_pick_state();
                 }
+                Reply::FolderPreview(token, path)
+                    if token == self.folder_request
+                        && self.preview_folder_image
+                        && self.file.is_none()
+                        && self.tools.grid.is_none() =>
+                {
+                    if let Some(path) = path {
+                        if self.entries.iter().any(|e| !e.directory && e.path == path) {
+                            self.open_file(path);
+                        }
+                    } else {
+                        self.transition = None;
+                    }
+                }
                 Reply::Folder(token, result) if token == self.folder_request => match result {
                     Ok(items) => {
+                        self.browse.offline_attempts = 0;
                         let reconnected = self.browse.unavailable.take().is_some();
                         if reconnected {
-                            self.thumbnails.images.retain(|_, thumb| thumb.is_some());
+                            self.thumbnails.images.retain(|_, thumb| thumb.is_ok());
                             self.thumbnails
                                 .order
                                 .retain(|p| self.thumbnails.images.contains_key(p));
@@ -923,7 +998,9 @@ impl Viewer {
                         {
                             self.navigate(forward);
                         }
-                        self.update_pick_state();
+                        if images_changed || old_start != new_start {
+                            self.update_pick_state();
+                        }
                         let shuffle = self.slideshow.as_ref().is_some_and(|s| s.current.shuffle);
                         let selection_show = self
                             .slideshow
@@ -960,7 +1037,10 @@ impl Viewer {
                                 .folder_places
                                 .selection(self.folder.as_deref(), &self.entries)
                         {
-                            self.open_file(path);
+                            self.decode.submit(ImageRequest::CheckFolderPreview(
+                                self.folder_request,
+                                path,
+                            ));
                         } else if reconnected
                             && !self.loading
                             && self.picture.is_none()
@@ -992,6 +1072,8 @@ impl Viewer {
                             if self.browse.unavailable.is_none() && !self.browser && !self.error {
                                 self.flash_caption("Folder unavailable");
                             }
+                            self.browse.offline_attempts =
+                                self.browse.offline_attempts.saturating_add(1);
                             self.browse.unavailable = Some(error);
                             self.nearby.submit(Vec::new());
                         }
@@ -1000,9 +1082,19 @@ impl Viewer {
                 Reply::Thumbnail(slot, path, edge, image) => {
                     let expected = self.thumbnails.pending[slot].take();
                     if expected.as_ref() == Some(&path) {
-                        let texture = image
-                            .as_ref()
-                            .map(|pixels| load_texture(ctx, "Seyir thumbnail", pixels));
+                        if let Err(Unavailable::OnlineOnly(checked)) = &image {
+                            // An explicit open can finish downloading the photo
+                            // while an older probe is still in the reply queue.
+                            if self.file.as_ref() == Some(&path)
+                                && self.picture.is_some()
+                                && *checked < self.caption_since
+                            {
+                                continue;
+                            }
+                            ctx.request_repaint_after(CLOUD_RECHECK);
+                        }
+                        let texture =
+                            image.map(|pixels| load_texture(ctx, "Seyir thumbnail", &pixels));
                         self.thumbnails.insert(path, edge, texture);
                     }
                 }
@@ -1029,6 +1121,14 @@ impl Viewer {
                 Reply::SavedInfo(_, result) => {
                     self.info.saving = false;
                     self.report(result.map(|_| "Metadata saved.".into()));
+                }
+                Reply::Interrupted(id, draft)
+                    if id == self.local.request && !self.browse.private =>
+                {
+                    self.recovery.offer = Some(draft);
+                }
+                Reply::Recovered(id, draft, restored) if id == self.image_request => {
+                    self.finish_recovery(ctx, draft, restored);
                 }
                 Reply::EditableAvailable(id, v) if id == self.local.request => {
                     self.local.update_editable(v)
@@ -1171,10 +1271,14 @@ impl Viewer {
     }
 
     fn texture(&mut self, ctx: &egui::Context, loaded: &Loaded) -> egui::TextureHandle {
+        // Texture reuse must not retain a full-size photo after the decode
+        // cache, editor and undo history have all released it.
+        self.textures.retain(|(weak, _)| weak.strong_count() != 0);
+        let key = Arc::downgrade(&loaded.image);
         if let Some(index) = self
             .textures
             .iter()
-            .position(|(candidate, _)| Arc::ptr_eq(candidate, &loaded.image))
+            .position(|(candidate, _)| candidate.ptr_eq(&key))
             && let Some((image, texture)) = self.textures.remove(index)
         {
             self.textures.push_back((image, texture.clone()));
@@ -1189,17 +1293,13 @@ impl Viewer {
                 || self
                     .textures
                     .iter()
-                    .map(|(image, _)| image.pixels.as_raw().len())
+                    .map(|(_, texture)| texture.byte_size())
                     .sum::<usize>()
-                    + loaded.image.pixels.as_raw().len()
+                    + bytes
                     > BUDGET)
                 && self.textures.pop_front().is_some()
             {}
-            // A large source is held by the active picture only.
-            if loaded.image.pixels.as_raw().len() <= BUDGET {
-                self.textures
-                    .push_back((loaded.image.clone(), texture.clone()));
-            }
+            self.textures.push_back((key, texture.clone()));
         }
         texture
     }
@@ -1357,6 +1457,7 @@ impl Viewer {
         self.folder_find = None;
         self.folder = Some(path);
         self.browse.unavailable = None;
+        self.browse.offline_attempts = 0;
         self.entries.clear();
         self.browse.has_picks = false;
         self.preview_folder_image = false;
@@ -1453,7 +1554,8 @@ impl Viewer {
         self.reset_view_feedback();
         self.preload_forward = forward;
         self.nearby.submit(Vec::new());
-        self.decode.submit((self.image_request, path));
+        self.decode
+            .submit(ImageRequest::Open(self.image_request, path));
         if self.info.visible || self.tools.info {
             self.read_info();
         }
@@ -2352,11 +2454,7 @@ impl Viewer {
         let anchor = panel_memory::Movable::new(ctx, key);
         let response = egui::Modal::new(egui::Id::new("seyir-export-options"))
             .area(anchor.area("seyir-export-options"))
-            .frame(
-                crate::theme::floating(ctx)
-                    .corner_radius(16)
-                    .inner_margin(16),
-            )
+            .frame(crate::theme::floating(ctx).inner_margin(16))
             .show(ctx, |ui| {
                 let submit = options.show(ui, self.favourites.folders());
                 anchor.handle(ui);
@@ -3618,6 +3716,14 @@ impl Viewer {
                         }
                         let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
                         if !entry.directory && response.hovered() {
+                            if list.thumbnails.online_only(&entry.path) {
+                                return response.on_hover_text(format!(
+                                    "{}
+{}",
+                                    entry.path.display(),
+                                    tr("Online only · Open to download")
+                                ));
+                            }
                             self.tools.hover_photo = Some((entry.path.clone(), rect));
                             if peek {
                                 return response;
@@ -3919,6 +4025,7 @@ impl Viewer {
 
 impl eframe::App for Viewer {
     fn on_exit(&mut self) {
+        self.recovery.reset();
         self.save_review();
         self.remember_folder_view();
     }
@@ -4004,6 +4111,14 @@ impl eframe::App for Viewer {
         self.shortcuts(ctx);
         self.tick_slideshow(ctx);
         self.tick_animation(ctx);
+        // Ease only the controls. Image opacity and geometry stay fixed.
+        if crate::theme::smooth(ctx) {
+            ctx.animate_bool_with_time(
+                "area-controls-visible".into(),
+                self.region_editor_open() || self.applying_areas(),
+                0.13,
+            );
+        }
 
         // Process the floating controls first so Compare affects this frame's canvas.
         if self.light_color.is_some() {
@@ -4053,6 +4168,8 @@ impl eframe::App for Viewer {
         self.show_folder_find(ctx);
         self.show_file_controls(ctx);
         self.show_delete_saved_edit(ctx);
+        self.checkpoint(ctx, Instant::now());
+        self.recovery_prompt(ctx);
         self.edit_notice(ctx);
         if !ctx.input(|i| i.pointer.primary_down()) {
             self.remember_folder_view();
@@ -4394,7 +4511,7 @@ impl Viewer {
                     .min(max_size)
                     .max(Vec2::ZERO),
             )
-            .frame(theme::floating(ctx).corner_radius(14).inner_margin(10))
+            .frame(theme::floating(ctx).inner_margin(10))
             .show(ctx, |ui| self.browser_panel(ui, true));
         if let Some(panel) = panel {
             placement.remember(ctx, panel.response.rect);
@@ -4478,9 +4595,11 @@ impl Viewer {
             .fixed_pos(stage.center_bottom() - egui::vec2(0., 12.))
             .constrain_to(stage)
             .show(ctx, |ui| {
-                theme::floating(ctx).show(ui, |ui| {
-                    self.toolbar(ui, true);
-                });
+                theme::menu_frame(&ctx.style())
+                    .inner_margin(8)
+                    .show(ui, |ui| {
+                        self.toolbar(ui, true);
+                    });
             });
     }
 
@@ -4513,7 +4632,7 @@ impl Viewer {
             .fixed_pos(stage.center_bottom() - egui::vec2(0., 16.))
             .constrain_to(stage)
             .show(ctx, |ui| {
-                theme::floating(ctx)
+                theme::menu_frame(&ctx.style())
                     .inner_margin(egui::Margin::symmetric(7, 4))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
@@ -5421,10 +5540,10 @@ impl Viewer {
             let chosen = egui::ScrollArea::vertical()
                 .max_height((ui.ctx().content_rect().height() - 140.).max(64.))
                 .show(ui, |ui| {
-                    let mut available = self
-                        .recents
-                        .available()
-                        .filter(|_| !self.browse.private)
+                    let mut available = (!self.browse.private)
+                        .then(|| self.recents.available(ui.ctx()))
+                        .into_iter()
+                        .flatten()
                         .peekable();
                     if available.peek().is_none() {
                         ui.weak(tr("No recent images available"));
@@ -5786,6 +5905,51 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_skipped_online_preview_and_stale_folder_reply_do_not_open_an_image() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        v.preview_folder_image = true;
+        let path = PathBuf::from("cloud/photo.png");
+        v.entries.push(Entry::selected(path.clone()));
+        v.sender
+            .send(Reply::FolderPreview(v.folder_request, None))
+            .unwrap();
+        v.sender
+            .send(Reply::FolderPreview(
+                v.folder_request.wrapping_sub(1),
+                Some(path),
+            ))
+            .unwrap();
+        v.receive(&ctx);
+        assert!(!v.loading && v.file.is_none());
+        assert_eq!(v.entries.len(), 1);
+    }
+
+    #[test]
+    fn texture_reuse_does_not_pin_decoded_photos() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let loaded = Loaded::new(
+            Arc::new(Decoded {
+                pixels: RgbaImage::new(60, 40),
+                format: "PNG".into(),
+            }),
+            40,
+        );
+        let weak = Arc::downgrade(&loaded.image);
+        let first = v.texture(&ctx, &loaded);
+        assert_eq!(first.id(), v.texture(&ctx, &loaded).id());
+        drop(loaded);
+        assert!(weak.upgrade().is_none());
+    }
+
+    #[test]
     fn preload_tracks_direction_and_wraps_without_repeating_current() {
         let ctx = egui::Context::default();
         let mut v = Viewer::new(
@@ -5905,8 +6069,11 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
             assert!(start.elapsed() < Duration::from_secs(5));
         }
-        assert!(v.thumbnails.images[&p].is_some());
-        assert!(v.thumbnails.images[&bad].is_none());
+        assert!(v.thumbnails.images[&p].is_ok());
+        assert!(matches!(
+            v.thumbnails.images[&bad],
+            Err(Unavailable::Failed)
+        ));
         v.request_thumbnails(vec![p, bad]);
         assert_eq!(v.thumbnails.pending, [None, None, None]);
     }
@@ -6401,7 +6568,10 @@ mod tests {
         viewer.folder = Some(folder.path().to_owned());
         viewer.entries = work::folder(folder.path()).unwrap();
         for entry in &viewer.entries {
-            viewer.thumbnails.images.insert(entry.path.clone(), None);
+            viewer
+                .thumbnails
+                .images
+                .insert(entry.path.clone(), Err(Unavailable::Failed));
         }
         let stage = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(680., 420.));
         let mut frame = |events| {

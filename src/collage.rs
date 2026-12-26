@@ -1408,7 +1408,7 @@ impl Editor {
             }
         }
         egui::Modal::new("create-collage".into())
-            .frame(theme::floating(ctx).corner_radius(16).inner_margin(14))
+            .frame(theme::floating(ctx).inner_margin(14))
             .show(ctx, |ui| {
                 ui.set_width(size.x);
                 ui.spacing_mut().item_spacing = vec2(8., 6.);
@@ -1805,7 +1805,7 @@ impl Viewer {
                 let chosen = egui::ScrollArea::vertical()
                     .max_height((ui.ctx().content_rect().height() - 102.).max(64.))
                     .show(ui, |ui| {
-                        for path in self.recent_projects.available() {
+                        for path in self.recent_projects.available(ui.ctx()) {
                             if ui
                                 .add(ActionButton::row(Glyph::Collage, &super::path_name(path)))
                                 .on_hover_text(crate::work::display_name(path.as_os_str()))
@@ -1906,7 +1906,9 @@ impl Viewer {
         }
         let mut action =
             editor.show_with_browser(ctx, self.picker.is_some(), confirming, Some(self));
-        if !self.browse.private && !editor.saving() {
+        if self.browse.private {
+            editor.journal.clear();
+        } else if !editor.saving() {
             editor.autosave(ctx);
         }
         let completed = editor.completed_project.take();

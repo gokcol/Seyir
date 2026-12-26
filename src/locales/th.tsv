@@ -886,3 +886,11 @@ Embedded metadata editing supports JPEG, PNG and WebP.	แก้ไขข้อ�
 Embedded metadata editing is available for files up to 128 MiB.	แก้ไขข้อมูลเมตาของไฟล์ขนาดไม่เกิน 128 MiB ได้
 Use × or Esc to close a dialog. Choose Keep editing to return to an unfinished preview.	กด × หรือ Esc เพื่อปิดกล่องโต้ตอบ เลือก “แก้ไขต่อ” เพื่อกลับไปยังภาพตัวอย่าง
 Close tool panel	ปิดแผงเครื่องมือ
+Recover edits	กู้คืนการแก้ไข
+Could not recover edits.	กู้คืนการแก้ไขไม่ได้
+After an interruption, reopen the same photo to recover your last draft. Private browsing keeps drafts off disk.	หากงานหยุดชะงัก ให้เปิดรูปเดิมอีกครั้งเพื่อกู้คืนฉบับร่างล่าสุด การเรียกดูแบบส่วนตัวจะไม่บันทึกฉบับร่างลงดิสก์
+Hover over a selection tool to see how the shapes combine. Large color adjustments now use less memory.	วางตัวชี้เหนือเครื่องมือเลือกเพื่อดูวิธีรวมรูปทรง การปรับสีในพื้นที่ขนาดใหญ่ใช้หน่วยความจำน้อยลง
+Seyir reuses open photos for thumbnails and skips online-only files when preparing previews.	Seyir ใช้รูปที่เปิดอยู่สร้างภาพขนาดย่อและข้ามไฟล์ที่มีเฉพาะออนไลน์เมื่อเตรียมภาพตัวอย่าง
+Cloud drives	ไดรฟ์บนคลาวด์
+Online only	ออนไลน์เท่านั้น
+Online only · Open to download	ออนไลน์เท่านั้น · เปิดเพื่อดาวน์โหลด

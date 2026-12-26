@@ -13,6 +13,24 @@ use std::{
         atomic::{AtomicUsize, Ordering::SeqCst},
     },
 };
+// A cloud placeholder is a valid photo, not a failed decode. Only visible
+// placeholders need another probe, and only after the retry interval.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Unavailable {
+    OnlineOnly(std::time::Instant),
+    Failed,
+}
+
+pub(super) fn preview(
+    online_only: bool,
+    load: impl FnOnce() -> Option<RgbaImage>,
+) -> Result<RgbaImage, Unavailable> {
+    if online_only {
+        return Err(Unavailable::OnlineOnly(std::time::Instant::now()));
+    }
+    load().ok_or(Unavailable::Failed)
+}
+
 #[derive(Default)]
 struct Index {
     files: VecDeque<(PathBuf, u64)>,
@@ -107,10 +125,7 @@ impl Cache {
             .then(|| self.state.epoch.load(SeqCst))
     }
     fn key(&self, path: &Path, edge: u32) -> Option<PathBuf> {
-        if crate::archive::parent(path).is_some()
-            || decode::online_only(path)
-            || !(1..=512).contains(&edge)
-        {
+        if crate::archive::parent(path).is_some() || !(1..=512).contains(&edge) {
             return None;
         }
         let meta = path.metadata().ok()?;
@@ -175,9 +190,44 @@ impl Cache {
         }
         Some(())
     }
-    pub(super) fn load(&self, path: &Path, edge: u32, ticket: Option<usize>) -> Option<RgbaImage> {
+    #[cfg(test)]
+    fn load(&self, path: &Path, edge: u32, ticket: Option<usize>) -> Option<RgbaImage> {
+        self.load_with(path, edge, ticket, || None).ok()
+    }
+
+    pub(super) fn load_with(
+        &self,
+        path: &Path,
+        edge: u32,
+        ticket: Option<usize>,
+        cached: impl FnOnce() -> Option<Arc<decode::Decoded>>,
+    ) -> Result<RgbaImage, Unavailable> {
+        preview(decode::online_only(path), || {
+            self.load_local(path, edge, ticket, cached)
+        })
+    }
+
+    fn load_local(
+        &self,
+        path: &Path,
+        edge: u32,
+        ticket: Option<usize>,
+        cached: impl FnOnce() -> Option<Arc<decode::Decoded>>,
+    ) -> Option<RgbaImage> {
+        let thumbnail = || {
+            if let Some(img) = cached() {
+                let source = &img.pixels;
+                let edge = edge.clamp(1, decode::MAX_THUMBNAIL_SIDE);
+                return Some(if source.width().max(source.height()) > edge {
+                    super::scaled(source, edge)
+                } else {
+                    source.clone()
+                });
+            }
+            decode::local_thumbnail(path, edge).ok()
+        };
         let Some(ticket) = ticket.filter(|&t| Some(t) == self.ticket(false)) else {
-            return decode::thumbnail(path, edge).ok();
+            return thumbnail();
         };
         let key = self.key(path, edge);
         if let Some(file) = &key
@@ -185,7 +235,7 @@ impl Cache {
         {
             return Some(img);
         }
-        let img = decode::thumbnail(path, edge).ok()?;
+        let img = thumbnail()?;
         if let Some(key) = key
             && Some(&key) == self.key(path, edge).as_ref()
         {
@@ -230,4 +280,19 @@ fn bounded_cache_skips_private_requests_rejects_corruption_and_observes_source_c
     fs::write(root.join("other"), b"safe").unwrap();
     Index::load(root).trim(0);
     assert_eq!(fs::read_dir(root).unwrap().count(), 1);
+}
+
+#[test]
+fn already_decoded_photos_supply_thumbnails_without_another_file_read() {
+    let cache = Cache::new();
+    let image = Arc::new(decode::Decoded {
+        pixels: RgbaImage::from_pixel(128, 64, image::Rgba([20, 30, 40, 255])),
+        format: "PNG".into(),
+    });
+    let thumbnail = cache
+        .load_with(Path::new("missing.png"), 64, None, || Some(image.clone()))
+        .unwrap();
+    assert_eq!(thumbnail.dimensions(), (64, 32));
+    assert_eq!(thumbnail[(40, 17)].0, [20, 30, 40, 255]);
+    assert_eq!(Arc::strong_count(&image), 1);
 }

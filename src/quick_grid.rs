@@ -719,7 +719,7 @@ mod tests {
                 let tex =
                     super::super::load_texture(&ctx, "scrub-test", &image::RgbaImage::new(40, 40));
                 let id = tex.id();
-                v.thumbnails.insert(p.clone(), 250, Some(tex));
+                v.thumbnails.insert(p.clone(), 250, Ok(tex));
                 id
             })
             .collect::<Vec<_>>();
@@ -1032,6 +1032,7 @@ mod tests {
         grid.filter(&v.entries);
         grid.cursor = Some(1);
         grid.focus = false;
+        grid.selection.changed = false;
         let update = |v: &mut Viewer| {
             v.sender
                 .send(super::super::Reply::Folder(
@@ -1047,8 +1048,10 @@ mod tests {
         std::fs::write(dir.path().join("notes.txt"), "unrelated").unwrap();
         update(&mut v);
         assert!(!v.tools.grid.as_ref().unwrap().focus);
+        assert!(!v.tools.grid.as_ref().unwrap().selection.changed);
         std::fs::copy(&files[1], dir.path().join("photo0.png")).unwrap();
         update(&mut v);
+        assert!(v.tools.grid.as_ref().unwrap().selection.changed);
         assert_eq!(v.tools.grid.as_ref().unwrap().cursor, Some(2));
         frame(&ctx, &mut v, key(Key::Escape, egui::Modifiers::NONE));
         assert!(v.tools.grid.is_none());
@@ -1078,7 +1081,7 @@ mod tests {
             let pixels = image::RgbaImage::new(size, size);
             let texture = super::super::load_texture(&ctx, "cached", &pixels);
             let id = texture.id();
-            v.thumbnails.insert(path.clone(), 128, Some(texture));
+            v.thumbnails.insert(path.clone(), 128, Ok(texture));
             id
         });
         v.toggle_grid();
@@ -1089,7 +1092,11 @@ mod tests {
         }
         assert_eq!(v.thumbnails.pending, [Some(large.clone()), None, None]);
         // A failed upgrade should leave the working thumbnail in place.
-        v.thumbnails.insert(large.clone(), v.thumbnails.edge, None);
+        v.thumbnails.insert(
+            large.clone(),
+            v.thumbnails.edge,
+            Err(super::super::Unavailable::Failed),
+        );
         assert_eq!(v.thumbnails.texture(&large).unwrap().id(), textures[1]);
         assert!(!v.thumbnails.needs(&large, 200.));
         assert_eq!(v.thumbnails.pixels, 32 * 32 + 128 * 128);

@@ -40,6 +40,7 @@ pub(super) struct Update {
 }
 
 struct Probe {
+    recovery: Option<PathBuf>,
     id: u64,
     root: PathBuf,
     path: PathBuf,
@@ -54,17 +55,28 @@ pub(super) struct LocalEdits {
     saved: Option<(Weak<Decoded>, f32)>,
     editable_saved: Option<(Weak<Decoded>, f32)>,
     pub pending_delete: Option<Version>,
-    root: Option<PathBuf>,
+    pub(super) root: Option<PathBuf>,
 }
 
 impl LocalEdits {
     pub(super) fn new(send: impl Fn(Reply) + Send + 'static) -> Self {
+        let mut cleaned = false;
         let worker = Latest::start(move |job: Probe| {
+            if !cleaned && let Some(root) = &job.recovery {
+                super::recovery::cleanup(root);
+                cleaned = true;
+            }
             // Avoid hashing a photo until local versions have been used.
             let path = job
                 .root
                 .is_dir()
                 .then(|| location(&job.root, &job.path, &job.source));
+            if let Some(root) = job.recovery
+                && let Some(draft) =
+                    super::recovery::find(&root, &job.path, &job.source, path.as_deref())
+            {
+                send(Reply::Interrupted(job.id, draft));
+            }
             let editable = path
                 .as_ref()
                 .and_then(|p| Version::read(p.with_extension("areas")).ok());
@@ -104,7 +116,7 @@ impl LocalEdits {
     }
 }
 
-fn fingerprint(file: &Path) -> u64 {
+pub(super) fn fingerprint(file: &Path) -> u64 {
     file.as_os_str()
         .as_encoded_bytes()
         .iter()
@@ -185,6 +197,11 @@ impl Viewer {
         };
         self.local.request = self.local.request.wrapping_add(1);
         self.local.worker.submit(Probe {
+            recovery: self
+                .recovery
+                .root
+                .clone()
+                .filter(|_| !self.browse.private && crate::archive::parent(&path).is_none()),
             id: self.local.request,
             root,
             path,

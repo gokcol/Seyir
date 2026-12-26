@@ -346,7 +346,18 @@ pub(crate) fn notice(ctx: &egui::Context) -> egui::Frame {
 }
 
 pub(crate) fn floating(ctx: &egui::Context) -> egui::Frame {
-    menu_frame(&ctx.style()).inner_margin(egui::Margin::same(8))
+    let style = ctx.style();
+    let v = &style.visuals;
+    menu_frame(&style)
+        .corner_radius(12)
+        .stroke(v.window_stroke)
+        .shadow(egui::epaint::Shadow {
+            offset: [0, 6],
+            blur: 22,
+            spread: 0,
+            color: Color32::from_black_alpha(if v.dark_mode { 108 } else { 43 }),
+        })
+        .inner_margin(egui::Margin::same(8))
 }
 
 pub(crate) fn menu_frame(style: &egui::Style) -> egui::Frame {

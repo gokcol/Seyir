@@ -886,3 +886,11 @@ Embedded metadata editing supports JPEG, PNG and WebP.	Редактиране н
 Embedded metadata editing is available for files up to 128 MiB.	Можете да редактирате метаданните на файлове до 128 MiB.
 Use × or Esc to close a dialog. Choose Keep editing to return to an unfinished preview.	Затворете диалоговия прозорец с × или Esc. Изберете „Продължи редактирането“, за да се върнете към визуализацията.
 Close tool panel	Затваряне на панела на инструмента
+Recover edits	Възстановяване на редакциите
+Could not recover edits.	Редакциите не бяха възстановени.
+After an interruption, reopen the same photo to recover your last draft. Private browsing keeps drafts off disk.	След прекъсване отворете същата снимка, за да възстановите последната чернова. При поверително разглеждане черновите не се записват на диска.
+Hover over a selection tool to see how the shapes combine. Large color adjustments now use less memory.	Задръжте показалеца над инструмент за избор, за да видите как се съчетават фигурите. Корекциите на цветовете в големи области използват по-малко памет.
+Seyir reuses open photos for thumbnails and skips online-only files when preparing previews.	Seyir използва отворените снимки за миниатюри и пропуска файловете, достъпни само онлайн, при подготовка на прегледи.
+Cloud drives	Облачни дискове
+Online only	Само онлайн
+Online only · Open to download	Само онлайн · Отворете за изтегляне

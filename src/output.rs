@@ -127,13 +127,32 @@ pub(crate) fn max_long_edge(current: (u32, u32)) -> u32 {
 
 pub(crate) fn render(source: &RgbaImage, angle: f32, size: Size) -> Result<RgbaImage, String> {
     let dimensions = preview_dimensions(source, angle, size)?;
-    let mut image = canvas::oriented_pixels(source, angle)?;
+    let mut image = oriented_source(source, angle)?;
     if image.dimensions() == dimensions {
-        return Ok(image);
+        return Ok(image.into_owned());
     }
 
-    premultiply(&mut image);
+    prepare_resize(&mut image);
     Ok(resize_premultiplied(&image, dimensions))
+}
+
+// Borrow the original for the common, unrotated case. An opaque photo is
+// already premultiplied, so even a sequence of file-size probes needs no copy.
+fn oriented_source(
+    source: &RgbaImage,
+    angle: f32,
+) -> Result<std::borrow::Cow<'_, RgbaImage>, String> {
+    if angle == 0. {
+        Ok(std::borrow::Cow::Borrowed(source))
+    } else {
+        canvas::oriented_pixels(source, angle).map(std::borrow::Cow::Owned)
+    }
+}
+
+fn prepare_resize(image: &mut std::borrow::Cow<'_, RgbaImage>) {
+    if image.pixels().any(|pixel| pixel[3] != 255) {
+        premultiply(image.to_mut());
+    }
 }
 
 // Filter premultiplied color so transparent borders cannot bleed into visible pixels.
@@ -168,7 +187,8 @@ pub(crate) fn fit_file_size(
     limit: u64,
     cancelled: impl Fn() -> bool,
 ) -> Result<(Size, u64), String> {
-    let mut image = render(source, angle, Size::Original)?;
+    preview_dimensions(source, angle, Size::Original)?;
+    let mut image = oriented_source(source, angle)?;
     let edge = image.width().max(image.height());
     let mut high = edge.min(MAX_SIDE);
     let mut low = 1;
@@ -193,7 +213,7 @@ pub(crate) fn fit_file_size(
             encoded_len(&image, format)?
         } else {
             if !prepared {
-                premultiply(&mut image);
+                prepare_resize(&mut image);
                 prepared = true;
             }
             let scaled = resize_premultiplied(&image, dims);
@@ -686,6 +706,19 @@ fn encode_error(error: impl std::fmt::Display) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opaque_resize_reuses_source_while_alpha_preparation_owns_a_copy() {
+        let mut photo = image::RgbaImage::from_pixel(7, 8, image::Rgba([30, 40, 50, 255]));
+        let mut source = oriented_source(&photo, 0.).unwrap();
+        prepare_resize(&mut source);
+        assert!(matches!(source, std::borrow::Cow::Borrowed(_)));
+        photo[(2, 4)].0[3] = 0;
+        let mut source = oriented_source(&photo, 0.).unwrap();
+        prepare_resize(&mut source);
+        assert!(matches!(source, std::borrow::Cow::Owned(_)));
+        assert_eq!(photo[(2, 4)].0, [30, 40, 50, 0]);
+    }
 
     #[test]
     fn resize_byte_limit_matches_real_exports_in_each_format() {

@@ -56,7 +56,15 @@ pub(crate) enum CropAction {
     UndoStroke,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct CropDraft {
+    selection: Option<Rect>,
+    preset: Preset,
+    straighten: f32,
+    trim: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 enum Preset {
     Free,
     Original,
@@ -250,6 +258,31 @@ impl CropSelection {
             clean: false,
             sample: None,
         }
+    }
+
+    pub(crate) fn draft(&self) -> CropDraft {
+        CropDraft {
+            selection: self.selection,
+            preset: self.preset,
+            straighten: self.straighten,
+            trim: self.trim,
+        }
+    }
+
+    pub(crate) fn restore_draft(&mut self, crop: CropDraft) -> bool {
+        let bounds = Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)).expand(0.0001);
+        if crop.straighten.abs() > 90.
+            || crop
+                .selection
+                .is_some_and(|r| !r.is_positive() || !bounds.contains_rect(r))
+        {
+            return false;
+        }
+        self.selection = crop.selection;
+        self.preset = crop.preset;
+        self.trim = crop.trim;
+        self.straighten = crop.straighten;
+        true
     }
 
     pub(crate) fn editable_copy(&self) -> Self {
@@ -497,6 +530,10 @@ impl CropSelection {
             self.record_history(ctx);
         }
         self.toolbar.after_paste(&self.areas[self.active].effect);
+    }
+
+    pub(crate) fn initial_angle(&self) -> f32 {
+        self.initial_angle
     }
 
     pub(crate) fn angle(&self) -> f32 {
@@ -912,6 +949,10 @@ impl CropSelection {
             ))
             .show(ctx, |ui| {
                 freeze(ui);
+                if theme::smooth(ctx) {
+                    let t = ctx.animate_bool_with_time("area-controls-visible".into(), true, 0.13);
+                    ui.multiply_opacity(0.72 + 0.28 * t);
+                }
                 if self.drawing.is_some() || self.ink.is_some() {
                     ui.set_min_height(
                         ui.available_height()
@@ -1778,6 +1819,25 @@ pub(crate) fn command_position(out: &egui::FullOutput, label: &str) -> Option<Po
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_recovered_crop_reproduces_the_original_bounds_and_straightening() {
+        let mut editor = CropSelection::new(90.);
+        editor.selection = Some(Rect::from_min_max(pos2(0.1, 0.2), pos2(0.6, 0.9)));
+        editor.straighten = -12.;
+        editor.trim = true;
+        let mut recovered = CropSelection::new(editor.initial_angle());
+        let data = serde_json::to_vec(&editor.draft()).unwrap();
+        assert!(recovered.restore_draft(serde_json::from_slice(&data).unwrap()));
+        assert_eq!(recovered.angle(), 78.);
+        assert_eq!(
+            editor.pending_crop([1280, 800]),
+            recovered.pending_crop([1280, 800])
+        );
+        let mut bad = editor.draft();
+        bad.selection = Some(Rect::from_min_max(Pos2::ZERO, pos2(2., 1.)));
+        assert!(!recovered.restore_draft(bad));
+    }
 
     #[test]
     fn selection_is_bounded_in_full_size_pixels_when_preview_moves() {

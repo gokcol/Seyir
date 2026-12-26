@@ -2,6 +2,18 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
+## What’s new in Seyir 4.1.0 (build 81)
+
+- In **Edit Area**, hover over New, Add, Subtract or Intersect to see which parts of the selection will remain. Clone Stamp and Healing Brush also have illustrated tips. Floating panels share the same light and dark styling, and longer labels have more room in small windows.
+- Large color adjustments and resizes use less working memory. Seyir reuses decoded photos to make thumbnails and checks recent files in the background, including when a drive is disconnected.
+- If Seyir stops unexpectedly, reopen the same photo and choose **Recover edits** to resume the last completed draft. **Discard** deletes that draft. **×** dismisses the prompt for this visit. Drafts are written locally after two seconds of inactivity and are disabled in private browsing. Use **Save Editable Version** for work you want to keep.
+
+### Cloud folders
+
+Open **Browse → Locations** to see **Cloud drives**. The list refreshes when you open the menu and stays hidden when there are no detected cloud folders. On macOS, Seyir looks for iCloud Drive and file provider folders such as OneDrive, Google Drive and Dropbox. On Windows it looks for registered sync folders, common OneDrive, iCloud Drive and Dropbox locations, and mounted Google Drive volumes. You can also use **Open Folder…** and star a folder for quick access.
+
+A small cloud in the thumbnail means the system reports the photo as online only. Open the photo to request a download. Seyir skips these files when building thumbnails, preparing neighboring photos and picking a folder preview. Your provider handles sign-in and sync. Saving changes inside a synced folder may sync them to other devices. For offline use, make the folder available offline through your cloud provider first.
+
 ## What’s new in Seyir 4.0.1 (build 80)
 
 - Use **×** to close a dialog. **Esc** dismisses the active tool or dialog first. If a preview has pending edits, choose **Keep editing** to return to it. Settings take effect immediately and **Done** closes the panel.

@@ -234,8 +234,8 @@ impl CropSelection {
                 ui.set_max_width(stage.width());
                 let origin = ui.min_rect().min;
                 theme::floating(ctx)
+                    // Keep the quick icons on one line.
                     .inner_margin(5)
-                    .corner_radius(12)
                     .show(ui, |ui| {
                         ui.spacing_mut().item_spacing = vec2(3., 4.);
                         ui.horizontal(|ui| {
@@ -311,7 +311,7 @@ impl CropSelection {
         ui.add_enabled_ui(!effect.healing(), |ui| {
             for (mode, icon, label) in SelectionMode::ALL {
                 if ui
-                    .add(ActionButton::new(icon, label).compact(true))
+                    .add(ActionButton::new(icon, label).compact(true).illustrated())
                     .clicked()
                 {
                     action = Some(CropAction::Select(mode));
@@ -412,8 +412,8 @@ impl CropSelection {
                 ui.set_width(space.width());
                 ui.set_max_height(space.height());
                 theme::floating(ctx)
+                    // Leave space for touch controls and translated headings.
                     .inner_margin(10)
-                    .corner_radius(12)
                     .show(ui, |ui| {
                         ui.spacing_mut().item_spacing = vec2(5., 5.);
                         ui.horizontal(|ui| {
@@ -421,17 +421,21 @@ impl CropSelection {
                             panel_ui::glyph(ui, rect, icon, ui.visuals().selection.stroke.color);
                             let title = egui::Label::new(egui::RichText::new(tr(label)).strong())
                                 .truncate();
-                            if compact {
-                                let button = ActionButton::new(Glyph::Close, "Close tool panel")
-                                    .compact(true);
-                                let reserve = 4. * (button.width(ui) + ui.spacing().item_spacing.x);
-                                ui.allocate_ui(
-                                    vec2((ui.available_width() - reserve).max(1.), 18.),
-                                    |ui| ui.add(title),
-                                );
+                            let button =
+                                ActionButton::new(Glyph::Close, "Close tool panel").compact(true);
+                            let count = if compact {
+                                4
+                            } else if panel == Panel::Settings {
+                                2 + usize::from(area.effect.can_add_step())
                             } else {
-                                ui.add(title);
-                            }
+                                1
+                            };
+                            let gap = ui.spacing().item_spacing.x;
+                            let reserve = count as f32 * (button.width(ui) + gap);
+                            ui.allocate_ui(
+                                vec2((ui.available_width() - reserve - gap).max(1.), 18.),
+                                |ui| ui.add(title).on_hover_text(tr(label)),
+                            );
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {

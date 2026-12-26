@@ -3,13 +3,14 @@ use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, S
 
 #[path = "action_button.rs"]
 mod action_button;
-pub(crate) use action_button::ActionButton;
+pub(crate) use action_button::{ActionButton, illustration};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Glyph {
     Lock(bool),
     Folder,
     Drive,
+    Cloud,
     Home,
     Picks,
     Star(bool),
@@ -35,6 +36,13 @@ pub(crate) enum Glyph {
     Pause,
     Light,
     Blur,
+    Pixelate,
+    Heal,
+    Vector,
+    Watermark,
+    ColorPop,
+    ReplaceColor,
+    Spotlight,
     Stamp,
     Transparency,
     TurnRight,
@@ -75,6 +83,18 @@ pub(crate) enum Glyph {
     Trash,
 }
 
+/// Use the empty preview slot. Both upper corners can already be occupied
+/// by selection, Pick and saved-edit markers.
+pub(crate) fn cloud_preview(ui: &egui::Ui, preview: Rect) {
+    let v = ui.visuals();
+    let (fill, ink) =
+        crate::theme::selected_tool_colors(v.panel_fill, v.selection.stroke.color, v.text_color());
+    let side = preview.size().min_elem().min(32.);
+    let badge = Rect::from_center_size(preview.center(), Vec2::splat(side));
+    ui.painter().rect_filled(badge, 8, fill);
+    glyph(ui, badge.shrink(side * 0.16), Glyph::Cloud, ink);
+}
+
 pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
     let painter = ui.painter();
     let scale = rect.size().min_elem() / 20.;
@@ -84,6 +104,79 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
         painter.line(points.iter().map(|&(x, y)| pos(x, y)).collect(), stroke);
     };
     match kind {
+        Glyph::Pixelate => {
+            for (i, level) in [0.4, 0.7, 1., 1., 0.25, 0.6, 0.55, 0.85, 0.32]
+                .into_iter()
+                .enumerate()
+            {
+                painter.rect_filled(
+                    Rect::from_center_size(
+                        pos((i % 3) as f32 * 6. - 6., (i / 3) as f32 * 6. - 6.),
+                        Vec2::splat(5. * scale),
+                    ),
+                    1.,
+                    ink.gamma_multiply(level),
+                );
+            }
+        }
+        Glyph::Heal => {
+            // Rounded ends of a crossed dressing with a perforated centre.
+            painter.line_segment([pos(-4., 4.), pos(4., -4.)], Stroke::new(8. * scale, ink));
+            for (x, y) in [
+                (-1., -1.),
+                (1., 1.),
+                (-3., 1.),
+                (-1., 3.),
+                (1., -3.),
+                (3., -1.),
+            ] {
+                painter.circle_filled(pos(x, y), 0.75 * scale, ui.visuals().window_fill);
+            }
+        }
+        Glyph::Vector => {
+            painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
+                [pos(-7., 6.), pos(-4., -10.), pos(4., 10.), pos(7., -6.)],
+                false,
+                Color32::TRANSPARENT,
+                stroke,
+            ));
+            for (x, y) in [(-7., 6.), (7., -6.)] {
+                painter.rect_filled(
+                    Rect::from_center_size(pos(x, y), Vec2::splat(4. * scale)),
+                    1.,
+                    ink,
+                );
+            }
+        }
+        Glyph::Watermark => {
+            painter.rect_stroke(
+                Rect::from_min_max(pos(-8., -6.), pos(8., 6.)),
+                2.,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            line(&[(-5., -2.), (-3., 2.), (0., -1.), (3., 2.), (5., -2.)]);
+        }
+        Glyph::ColorPop => {
+            for (x, y) in [(-3.6, 2.7), (3.6, 2.7)] {
+                painter.circle_stroke(pos(x, y), 4.5 * scale, stroke);
+            }
+            painter.circle_filled(pos(0., -3.5), 5. * scale, ink);
+        }
+        Glyph::ReplaceColor => {
+            painter.circle_filled(pos(-5., -4.5), 3. * scale, ink);
+            painter.circle_stroke(pos(5., 4.5), 3. * scale, stroke);
+            line(&[(0., -5.), (7., -5.), (4., -8.)]);
+            line(&[(0., 5.), (-7., 5.), (-4., 8.)]);
+        }
+        Glyph::Spotlight => {
+            painter.circle_stroke(pos(0., 0.), 8. * scale, stroke);
+            painter.circle_filled(pos(0., 0.), 4.4 * scale, ink);
+            for k in 0..8 {
+                let a = k as f32 * std::f32::consts::FRAC_PI_4;
+                painter.circle_filled(pos(6.2 * a.sin(), 6.2 * a.cos()), 0.55 * scale, ink);
+            }
+        }
         Glyph::Stamp => {
             painter.circle_stroke(pos(0., -4.5), 3.2 * scale, stroke);
             line(&[
@@ -113,6 +206,22 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
                     );
                 }
             }
+        }
+        Glyph::Cloud => {
+            // A single continuous contour stays legible on small thumbnails.
+            for [(a, b), (c, d), (e, f), (g, h)] in [
+                [(-5., 6.), (-10., 6.), (-11., -1.5), (-5.6, -2.)],
+                [(-5.6, -2.), (-4.3, -9.), (4.6, -9.), (5.5, -1.5)],
+                [(5.5, -1.5), (10.5, -1.2), (10.4, 6.), (5., 6.)],
+            ] {
+                painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
+                    [pos(a, b), pos(c, d), pos(e, f), pos(g, h)],
+                    false,
+                    Color32::TRANSPARENT,
+                    stroke,
+                ));
+            }
+            line(&[(-5., 6.), (5., 6.)]);
         }
         Glyph::Drive => {
             line(&[(-8., 2.), (-5.5, -6.), (5.5, -6.), (8., 2.)]);
@@ -647,8 +756,10 @@ pub(crate) fn close_footer(ui: &mut egui::Ui) {
 pub(crate) fn dialog_title(ui: &mut egui::Ui, icon: Glyph, title: &str, subtitle: Option<&str>) {
     dialog_header(ui, |ui| {
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 11.;
-            let (badge, _) = ui.allocate_exact_size(Vec2::splat(40.), Sense::hover());
+            let compact = ui.available_width() < 300.;
+            ui.spacing_mut().item_spacing.x = if compact { 7. } else { 11. };
+            let side = if compact { 32. } else { 40. };
+            let (badge, _) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
             let visual = ui.visuals();
             let accent = visual.selection.stroke.color;
             let (_, ink) =
@@ -662,8 +773,9 @@ pub(crate) fn dialog_title(ui: &mut egui::Ui, icon: Glyph, title: &str, subtitle
                 egui::StrokeKind::Inside,
             );
             glyph(ui, badge.shrink(6.), icon, ink);
-            let heading =
-                egui::Label::new(RichText::new(crate::i18n::tr(title)).size(20.).strong()).wrap();
+            let title = crate::i18n::tr(title);
+            let size = crate::theme::caption_size(ui, title, 20., ui.available_width()).max(16.);
+            let heading = egui::Label::new(RichText::new(title).size(size).strong()).wrap();
             if let Some(subtitle) = subtitle {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.;

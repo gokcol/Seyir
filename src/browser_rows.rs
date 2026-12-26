@@ -35,7 +35,7 @@ impl Rows<'_> {
                 egui::WidgetType::SelectableLabel,
                 ui.is_enabled(),
                 selected,
-                &entry.name,
+                self.thumbnails.label(&entry.path, &entry.name),
             )
         });
         let visuals = ui.visuals();
@@ -52,6 +52,8 @@ impl Rows<'_> {
         );
         if entry.directory {
             panel_ui::folder_art(ui, preview);
+        } else if self.thumbnails.online_only(&entry.path) {
+            panel_ui::cloud_preview(ui, preview);
         } else if let Some(texture) = self.thumbnails.texture(&entry.path) {
             let factor = thumb_side / texture.size_vec2().max_elem();
             let fitted =

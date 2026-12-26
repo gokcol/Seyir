@@ -19,7 +19,7 @@ pub(crate) const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_DECODE_BYTES: u64 = 384 * 1024 * 1024;
 const MAX_SIDE: u32 = 32_768;
 const MAX_PIXELS: u64 = 64 * 1024 * 1024;
-const MAX_THUMBNAIL_SIDE: u32 = 1024;
+pub(crate) const MAX_THUMBNAIL_SIDE: u32 = 1024;
 const MAX_SVG_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_SVG_PIXELS: u64 = 16 * 1024 * 1024;
 
@@ -146,7 +146,25 @@ pub(crate) fn online_only(path: &Path) -> bool {
     path.metadata()
         .is_ok_and(|m| placeholder(m.file_attributes()))
 }
-#[cfg(not(windows))]
+// SF_DATALESS in <sys/stat.h>. Observe the inode only. Opening the file
+// just to test it could ask a File Provider to download the entire photo.
+#[cfg(any(target_os = "macos", test))]
+fn dataless(flags: u32) -> bool {
+    flags & 0x4000_0000 != 0
+}
+#[cfg(target_os = "macos")]
+pub(crate) fn online_only(path: &Path) -> bool {
+    use std::os::macos::fs::MetadataExt;
+    path.metadata().is_ok_and(|m| dataless(m.st_flags()))
+}
+#[test]
+fn mac_background_reads_skip_only_dataless_items() {
+    assert!(dataless(0x4000_0000));
+    assert!(dataless(0x4000_8000));
+    assert!(!dataless(0x8000));
+    assert!(!dataless(0));
+}
+#[cfg(not(any(windows, target_os = "macos")))]
 pub(crate) fn online_only(_: &Path) -> bool {
     false
 }
@@ -190,6 +208,12 @@ pub(crate) fn thumbnail(path: &Path, max_edge: u32) -> Result<RgbaImage, String>
     if online_only(path) {
         return Err("Online-only file".into());
     }
+    local_thumbnail(path, max_edge)
+}
+
+// Thumbnail workers already check the placeholder flag before consulting
+// either cache. Avoid a second metadata round trip on slow volumes.
+pub(crate) fn local_thumbnail(path: &Path, max_edge: u32) -> Result<RgbaImage, String> {
     let max_edge = max_edge.clamp(1, MAX_THUMBNAIL_SIDE);
     // Use the same bounded SVG renderer for previews and full-size opens.
     #[cfg(any(target_os = "macos", windows))]

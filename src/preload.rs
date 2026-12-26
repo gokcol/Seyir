@@ -74,6 +74,9 @@ pub(super) fn worker(cache: Arc<Mutex<ImageCache>>) -> Latest<Vec<PathBuf>> {
             if cancelled() {
                 break;
             }
+            if ImageCache::cached(&cache, &path).is_some() {
+                continue;
+            }
             if let Some(bytes) = decode::preload_bytes(&path)
                 && bytes <= spare
                 && !cancelled()

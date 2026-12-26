@@ -886,3 +886,11 @@ Embedded metadata editing supports JPEG, PNG and WebP.	Embedded metadata editing
 Embedded metadata editing is available for files up to 128 MiB.	Embedded metadata editing is available for files up to 128 MiB.
 Use × or Esc to close a dialog. Choose Keep editing to return to an unfinished preview.	Use × or Esc to close a dialog. Choose Keep editing to return to an unfinished preview.
 Close tool panel	Close tool panel
+Recover edits	Recover edits
+Could not recover edits.	Could not recover edits.
+After an interruption, reopen the same photo to recover your last draft. Private browsing keeps drafts off disk.	After an interruption, reopen the same photo to recover your last draft. Private browsing keeps drafts off disk.
+Hover over a selection tool to see how the shapes combine. Large color adjustments now use less memory.	Hover over a selection tool to see how the shapes combine. Large colour adjustments now use less memory.
+Seyir reuses open photos for thumbnails and skips online-only files when preparing previews.	Seyir reuses open photos for thumbnails and skips online-only files when preparing previews.
+Cloud drives	Cloud drives
+Online only	Online only
+Online only · Open to download	Online only · Open to download

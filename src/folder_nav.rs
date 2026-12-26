@@ -5,6 +5,9 @@ use super::{
 use egui::{FontId, Rect, Sense, Ui, vec2};
 use std::sync::mpsc;
 
+#[path = "cloud_locations.rs"]
+mod cloud;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Visit {
     Open,
@@ -91,6 +94,31 @@ fn volumes() -> Vec<PathBuf> {
     vec![PathBuf::from("/")]
 }
 
+// A provider may expose both a sync root and a mounted disk. Show it once.
+fn append_storage(places: &mut Vec<Place>, clouds: Vec<PathBuf>, drives: Vec<PathBuf>) {
+    for path in clouds {
+        places.push(Place {
+            path,
+            title: None,
+            icon: Glyph::Cloud,
+        });
+    }
+    for path in drives {
+        if places
+            .iter()
+            .any(|place| cloud::same_path(&place.path, &path))
+        {
+            continue;
+        }
+        let title = (path == Path::new("/")).then_some("Computer");
+        places.push(Place {
+            path,
+            title,
+            icon: Glyph::Drive,
+        });
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Locations {
     places: Vec<Place>,
@@ -112,14 +140,8 @@ impl Locations {
             let mut drives = volumes();
             drives.sort();
             drives.dedup();
-            for path in drives {
-                let title = (path == Path::new("/")).then_some("Computer");
-                places.push(Place {
-                    path,
-                    title,
-                    icon: Glyph::Drive,
-                });
-            }
+            let clouds = cloud::detect(&drives);
+            append_storage(&mut places, clouds, drives);
             let _ = tx.send(places);
             ctx.request_repaint();
         });
@@ -157,25 +179,40 @@ impl Viewer {
     }
 
     fn locations_menu(&mut self, ui: &mut Ui) -> Option<PathBuf> {
-        ui.set_width(224.);
+        ui.set_width((ui.ctx().content_rect().width() - 48.).clamp(174., 252.));
         ui.spacing_mut().item_spacing.y = 3.;
         ui.strong(tr("Locations"));
         let mut target = None;
         let places = &mut self.browse.locations;
         places.receive();
+        // Use the final viewport height immediately. Inheriting the previous
+        // spinner's height moves the footer down a few rows on every frame.
+        let height = (ui.ctx().content_rect().height() - 158.).clamp(82., 360.);
         egui::ScrollArea::vertical()
-            .max_height((ui.ctx().content_rect().height() - 158.).clamp(82., 360.))
+            .min_scrolled_height(height)
+            .max_height(height)
             .show(ui, |ui| {
-                let mut drives = false;
+                let mut section = None;
                 for place in &places.places {
-                    if !drives && matches!(place.icon, Glyph::Drive) {
+                    let group = match place.icon {
+                        Glyph::Cloud => Some("Cloud drives"),
+                        Glyph::Drive => Some("Drives"),
+                        _ => None,
+                    };
+                    if let Some(title) = group
+                        && group != section
+                    {
                         ui.separator();
-                        ui.weak(tr("Drives"));
-                        drives = true;
+                        ui.weak(tr(title));
+                        section = group;
                     }
-                    let label = place
-                        .title
-                        .map_or_else(|| path_name(&place.path), |s| tr(s).to_owned());
+                    let label = if matches!(place.icon, Glyph::Cloud) {
+                        cloud::label(&place.path)
+                    } else {
+                        place
+                            .title
+                            .map_or_else(|| path_name(&place.path), |s| tr(s).to_owned())
+                    };
                     let current = self.folder.as_ref() == Some(&place.path);
                     if ui
                         .add(ActionButton::row(place.icon, &label).active(current))
@@ -187,6 +224,7 @@ impl Viewer {
                     }
                 }
                 if places.pending.is_some() && places.places.is_empty() {
+                    ui.set_min_height(height);
                     ui.spinner();
                 }
             });

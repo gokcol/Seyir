@@ -451,7 +451,11 @@ impl CropSelection {
                     for ((item, icon, label), column) in SelectionMode::ALL.into_iter().zip(columns)
                     {
                         if column
-                            .add(ActionButton::row(icon, tr(label)).toggle(mode == item))
+                            .add(
+                                ActionButton::row(icon, tr(label))
+                                    .toggle(mode == item)
+                                    .illustrated(),
+                            )
                             .clicked()
                         {
                             mode = item;

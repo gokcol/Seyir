@@ -82,6 +82,7 @@ impl Timeline {
 
 #[derive(Default)]
 pub(super) struct History {
+    revision: u64,
     edits: Timeline,
     draft: Option<Timeline>,
 }
@@ -101,6 +102,10 @@ impl History {
 }
 
 impl CropSelection {
+    pub(crate) fn recovery_revision(&self) -> u64 {
+        self.history.revision
+    }
+
     pub(super) fn begin_history(&mut self) {
         if self.history.edits.current.is_none() {
             self.history.edits.current = Some(Snapshot::capture(self));
@@ -138,6 +143,7 @@ impl CropSelection {
             }
             return;
         }
+        self.history.revision += 1;
         let next = Snapshot::capture(self);
         let history = self.history.active_mut();
         let before = history.current.replace(next).unwrap();
@@ -164,6 +170,7 @@ impl CropSelection {
         if !self.can_step_area(redo) {
             return;
         }
+        self.history.revision += 1;
         let history = self.history.active_mut();
         let previous = history.current.take().unwrap();
         let state = if redo {

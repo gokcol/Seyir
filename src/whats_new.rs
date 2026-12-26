@@ -17,31 +17,21 @@ const LANGUAGES: &str = "Choose from 23 languages";
 pub(super) const WELCOME_WIDTH: f32 = 536.;
 
 // Keep the heading identical to the command, then show how it helps on a real photo.
-const HIGHLIGHTS: [(Glyph, &str, &str); 5] = [
+const HIGHLIGHTS: [(Glyph, &str, &str); 3] = [
     (
         Glyph::Undo,
-        "Unsaved changes",
-        "Use × or Esc to close a dialog. Choose Keep editing to return to an unfinished preview.",
+        "Recover edits",
+        "After an interruption, reopen the same photo to recover your last draft. Private browsing keeps drafts off disk.",
     ),
     (
-        Glyph::Rename,
-        "Edit Metadata",
-        "Edit titles, keywords and capture time in Image Properties. To edit several photos, select them and right-click.",
+        Glyph::IntersectSelection,
+        "Edit Area",
+        "Hover over a selection tool to see how the shapes combine. Large color adjustments now use less memory.",
     ),
     (
-        Glyph::Pin,
-        "Remove Location",
-        "Removes GPS and location tags. Places mentioned in captions or shown in the photo remain.",
-    ),
-    (
-        Glyph::Lock(true),
-        "Remove Personal Information",
-        "Removes location, author, identifiers, comments, XMP and IPTC. Keeps capture time and basic camera settings.",
-    ),
-    (
-        Glyph::Trash,
-        "Remove All Metadata",
-        "Removes embedded metadata, including capture time and tags. Keep orientation and color to preserve appearance.",
+        Glyph::Folder,
+        "Browse",
+        "Seyir reuses open photos for thumbnails and skips online-only files when preparing previews.",
     ),
 ];
 
@@ -254,39 +244,12 @@ pub(super) fn card(ui: &mut Ui, dismissible: bool) -> Action {
                         ui.painter()
                             .rect_filled(rect, 10, base.lerp_to_gamma(tone, 0.15));
                         panel_ui::glyph(ui, rect.shrink(5.), icon, tone);
-                        let demo = ui.interact(rect, ui.id().with(title), egui::Sense::hover());
-                        demo.on_hover_ui(|ui| {
-                            let (r, _) =
-                                ui.allocate_exact_size(vec2(156., 80.), egui::Sense::hover());
-                            skyline(ui, r, tone, true);
-                            let p = ui.painter();
-                            let badge = egui::Rect::from_center_size(r.center(), vec2(128., 32.));
-                            p.rect_filled(badge, 8, ui.visuals().window_fill);
-                            panel_ui::glyph(
-                                ui,
-                                egui::Rect::from_center_size(
-                                    badge.left_center() + vec2(18., 0.),
-                                    vec2(18., 18.),
-                                ),
-                                icon,
-                                tone,
-                            );
-                            let example = match icon {
-                                Glyph::Undo => "Esc",
-                                Glyph::Rename => "EXIF",
-                                Glyph::Pin => "GPS",
-                                Glyph::Lock(true) => "XMP",
-                                Glyph::Trash => "ICC",
-                                _ => unreachable!(),
-                            };
-                            p.text(
-                                badge.center() + vec2(14., 0.),
-                                egui::Align2::CENTER_CENTER,
-                                example,
-                                egui::FontId::proportional(13.),
-                                tone,
-                            );
-                        });
+                        if matches!(icon, Glyph::IntersectSelection) {
+                            ui.interact(rect, ui.id().with(title), egui::Sense::hover())
+                                .on_hover_ui(|ui| {
+                                    panel_ui::illustration(ui, icon, tr("Intersect"))
+                                });
+                        }
                         ui.allocate_ui_with_layout(vec2(ui.available_width(), 0.), column, |ui| {
                             ui.spacing_mut().item_spacing.y = 3.;
                             ui.label(RichText::new(tr(title)).strong().size(15.).color(tone));

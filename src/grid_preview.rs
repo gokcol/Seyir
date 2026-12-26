@@ -1,5 +1,9 @@
 //! Quick Grid and folder peeks never open a file in the viewer or touch its edit history.
-use super::{load_texture, path_name, work::Latest};
+use super::{
+    load_texture, path_name,
+    thumbnail_disk::{self, Unavailable},
+    work::Latest,
+};
 use crate::{decode, i18n::tr};
 use eframe::egui::{self, Color32, Rect, Vec2, vec2};
 use std::{
@@ -9,10 +13,10 @@ use std::{
 
 pub(super) struct Preview {
     worker: Latest<PathBuf>,
-    replies: mpsc::Receiver<(PathBuf, Option<image::RgbaImage>)>,
+    replies: mpsc::Receiver<(PathBuf, Result<image::RgbaImage, Unavailable>)>,
     current: PathBuf,
     texture: Option<egui::TextureHandle>,
-    failed: bool,
+    unavailable: Option<Unavailable>,
 }
 
 impl Preview {
@@ -20,7 +24,9 @@ impl Preview {
         let (tx, replies) = mpsc::channel();
         let ctx = ctx.clone();
         let worker = Latest::start(move |path: PathBuf| {
-            let pixels = decode::thumbnail(&path, 1024).ok();
+            let pixels = thumbnail_disk::preview(decode::online_only(&path), || {
+                decode::local_thumbnail(&path, 1024).ok()
+            });
             if tx.send((path, pixels)).is_ok() {
                 ctx.request_repaint()
             }
@@ -30,7 +36,7 @@ impl Preview {
             replies,
             current: PathBuf::new(),
             texture: None,
-            failed: false,
+            unavailable: None,
         }
     }
     pub(super) fn show(
@@ -43,13 +49,15 @@ impl Preview {
         if self.current != path {
             self.current = path.to_owned();
             self.texture = None;
-            self.failed = false;
+            self.unavailable = None;
             self.worker.submit(path.to_owned());
         }
         for (target, image) in self.replies.try_iter() {
             if target == path {
-                self.failed = image.is_none();
-                self.texture = image.map(|img| load_texture(painter.ctx(), "Photo preview", &img));
+                self.unavailable = image.as_ref().err().copied();
+                self.texture = image
+                    .ok()
+                    .map(|img| load_texture(painter.ctx(), "Photo preview", &img));
             }
         }
         let p = painter.with_clip_rect(area);
@@ -72,10 +80,10 @@ impl Preview {
             p.text(
                 bounds.center(),
                 egui::Align2::CENTER_CENTER,
-                tr(if self.failed {
-                    "No preview"
-                } else {
-                    "Opening image…"
+                tr(match self.unavailable {
+                    Some(Unavailable::OnlineOnly(_)) => "Online only · Open to download",
+                    Some(Unavailable::Failed) => "No preview",
+                    None => "Opening image…",
                 }),
                 egui::FontId::proportional(14.),
                 Color32::WHITE,

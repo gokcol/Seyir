@@ -12,6 +12,27 @@ pub(super) struct Recents {
     store: Option<PathBuf>,
     paths: Vec<PathBuf>,
     pending: Vec<PathBuf>,
+    availability: Availability,
+}
+
+#[derive(Default)]
+struct Availability {
+    checked: Vec<PathBuf>,
+    missing: Vec<PathBuf>,
+    at: Option<std::time::Instant>,
+    pending: Option<std::sync::mpsc::Receiver<Vec<PathBuf>>>,
+}
+
+fn missing(paths: &[PathBuf]) -> Vec<PathBuf> {
+    paths
+        .iter()
+        .filter(|path| match path.metadata() {
+            Ok(metadata) => !metadata.is_file(),
+            // A saved bookmark is resolved only when the user opens the item.
+            Err(e) => !(cfg!(mac_app_store) && e.kind() == io::ErrorKind::PermissionDenied),
+        })
+        .cloned()
+        .collect()
 }
 
 impl Recents {
@@ -40,7 +61,7 @@ impl Recents {
         Self {
             store: Some(store),
             paths,
-            pending: Vec::new(),
+            ..Self::default()
         }
     }
 
@@ -68,6 +89,7 @@ impl Recents {
             path_list::update(store, MAX_RECENT_ITEMS, Vec::clear)?;
         }
         self.paths.clear();
+        self.availability = Default::default();
         self.pending.clear();
         Ok(())
     }
@@ -97,15 +119,53 @@ impl Recents {
         &self.paths
     }
 
-    pub(super) fn available(&self) -> impl Iterator<Item = &Path> {
+    // Never stat an unplugged drive from the menu's paint pass. Only
+    // one probe runs per list, and an old result cannot hide a new entry.
+    pub(super) fn available<'a>(
+        &'a mut self,
+        ctx: &eframe::egui::Context,
+    ) -> impl Iterator<Item = &'a Path> + use<'a> {
+        use std::time::{Duration, Instant};
+        let a = &mut self.availability;
+        if let Some(rx) = &a.pending
+            && !ctx.input(|i| i.pointer.any_down())
+        {
+            match rx.try_recv() {
+                Ok(result) => {
+                    if a.checked == self.paths {
+                        a.missing = result;
+                        a.at = Some(Instant::now());
+                    }
+                    a.pending = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => a.pending = None,
+                Err(_) => {}
+            }
+        }
+        if a.pending.is_none()
+            && !self.paths.is_empty()
+            && (a.checked != self.paths
+                || a.at
+                    .is_none_or(|at| at.elapsed() >= Duration::from_secs(10)))
+        {
+            if a.checked != self.paths {
+                a.missing.clear();
+            }
+            a.checked.clone_from(&self.paths);
+            let query = self.paths.clone();
+            let (tx, rx) = std::sync::mpsc::channel();
+            a.pending = Some(rx);
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                if tx.send(missing(&query)).is_ok() {
+                    ctx.request_repaint();
+                }
+            });
+        }
         self.paths
             .iter()
+            .filter(|p| !a.missing.contains(p))
             .map(PathBuf::as_path)
-            .filter(|path| match path.metadata() {
-                Ok(metadata) => metadata.is_file(),
-                // A saved bookmark is resolved only when the user opens the item.
-                Err(e) => cfg!(mac_app_store) && e.kind() == io::ErrorKind::PermissionDenied,
-            })
     }
 }
 
@@ -140,7 +200,7 @@ impl super::Viewer {
                 egui::ScrollArea::vertical()
                     .max_height((ctx.content_rect().height() - 148.).max(100.))
                     .show(ui, |ui| {
-                        let paths: Vec<_> = self.recents.available().collect();
+                        let paths: Vec<_> = self.recents.available(ctx).collect();
                         if paths.is_empty() {
                             ui.label(tr("No recent images available"));
                         }
@@ -171,7 +231,10 @@ impl super::Viewer {
                                                 size * (preview.size() / size).min_elem(),
                                             ),
                                         );
-                                    } else if self.thumbnails.needs(path, side) {
+                                    } else if self.thumbnails.online_only(path) {
+                                        super::panel_ui::cloud_preview(ui, preview);
+                                    }
+                                    if self.thumbnails.needs(path, side) {
                                         missing.push(path.to_owned());
                                     }
                                     super::panel_ui::clipped_text(
@@ -184,7 +247,11 @@ impl super::Viewer {
                                         12.,
                                         ui.visuals().text_color(),
                                     );
-                                    if resp.on_hover_text(path.display().to_string()).clicked() {
+                                    let tip = self
+                                        .thumbnails
+                                        .label(path, &path.display().to_string())
+                                        .into_owned();
+                                    if resp.on_hover_text(tip).clicked() {
                                         selected = Some(path.to_owned());
                                     }
                                 }
@@ -232,7 +299,16 @@ mod tests {
         fs::remove_file(&second).unwrap();
 
         let mut reopened = Recents::at(store.clone());
-        assert_eq!(reopened.available().collect::<Vec<_>>(), [first.as_path()]);
+        let ctx = eframe::egui::Context::default();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while reopened.available(&ctx).count() != 1 {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        assert_eq!(
+            reopened.available(&ctx).collect::<Vec<_>>(),
+            [first.as_path()]
+        );
         assert_eq!(
             path_list::read_paths(&store, MAX_RECENT_ITEMS).unwrap(),
             [first, second]

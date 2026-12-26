@@ -181,7 +181,8 @@ fn locations_lists_shortcuts_and_drives_and_toggles_visibility() {
     let start = Instant::now();
     let out = loop {
         let out = frame(&mut v, &ctx, 420., vec![]);
-        if label(&out, "Drives").is_some() {
+        // With many cloud accounts the drive section can start below the fold.
+        if v.browse.locations.pending.is_none() && label(&out, "Downloads").is_some() {
             break out;
         }
         assert!(
@@ -207,7 +208,12 @@ fn locations_lists_shortcuts_and_drives_and_toggles_visibility() {
             .iter()
             .any(|p| matches!(p.icon, Glyph::Drive) && p.path.is_absolute())
     );
-    let pos = label(&frame(&mut v, &ctx, 420., vec![]), "Show Hidden Folders").unwrap();
+    let pos = label(&out, "Show Hidden Folders").unwrap();
+    let settled = label(&frame(&mut v, &ctx, 420., vec![]), "Show Hidden Folders").unwrap();
+    assert!(
+        (pos.y - settled.y).abs() < 1.,
+        "Locations footer moved from {pos:?} to {settled:?}"
+    );
     click(&mut v, &ctx, 420., pos);
     assert!(v.show_hidden_folders);
     let start = Instant::now();
@@ -284,4 +290,51 @@ fn long_paths_fit_narrow_panels_and_overflow_menu_opens_ancestors() {
         label(&out, "Studio").expect("collapsed parent"),
     );
     assert_eq!(v.folder.as_ref(), Some(&grandparent));
+}
+
+#[test]
+fn cloud_section_uses_normal_navigation_in_both_themes_and_hides_when_empty() {
+    for dark in [false, true] {
+        let ctx = Context::default();
+        ctx.set_visuals(if dark {
+            egui::Visuals::dark()
+        } else {
+            egui::Visuals::light()
+        });
+        let mut v = viewer(&ctx);
+        let temp = tempfile::tempdir().unwrap();
+        let origin = temp.path().to_owned();
+        let cloud = origin.join("OneDrive-Team");
+        fs::create_dir(&cloud).unwrap();
+        v.open_folder(origin.clone());
+        let out = frame(&mut v, &ctx, 420., vec![]);
+        click(&mut v, &ctx, 420., label(&out, "Locations").unwrap());
+        // Replace the asynchronous inventory with controlled roots. A drive
+        // listed by both the volume API and the provider gets one menu row.
+        let locations = &mut v.browse.locations;
+        locations.pending = None;
+        locations.places.clear();
+        append_storage(&mut locations.places, vec![], vec![origin.clone()]);
+        let empty = frame(&mut v, &ctx, 420., vec![]);
+        assert!(label(&empty, "Cloud drives").is_none());
+        assert!(label(&empty, "Drives").is_some());
+        let places = &mut v.browse.locations.places;
+        places.clear();
+        append_storage(
+            places,
+            vec![cloud.clone()],
+            vec![cloud.clone(), origin.clone()],
+        );
+        assert_eq!(places.len(), 2);
+        assert!(matches!(places[0].icon, Glyph::Cloud));
+        frame(&mut v, &ctx, 420., vec![]);
+        let out = frame(&mut v, &ctx, 420., vec![]);
+        let place = label(&out, "OneDrive · Team").unwrap();
+        assert!(label(&out, "Cloud drives").unwrap().y < place.y);
+        assert!(label(&out, "Drives").unwrap().y > place.y);
+        click(&mut v, &ctx, 420., place);
+        assert_eq!(v.folder.as_ref(), Some(&cloud));
+        assert_eq!(v.history_target(Visit::Back), Some(origin.as_path()));
+        assert!(!egui::Popup::is_any_open(&ctx));
+    }
 }

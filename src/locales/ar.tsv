@@ -886,3 +886,11 @@ Embedded metadata editing supports JPEG, PNG and WebP.	يمكن تحرير ال�
 Embedded metadata editing is available for files up to 128 MiB.	يمكن تحرير البيانات الوصفية للملفات حتى 128 MiB.
 Use × or Esc to close a dialog. Choose Keep editing to return to an unfinished preview.	أغلق مربع الحوار باستخدام × أو Esc. اختر «مواصلة التحرير» للعودة إلى المعاينة.
 Close tool panel	إغلاق لوحة الأداة
+Recover edits	استعادة التعديلات
+Could not recover edits.	تعذّرت استعادة التعديلات.
+After an interruption, reopen the same photo to recover your last draft. Private browsing keeps drafts off disk.	إذا توقف التطبيق فجأة، افتح الصورة نفسها لاستعادة آخر مسودة. لا يحفظ التصفح الخاص المسودات على القرص.
+Hover over a selection tool to see how the shapes combine. Large color adjustments now use less memory.	مرّر المؤشر فوق أداة تحديد لترى كيف تمتزج الأشكال. تستهلك تعديلات الألوان على مساحات كبيرة ذاكرة أقل الآن.
+Seyir reuses open photos for thumbnails and skips online-only files when preparing previews.	يستخدم Seyir الصور المفتوحة لإنشاء المصغّرات ويتخطّى الملفات المتاحة عبر الإنترنت فقط عند إعداد المعاينات.
+Cloud drives	وحدات التخزين السحابي
+Online only	متاح عبر الإنترنت فقط
+Online only · Open to download	متاح عبر الإنترنت فقط · افتح الملف لتنزيله

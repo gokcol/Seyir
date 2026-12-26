@@ -49,22 +49,22 @@ pub(crate) enum Mode {
 
 pub(super) const TOOLS: [(Mode, Glyph, &str); 18] = [
     (Mode::Blur, Glyph::Blur, "Blur"),
-    (Mode::Pixelate, Glyph::Grid, "Pixelate"),
+    (Mode::Pixelate, Glyph::Pixelate, "Pixelate"),
     (Mode::Light, Glyph::Light, "Shadows & Highlights"),
     (Mode::Paste, Glyph::Paste, "Paste Image"),
     (Mode::Emoji, Glyph::Smile, "Emoji"),
     (Mode::Text, Glyph::Text, "Add Text"),
-    (Mode::Svg, Glyph::Image, "SVG"),
-    (Mode::Watermark, Glyph::Pin, "Watermark"),
+    (Mode::Svg, Glyph::Vector, "SVG"),
+    (Mode::Watermark, Glyph::Watermark, "Watermark"),
     (Mode::Color, Glyph::Color, "Light & Color"),
-    (Mode::Replace, Glyph::Color, "Replace Color"),
+    (Mode::Replace, Glyph::ReplaceColor, "Replace Color"),
     (Mode::Mono, Glyph::Greyscale, "Black & White"),
     (Mode::Sharpen, Glyph::Detail, "Sharpen"),
     (Mode::Fill, Glyph::Fill, "Solid Fill"),
-    (Mode::Heal, Glyph::Enhance, "Healing Brush"),
+    (Mode::Heal, Glyph::Heal, "Healing Brush"),
     (Mode::Stamp, Glyph::Stamp, "Clone Stamp"),
-    (Mode::Pop, Glyph::Color, "Color Pop"),
-    (Mode::Spotlight, Glyph::Light, "Spotlight"),
+    (Mode::Pop, Glyph::ColorPop, "Color Pop"),
+    (Mode::Spotlight, Glyph::Spotlight, "Spotlight"),
     (Mode::Transparent, Glyph::Transparency, "Make Transparent"),
 ];
 impl Mode {
@@ -1235,7 +1235,12 @@ impl RegionEffect {
         let mut show_settings = false;
         let mut tool = |ui: &mut egui::Ui, mode: Mode| {
             let (icon, label) = mode.tool();
-            let response = ui.add(ActionButton::row(icon, tr(label)).toggle(mode == current));
+            let button = ActionButton::row(icon, tr(label)).toggle(mode == current);
+            let response = ui.add(if matches!(mode, Mode::Heal | Mode::Stamp) {
+                button.illustrated()
+            } else {
+                button
+            });
             if response.clicked() {
                 selected = Some(mode);
             } else if !insert
@@ -1726,11 +1731,18 @@ impl RegionEffect {
             _ => {}
         }
         if settings.mode == Mode::Color {
-            let patch = imageops::crop_imm(image, x, y, w, h).to_image();
-            let adjusted = super::light_color::Adjustments::local(settings.local).render(&patch);
-            for (i, j, pix) in adjusted.enumerate_pixels() {
-                let dest = &mut image[(x + i, y + j)];
-                *dest = blend(*dest, *pix, settings.weight(mask.at(i, j)));
+            // Local colour controls are point operations. Work in strips so a
+            // full-frame selection never allocates two more full-size images.
+            let values = super::light_color::Adjustments::local(settings.local);
+            let rows = (256 * 1024 / w.max(1)).max(1);
+            for offset in (0..h).step_by(rows as usize) {
+                let patch =
+                    imageops::crop_imm(image, x, y + offset, w, (h - offset).min(rows)).to_image();
+                let adjusted = values.render(&patch);
+                for (i, j, pix) in adjusted.enumerate_pixels() {
+                    let dest = &mut image[(x + i, y + offset + j)];
+                    *dest = blend(*dest, *pix, settings.weight(mask.at(i, offset + j)));
+                }
             }
             return;
         }
@@ -2088,6 +2100,36 @@ mod tests {
         assert_eq!(img[(0, 0)][3], 0);
         assert_eq!(img[(768, 384)], Rgba([255, 0, 0, 255]));
         assert!(crate::decode::svg_overlay(b"<svg>").is_err());
+    }
+
+    #[test]
+    fn local_color_bands_preserve_alpha_and_coordinates_across_a_boundary() {
+        let ctx = egui::Context::default();
+        let source = RgbaImage::from_fn(1030, 280, |x, y| {
+            Rgba([x as u8, y as u8, 88, (x + y) as u8])
+        });
+        let mut e = RegionEffect::new(&ctx, &source, 0., Mode::Color).unwrap();
+        let values = [20, 10, 15, -30, 40];
+        e.change(
+            &ctx,
+            Settings {
+                local: values,
+                opacity: 80,
+                ..e.settings
+            },
+        );
+        let global = super::super::light_color::Adjustments::local(values).render(&source);
+        let mut copy = source.clone();
+        e.apply(&mut copy, 3, 7, 1024, 270);
+        for (x, y, &pixel) in copy.enumerate_pixels() {
+            let old = source[(x, y)];
+            let expected = if (3..1027).contains(&x) && (7..277).contains(&y) {
+                blend(old, global[(x, y)], e.settings.weight(255))
+            } else {
+                old
+            };
+            assert_eq!(pixel, expected, "{x},{y}");
+        }
     }
 
     #[test]

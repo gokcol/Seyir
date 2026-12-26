@@ -457,6 +457,7 @@ impl Viewer {
         if self.info.visible || self.tools.info {
             self.read_info();
         }
+        self.recovery.reset();
         self.local.reset();
         self.discover_local();
         self.record_history(path);

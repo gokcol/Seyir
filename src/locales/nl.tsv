@@ -886,3 +886,11 @@ Embedded metadata editing supports JPEG, PNG and WebP.	Metadata bewerken kan bij
 Embedded metadata editing is available for files up to 128 MiB.	Metadata bewerken kan bij bestanden tot 128 MiB.
 Use × or Esc to close a dialog. Choose Keep editing to return to an unfinished preview.	Sluit het dialoogvenster met × of Esc. Kies ‘Verder bewerken’ om terug te gaan naar het voorbeeld.
 Close tool panel	Gereedschapspaneel sluiten
+Recover edits	Bewerkingen herstellen
+Could not recover edits.	Bewerkingen konden niet worden hersteld.
+After an interruption, reopen the same photo to recover your last draft. Private browsing keeps drafts off disk.	Open na een onderbreking dezelfde foto om het laatste concept te herstellen. Bij privé browsen worden geen concepten op schijf opgeslagen.
+Hover over a selection tool to see how the shapes combine. Large color adjustments now use less memory.	Wijs een selectiegereedschap aan om te zien hoe vormen samengaan. Kleuraanpassingen op grote vlakken gebruiken nu minder geheugen.
+Seyir reuses open photos for thumbnails and skips online-only files when preparing previews.	Seyir hergebruikt geopende foto's voor miniaturen en slaat bestanden die alleen online staan over bij het maken van voorvertoningen.
+Cloud drives	Cloudstations
+Online only	Alleen online
+Online only · Open to download	Alleen online · Open de foto om te downloaden

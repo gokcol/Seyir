@@ -117,6 +117,7 @@ impl Session {
         );
         let area = egui::Area::new("seyir-light-color-palette".into())
             .order(egui::Order::Foreground)
+            .fade_in(theme::smooth(ctx))
             .movable(true)
             .pivot(Align2::RIGHT_TOP)
             .default_pos(placement.rect.right_top())
@@ -147,7 +148,6 @@ impl Session {
         self.panel = area
             .show(ctx, |ui| {
                 theme::floating(ctx)
-                    .corner_radius(15)
                     .inner_margin(egui::Margin::symmetric(12, 10))
                     .show(ui, |ui| {
                         ui.set_width(width);

@@ -175,13 +175,25 @@ impl Viewer {
             self.extras.notice = None;
             return;
         }
-        ctx.request_repaint_after(life.saturating_sub(start.elapsed()));
+        let remaining = life.saturating_sub(start.elapsed());
+        let smooth = crate::theme::smooth(ctx);
+        let fade = Duration::from_millis(160);
+        if smooth && remaining <= fade {
+            ctx.request_repaint();
+        } else {
+            ctx.request_repaint_after(if smooth { remaining - fade } else { remaining });
+        }
         egui::Area::new("edit-notice".into())
+            .fade_in(smooth)
             .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0., -80.))
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
-                crate::theme::floating(ctx).inner_margin(8).show(ui, |ui| {
-                    ui.horizontal(|ui| {
+                if smooth {
+                    ui.multiply_opacity((remaining.as_secs_f32() / fade.as_secs_f32()).min(1.));
+                }
+                ui.set_max_width((ctx.content_rect().width() - 40.).clamp(160., 520.));
+                crate::theme::floating(ctx).show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.label(tr("Image edit applied."));
                         if self.can_reedit()
                             && ui

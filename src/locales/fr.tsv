@@ -886,3 +886,11 @@ Embedded metadata editing supports JPEG, PNG and WebP.	Les métadonnées intégr
 Embedded metadata editing is available for files up to 128 MiB.	Les métadonnées sont modifiables pour les fichiers de 128 Mio maximum.
 Use × or Esc to close a dialog. Choose Keep editing to return to an unfinished preview.	Fermez une boîte de dialogue avec × ou Échap. Choisissez « Continuer à modifier » pour revenir à votre aperçu.
 Close tool panel	Fermer le panneau de l’outil
+Recover edits	Récupérer les modifications
+Could not recover edits.	Impossible de récupérer les modifications.
+After an interruption, reopen the same photo to recover your last draft. Private browsing keeps drafts off disk.	Après une interruption, rouvrez la même photo pour récupérer le dernier brouillon. La navigation privée ne conserve aucun brouillon sur le disque.
+Hover over a selection tool to see how the shapes combine. Large color adjustments now use less memory.	Survolez un outil de sélection pour voir comment les formes se combinent. Les réglages de couleur sur de grandes zones utilisent moins de mémoire.
+Seyir reuses open photos for thumbnails and skips online-only files when preparing previews.	Seyir réutilise les photos ouvertes pour les vignettes et ignore les fichiers disponibles uniquement en ligne lors de la préparation des aperçus.
+Cloud drives	Espaces cloud
+Online only	En ligne uniquement
+Online only · Open to download	En ligne uniquement · Ouvrez la photo pour la télécharger

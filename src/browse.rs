@@ -264,6 +264,7 @@ pub(super) struct Browse {
     store: Option<PathBuf>,
     pub(super) checked: Option<Instant>,
     pub(super) unavailable: Option<String>,
+    pub(super) offline_attempts: u8,
     pub(super) loading_since: Option<Instant>,
     pub(super) swapped: bool,
     pub(super) note: Option<(&'static str, Instant)>,
@@ -379,6 +380,18 @@ impl Viewer {
         }
         self.entries.iter().any(matches)
     }
+    fn watch_period(&self, focused: bool) -> Duration {
+        if self.browse.unavailable.is_some() {
+            // Check a transient disconnect promptly, then let the drive rest.
+            // Retry and explicit navigation always bypass this timer.
+            Duration::from_secs(3 << self.browse.offline_attempts.saturating_sub(1).min(3))
+        } else if !focused || self.editing_image || self.saving_image {
+            Duration::from_secs(6)
+        } else {
+            Duration::from_millis(1500)
+        }
+    }
+
     pub(super) fn watch_tick(&mut self, ctx: &egui::Context) {
         if self.folder.is_none()
             || self.browse.scope.selection.is_some()
@@ -389,10 +402,8 @@ impl Viewer {
         }
         let period = if cfg!(test) {
             Duration::from_millis(120)
-        } else if self.browse.unavailable.is_some() {
-            Duration::from_secs(6)
         } else {
-            Duration::from_millis(1500)
+            self.watch_period(ctx.input(|i| i.focused))
         };
         let delay = self
             .browse
@@ -1257,6 +1268,24 @@ mod tests {
         v.toggle_pick();
         settle(&mut v, 1);
         assert!(v.picked());
+    }
+
+    #[test]
+    fn folder_probes_slow_down_while_editing_or_disconnected() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx),
+            OpenQueue::default(),
+        );
+        assert_eq!(v.watch_period(true), Duration::from_millis(1500));
+        assert_eq!(v.watch_period(false), Duration::from_secs(6));
+        v.editing_image = true;
+        assert_eq!(v.watch_period(true), Duration::from_secs(6));
+        v.browse.unavailable = Some("Disconnected".into());
+        for (attempt, seconds) in [(1, 3), (2, 6), (3, 12), (4, 24), (255, 24)] {
+            v.browse.offline_attempts = attempt;
+            assert_eq!(v.watch_period(true), Duration::from_secs(seconds));
+        }
     }
 
     #[test]

@@ -525,6 +525,15 @@ impl Session {
         }
     }
 
+    pub(super) fn adjustments(&self) -> Adjustments {
+        self.values
+    }
+
+    pub(super) fn recover(&mut self, values: Adjustments) {
+        self.values = values;
+        self.request_preview(true);
+    }
+
     fn request_preview(&self, changed: bool) {
         self.worker.submit(PreviewRequest {
             values: self.values,

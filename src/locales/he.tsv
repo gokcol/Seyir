@@ -886,3 +886,11 @@ Embedded metadata editing supports JPEG, PNG and WebP.	ניתן לערוך מט�
 Embedded metadata editing is available for files up to 128 MiB.	אפשר לערוך מטא־נתונים בקבצים עד 128 MiB.
 Use × or Esc to close a dialog. Choose Keep editing to return to an unfinished preview.	אפשר לסגור את תיבת הדו־שיח באמצעות × או Esc. כדי לחזור לתצוגה המקדימה, יש לבחור באפשרות ״המשך עריכה״.
 Close tool panel	סגירת חלונית הכלי
+Recover edits	שחזור עריכות
+Could not recover edits.	לא ניתן היה לשחזר את העריכות.
+After an interruption, reopen the same photo to recover your last draft. Private browsing keeps drafts off disk.	אחרי הפסקה בלתי צפויה, פתחו שוב את אותה תמונה כדי לשחזר את הטיוטה האחרונה. בגלישה פרטית אין שמירה של טיוטות בדיסק.
+Hover over a selection tool to see how the shapes combine. Large color adjustments now use less memory.	רחפו מעל כלי בחירה כדי לראות כיצד הצורות משתלבות. התאמות צבע בשטחים גדולים צורכות כעת פחות זיכרון.
+Seyir reuses open photos for thumbnails and skips online-only files when preparing previews.	Seyir משתמש בתמונות הפתוחות ליצירת תמונות ממוזערות ומדלג על קבצים הזמינים רק באינטרנט בעת הכנת תצוגות מקדימות.
+Cloud drives	כונני ענן
+Online only	זמין באינטרנט בלבד
+Online only · Open to download	זמין באינטרנט בלבד · פתחו את התמונה להורדה

@@ -380,15 +380,20 @@ pub(crate) fn sheet(
                         let frac = ((pos.x - preview.left()) / preview.width()).clamp(0., 1.);
                         let n = ((frac * group.len() as f32) as usize).min(group.len() - 1);
                         let photo = &sheet.entries[group[n]];
-                        if let Some(tex) = images.texture(&photo.path) {
+                        if images.online_only(&photo.path) || images.texture(&photo.path).is_some()
+                        {
                             let area = preview;
-                            let scale = (area.size() / tex.size_vec2()).min_elem();
+                            ui.painter().rect_filled(area, 6, ui.visuals().panel_fill);
+                            if let Some(tex) = images.texture(&photo.path) {
+                                let scale = (area.size() / tex.size_vec2()).min_elem();
+                                egui::Image::new(tex).corner_radius(5).paint_at(
+                                    ui,
+                                    Rect::from_center_size(area.center(), tex.size_vec2() * scale),
+                                );
+                            } else {
+                                panel_ui::cloud_preview(ui, area);
+                            }
                             let painter = ui.painter();
-                            painter.rect_filled(area, 6, ui.visuals().panel_fill);
-                            egui::Image::new(tex).corner_radius(5).paint_at(
-                                ui,
-                                Rect::from_center_size(area.center(), tex.size_vec2() * scale),
-                            );
                             painter.rect_filled(name, 2, ui.visuals().panel_fill);
                             panel_ui::clipped_text(
                                 ui,
@@ -409,7 +414,8 @@ pub(crate) fn sheet(
                             if outcome.clicked_index == Some(index) {
                                 outcome.selected = Some((photo.path.clone(), false));
                             }
-                        } else if images.needs(&photo.path, preview.width())
+                        }
+                        if images.needs(&photo.path, preview.width())
                             && outcome.missing.len() < THUMBNAIL_BATCH
                         {
                             outcome.missing.push(photo.path.clone());
@@ -576,7 +582,7 @@ impl Outcome {
                 egui::WidgetType::SelectableLabel,
                 ui.is_enabled(),
                 selected || marked,
-                &entry.name,
+                images.label(&entry.path, &entry.name),
             )
         });
         let visuals = ui.visuals();
@@ -628,6 +634,8 @@ impl Outcome {
             );
             if entry.directory {
                 panel_ui::folder_art(ui, icon);
+            } else if images.online_only(&entry.path) {
+                panel_ui::cloud_preview(ui, preview);
             } else {
                 let ink = visuals.weak_text_color();
                 if preview.width() > 68. && preview.height() > 54. {
@@ -730,7 +738,14 @@ impl Outcome {
             self.context = Some((index, response.clone()));
         }
         let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-        if !quick && !entry.directory && response.hovered() {
+        if images.online_only(&entry.path) {
+            response.on_hover_text(format!(
+                "{}
+{}",
+                entry.path.display(),
+                crate::i18n::tr("Online only · Open to download")
+            ));
+        } else if !quick && !entry.directory && response.hovered() {
             self.hovered_image = Some((entry.path.clone(), rect.intersect(ui.clip_rect())));
             if !ui.input(|i| i.key_down(egui::Key::Space)) {
                 use crate::i18n::tr;

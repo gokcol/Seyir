@@ -183,6 +183,9 @@ impl Viewer {
                                 ),
                             );
                         } else {
+                            if self.thumbnails.online_only(path) {
+                                super::panel_ui::cloud_preview(ui, preview);
+                            }
                             request = Some(path.clone());
                         }
                         super::panel_ui::clipped_text(
