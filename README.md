@@ -2,7 +2,9 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
-## What’s new in Seyir 4.1.0 (build 81)
+In **Edit Area**, the **Adjust** panel looks for space beside, above or below your selection. If the selection fills the window, drag the panel by its title or dotted grip to see the part underneath. Double-click the title or grip to restore automatic placement.
+
+## What’s new in Seyir 4.1.0 (build 82)
 
 - In **Edit Area**, hover over New, Add, Subtract or Intersect to see which parts of the selection will remain. Clone Stamp and Healing Brush also have illustrated tips. Floating panels share the same light and dark styling, and longer labels have more room in small windows.
 - Large color adjustments and resizes use less working memory. Seyir reuses decoded photos to make thumbnails and checks recent files in the background, including when a drive is disconnected.

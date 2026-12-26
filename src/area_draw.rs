@@ -1024,6 +1024,99 @@ mod tests {
     }
 
     #[test]
+    fn adjust_and_its_controls_stay_clear_of_the_active_selection() {
+        for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
+            for (screen, center, extent, angle) in [
+                (vec2(1000., 760.), pos2(0.5, 0.5), vec2(0.4, 0.4), 0.),
+                (vec2(920., 720.), pos2(0.5, 0.5), vec2(0.92, 0.36), 0.),
+                (vec2(960., 720.), pos2(0.5, 0.78), vec2(0.89, 0.25), 0.),
+                (vec2(960., 720.), pos2(0.5, 0.16), vec2(0.89, 0.25), 0.),
+                (vec2(1200., 800.), pos2(0.25, 0.5), vec2(0.23, 0.98), 0.),
+                (vec2(1100., 760.), pos2(0.76, 0.48), vec2(0.32, 0.37), 35.),
+                (vec2(680., 420.), pos2(0.19, 0.55), vec2(0.24, 0.33), 0.),
+            ] {
+                let mut ed = Editor::new();
+                ed.screen = screen;
+                theme::set_appearance(&ed.ctx, theme);
+                theme::apply(&ed.ctx, crate::layout::Layout::StudioDesk);
+                ed.crop.areas[0].rect = Rect::from_center_size(center, extent);
+                ed.crop.areas[0].effect.rotation = angle;
+                ed.frame(vec![]);
+                let photo = ed.photo();
+                let frame = from_image(photo, ed.crop.areas[0].world_bounds([400, 300]));
+                let knob = ed.crop.areas[0].knob(photo, [400, 300]).1;
+                for tool in ["Adjust", "Blur", "Add adjustment", "Pixelate"] {
+                    ed.tap(tool);
+                    ed.frame(vec![]);
+                    assert_eq!(ed.photo(), photo);
+                    let rect = |name: &'static str| {
+                        egui::AreaState::load(&ed.ctx, name.into()).unwrap().rect()
+                    };
+                    let bar = rect("area-context-tools");
+                    let panel = rect("area-tool-panel");
+                    assert!(
+                        !bar.intersects(frame)
+                            && !panel.intersects(frame)
+                            && !bar.intersects(panel)
+                            && !panel.intersects(Rect::from_center_size(knob, Vec2::splat(26.)))
+                            && Rect::from_min_max(Pos2::ZERO, pos2(screen.x, photo.bottom() + 9.))
+                                .contains_rect(panel),
+                        "{tool} {screen:?} {frame:?} {knob:?} {bar:?} {panel:?}"
+                    );
+                }
+                assert!(ed.crop.areas[0].effect.stacked());
+                assert!(ed.crop.areas[0].effect.mode() == Mode::Pixelate);
+            }
+        }
+    }
+
+    #[test]
+    fn large_selection_allows_moving_adjust_independently_and_resetting_it() {
+        let mut ed = Editor::new();
+        ed.crop.areas[0].rect = Rect::from_min_max(Pos2::ZERO, pos2(1., 1.));
+        ed.tap("Adjust");
+        let photo = ed.photo();
+        let panel = |ed: &Editor| {
+            egui::AreaState::load(&ed.ctx, "area-tool-panel".into())
+                .unwrap()
+                .rect()
+        };
+        let bar = ed.label("Highlight Selection").unwrap();
+        let original = panel(&ed);
+        let knob = ed.crop.areas[0].knob(photo, [400, 300]).1;
+        assert!(!original.contains(knob) && !original.contains(photo.center()));
+        let grip = original.min + vec2(17., 23.);
+        let delta = vec2(370. * (photo.center().x - original.center().x).signum(), 0.);
+        ed.trace(&[grip, grip + delta * 0.5, grip + delta]);
+        assert_eq!(ed.label("Highlight Selection"), Some(bar));
+        assert_eq!(ed.photo(), photo);
+        let moved = panel(&ed);
+        assert!(
+            moved.min.distance(original.min + delta) < 1.,
+            "{original:?} {moved:?}"
+        );
+        assert!(!ed.crop.can_step_area(false));
+        let title = moved.min + vec2(77., 23.);
+        for _ in 0..2 {
+            ed.trace(&[title]);
+        }
+        ed.frame(vec![]);
+        assert_eq!(panel(&ed), original);
+        assert!(!ed.crop.can_step_area(false));
+        ed.tap("Blur");
+        assert!(ed.crop.areas[0].effect.mode() == Mode::Blur);
+        ed.frame(vec![]);
+        let header = panel(&ed).min + vec2(77., 23.);
+        ed.trace(&[header, header + delta]);
+        ed.frame(vec![]);
+        assert!(panel(&ed).min.distance(original.min + delta) < 1.);
+        ed.tap("Close tool panel");
+        ed.tap("Adjust");
+        ed.frame(vec![]);
+        assert_eq!(panel(&ed), original);
+    }
+
+    #[test]
     fn edit_area_floating_panels_keep_the_photo_and_actions_in_place() {
         for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
             for screen in [vec2(680., 420.), vec2(1100., 760.)] {
