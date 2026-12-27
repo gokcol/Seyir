@@ -6,6 +6,16 @@ use super::*;
 mod soft;
 
 const DOCK_WIDTH: f32 = 860.;
+const PANEL_ID: &str = "adjustment-inventory";
+const DEFAULT_WIDTH: f32 = 320.;
+
+fn can_dock(ctx: &egui::Context) -> bool {
+    ctx.content_rect().width() >= DOCK_WIDTH && ctx.available_rect().width() >= 560.
+}
+
+fn max_width(window: f32, available: f32) -> f32 {
+    (window * 0.33).min(420.).min(available - 280.)
+}
 
 // Window geometry belongs to the workspace, never to a .seyir project or
 // its undo history. Keep the choice when switching photos in this window.
@@ -66,14 +76,16 @@ impl Floating {
 }
 
 #[derive(Clone, Copy)]
-enum Target {
+pub(crate) enum Target {
     Step(usize, usize, Command),
     Lock(usize),
     Crop,
+    History(bool),
+    Hide,
 }
 
 #[derive(Clone, Copy)]
-enum Command {
+pub(crate) enum Command {
     Edit,
     Up,
     Down,
@@ -215,16 +227,53 @@ fn scope_accent(dark: bool, full: bool) -> Color32 {
 }
 
 impl CropSelection {
+    pub(crate) fn has_adjustments(&self) -> bool {
+        self.photo_crop.is_some()
+            || self
+                .areas
+                .iter()
+                .any(|a| a.effect.inventory().next().is_some())
+    }
+
+    pub(crate) fn inventory_visible(&self, ctx: &egui::Context) -> bool {
+        self.inventory_open
+            .unwrap_or(ctx.content_rect().width() >= DOCK_WIDTH)
+            && self.has_adjustments()
+    }
+
+    // A brush before the first stroke or a slider passing through zero
+    // has no row yet. Keep the active tool and image at the same coordinates
+    // as the docked preview without creating an empty panel or hit targets.
+    pub(super) fn preview_size(&self, ctx: &egui::Context, mut size: Vec2) -> Vec2 {
+        use egui::containers::panel::PanelState;
+        if self.inventory_open != Some(false)
+            && can_dock(ctx)
+            && size.x == ctx.content_rect().width()
+            && Floating::get(ctx).is_none()
+            && self.areas[self.active].effect.mode() != crate::viewer::region_effect::Mode::Select
+            && !self.has_adjustments()
+        {
+            let dock = PanelState::load(ctx, PANEL_ID.into())
+                .map_or(DEFAULT_WIDTH, |state| state.rect.width());
+            size.x -= dock.clamp(212., max_width(ctx.content_rect().width(), size.x));
+        }
+        size
+    }
+
+    fn inventory_history(&self) -> [bool; 2] {
+        [self.can_step_area(false), self.can_step_area(true)]
+    }
+
     pub(super) fn inventory_button(&mut self, ui: &mut egui::Ui) -> bool {
         let width = ui.ctx().content_rect().width();
         let dock = width >= DOCK_WIDTH;
-        let open = dock && self.inventory_open;
+        let open = self.inventory_visible(ui.ctx());
         let button = ActionButton::new(Glyph::List, "Applied adjustments");
         let compact = width < 700. || button.width(ui) > ui.available_width() * 0.32;
-        let response = ui.add(button.compact(compact).toggle(open));
-        if dock {
+        let response = ui.add_enabled(self.has_adjustments(), button.compact(compact).toggle(open));
+        if dock || open {
             if response.clicked() {
-                self.inventory_open = !open;
+                self.inventory_open = open.then_some(false);
             }
             response.on_hover_text(tr(if open {
                 "Hide adjustments"
@@ -239,28 +288,50 @@ impl CropSelection {
                 .show(|ui| {
                     ui.set_width(296_f32.min(width - 36.));
                     ui.set_max_height((ui.ctx().content_rect().height() * 0.86).min(480.));
-                    self.inventory_list(ui, false)
+                    self.inventory_list(ui, false, self.inventory_history())
                 })
-                .is_some_and(|r| r.inner)
+                .and_then(|r| r.inner)
+                .is_some_and(|action| self.perform_inventory(ui.ctx(), action))
         }
     }
 
     pub(super) fn inventory_panel(&mut self, ctx: &egui::Context, applying: bool) -> bool {
-        let width = ctx.content_rect().width();
-        if !self.inventory_open || width < DOCK_WIDTH {
+        if !self.inventory_visible(ctx) {
             return false;
         }
+        self.draw_inventory_panel(ctx, applying, self.inventory_history())
+            .is_some_and(|action| self.perform_inventory(ctx, action))
+    }
+
+    // The viewer borrows the last applied composition for display. Defer
+    // changes to the caller so only a fresh editing session can modify it.
+    pub(crate) fn draw_inventory_panel(
+        &mut self,
+        ctx: &egui::Context,
+        disabled: bool,
+        history: [bool; 2],
+    ) -> Option<Target> {
+        let width = ctx.content_rect().width();
+        let available = ctx.available_rect();
+        let compact = !can_dock(ctx);
         let mut content = |ui: &mut egui::Ui| {
-            if applying
+            if disabled
                 || self.drawing.is_some()
                 || self.ink.is_some()
                 || self.trim_editor.is_some()
             {
                 ui.disable();
             }
-            self.inventory_list(ui, true)
+            self.inventory_list(ui, true, history)
         };
-        if let Some(panel) = Floating::get(ctx) {
+        // A narrow window can still show the panel after Apply or from View.
+        // Don't overwrite the preferred dock when temporarily short on space.
+        let fallback = || Floating {
+            pos: available.right_top() + vec2(-310., 10.),
+            width: 296.,
+            grip: None,
+        };
+        if let Some(panel) = Floating::get(ctx).or_else(|| compact.then(fallback)) {
             let panel = if panel.grip.is_some() {
                 panel.follow_pointer(ctx)
             } else {
@@ -268,14 +339,21 @@ impl CropSelection {
             };
             // The bottom action strip is outside these bounds. Re-clamp on
             // every frame so that shrinking a window never strands the grip.
-            let bounds = ctx.available_rect().shrink(6.);
-            let size = vec2(panel.width, 480.).min(bounds.size());
+            let bounds = if available.width() < 250. || available.height() < 160. {
+                ctx.content_rect()
+            } else {
+                available
+            }
+            .shrink(6.);
+            let size = vec2(panel.width, 480.)
+                .min(bounds.size())
+                .max(Vec2::splat(1.));
             let mut pos = panel
                 .pos
                 .clamp(bounds.min, (bounds.max - size).max(bounds.min));
             // Keep the two close buttons separate in the top right corner.
             if pos.y < bounds.top() + 52. {
-                pos.x = pos.x.min(bounds.right() - size.x - 52.);
+                pos.x = pos.x.min(bounds.right() - size.x - 52.).max(bounds.left());
             }
             let frame = theme::floating(ctx).inner_margin(egui::Margin::symmetric(12, 10));
             return egui::Area::new(Floating::id())
@@ -296,11 +374,11 @@ impl CropSelection {
                 })
                 .inner;
         }
-        egui::SidePanel::right("adjustment-inventory")
+        egui::SidePanel::right(PANEL_ID)
             .frame(theme::bar(ctx, 10))
             .resizable(true)
-            .default_width(320.)
-            .width_range(212.0..=(width * 0.33).min(420.))
+            .default_width(DEFAULT_WIDTH)
+            .width_range(212.0..=max_width(width, available.width()))
             .show(ctx, content)
             .inner
     }
@@ -382,9 +460,13 @@ impl CropSelection {
             .inner
     }
 
-    fn inventory_list(&mut self, ui: &mut egui::Ui, dock: bool) -> bool {
-        soft::heading(self, ui, dock);
-        let mut choice = None;
+    fn inventory_list(
+        &mut self,
+        ui: &mut egui::Ui,
+        dock: bool,
+        history: [bool; 2],
+    ) -> Option<Target> {
+        let mut choice = soft::heading(ui, dock, history);
         egui::ScrollArea::vertical()
             .id_salt("adjustment-inventory-rows")
             .auto_shrink([false, !dock])
@@ -407,37 +489,61 @@ impl CropSelection {
         if choice.is_some() && !dock {
             ui.close();
         }
+        choice
+    }
+
+    pub(crate) fn revisit_inventory(&mut self, ctx: &egui::Context, choice: Target) {
+        // Selecting an existing tool is navigation. Management commands,
+        // however, must be undoable from the first frame of the editor.
+        let change = !matches!(choice, Target::Step(_, _, Command::Edit) | Target::Crop);
+        if change {
+            self.begin_history();
+        }
+        if self.perform_inventory(ctx, choice) {
+            self.start_trim(false);
+        }
+        if change {
+            self.record_history(ctx);
+        }
+    }
+
+    fn perform_inventory(&mut self, ctx: &egui::Context, choice: Target) -> bool {
         match choice {
-            Some(Target::Step(idx, step, command)) => {
+            Target::Step(idx, step, command) => {
                 self.activate(idx);
                 let area = &mut self.areas[idx];
                 match command {
-                    Command::Edit => area.effect.select_step(ui.ctx(), step),
+                    Command::Edit => area.effect.select_step(ctx, step),
                     Command::Up | Command::Down => {
-                        area.effect.move_inventory_step(
-                            ui.ctx(),
-                            step,
-                            matches!(command, Command::Up),
-                        );
+                        area.effect
+                            .move_inventory_step(ctx, step, matches!(command, Command::Up));
                     }
                     Command::Remove => {
-                        area.effect.delete_inventory_step(ui.ctx(), step);
+                        area.effect.delete_inventory_step(ctx, step);
                         if !area.effect.has_color() {
                             area.look = None;
                         }
                     }
                 }
                 self.toolbar.for_effect(&area.effect);
-                ui.ctx().request_repaint();
+                ctx.request_repaint();
                 false
             }
-            Some(Target::Lock(idx)) => {
+            Target::Lock(idx) => {
                 self.toggle_lock(idx);
-                ui.ctx().request_repaint();
+                ctx.request_repaint();
                 false
             }
-            Some(Target::Crop) => true,
-            None => false,
+            Target::Crop => true,
+            Target::Hide => {
+                self.inventory_open = Some(false);
+                ctx.request_repaint();
+                false
+            }
+            Target::History(redo) => {
+                self.step_area(ctx, redo);
+                false
+            }
         }
     }
 }

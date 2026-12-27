@@ -51,6 +51,7 @@ pub(super) enum Tool {
     Resume,
     Rejected,
     Overlay,
+    Adjustments,
     Focus,
     Split,
     OnTop,
@@ -76,7 +77,7 @@ impl Tool {
         Self::RevealEditable,
         Self::DeleteEditable,
     ];
-    pub(super) const VIEW: [Self; 13] = [
+    pub(super) const VIEW: [Self; 14] = [
         Self::FitWidth,
         Self::FitHeight,
         Self::Borderless,
@@ -87,6 +88,7 @@ impl Tool {
         Self::Resume,
         Self::Rejected,
         Self::Overlay,
+        Self::Adjustments,
         Self::Focus,
         Self::Split,
         Self::OnTop,
@@ -127,6 +129,7 @@ impl Tool {
             Self::Rejected => "Show Rejected",
             Self::Overlay if v.tools.info => "Hide Info Overlay",
             Self::Overlay => "Info Overlay",
+            Self::Adjustments => "Applied adjustments",
             Self::Focus if v.tools.focus.is_some() => "Hide focus check",
             Self::Focus => "Focus check",
             Self::OnTop if v.tools.top => "Normal Window Level",
@@ -192,6 +195,7 @@ impl Tool {
                     || v.picture.is_some() && v.animation.is_none() && v.tools.split.is_none()
             }
             Self::Overlay => v.file.is_some() || v.tools.info,
+            Self::Adjustments => v.can_toggle_adjustments(),
             Self::Wallpaper => v.file.is_some() && v.picture.is_some(),
         }
     }
@@ -255,6 +259,7 @@ impl Tool {
                     v.flash_caption("Focus check");
                 }
             }
+            Self::Adjustments => v.toggle_adjustments(ctx),
             Self::Overlay => {
                 v.tools.info = !v.tools.info;
                 if v.tools.info && v.info.loaded.is_none() && v.info.overlay.is_none() {
@@ -296,6 +301,18 @@ impl Tool {
             Self::Resume => (Icon::Play, ""),
             Self::Rejected => (Icon::OpenFolder, ""),
             Self::Overlay => (Icon::Info, "I"),
+            Self::Adjustments => {
+                if chrome::menu_toggle(
+                    ui,
+                    Icon::LightColor,
+                    self.label(v),
+                    self.enabled(v),
+                    v.adjustments_visible(ui.ctx()),
+                ) {
+                    self.run(v, ui.ctx());
+                }
+                return;
+            }
             Self::Focus => (Icon::Focus, "H"),
             Self::OnTop => (Icon::Fullscreen, ""),
             Self::CopyPath => (Icon::Copy, ""),
@@ -799,7 +816,7 @@ mod tests {
     }
 
     #[test]
-    fn magnifier_can_be_shown_and_hidden_from_the_photo_view_submenu() {
+    fn photo_menu_offers_magnifier_under_view_and_applied_adjustments_directly() {
         let ctx = egui::Context::default();
         let mut v = magnifier_viewer(&ctx);
         let frame = |v: &mut Viewer, events| {
@@ -845,19 +862,42 @@ mod tests {
         };
         frame(&mut v, vec![]);
         let at = pos2(328., 253.);
-        for (name, active) in [("Magnifier", true), ("Hide Magnifier", false)] {
-            click(&mut v, at, PointerButton::Secondary);
+        let choose = |v: &mut Viewer, name, submenu: bool| {
+            click(v, at, PointerButton::Secondary);
             assert_eq!(v.image_menu_anchor, Some(at));
-            let view = label(&mut v, "View");
-            frame(&mut v, vec![Event::PointerMoved(view)]);
-            let entry = label(&mut v, name);
-            click(&mut v, entry, PointerButton::Primary);
+            if submenu {
+                let view = label(v, "View");
+                frame(v, vec![Event::PointerMoved(view)]);
+            }
+            let entry = label(v, name);
+            click(v, entry, PointerButton::Primary);
+            assert!(v.canvas.zoom.is_none());
+            assert!(!egui::Popup::is_any_open(&ctx));
+        };
+        for (name, active) in [("Magnifier", true), ("Hide Magnifier", false)] {
+            choose(&mut v, name, true);
             assert_eq!(v.tools.magnifier.active(), active);
             if active {
                 assert_eq!(v.tools.magnifier.center, Some(at));
             }
-            assert!(v.canvas.zoom.is_none());
-            assert!(!egui::Popup::is_any_open(&ctx));
+        }
+        assert!(Tool::VIEW.iter().any(|t| matches!(t, Tool::Adjustments)));
+        assert!(
+            !Tool::IMAGE_VIEW
+                .iter()
+                .any(|t| matches!(t, Tool::Adjustments))
+        );
+        assert!(!Tool::Adjustments.enabled(&v));
+        v.start_region_effect(&ctx, super::super::region_effect::Mode::Blur);
+        v.edit_history.editable = Some((
+            std::sync::Arc::downgrade(&v.picture.as_ref().unwrap().0),
+            Box::new(v.crop.take().unwrap()),
+        ));
+        v.editing_image = false;
+        let before = v.adjustments_visible(&ctx);
+        for visible in [!before, before] {
+            choose(&mut v, "Applied adjustments", false);
+            assert_eq!(v.adjustments_visible(&ctx), visible);
         }
     }
 

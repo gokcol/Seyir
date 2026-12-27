@@ -95,7 +95,7 @@ impl BedizCommand {
     fn show(self, ui: &mut Ui, angle: f32) -> Option<EditAction> {
         match self {
             Self::Unavailable => {
-                menu_button(ui, Icon::Edit, "Edit in Bediz", false, "")
+                menu_button(ui, Icon::Edit, "Edit in Bediz", false, "", None)
                     .on_disabled_hover_text("Bediz is not installed");
                 None
             }
@@ -438,7 +438,22 @@ pub(crate) fn menu_item(
     enabled: bool,
     shortcut: &str,
 ) -> bool {
-    if menu_button(ui, icon, label, enabled, shortcut).clicked() {
+    if menu_button(ui, icon, label, enabled, shortcut, None).clicked() {
+        ui.close();
+        true
+    } else {
+        false
+    }
+}
+
+pub(crate) fn menu_toggle(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    enabled: bool,
+    checked: bool,
+) -> bool {
+    if menu_button(ui, icon, label, enabled, "", Some(checked)).clicked() {
         ui.close();
         true
     } else {
@@ -451,7 +466,14 @@ pub(crate) fn focus_first_menu_item(ui: &Ui) {
     ui.data_mut(|data| data.insert_temp(id, true));
 }
 
-fn menu_button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool, shortcut: &str) -> Response {
+fn menu_button(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    enabled: bool,
+    shortcut: &str,
+    checked: Option<bool>,
+) -> Response {
     let label = tr(label);
     const LABEL_LEFT: f32 = 28.;
     const RIGHT_PADDING: f32 = 7.;
@@ -468,7 +490,9 @@ fn menu_button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool, shortcut: &s
     });
     let trailing = hint.as_ref().map_or_else(
         || {
-            if shortcut == "›" {
+            if checked.is_some() {
+                23.
+            } else if shortcut == "›" {
                 18.
             } else {
                 RIGHT_PADDING
@@ -500,7 +524,10 @@ fn menu_button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool, shortcut: &s
         })
         .inner;
     let active = response.enabled();
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, active, label));
+    response.widget_info(|| match checked {
+        Some(value) => WidgetInfo::selected(WidgetType::Checkbox, active, value, label),
+        None => WidgetInfo::labeled(WidgetType::Button, active, label),
+    });
     if active
         && ui.data_mut(|data| {
             data.remove_temp::<bool>(ui.id().with("focus-first-menu-item"))
@@ -553,6 +580,12 @@ fn menu_button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool, shortcut: &s
                 hint,
                 muted_ink,
             );
+        } else if checked == Some(true) {
+            let at = rect.right_center() - vec2(13., 0.);
+            painter.line(
+                vec![at + vec2(-5., 0.), at + vec2(-1., 4.), at + vec2(5., -4.)],
+                Stroke::new(1.6_f32, icon_ink),
+            );
         } else if shortcut == "›" {
             let at = rect.right_center() - vec2(11., 0.);
             let direction = if ui.ctx().content_rect().right() - rect.right() < COMPACT_MENU_WIDTH {
@@ -586,7 +619,7 @@ pub(crate) fn submenu<R>(
 
 fn submenu_button(ui: &mut Ui, icon: Icon, label: &str, enabled: bool) -> Option<Response> {
     use egui::containers::menu::SubMenu;
-    let mut row = menu_button(ui, icon, label, enabled, "›");
+    let mut row = menu_button(ui, icon, label, enabled, "›", None);
     if !enabled {
         return None;
     }
@@ -669,7 +702,7 @@ pub(crate) fn edit_panel(
         4.
     };
     ui.spacing_mut().item_spacing = vec2(5., gap);
-    let adjust = menu_button(ui, Icon::Area, "Adjust Image…", tools.enabled, "");
+    let adjust = menu_button(ui, Icon::Area, "Adjust Image…", tools.enabled, "", None);
     if focus_first && tools.enabled {
         adjust.request_focus();
     }

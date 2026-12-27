@@ -3,7 +3,7 @@ use super::{
     Canvas, Decoded, ExportImage, ExportKind, Loaded, Reply, Size, Viewer, canvas, egui, output,
     post,
 };
-use crate::crop::{CropAction, CropSelection};
+use crate::crop::{CropAction, CropSelection, InventoryAction};
 use std::{collections::VecDeque, sync::Arc};
 
 #[path = "edit_history.rs"]
@@ -199,6 +199,8 @@ pub(super) struct EditHistory {
     pending: Option<(&'static str, Recipe)>,
     applying: Option<Box<CropSession>>,
     pub(super) editable: Editable,
+    // Visibility belongs to the open photo, not to a particular undo step.
+    inventory_open: Option<bool>,
 }
 
 impl EditHistory {
@@ -445,6 +447,7 @@ impl Viewer {
         self.tools.magnifier.close();
         self.start_crop(ctx);
         let Some(crop) = &mut self.crop else { return };
+        crop.selection.inventory_open = self.edit_history.inventory_open;
         match super::region_effect::RegionEffect::new(
             ctx,
             &crop.preview.pixels,
@@ -495,8 +498,11 @@ impl Viewer {
         });
     }
     pub(super) fn can_reedit(&self) -> bool {
-        self.can_transform_image()
-            && self.canvas.angle == 0.
+        self.can_transform_image() && self.matching_adjustments()
+    }
+
+    fn matching_adjustments(&self) -> bool {
+        self.canvas.angle == 0.
             && self
                 .edit_history
                 .editable
@@ -508,11 +514,80 @@ impl Viewer {
                 })
     }
 
+    pub(super) fn can_toggle_adjustments(&self) -> bool {
+        if let Some(crop) = &self.crop {
+            return crop.selection.has_adjustments();
+        }
+        self.slideshow.is_none()
+            && self.tools.grid.is_none()
+            && !self.tools.review.active
+            && self.matching_adjustments()
+            && self
+                .edit_history
+                .editable
+                .as_ref()
+                .is_some_and(|(_, c)| c.selection.has_adjustments())
+    }
+
+    pub(super) fn adjustments_visible(&self, ctx: &egui::Context) -> bool {
+        if let Some(crop) = &self.crop {
+            return crop.selection.inventory_visible(ctx);
+        }
+        self.edit_history.inventory_open != Some(false) && self.can_toggle_adjustments()
+    }
+
+    pub(super) fn toggle_adjustments(&mut self, ctx: &egui::Context) {
+        if !self.can_toggle_adjustments() {
+            return;
+        }
+        let open = Some(!self.adjustments_visible(ctx));
+        self.edit_history.inventory_open = open;
+        if let Some(crop) = &mut self.crop {
+            crop.selection.inventory_open = open;
+        }
+        ctx.request_repaint();
+    }
+
+    // Apply returns to ordinary viewing, with its own undo/redo and save
+    // commands. Only open an editing session when a row is followed.
+    pub(super) fn viewer_adjustments(&mut self, ctx: &egui::Context) {
+        if !self.adjustments_visible(ctx) || self.crop.is_some() {
+            return;
+        }
+        let disabled =
+            !self.can_transform_image() || self.image_dialog_open() || self.settings_open;
+        let history = [self.edit_history.can_undo(), self.edit_history.can_redo()];
+        let Some((_, applied)) = &mut self.edit_history.editable else {
+            return;
+        };
+        let action = applied
+            .selection
+            .draw_inventory_panel(ctx, disabled, history);
+        if !disabled && let Some(action) = action {
+            match action {
+                InventoryAction::History(redo) => self.step_edit_history(redo),
+                InventoryAction::Hide => self.toggle_adjustments(ctx),
+                target => {
+                    self.reedit(ctx);
+                    if let Some(crop) = &mut self.crop {
+                        // Following a row keeps the panel open even on a
+                        // compact screen where a new edit uses a popup.
+                        crop.selection.inventory_open = Some(true);
+                        crop.selection.revisit_inventory(ctx, target);
+                    }
+                }
+            }
+            ctx.request_repaint();
+        }
+    }
+
     pub(super) fn reedit(&mut self, ctx: &egui::Context) {
         if self.can_reedit() {
             self.stop_slideshow(ctx);
+            self.tools.magnifier.close();
             self.crop = self.edit_history.editable.as_ref().map(|(_, original)| {
                 let mut reopened = original.snapshot();
+                reopened.selection.inventory_open = self.edit_history.inventory_open;
                 reopened.selection.reopen_adjustments();
                 reopened
             });
@@ -634,6 +709,7 @@ impl Viewer {
         }
         let mut action = crop.selection.show(ctx, crop.texture.id(), size);
         if area {
+            self.edit_history.inventory_open = crop.selection.inventory_open;
             (self.tools.magnifier.options, self.copied_adjustments) = crop.selection.color_state();
         }
         crop.selection.pick_color(ctx, &crop.preview.pixels);
@@ -2441,6 +2517,143 @@ mod tests {
             replay(&source.pixels, &v.copied_edits).unwrap(),
             Adjustments::presets()[4].1.render(&original)
         );
+    }
+
+    fn panel_viewer(ctx: &egui::Context) -> Viewer {
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        v.show_paste(
+            ctx,
+            Arc::new(Decoded {
+                pixels: image::RgbaImage::from_pixel(120, 80, image::Rgba([160, 80, 32, 255])),
+                format: "PNG".into(),
+            }),
+        );
+        v
+    }
+
+    #[test]
+    fn viewer_inventory_follows_apply_and_reopens_each_target_without_changing_the_photo() {
+        for floating in [false, true] {
+            let ctx = egui::Context::default();
+            let mut v = panel_viewer(&ctx);
+            let source = v.picture.as_ref().unwrap().0.clone();
+            let click = |v: &mut Viewer, label| {
+                let show = if v.region_editor_open() {
+                    Viewer::show_crop
+                } else {
+                    Viewer::workspace
+                };
+                click_at_size(v, &ctx, show, label, egui::vec2(1340., 920.));
+            };
+            assert!(!v.adjustments_visible(&ctx));
+            v.start_adjust(&ctx, true);
+            assert!(!v.can_toggle_adjustments());
+            click(&mut v, "Warm");
+            if floating {
+                click(&mut v, "Float panel");
+            }
+            for label in [
+                "Adjust",
+                "Selected Area",
+                "Light & Color",
+                "Mono",
+                "Apply all changes",
+            ] {
+                click(&mut v, label);
+            }
+            settle(&mut v, &ctx);
+            assert!(v.can_save_project() && v.adjustments_visible(&ctx));
+            let applied = v.picture.as_ref().unwrap().0.clone();
+            assert!(!Arc::ptr_eq(&applied, &source));
+            let dock_toggle = if floating {
+                "Pin panel to the right"
+            } else {
+                "Float panel"
+            };
+            for (row, full) in [("1. Light & Color", true), ("2. Light & Color", false)] {
+                click(&mut v, row);
+                let session = v.crop.as_ref().expect("row should open the editor");
+                assert!(Arc::ptr_eq(&session.preview, &source));
+                assert_eq!(session.selection.full_image(), full);
+                assert_eq!(session.selection.pending_crop([120, 80]), (false, None));
+                assert!(!session.selection.can_step_area(false));
+                click(&mut v, "Cancel");
+                assert!(!v.region_editor_open() && v.adjustments_visible(&ctx));
+                assert!(Arc::ptr_eq(&applied, &v.picture.as_ref().unwrap().0));
+                assert_eq!(v.edit_history.undo.len(), 1);
+            }
+            click(&mut v, "Hide adjustments");
+            assert!(!v.adjustments_visible(&ctx) && v.can_save_project());
+            v.toggle_adjustments(&ctx);
+            click(&mut v, dock_toggle);
+            click(&mut v, "1. Light & Color");
+            click(&mut v, "Cool");
+            click(&mut v, "Apply all changes");
+            settle(&mut v, &ctx);
+            assert!(v.adjustments_visible(&ctx) && v.can_save_project());
+            assert!(!Arc::ptr_eq(&applied, &v.picture.as_ref().unwrap().0));
+            click(&mut v, "Undo");
+            assert!(Arc::ptr_eq(&applied, &v.picture.as_ref().unwrap().0));
+            click(&mut v, "Redo");
+            assert!(v.can_reedit() && !v.region_editor_open());
+        }
+    }
+
+    #[test]
+    fn viewer_inventory_hides_on_empty_and_respects_close_through_apply_and_history() {
+        let ctx = egui::Context::default();
+        let mut v = panel_viewer(&ctx);
+        let size = egui::vec2(1240., 830.);
+        let edit = |v: &mut Viewer, label| click_at_size(v, &ctx, Viewer::show_crop, label, size);
+        v.start_adjust(&ctx, true);
+        for label in ["Warm", "Hide adjustments", "Apply all changes"] {
+            edit(&mut v, label);
+        }
+        settle(&mut v, &ctx);
+        assert!(v.can_toggle_adjustments() && !v.adjustments_visible(&ctx));
+        v.step_edit_history(false);
+        assert!(!v.can_toggle_adjustments());
+        v.step_edit_history(true);
+        assert!(v.can_toggle_adjustments() && !v.adjustments_visible(&ctx));
+        v.toggle_adjustments(&ctx);
+        click_at_size(
+            &mut v,
+            &ctx,
+            Viewer::workspace,
+            "Delete · 1. Light & Color",
+            size,
+        );
+        assert!(v.region_editor_open() && !v.adjustments_visible(&ctx));
+        assert!(!v.can_toggle_adjustments());
+        assert!(v.crop.as_ref().unwrap().selection.can_step_area(false));
+        edit(&mut v, "Undo");
+        assert!(v.adjustments_visible(&ctx));
+        edit(&mut v, "Redo");
+        edit(&mut v, "Apply");
+        settle(&mut v, &ctx);
+        assert!(!v.adjustments_visible(&ctx) && !v.can_toggle_adjustments());
+        v.step_edit_history(false);
+        assert!(v.adjustments_visible(&ctx));
+        v.canvas.rotate_by(90.);
+        assert!(!v.adjustments_visible(&ctx));
+        v.canvas.rotate_by(-90.);
+        assert!(v.adjustments_visible(&ctx));
+        // Compact viewer still exposes a usable floating panel after Apply.
+        click_at_size(
+            &mut v,
+            &ctx,
+            Viewer::workspace,
+            "1. Light & Color",
+            egui::vec2(620., 440.),
+        );
+        assert!(v.region_editor_open() && v.crop.as_ref().unwrap().selection.full_image());
+        assert!(v.adjustments_visible(&ctx));
+        edit(&mut v, "Cancel");
+        v.show_paste(&ctx, v.original.clone().unwrap());
+        assert!(!v.can_toggle_adjustments() && !v.adjustments_visible(&ctx));
     }
 
     #[test]

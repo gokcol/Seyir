@@ -508,13 +508,13 @@ mod tests {
         ed.crop
             .set_effect(RegionEffect::new(&ed.ctx, &image, 0., Mode::Select).unwrap());
         ed.crop.start_full(false);
-        assert!(ed.label("No adjustments yet").is_some());
-        assert!(ed.label("Float panel").is_some());
+        assert!(ed.label("No adjustments yet").is_none());
+        assert!(ed.label("Float panel").is_none());
         assert!(!ed.crop.reopened() && !ed.crop.can_step_area(false));
-        let photo = ed.photo();
         ed.tap("Blur");
         assert!(ed.label("1. Blur").is_some());
-        assert_eq!(ed.photo(), photo);
+        assert!(ed.label("Float panel").is_some());
+        let photo = ed.photo();
         ed.tap("Adjust");
         ed.tap("Selected Area");
         assert!(!ed.crop.full_image());

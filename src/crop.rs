@@ -39,6 +39,7 @@ use crate::{
     viewer::panel_ui::{ActionButton, Glyph, dialog_button, dialog_title},
 };
 use crate::{i18n::tr, viewer::region_effect::RegionEffect};
+pub(crate) use area_inventory::Target as InventoryAction;
 use area_rotation::{rotate_point, turned};
 pub(crate) use area_selection::SelectionMode;
 use area_selection::{SelectionDraft, Tool};
@@ -170,7 +171,7 @@ pub(crate) struct CropSelection {
     edges: bool,
     edge_cache: Option<area_selection::EdgeRegion>,
     history: area_history::History,
-    inventory_open: bool,
+    pub(crate) inventory_open: Option<bool>,
     inventory_menu: area_inventory::Menu,
     active: usize,
     drawing: Option<SelectionDraft>,
@@ -257,9 +258,8 @@ impl CropSelection {
             edges: false,
             edge_cache: None,
             history: Default::default(),
-            // Reserve the right side from the first Adjust Image frame.
-            // Opening the list on the first change would move the photo.
-            inventory_open: true,
+            // Auto until the user opens or hides the panel. No panel for an empty list.
+            inventory_open: None,
             inventory_menu: Default::default(),
             active: 0,
             drawing: None,
@@ -1172,7 +1172,8 @@ impl CropSelection {
                     self.compare = false;
                     ctx.set_cursor_icon(CursorIcon::Wait);
                 }
-                let tools = self.preview(ui, texture, size, ui.available_size(), &self.frame(size));
+                let view = self.preview_size(ctx, ui.available_size());
+                let tools = self.preview(ui, texture, size, view, &self.frame(size));
                 action = action.or(tools);
             });
         if applying {
@@ -1201,14 +1202,7 @@ impl CropSelection {
             action = None;
         }
         if matches!(action, Some(CropAction::CropPaste | CropAction::CropPhoto)) {
-            let pasted = action == Some(CropAction::CropPaste);
-            let mut editor = Box::new(Self::new(if pasted { 0. } else { self.angle() }));
-            editor.selection = if pasted {
-                self.areas[self.active].effect.crop_source().map(|s| s.2)
-            } else {
-                self.photo_crop
-            };
-            self.trim_editor = Some(Trim { pasted, editor });
+            self.start_trim(action == Some(CropAction::CropPaste));
         }
         if self.trim_editor.is_some() {
             self.trim_dialog(ctx, texture, size);
@@ -1261,10 +1255,7 @@ impl CropSelection {
 
     #[cfg(test)]
     pub(crate) fn open_trim_for_test(&mut self) {
-        self.trim_editor = Some(Trim {
-            pasted: false,
-            editor: Box::new(Self::new(self.angle())),
-        });
+        self.start_trim(false);
     }
 
     #[cfg(test)]
@@ -1275,6 +1266,16 @@ impl CropSelection {
     #[cfg(test)]
     pub(crate) fn show_trim_for_test(&mut self, ctx: &egui::Context) {
         self.trim_dialog(ctx, egui::TextureId::default(), [90, 60]);
+    }
+
+    fn start_trim(&mut self, pasted: bool) {
+        let mut editor = Box::new(Self::new(if pasted { 0. } else { self.angle() }));
+        editor.selection = if pasted {
+            self.areas[self.active].effect.crop_source().map(|s| s.2)
+        } else {
+            self.photo_crop
+        };
+        self.trim_editor = Some(Trim { pasted, editor });
     }
 
     fn trim_dialog(&mut self, ctx: &egui::Context, texture: egui::TextureId, size: [u32; 2]) {
@@ -2207,6 +2208,28 @@ mod tests {
         assert!(matches!(editor.areas[0].effect.shape, Shape::Ellipse));
         label(&mut editor, "2  Solid Fill");
         assert_eq!(editor.active, 1);
+    }
+
+    #[test]
+    fn viewer_inventory_crop_only_reopens_the_saved_bounds_without_an_undo_step() {
+        let ctx = egui::Context::default();
+        let mut editor = CropSelection::new(0.);
+        let image = image::RgbaImage::new(120, 80);
+        let effect =
+            RegionEffect::new(&ctx, &image, 0., crate::viewer::region_effect::Mode::Select)
+                .unwrap();
+        editor.set_effect(effect);
+        assert!(!editor.has_adjustments());
+        editor.photo_crop = Some(Rect::from_min_max(pos2(0.1, 0.25), pos2(0.9, 0.75)));
+        let mut reopened = editor.editable_copy();
+        reopened.reopen_adjustments();
+        assert!(reopened.has_adjustments());
+        reopened.revisit_inventory(&ctx, InventoryAction::Crop);
+        let trim = reopened.trim_editor.as_ref().unwrap();
+        assert!(!trim.pasted);
+        assert_eq!(trim.editor.selection, editor.photo_crop);
+        assert!(!reopened.can_step_area(false));
+        assert_eq!(reopened.pending_crop([120, 80]), (false, None));
     }
 
     #[test]

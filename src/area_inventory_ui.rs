@@ -117,10 +117,12 @@ impl egui::Widget for Button<'_> {
     }
 }
 
-pub(super) fn heading(editor: &mut CropSelection, ui: &mut Ui, persistent: bool) {
+pub(super) fn heading(ui: &mut Ui, persistent: bool, available: [bool; 2]) -> Option<Target> {
+    let mut action = None;
     let title = tr("Applied adjustments");
     let side = if theme::touch(ui.ctx()) { 40. } else { 28. };
-    let commands = if persistent { 4. } else { 2. };
+    let pin = persistent && can_dock(ui.ctx());
+    let commands = 2. + f32::from(persistent) + f32::from(pin);
     let outer = ui.max_rect() + theme::bar(ui.ctx(), 10).total_margin();
     let room = ui.available_width() - commands * (side + 1.) - 2.;
     let separate = text_width(ui, title, 11.5) + 14. > room;
@@ -181,8 +183,8 @@ pub(super) fn heading(editor: &mut CropSelection, ui: &mut Ui, persistent: bool)
                 .on_hover_text(format!("{}\n{}", title, tr("First applied at the top")));
         }
         if !separate {
-            history(editor, ui);
-            if persistent {
+            action = history(ui, available);
+            if pin {
                 pin_button(ui, outer);
             }
         }
@@ -195,13 +197,13 @@ pub(super) fn heading(editor: &mut CropSelection, ui: &mut Ui, persistent: bool)
                 })
                 .clicked()
         {
-            editor.inventory_open = false;
+            action = Some(Target::Hide);
         }
     });
     if separate {
         ui.horizontal(|ui| {
-            history(editor, ui);
-            if persistent {
+            action = history(ui, available);
+            if pin {
                 pin_button(ui, outer);
             }
         });
@@ -209,6 +211,7 @@ pub(super) fn heading(editor: &mut CropSelection, ui: &mut Ui, persistent: bool)
     ui.add_space(7.);
     line(ui, ui.visuals().window_stroke.color, 0.);
     ui.add_space(9.);
+    action
 }
 
 fn pin_button(ui: &mut Ui, outer: Rect) {
@@ -233,11 +236,12 @@ fn pin_button(ui: &mut Ui, outer: Rect) {
     }
 }
 
-fn history(editor: &mut CropSelection, ui: &mut Ui) {
+fn history(ui: &mut Ui, available: [bool; 2]) -> Option<Target> {
+    let mut action = None;
     for (redo, icon, label) in [(false, Glyph::Undo, "Undo"), (true, Glyph::Redo, "Redo")] {
         if ui
             .add_enabled(
-                editor.can_step_area(redo),
+                available[usize::from(redo)],
                 Button {
                     icon,
                     label: tr(label),
@@ -246,9 +250,10 @@ fn history(editor: &mut CropSelection, ui: &mut Ui) {
             )
             .clicked()
         {
-            editor.step_area(ui.ctx(), redo);
+            action = Some(Target::History(redo));
         }
     }
+    action
 }
 
 fn group_rule(ui: &Ui) -> Color32 {

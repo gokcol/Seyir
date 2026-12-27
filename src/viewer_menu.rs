@@ -3,7 +3,7 @@ use super::{ExportKind, OpenTarget, Reply, Viewer, files::FileAction, path_name,
 use crate::chrome::EditAction;
 use eframe::egui;
 use muda::{
-    Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem as SystemItem, Submenu,
+    CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem as SystemItem, Submenu,
     accelerator::{Accelerator, CMD_OR_CTRL, Code, Modifiers},
 };
 use std::{path::PathBuf, sync::Arc};
@@ -80,6 +80,8 @@ enum Command {
     HideMenu,
 }
 
+const ADJUSTMENTS: Command = Command::Tool(super::view_tools::Tool::Adjustments);
+
 impl Command {
     fn available(self, v: &Viewer) -> bool {
         #[cfg(target_os = "macos")]
@@ -87,6 +89,10 @@ impl Command {
             return true;
         }
         v.native_commands_available()
+            || (matches!(self, Self::Tool(super::view_tools::Tool::Adjustments))
+                && v.region_editor_open()
+                && v.preview_exit.is_none()
+                && v.picker.is_none())
             || (matches!(self, Self::PasteImage) && v.can_paste_into_area())
             || (matches!(self, Self::Copy) && v.region_editor_open() && v.preview_exit.is_none())
             || (matches!(self, Self::Undo | Self::Redo) && v.region_editor_open())
@@ -438,6 +444,7 @@ pub(super) struct MenuBar {
     titles: Vec<(Submenu, &'static str)>,
     language: crate::i18n::Language,
     entries: Vec<Entry>,
+    adjustments: CheckMenuItem,
     saved_edit: Option<SavedEditMenu>,
     recent_menu: Submenu,
     recent_paths: Vec<PathBuf>,
@@ -469,7 +476,11 @@ impl MenuBar {
         ctx: &egui::Context,
     ) -> muda::Result<()> {
         for &command in commands {
-            menu.append(&self.register(command, v, ctx))?;
+            if matches!(command, Command::Tool(super::view_tools::Tool::Adjustments)) {
+                menu.append(&self.adjustments)?;
+            } else {
+                menu.append(&self.register(command, v, ctx))?;
+            }
         }
         Ok(())
     }
@@ -675,6 +686,7 @@ impl Viewer {
             system_titles: Vec::new(),
             language: crate::i18n::current(),
             entries: Vec::new(),
+            adjustments: CheckMenuItem::new(ADJUSTMENTS.label(self, ctx), false, false, None),
             saved_edit: None,
             recent_menu: Submenu::new(crate::i18n::native("Recent Images"), false),
             recent_paths: Vec::new(),
@@ -721,6 +733,7 @@ impl Viewer {
             }
             menu.recent_menu
                 .set_text(crate::i18n::native("Recent Images"));
+            menu.adjustments.set_text(ADJUSTMENTS.label(self, ctx));
         }
         let available = self.native_commands_available();
         let editing_text = text_focused(ctx);
@@ -736,6 +749,14 @@ impl Viewer {
                 entry.item.set_enabled(enabled);
                 entry.enabled = enabled;
             }
+        }
+        let enabled = ADJUSTMENTS.available(self) && ADJUSTMENTS.enabled(self, ctx, editing_text);
+        if menu.adjustments.is_enabled() != enabled {
+            menu.adjustments.set_enabled(enabled);
+        }
+        let visible = self.adjustments_visible(ctx);
+        if menu.adjustments.is_checked() != visible {
+            menu.adjustments.set_checked(visible);
         }
         if let Some(saved_edit) = &mut menu.saved_edit {
             let _ = saved_edit.sync(self);
@@ -759,8 +780,15 @@ impl Viewer {
 
     pub(super) fn native_menu_event(&mut self, ctx: &egui::Context, id: &MenuId) {
         let Some(menu) = &self.menu_bar else { return };
-        if let Some(entry) = menu.entries.iter().find(|e| e.item.id() == id) {
-            let command = entry.command;
+        let command = if menu.adjustments.id() == id {
+            Some(ADJUSTMENTS)
+        } else {
+            menu.entries
+                .iter()
+                .find(|e| e.item.id() == id)
+                .map(|e| e.command)
+        };
+        if let Some(command) = command {
             if command.available(self) && command.enabled(self, ctx, text_focused(ctx)) {
                 command.run(self, ctx);
             }
@@ -946,6 +974,39 @@ mod tests {
         v.toggle_grid();
         assert!(!Command::PasteImage.enabled(&v, &ctx, false));
         assert!(!Command::PasteImage.available(&v));
+    }
+
+    #[test]
+    fn applied_adjustments_is_available_during_editing_without_changing_history() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        assert!(!ADJUSTMENTS.enabled(&v, &ctx, false));
+        let pixels = image::RgbaImage::new(12, 6);
+        let texture = super::super::load_texture(&ctx, "test", &pixels);
+        v.picture = Some((
+            Arc::new(Decoded {
+                pixels,
+                format: "PNG".into(),
+            }),
+            texture,
+        ));
+        assert!(!ADJUSTMENTS.enabled(&v, &ctx, false));
+        v.start_region_effect(&ctx, super::super::region_effect::Mode::Blur);
+        assert!(v.region_editor_open());
+        assert!(ADJUSTMENTS.available(&v) && ADJUSTMENTS.enabled(&v, &ctx, false));
+        let before = v.adjustments_visible(&ctx);
+        let had_undo = Command::Undo.enabled(&v, &ctx, false);
+        for expected in [!before, before] {
+            ADJUSTMENTS.run(&mut v, &ctx);
+            assert_eq!(v.adjustments_visible(&ctx), expected);
+            assert!(v.region_editor_open());
+            assert_eq!(Command::Undo.enabled(&v, &ctx, false), had_undo);
+        }
+        v.preview_exit = Some(super::super::PreviewExit::Confirm { quit: false });
+        assert!(!ADJUSTMENTS.available(&v));
     }
 
     #[test]

@@ -108,7 +108,6 @@ impl History {
 impl CropSelection {
     pub(crate) fn reopen_adjustments(&mut self) {
         self.history.reopened = Some(Snapshot::capture(self));
-        self.inventory_open = true;
         self.toolbar.for_effect(&self.areas[self.active].effect);
     }
 

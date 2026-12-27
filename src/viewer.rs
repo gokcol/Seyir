@@ -4472,10 +4472,13 @@ impl Viewer {
         let playing = self.slideshow.is_some();
         let fullscreen = ctx.input(|input| input.viewport().fullscreen == Some(true));
         if self.tools.borderless.is_some() && !fullscreen && !playing {
-            egui::CentralPanel::default()
+            self.viewer_adjustments(ctx);
+            let stage = egui::CentralPanel::default()
                 .frame(egui::Frame::new().fill(theme::canvas(ctx)))
-                .show(ctx, |ui| self.image_stage(ui, true));
-            self.floating_panels(ctx, ctx.content_rect(), Layout::FocusMode);
+                .show(ctx, |ui| self.image_stage(ui, true))
+                .response
+                .rect;
+            self.floating_panels(ctx, stage, Layout::FocusMode);
             self.edge_controls(ctx);
             return;
         }
@@ -4484,6 +4487,8 @@ impl Viewer {
                 egui::TopBottomPanel::bottom("slideshow-controls")
                     .frame(theme::bar(ctx, 7))
                     .show(ctx, |ui| self.slideshow_bar(ui));
+            } else {
+                self.viewer_adjustments(ctx);
             }
             egui::CentralPanel::default()
                 .frame(egui::Frame::new().fill(theme::canvas(ctx)))
@@ -4567,6 +4572,7 @@ impl Viewer {
                 .show(ctx, |ui| self.inspector(ui, false));
         }
 
+        self.viewer_adjustments(ctx);
         let mut canvas_frame = egui::Frame::new().fill(self.stage_color(ctx));
         if layout == Layout::FocusMode {
             canvas_frame = canvas_frame.inner_margin(egui::Margin {
@@ -5996,6 +6002,9 @@ impl Viewer {
         }
         ui.separator();
         self.view_menu(ui, MenuScope::Image);
+        if view_tools::Tool::Adjustments.enabled(self) {
+            view_tools::Tool::Adjustments.item(self, ui);
+        }
         if self.file.is_some() {
             self.properties_action(ui);
         }
