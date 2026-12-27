@@ -67,10 +67,16 @@ impl Photo {
     }
     fn frame(&mut self, events: Vec<Event>) -> egui::FullOutput {
         self.time += 0.016;
+        // Leave the same 900-point canvas when the adjustment dock opens.
+        let width = if self.viewer.region_editor_open() {
+            1220.
+        } else {
+            900.
+        };
         let raw = egui::RawInput {
             time: Some(self.time),
             events,
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(900., 650.))),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 650.))),
             ..Default::default()
         };
         self.ctx.run(raw, |ctx| {

@@ -266,7 +266,8 @@ mod tests {
             Self {
                 ctx,
                 crop,
-                screen: vec2(1000., 760.),
+                // Keep a 1000-point canvas alongside the default dock.
+                screen: vec2(1320., 760.),
             }
         }
         fn frame(&mut self, events: Vec<Event>) -> egui::FullOutput {
@@ -306,11 +307,24 @@ mod tests {
                 .unwrap()
         }
 
+        // The fitted photo may have space above/below it after docking.
+        fn canvas_bounds(&self) -> Rect {
+            use egui::containers::panel::PanelState;
+            let bottom = PanelState::load(&self.ctx, "area-actions".into())
+                .unwrap()
+                .rect
+                .top();
+            let right = PanelState::load(&self.ctx, "adjustment-inventory".into())
+                .map_or(self.screen.x, |s| s.rect.left());
+            Rect::from_min_max(Pos2::ZERO, pos2(right, bottom))
+        }
+
         fn label(&mut self, name: &str) -> Option<Pos2> {
             self.frame(vec![]);
             let out = self.frame(vec![]);
             command_position(&out, name).or_else(|| {
-                out.shapes.into_iter().find_map(|s| match s.shape {
+                // Match a foreground control before its description in the dock.
+                out.shapes.into_iter().rev().find_map(|s| match s.shape {
                     egui::Shape::Text(t) if t.galley.job.text == name => {
                         Some(t.pos + t.galley.size() * 0.5)
                     }
@@ -488,6 +502,144 @@ mod tests {
     }
 
     #[test]
+    fn inventory_is_live_from_the_first_full_and_local_adjustments() {
+        let mut ed = Editor::new();
+        let image = RgbaImage::from_pixel(400, 300, Rgba([75, 92, 120, 255]));
+        ed.crop
+            .set_effect(RegionEffect::new(&ed.ctx, &image, 0., Mode::Select).unwrap());
+        ed.crop.start_full(false);
+        assert!(ed.label("No adjustments yet").is_some());
+        assert!(ed.label("Float panel").is_some());
+        assert!(!ed.crop.reopened() && !ed.crop.can_step_area(false));
+        let photo = ed.photo();
+        ed.tap("Blur");
+        assert!(ed.label("1. Blur").is_some());
+        assert_eq!(ed.photo(), photo);
+        ed.tap("Adjust");
+        ed.tap("Selected Area");
+        assert!(!ed.crop.full_image());
+        assert!(ed.label("No adjustments yet").is_some());
+        ed.tap("Pixelate");
+        assert!(ed.label("2. Pixelate").is_some());
+        assert_eq!(ed.photo(), photo);
+        ed.tap("1. Blur");
+        assert!(ed.crop.full_image());
+        ed.tap("2. Pixelate");
+        assert!(!ed.crop.full_image() && !ed.crop.reopened());
+        ed.tap("Hide adjustments");
+        ed.tap("Adjust");
+        assert!(ed.label("2. Pixelate").is_none());
+        ed.tap("Applied adjustments");
+        assert!(ed.label("2. Pixelate").is_some());
+    }
+
+    #[test]
+    fn inventory_detaches_by_drag_and_pins_without_changing_the_selection() {
+        use egui::containers::panel::PanelState;
+        for touch in [false, true] {
+            let mut ed = Editor::new();
+            ed.ctx.data_mut(|d| d.insert_temp("touch-ui".into(), touch));
+            let title = ed.label("Applied adjustments").unwrap();
+            let dock = PanelState::load(&ed.ctx, "adjustment-inventory".into())
+                .unwrap()
+                .rect;
+            let before = ed.crop.areas[0].clone();
+            let start = dock.min + vec2(52., 26.);
+            let delta = vec2(-560., 111.);
+            let drag = |ed: &mut Editor, p: Pos2, d: Vec2| {
+                let points = [p, p + d * 0.5, p + d];
+                if touch {
+                    ed.trace(&points);
+                } else {
+                    let button = |pos, pressed| Event::PointerButton {
+                        pos,
+                        pressed,
+                        button: egui::PointerButton::Primary,
+                        modifiers: egui::Modifiers::NONE,
+                    };
+                    ed.frame(vec![Event::PointerMoved(p), button(p, true)]);
+                    ed.frame(vec![Event::PointerMoved(points[1])]);
+                    ed.frame(vec![Event::PointerMoved(points[2])]);
+                    ed.frame(vec![button(points[2], false)]);
+                }
+                ed.frame(vec![]);
+                ed.frame(vec![]);
+                egui::AreaState::load(&ed.ctx, "floating-adjustments".into())
+                    .unwrap()
+                    .rect()
+            };
+            let moved = drag(&mut ed, start, delta);
+            assert!(
+                moved.min.distance(dock.min + delta) < 2.,
+                "dock={dock:?} moved={moved:?}"
+            );
+            assert!(moved.contains(ed.label("1. Solid Fill").unwrap()));
+            assert!(moved.contains(ed.label("Pin panel to the right").unwrap()));
+            let delta = vec2(-125., -50.);
+            let again = drag(&mut ed, moved.min + vec2(18., 26.), delta);
+            assert!(
+                again.min.distance(moved.min + delta) < 2.,
+                "moved={moved:?} again={again:?}"
+            );
+            ed.tap("Pin panel to the right");
+            assert!(dock.contains(ed.label("Float panel").unwrap()));
+            assert_eq!(ed.label("Applied adjustments"), Some(title));
+            ed.tap("Float panel");
+            assert!(ed.label("Pin panel to the right").is_some());
+            ed.tap("Pin panel to the right");
+            assert!(ed.label("Float panel").is_some());
+            assert!(!ed.crop.can_step_area(false));
+            assert_eq!(ed.crop.areas[0].rect, before.rect);
+            assert!(ed.crop.areas[0].effect.same_edit(&before.effect));
+        }
+    }
+
+    #[test]
+    fn inventory_floating_list_keeps_its_position_and_edits_after_resizing() {
+        let mut ed = inventory_sample();
+        let floating = |ed: &mut Editor| {
+            ed.frame(vec![]);
+            ed.frame(vec![]);
+            egui::AreaState::load(&ed.ctx, "floating-adjustments".into())
+                .unwrap()
+                .rect()
+        };
+        ed.tap("Float panel");
+        let original = floating(&mut ed);
+        ed.tap("1. Blur");
+        assert!(ed.crop.full_image());
+        ed.tap("3. Solid Fill");
+        assert_eq!(ed.crop.active, 1);
+        ed.tap("Move down · 3. Solid Fill");
+        assert!(ed.label("4. Solid Fill").is_some());
+        ed.tap("Undo");
+        assert_eq!(ed.crop.changed_since_apply(), Some(false));
+        ed.tap("Hide adjustments");
+        assert!(ed.label("1. Blur").is_none());
+        ed.tap("Applied adjustments");
+        assert_eq!(floating(&mut ed), original);
+        ed.screen = vec2(880., 510.);
+        let small = floating(&mut ed);
+        let bottom = egui::containers::panel::PanelState::load(&ed.ctx, "area-actions".into())
+            .unwrap()
+            .rect
+            .top();
+        assert!(Rect::from_min_max(Pos2::ZERO, pos2(ed.screen.x, bottom)).contains_rect(small));
+        assert!(small.contains(ed.label("Pin panel to the right").unwrap()));
+        assert!(!small.contains(ed.label("Close").unwrap()));
+        ed.screen = vec2(680., 510.);
+        assert!(ed.label("1. Blur").is_none());
+        ed.tap("Applied adjustments");
+        ed.tap("1. Blur");
+        assert!(ed.crop.full_image());
+        ed.screen = vec2(1320., 760.);
+        assert_eq!(floating(&mut ed), original);
+        ed.tap("Pin panel to the right");
+        assert!(ed.label("Float panel").is_some());
+        assert_eq!(ed.crop.changed_since_apply(), Some(false));
+    }
+
+    #[test]
     fn inventory_heading_controls_work_independently_of_the_editor_controls() {
         use egui::containers::panel::PanelState;
         let mut ed = inventory_sample();
@@ -536,7 +688,7 @@ mod tests {
         let mut ed = inventory_sample();
         let previous = crate::i18n::current();
         let dock = egui::Id::new("adjustment-inventory");
-        let rect = Rect::from_min_size(pos2(788., 0.), vec2(212., 760.));
+        let rect = Rect::from_min_size(pos2(ed.screen.x - 212., 0.), vec2(212., 760.));
         ed.ctx.data_mut(|d| {
             d.insert_persisted(dock, PanelState { rect });
             d.insert_temp("touch-ui".into(), true);
@@ -558,7 +710,13 @@ mod tests {
                 panel.width() <= 214.,
                 "{lang:?} expanded the dock to {panel:?}"
             );
-            for key in ["Hide adjustments", "Unlock Area", "Move up", "Delete"] {
+            for key in [
+                "Float panel",
+                "Hide adjustments",
+                "Unlock Area",
+                "Move up",
+                "Delete",
+            ] {
                 let label = if matches!(key, "Move up" | "Delete") {
                     format!("{} · 4. {}", tr(key), tr("Black & White"))
                 } else {
@@ -1083,7 +1241,7 @@ mod tests {
         ed.tap("Close tool panel");
         ed.right_click(photo.center());
         assert!(egui::Popup::is_any_open(&ed.ctx));
-        assert!(ed.label("Make Transparent").is_none());
+        assert!(command_position(&ed.frame(vec![]), "Make Transparent").is_none());
         ed.frame(vec![Event::Key {
             key: egui::Key::Escape,
             physical_key: None,
@@ -1234,7 +1392,8 @@ mod tests {
             ed.frame(vec![]);
             let original = ed.crop.areas[0].effect.clone();
             ed.tap("Add adjustment");
-            assert!(ed.label("Solid Fill").is_none());
+            // The existing step is listed in the dock, but cannot be added twice.
+            assert!(command_position(&ed.frame(vec![]), "Solid Fill").is_none());
             ed.tap("Color Pop");
             ed.frame(vec![]);
             assert_eq!(ed.crop.areas.len(), 1);
@@ -1702,8 +1861,7 @@ mod tests {
                             && !panel.intersects(frame)
                             && !bar.intersects(panel)
                             && !panel.intersects(Rect::from_center_size(knob, Vec2::splat(26.)))
-                            && Rect::from_min_max(Pos2::ZERO, pos2(screen.x, photo.bottom() + 9.))
-                                .contains_rect(panel),
+                            && ed.canvas_bounds().contains_rect(panel),
                         "{tool} {screen:?} {frame:?} {knob:?} {bar:?} {panel:?}"
                     );
                 }
@@ -1776,7 +1934,12 @@ mod tests {
                 let apply = ed.label("Apply").unwrap();
                 let photo = ed.photo();
                 ed.crop.menu.clipboard_image = true;
-                assert!(photo.top() < 15., "space left by old controls: {photo:?}");
+                let bounds = ed.canvas_bounds();
+                assert!(photo.center().distance(bounds.center()) < 1.);
+                assert!(
+                    photo.top().min(photo.left()) < 15.,
+                    "unused canvas: {photo:?}"
+                );
                 for (menu, labels) in [
                     (
                         "Insert",
@@ -1829,8 +1992,6 @@ mod tests {
                     let panel = egui::AreaState::load(&ed.ctx, "area-tool-panel".into())
                         .unwrap()
                         .rect();
-                    let bounds =
-                        Rect::from_min_max(Pos2::ZERO, pos2(screen.x, photo.bottom() + 9.));
                     assert!(
                         bounds.contains_rect(bar)
                             && bounds.contains_rect(panel)

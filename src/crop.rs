@@ -257,7 +257,9 @@ impl CropSelection {
             edges: false,
             edge_cache: None,
             history: Default::default(),
-            inventory_open: false,
+            // Reserve the right side from the first Adjust Image frame.
+            // Opening the list on the first change would move the photo.
+            inventory_open: true,
             inventory_menu: Default::default(),
             active: 0,
             drawing: None,
@@ -2163,11 +2165,10 @@ mod tests {
         };
         let select = |editor: &mut CropSelection, shape: &str| {
             let closed = frame(editor, vec![]);
-            assert!(!closed.shapes.iter().any(|s| matches!(
-                &s.shape,
-                egui::Shape::Text(t)
-                    if matches!(t.galley.job.text.as_str(), "Rectangle" | "Ellipse" | "Polygon")
-            )));
+            // The dock describes the shape even when the picker is closed.
+            for choice in ["Rectangle", "Ellipse", "Polygon"] {
+                assert!(command_position(&closed, choice).is_none());
+            }
             label(editor, "Select Area");
             assert!(command_position(&frame(editor, vec![]), shape).is_some());
             label(editor, shape);

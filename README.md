@@ -15,7 +15,7 @@ The **Adjust** panel opens near its button and looks for space clear of your sel
 1. Make changes in **Adjust Image**. Click **Apply** at the top of the tool panel or in the bottom strip. You can return to **Adjust Image** to keep working on the same group of adjustments.
 2. Choose **File → Save Edit Project…** and give the file a name such as `Portrait.seyir`. The picker starts in **Pictures/Seyir Edits**. Change that location in **Settings → Interface → Default edit folder**, or choose another folder for this save.
 3. Use **File → Open → Edit Project** to reopen the file. The project includes the source pixels, inserted pictures, selections and adjustment settings. You can move it to another computer without the original photo.
-4. **Applied adjustments** lists the steps in the order Seyir renders them. Full Image comes first, then each selected area and its adjustments, followed by any final crop. Click a numbered step such as **Replace Color** to change it. Hidden or disabled effects stay in place and show **Off**. In a narrow window, open the list from the bottom strip.
+4. **Applied adjustments** opens alongside a new edit or a reopened project. It lists changes to the full image first, then each selected area and any final crop. Click a numbered step such as **Replace Color** to change it. Hidden or disabled effects stay in place and show **Off**. Drag the header to float the panel, or click its pin to switch between floating and docked on the right. In a narrow window, open the list from the bottom strip.
 5. Select an adjustment to reveal **Up**, **Down** and **Delete** beneath it. You can also right-click or long-press the step. Reordering stays within **Full Image** or the individual **Selected Area**. Use **Undo** or **Redo** to review a change.
 6. Saving a project locks each selection’s position and shape. You can keep adjusting its effects. Click the padlock beside the area name to move or reshape it. Saving locks it again.
 7. Click **Apply** and save the project again to keep your changes. Use **File → Save As…** to export the finished picture for sharing.
@@ -24,8 +24,9 @@ The **Adjust** panel opens near its button and looks for space clear of your sel
 
 A project preserves the current Adjust Image composition. Slider movements are grouped under their tool. Separate operations such as resizing or flipping start a new image for subsequent adjustments. Save the project first if you want to revisit the earlier steps. **Saved Edit → Save Editable Version** remains available for a local copy linked to the original photo on this device.
 
-## What’s new in Seyir 4.4.0 (build 91)
+## What’s new in Seyir 4.4.0 (build 92)
 
+- **Applied adjustments** is visible from the first edit. Drag its header to move the panel over the photo. Click the pin to return it to the right side.
 - In **Applied adjustments**, a soft blue group shows changes to the full image. Each selected area has an amber group with its name, shape and lock. A check mark identifies the selected step. **Replace Color** shows both colors and the tolerance. Hover over a step to read its full summary.
 - Right-click or long-press an adjustment to change its order or remove it within its group. Saved areas open locked so you can change the effects without moving the selection.
 - Opening a single project at startup works even when macOS sends the same file twice. Open one project at a time, separately from ordinary photos.

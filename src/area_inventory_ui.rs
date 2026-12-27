@@ -1,6 +1,6 @@
 //! Presentation shared by the adjustment dock and its compact popup.
 use super::*;
-use crate::viewer::panel_ui::{clipped_text, glyph};
+use crate::viewer::panel_ui::{clipped_text, drag_cursor, drag_grip, glyph};
 use egui::{Align2, FontId, Response, Sense, StrokeKind, Ui, WidgetInfo, WidgetType};
 
 fn text_width(ui: &Ui, text: &str, size: f32) -> f32 {
@@ -53,12 +53,14 @@ impl egui::Widget for Button<'_> {
             }
             _ => WidgetInfo::labeled(WidgetType::Button, response.enabled(), self.label),
         });
+        let pinned = matches!(self.icon, Glyph::Pin) && Floating::get(ui.ctx()).is_none();
         let v = ui.visuals();
         let accent = v.selection.stroke.color;
         let ink = match self.icon {
             Glyph::Trash if v.dark_mode => Color32::from_rgb(255, 157, 159),
             Glyph::Trash => Color32::from_rgb(166, 50, 62),
             Glyph::Lock(true) => accent,
+            Glyph::Pin if pinned => accent,
             Glyph::Up | Glyph::Down => v.text_color(),
             _ => v.weak_text_color(),
         };
@@ -74,6 +76,8 @@ impl egui::Widget for Button<'_> {
             v.window_fill().lerp_to_gamma(ink, 0.15)
         } else if response.hovered() {
             v.window_fill().lerp_to_gamma(ink, 0.08)
+        } else if pinned {
+            v.window_fill().lerp_to_gamma(accent, 0.11)
         } else if lock {
             v.window_fill()
         } else {
@@ -113,19 +117,22 @@ impl egui::Widget for Button<'_> {
     }
 }
 
-pub(super) fn heading(editor: &mut CropSelection, ui: &mut Ui, dock: bool) {
+pub(super) fn heading(editor: &mut CropSelection, ui: &mut Ui, persistent: bool) {
     let title = tr("Applied adjustments");
     let side = if theme::touch(ui.ctx()) { 40. } else { 28. };
-    let commands = if dock { 3. } else { 2. };
+    let commands = if persistent { 4. } else { 2. };
+    let outer = ui.max_rect() + theme::bar(ui.ctx(), 10).total_margin();
     let room = ui.available_width() - commands * (side + 1.) - 2.;
-    let separate = text_width(ui, title, 11.5) > room;
+    let separate = text_width(ui, title, 11.5) + 14. > room;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 1.;
         let width = if separate {
-            ui.available_width() - side - 1.
+            ui.available_width() - if persistent { side + 1. } else { 0. }
         } else {
             room
         };
+        let grip = persistent.then(|| drag_grip(ui));
+        let width = width - grip.map_or(0., |g| g.width() + 1.);
         let icon = text_width(ui, title, 12.5) + 26. <= width;
         if icon {
             let (r, _) = ui.allocate_exact_size(vec2(25., side), Sense::hover());
@@ -138,19 +145,48 @@ pub(super) fn heading(editor: &mut CropSelection, ui: &mut Ui, dock: bool) {
         }
         let width = width - if icon { 26. } else { 0. };
         let size = theme::caption_size(ui, title, 15., width);
-        ui.allocate_ui_with_layout(
+        let label = ui.allocate_ui_with_layout(
             vec2(width, side),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 ui.set_min_size(vec2(width, side));
-                ui.add(egui::Label::new(egui::RichText::new(title).size(size).strong()).truncate())
-                    .on_hover_text(format!("{}\n{}", title, tr("First applied at the top")));
+                ui.add(
+                    egui::Label::new(egui::RichText::new(title).size(size).strong())
+                        .selectable(false)
+                        .truncate(),
+                );
             },
         );
+        if let Some(grip) = grip {
+            let handle = grip.union(label.response.rect);
+            let drag = ui
+                .interact(
+                    handle,
+                    egui::Id::new("move-adjustment-inventory"),
+                    Sense::click_and_drag(),
+                )
+                .on_hover_text(format!(
+                    "{}\n{}\n{}",
+                    title,
+                    tr("Drag to move panel"),
+                    tr("First applied at the top")
+                ));
+            drag_cursor(ui, handle);
+            if drag.drag_started_by(egui::PointerButton::Primary) {
+                Floating::detach(ui.ctx(), outer, true);
+            }
+        } else {
+            label
+                .response
+                .on_hover_text(format!("{}\n{}", title, tr("First applied at the top")));
+        }
         if !separate {
             history(editor, ui);
+            if persistent {
+                pin_button(ui, outer);
+            }
         }
-        if dock
+        if persistent
             && ui
                 .add(Button {
                     icon: Glyph::Close,
@@ -163,11 +199,38 @@ pub(super) fn heading(editor: &mut CropSelection, ui: &mut Ui, dock: bool) {
         }
     });
     if separate {
-        ui.horizontal(|ui| history(editor, ui));
+        ui.horizontal(|ui| {
+            history(editor, ui);
+            if persistent {
+                pin_button(ui, outer);
+            }
+        });
     }
     ui.add_space(7.);
     line(ui, ui.visuals().window_stroke.color, 0.);
     ui.add_space(9.);
+}
+
+fn pin_button(ui: &mut Ui, outer: Rect) {
+    let floating = Floating::get(ui.ctx()).is_some();
+    if ui
+        .add(Button {
+            icon: Glyph::Pin,
+            label: tr(if floating {
+                "Pin panel to the right"
+            } else {
+                "Float panel"
+            }),
+            caption: None,
+        })
+        .clicked()
+    {
+        if floating {
+            Floating::pin(ui.ctx());
+        } else {
+            Floating::detach(ui.ctx(), outer, false);
+        }
+    }
 }
 
 fn history(editor: &mut CropSelection, ui: &mut Ui) {

@@ -1169,7 +1169,8 @@ mod tests {
             ctx.run(
                 egui::RawInput {
                     events,
-                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1040., 800.))),
+                    // Keep the split line at x=520 beside the 320-point dock.
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1360., 800.))),
                     ..Default::default()
                 },
                 |ctx| {

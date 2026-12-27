@@ -332,7 +332,8 @@ mod tests {
             ctx.run(
                 egui::RawInput {
                     events,
-                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1040., 800.))),
+                    // 1040-point canvas plus the adjustment dock.
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1360., 800.))),
                     ..Default::default()
                 },
                 |ctx| {

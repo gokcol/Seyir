@@ -7,6 +7,64 @@ mod soft;
 
 const DOCK_WIDTH: f32 = 860.;
 
+// Window geometry belongs to the workspace, never to a .seyir project or
+// its undo history. Keep the choice when switching photos in this window.
+#[derive(Clone, Copy)]
+struct Floating {
+    pos: Pos2,
+    width: f32,
+    grip: Option<Vec2>,
+}
+
+impl Floating {
+    fn id() -> egui::Id {
+        egui::Id::new("floating-adjustments")
+    }
+
+    fn get(ctx: &egui::Context) -> Option<Self> {
+        ctx.data(|data| data.get_temp(Self::id()))
+    }
+
+    fn detach(ctx: &egui::Context, rect: Rect, dragging: bool) {
+        let grip = if dragging {
+            ctx.input(|i| i.pointer.press_origin())
+                .map(|p| p - rect.min)
+        } else {
+            None
+        };
+        Self {
+            pos: rect.min + vec2(-60., 18.),
+            width: rect.width(),
+            grip,
+        }
+        .follow_pointer(ctx);
+        ctx.request_repaint();
+    }
+
+    // The first floating frame measures the panel in a new layer. Keep
+    // following the initial grab point even during that frame.
+    fn follow_pointer(mut self, ctx: &egui::Context) -> Self {
+        if let Some(offset) = self.grip {
+            ctx.input(|i| {
+                if let Some(p) = i.pointer.interact_pos() {
+                    self.pos = p - offset;
+                }
+                if !i.pointer.primary_down() || !i.focused {
+                    self.grip = None;
+                }
+            });
+            ctx.set_cursor_icon(CursorIcon::Grabbing);
+        }
+        ctx.data_mut(|data| data.insert_temp(Self::id(), self));
+        self
+    }
+
+    fn pin(ctx: &egui::Context) {
+        ctx.data_mut(|data| data.remove::<Self>(Self::id()));
+        ctx.request_repaint();
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Target {
     Step(usize, usize, Command),
@@ -192,21 +250,58 @@ impl CropSelection {
         if !self.inventory_open || width < DOCK_WIDTH {
             return false;
         }
+        let mut content = |ui: &mut egui::Ui| {
+            if applying
+                || self.drawing.is_some()
+                || self.ink.is_some()
+                || self.trim_editor.is_some()
+            {
+                ui.disable();
+            }
+            self.inventory_list(ui, true)
+        };
+        if let Some(panel) = Floating::get(ctx) {
+            let panel = if panel.grip.is_some() {
+                panel.follow_pointer(ctx)
+            } else {
+                panel
+            };
+            // The bottom action strip is outside these bounds. Re-clamp on
+            // every frame so that shrinking a window never strands the grip.
+            let bounds = ctx.available_rect().shrink(6.);
+            let size = vec2(panel.width, 480.).min(bounds.size());
+            let mut pos = panel
+                .pos
+                .clamp(bounds.min, (bounds.max - size).max(bounds.min));
+            // Keep the two close buttons separate in the top right corner.
+            if pos.y < bounds.top() + 52. {
+                pos.x = pos.x.min(bounds.right() - size.x - 52.);
+            }
+            let frame = theme::floating(ctx).inner_margin(egui::Margin::symmetric(12, 10));
+            return egui::Area::new(Floating::id())
+                .order(egui::Order::Middle)
+                .fixed_pos(pos)
+                .default_size(size)
+                .constrain_to(bounds)
+                .fade_in(false)
+                .show(ctx, |ui| {
+                    ui.set_width(size.x);
+                    ui.set_max_height(size.y);
+                    frame
+                        .show(ui, |ui| {
+                            ui.set_height((size.y - frame.total_margin().sum().y).max(1.));
+                            content(ui)
+                        })
+                        .inner
+                })
+                .inner;
+        }
         egui::SidePanel::right("adjustment-inventory")
             .frame(theme::bar(ctx, 10))
             .resizable(true)
             .default_width(320.)
             .width_range(212.0..=(width * 0.33).min(420.))
-            .show(ctx, |ui| {
-                if applying
-                    || self.drawing.is_some()
-                    || self.ink.is_some()
-                    || self.trim_editor.is_some()
-                {
-                    ui.disable();
-                }
-                self.inventory_list(ui, true)
-            })
+            .show(ctx, content)
             .inner
     }
 
@@ -221,11 +316,8 @@ impl CropSelection {
         let area = &self.areas[idx];
         let mut steps = area.effect.inventory().peekable();
         let first = steps.peek().map(|step| step.0);
-        // Removing the last effect keeps the shape. Leave its padlock
-        // accessible so the user can still unlock and reuse the selection.
-        if first.is_none() && area.full {
-            return None;
-        }
+        // Keep the target visible even before the first adjustment. An
+        // empty selection still needs its padlock after the last deletion.
         let area_number = self.area_number(idx);
         let active = idx == self.active;
         let accent = scope_accent(ui.visuals().dark_mode, area.full);
@@ -310,8 +402,6 @@ impl CropSelection {
                     if ui.add(ActionButton::row(Glyph::Crop, &label)).clicked() {
                         choice = Some(Target::Crop);
                     }
-                } else if number == 0 && self.areas.iter().all(|a| a.full) {
-                    ui.weak(tr("No adjustments yet"));
                 }
             });
         if choice.is_some() && !dock {
