@@ -1233,72 +1233,112 @@ impl RegionEffect {
         let mut hover = None;
         let mut action = None;
         let mut show_settings = false;
-        let mut tool = |ui: &mut egui::Ui, mode: Mode| {
-            let (icon, label) = mode.tool();
-            let button = ActionButton::row(icon, tr(label)).toggle(mode == current);
-            let response = ui.add(if matches!(mode, Mode::Heal | Mode::Stamp) {
-                button.illustrated()
-            } else {
-                button
-            });
-            if response.clicked() {
-                selected = Some(mode);
-            } else if !insert
-                && mode != current
-                && !matches!(mode, Mode::Heal | Mode::Replace | Mode::Stamp)
-                && response.hovered()
-                && !ui.input(|i| i.pointer.any_down())
-                && !egui::Popup::is_any_open(ui.ctx())
-            {
-                hover = Some(mode);
+        #[derive(Clone, Copy)]
+        enum Entry {
+            Tool(Mode),
+            File,
+            Stickers,
+            Draw,
+        }
+        use Entry::*;
+        let entries = if insert {
+            vec![
+                File,
+                Tool(Mode::Paste),
+                Tool(Mode::Text),
+                Tool(Mode::Emoji),
+                Tool(Mode::Watermark),
+                Stickers,
+                Tool(Mode::Svg),
+                Draw,
+            ]
+        } else {
+            TOOLS
+                .into_iter()
+                .filter(|(mode, _, _)| {
+                    !mode.insert()
+                        && (!adding || (mode.stackable() && !self.steps().any(|s| s.mode == *mode)))
+                })
+                .map(|(mode, _, _)| Tool(mode))
+                .collect()
+        };
+        let label = |entry| match entry {
+            File => (Glyph::Image, "Insert from file…"),
+            Stickers => (Glyph::Star(true), "My Stickers"),
+            Draw => (Glyph::Rename, "Draw"),
+            Tool(mode) => mode.tool(),
+        };
+        let mut tile = |ui: &mut egui::Ui, entry| {
+            let (icon, name) = label(entry);
+            let button = ActionButton::row(icon, tr(name));
+            match entry {
+                File | Draw => {
+                    if ui.add(button).clicked() {
+                        action = Some(if matches!(entry, File) {
+                            CropAction::InsertFile
+                        } else {
+                            CropAction::Draw
+                        });
+                    }
+                }
+                Stickers => {
+                    let sticker = || self.sticker_pixels();
+                    let source = self.overlay().map(|_| &sticker as &dyn Fn() -> RgbaImage);
+                    let mut error = None;
+                    let pixels = super::stickers::picker(ui, source, &mut error);
+                    if error.is_some() {
+                        self.paste_error = error;
+                    }
+                    if let Some(pixels) = pixels {
+                        preserved = self.separate_stack();
+                        show_settings = self.paste(ui.ctx(), Ok(pixels));
+                    }
+                }
+                Tool(mode) => {
+                    let button = button.toggle(mode == current);
+                    let response = ui.add(if matches!(mode, Mode::Heal | Mode::Stamp) {
+                        button.illustrated()
+                    } else {
+                        button
+                    });
+                    if response.clicked() {
+                        selected = Some(mode);
+                    } else if !insert
+                        && mode != current
+                        && !matches!(mode, Mode::Heal | Mode::Replace | Mode::Stamp)
+                        && response.hovered()
+                        && !ui.input(|i| i.pointer.any_down())
+                        && !egui::Popup::is_any_open(ui.ctx())
+                    {
+                        hover = Some(mode);
+                    }
+                }
             }
         };
-        if insert {
-            ui.columns(2, |cols| {
-                if cols[0]
-                    .add(ActionButton::row(Glyph::Image, tr("Insert from file…")))
-                    .clicked()
-                {
-                    action = Some(CropAction::InsertFile);
-                }
-                tool(&mut cols[1], Mode::Paste);
-                tool(&mut cols[0], Mode::Text);
-                tool(&mut cols[1], Mode::Emoji);
-                tool(&mut cols[0], Mode::Watermark);
-                tool(&mut cols[0], Mode::Svg);
-                let sticker = || self.sticker_pixels();
-                let source = self.overlay().map(|_| &sticker as &dyn Fn() -> RgbaImage);
-                let mut error = None;
-                let pixels = super::stickers::picker(&mut cols[1], source, &mut error);
-                if error.is_some() {
-                    self.paste_error = error;
-                }
-                if let Some(pixels) = pixels {
-                    preserved = self.separate_stack();
-                    show_settings = self.paste(cols[1].ctx(), Ok(pixels));
-                }
-                if cols[1]
-                    .add(ActionButton::row(Glyph::Rename, tr("Draw")))
-                    .clicked()
-                {
-                    action = Some(CropAction::Draw);
-                }
-            });
-        } else {
-            let columns = if ui.clip_rect().height() < 185. { 3 } else { 2 };
-            ui.columns(columns, |cols| {
-                for (i, (mode, _, _)) in TOOLS
-                    .into_iter()
-                    .filter(|(mode, _, _)| {
-                        !mode.insert()
-                            && (!adding
-                                || (mode.stackable() && !self.steps().any(|s| s.mode == *mode)))
-                    })
-                    .enumerate()
-                {
-                    tool(&mut cols[i % columns], mode);
-                }
-            });
+        // A short panel already scrolls. Keep pairs aligned where possible
+        // and let longer translations borrow space from a shorter neighbour.
+        let available = (ui.available_width() - ui.spacing().item_spacing.x).floor();
+        let mut entries = entries.into_iter().peekable();
+        while let Some(entry) = entries.next() {
+            let width = |entry| {
+                let (icon, name) = label(entry);
+                ActionButton::new(icon, name).width(ui)
+            };
+            let first = width(entry);
+            if let Some(next) = entries.next_if(|&next| first + width(next) <= available) {
+                let left = (available * 0.5)
+                    .floor()
+                    .max(first)
+                    .min(available - width(next));
+                ui.horizontal_top(|ui| {
+                    let layout = egui::Layout::top_down_justified(egui::Align::LEFT);
+                    for (item, w) in [(entry, left), (next, available - left)] {
+                        ui.allocate_ui_with_layout(egui::vec2(w, 0.), layout, |ui| tile(ui, item));
+                    }
+                });
+            } else {
+                tile(ui, entry);
+            }
         }
         if !insert
             && !adding
@@ -1830,6 +1870,58 @@ impl RegionEffect {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compact_tool_chooser_paints_complete_translated_names() {
+        use crate::i18n::Language;
+        let ctx = egui::Context::default();
+        let mut effect = RegionEffect::new(&ctx, &RgbaImage::new(40, 40), 0., Mode::Heal).unwrap();
+        for &language in Language::ALL {
+            language.activate();
+            theme::install_ui_font(&ctx, false);
+            for insert in [false, true] {
+                for height in [138., 800.] {
+                    let input = egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(294., height + 16.),
+                        )),
+                        ..Default::default()
+                    };
+                    let out = ctx.run(input, |ctx| {
+                        egui::CentralPanel::default().show(ctx, |ui| {
+                            ui.set_width(278.);
+                            ui.spacing_mut().item_spacing = egui::vec2(5., 5.);
+                            egui::ScrollArea::vertical()
+                                .max_height(height)
+                                .show(ui, |ui| {
+                                    assert!(ui.available_width() <= 278.);
+                                    let mut rect = Rect::EVERYTHING;
+                                    effect.tool_menu(ui, insert, false, &mut rect, ui.max_rect());
+                                });
+                        });
+                    });
+                    let mut labels = Vec::new();
+                    for shape in &out.shapes {
+                        if let egui::Shape::Text(t) = &shape.shape {
+                            let name = t.galley.text();
+                            assert!(!t.galley.elided, "{language:?} {height}: {name}");
+                            labels.push(name);
+                        }
+                    }
+                    assert!(!labels.is_empty());
+                    if height == 800. {
+                        for (mode, _, name) in TOOLS {
+                            if mode.insert() == insert {
+                                assert!(labels.contains(&tr(name)), "{language:?}: {name}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Language::English.activate();
+    }
 
     #[test]
     fn saved_sticker_omits_the_hidden_crop_and_mask() {

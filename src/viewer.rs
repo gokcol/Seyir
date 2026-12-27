@@ -131,6 +131,8 @@ mod cloud_tests;
 #[cfg(test)]
 #[path = "dialog_tests.rs"]
 mod dialog_tests;
+#[path = "photo_fields.rs"]
+mod photo_fields;
 #[path = "privacy_panel.rs"]
 mod privacy_panel;
 #[path = "sharing.rs"]
@@ -366,6 +368,7 @@ struct Capture {
 
 #[derive(Default)]
 struct InfoPane {
+    show_missing: bool,
     overlay: Option<Capture>,
     visible: bool,
     loaded: Option<ImageMetadata>,
@@ -4081,6 +4084,7 @@ impl Viewer {
                     .as_ref()
                     .map_or(info.format.as_str(), |(image, _)| &image.format);
                 image_details(ui, info, dimensions, format);
+                photo_fields::show(ui, info, &mut self.info.show_missing);
                 ui.add_space(7.);
                 ui.separator();
                 ui.add_space(5.);
@@ -5881,9 +5885,6 @@ fn image_details(
     if let Some(modified) = info.modified {
         let date: chrono::DateTime<chrono::Local> = modified.into();
         panel_ui::detail(ui, "Modified", &date.format("%Y-%m-%d %H:%M").to_string());
-    }
-    for (label, value) in &info.details {
-        panel_ui::detail(ui, label, value);
     }
 }
 

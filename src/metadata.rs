@@ -1,6 +1,7 @@
 //! Image inspection, lossless metadata updates and privacy controls.
 mod container;
 mod headers;
+mod iptc;
 pub(crate) mod privacy;
 mod xmp;
 
@@ -142,10 +143,15 @@ pub(crate) fn read(path: &Path) -> Result<ImageMetadata, String> {
         let (dimensions, mut details) = decoder_details(reader);
         if let Some(kind) = container::Format::detect(&bytes)
             && let Ok(layout) = kind.inspect(&bytes)
-            && let Some(packet) = layout.packet
-            && let Ok(fields) = xmp::properties(&packet, &mut details)
         {
-            append_xmp_details(&mut details, &fields);
+            if !layout.iptc_keywords.is_empty() {
+                details.push(("IPTC keywords".into(), layout.iptc_keywords));
+            }
+            if let Some(packet) = layout.packet
+                && let Ok(fields) = xmp::properties(&packet, &mut details)
+            {
+                append_xmp_details(&mut details, &fields);
+            }
         }
         return Ok(ImageMetadata {
             byte_len: bytes.len() as u64,
@@ -202,6 +208,9 @@ pub(crate) fn read(path: &Path) -> Result<ImageMetadata, String> {
         } else {
             let bytes = read_editable_bytes(&path, &revision)?;
             match kind.inspect(&bytes).and_then(|layout| {
+                if !layout.iptc_keywords.is_empty() {
+                    details.push(("IPTC keywords".into(), layout.iptc_keywords));
+                }
                 let mut fields = layout
                     .packet
                     .as_deref()
@@ -397,7 +406,9 @@ fn exif_details(bytes: &[u8]) -> Vec<(String, String)> {
     let mut entries = Vec::new();
     let mut directory = u32_at(4);
     let mut subdirectory = None;
-    for _ in 0..2 {
+    let mut resolution = [None, None];
+    let mut resolution_unit = None;
+    for level in 0..2 {
         let Some(offset) = directory.and_then(|value| usize::try_from(value).ok()) else {
             break;
         };
@@ -406,6 +417,9 @@ fn exif_details(bytes: &[u8]) -> Vec<(String, String)> {
             let Some(entry) = offset.checked_add(2 + index * 12) else {
                 break;
             };
+            if bytes.len().saturating_sub(entry) < 12 {
+                break;
+            }
             let Some(tag) = u16_at(entry) else { break };
             let Some(kind) = u16_at(entry + 2) else { break };
             let Some(count) = u32_at(entry + 4) else {
@@ -420,32 +434,66 @@ fn exif_details(bytes: &[u8]) -> Vec<(String, String)> {
                 entries.push(("Location".into(), "GPS".into()));
                 continue;
             }
-            if tag == 0x112
-                && kind == 3
+            if kind == 3
                 && count == 1
-                && let Some(value @ 1..=8) = u16_at(entry + 8)
+                && let Some(value) = u16_at(entry + 8)
             {
-                entries.push(("Orientation".into(), value.to_string()));
+                let (label, value) = match (tag, value) {
+                    (0x0112, 1..=8) => ("Orientation", value.to_string()),
+                    (0x0128, 2 | 3) if level == 0 => {
+                        resolution_unit = Some(if value == 2 { "ppi" } else { "px/cm" });
+                        continue;
+                    }
+                    (0x8827, 1..) => ("ISO", format!("ISO {value}")),
+                    // Bit zero says whether the flash fired. The other defined
+                    // bits describe mode, red-eye reduction and return status.
+                    (0x9209, 0..=127) => (
+                        "Flash fired",
+                        if value & 1 == 1 { "Yes" } else { "No" }.into(),
+                    ),
+                    (0xa001, 1) => ("Color space", "sRGB".into()),
+                    (0xa001, 2) => ("Color space", "Adobe RGB".into()),
+                    (0xa403, 0) => ("White balance", "Auto".into()),
+                    (0xa403, 1) => ("White balance", "Manual".into()),
+                    (0xa405, 1..) => ("35 mm equivalent", format!("{value} mm")),
+                    _ => continue,
+                };
+                entries.push((label.into(), value));
                 continue;
             }
             if count == 1
-                && tag == 0x8827
-                && kind == 3
-                && let Some(iso) = u16_at(entry + 8)
-                && iso > 0
-            {
-                entries.push(("ISO".into(), format!("ISO {iso}")));
-            }
-            if count == 1
-                && kind == 5
-                && matches!(tag, 0x829a | 0x829d | 0x920a)
-                && let Some(off) = u32_at(entry + 8).map(|v| v as usize)
+                && matches!(
+                    (tag, kind),
+                    (0x011a | 0x011b | 0x829a | 0x829d | 0x920a, 5) | (0x9204, 10)
+                )
+                && let Some(off @ 8..) = u32_at(entry + 8).map(|v| v as usize)
                 && let (Some(n), Some(d)) = (u32_at(off), off.checked_add(4).and_then(u32_at))
-                && n > 0
                 && d > 0
             {
+                if tag == 0x9204 {
+                    // Exposure bias is a signed rational, including zero EV.
+                    if (d as i32) > 0 {
+                        let ev = f64::from(n as i32) / f64::from(d);
+                        let value = if n == 0 {
+                            "0 EV".into()
+                        } else {
+                            format!("{ev:+.2} EV")
+                        };
+                        entries.push(("Exposure compensation".into(), value));
+                    }
+                    continue;
+                }
+                if n == 0 {
+                    continue;
+                }
                 let x = f64::from(n) / f64::from(d);
                 let (label, value) = match tag {
+                    0x011a | 0x011b => {
+                        if level == 0 {
+                            resolution[usize::from(tag - 0x011a)] = Some(x);
+                        }
+                        continue;
+                    }
                     0x829a if x < 0.5 => ("Exposure", format!("1/{:.0} s", 1. / x)),
                     0x829a => ("Exposure", format!("{x:.2} s")),
                     0x829d => ("Aperture", format!("f/{x:.1}")),
@@ -454,6 +502,7 @@ fn exif_details(bytes: &[u8]) -> Vec<(String, String)> {
                 entries.push((label.into(), value));
             }
             let label = match tag {
+                0x010e => "EXIF description",
                 0x010f => "Camera make",
                 0x0110 => "Camera model",
                 0x0131 => "Software",
@@ -461,10 +510,14 @@ fn exif_details(bytes: &[u8]) -> Vec<(String, String)> {
                 0x013b => "EXIF artist",
                 0x8298 => "EXIF copyright",
                 0x9003 => "Date taken",
+                0x9004 => "Date digitized",
                 0xa434 => "Lens model",
                 _ => continue,
             };
-            if kind != 2 || !(1..=4096).contains(&count) {
+            if kind != 2
+                || !(1..=4096).contains(&count)
+                || entries.iter().any(|(key, _)| key == label)
+            {
                 continue;
             }
             let source = if count <= 4 {
@@ -476,15 +529,32 @@ fn exif_details(bytes: &[u8]) -> Vec<(String, String)> {
                 source.and_then(|source| bytes.get(source..source.checked_add(count as usize)?))
             {
                 let value = value.split(|byte| *byte == 0).next().unwrap_or_default();
-                if !value.is_empty() {
-                    entries.push((
-                        label.to_owned(),
-                        String::from_utf8_lossy(value).into_owned(),
-                    ));
+                let text = String::from_utf8_lossy(value);
+                if tag == 0x9004
+                    && chrono::NaiveDateTime::parse_from_str(text.trim(), "%Y:%m:%d %H:%M:%S")
+                        .is_err()
+                {
+                    continue;
+                }
+                if !text.trim().is_empty() {
+                    entries.push((label.to_owned(), text.into_owned()));
                 }
             }
         }
         directory = subdirectory.take();
+    }
+    // Report print density only when the file supplies both axes and a unit.
+    if let ([Some(x), Some(y)], Some(unit)) = (resolution, resolution_unit) {
+        let density = |v: f64| {
+            format!("{v:.2}")
+                .trim_end_matches('0')
+                .trim_end_matches('.')
+                .to_owned()
+        };
+        entries.push((
+            "Print resolution".into(),
+            format!("{} × {} {unit}", density(x), density(y)),
+        ));
     }
     entries
 }
@@ -492,6 +562,122 @@ fn exif_details(bytes: &[u8]) -> Vec<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn camera_and_scan_tags(little: bool) -> Vec<u8> {
+        let short = |v: u16| {
+            if little {
+                v.to_le_bytes()
+            } else {
+                v.to_be_bytes()
+            }
+        };
+        let long = |v: u32| {
+            if little {
+                v.to_le_bytes()
+            } else {
+                v.to_be_bytes()
+            }
+        };
+        let inline = |v| {
+            let [a, b] = short(v);
+            [a, b, 0, 0]
+        };
+        let mut data = if little {
+            b"II".to_vec()
+        } else {
+            b"MM".to_vec()
+        };
+        data.extend(short(42));
+        data.extend(long(8));
+        let main = [
+            (0x010e, 2, 4, *b"Art\0"),
+            (0x011a, 5, 1, long(164)),
+            (0x011b, 5, 1, long(172)),
+            (0x0128, 3, 1, inline(2)),
+            (0x8769, 4, 1, long(74)),
+        ];
+        let sub = [
+            (0x9004, 2, 20, long(180)),
+            (0x9204, 10, 1, long(200)),
+            (0x9209, 3, 1, inline(0x19)),
+            (0xa001, 3, 1, inline(1)),
+            (0xa403, 3, 1, inline(0)),
+            (0xa405, 3, 1, inline(50)),
+            (0xa431, 2, 4, *b"Sec\0"), // Serial numbers are private.
+        ];
+        for dir in [&main[..], &sub[..]] {
+            data.extend(short(dir.len() as u16));
+            for &(tag, kind, count, bytes) in dir {
+                data.extend(short(tag));
+                data.extend(short(kind));
+                data.extend(long(count));
+                data.extend(bytes);
+            }
+            data.extend(long(0));
+        }
+        assert_eq!(data.len(), 164);
+        for v in [300, 1, 300, 2] {
+            data.extend(long(v));
+        }
+        data.extend(b"2024:02:29 01:02:03\0");
+        data.extend(long((-1_i32) as u32));
+        data.extend(long(3));
+        data
+    }
+
+    #[test]
+    fn scan_details_and_camera_values_preserve_units_and_privacy() {
+        for little in [false, true] {
+            let data = camera_and_scan_tags(little);
+            let fields = exif_details(&data);
+            assert_eq!(
+                fields,
+                [
+                    ("EXIF description", "Art"),
+                    ("Date digitized", "2024:02:29 01:02:03"),
+                    ("Exposure compensation", "-0.33 EV"),
+                    ("Flash fired", "Yes"),
+                    ("Color space", "sRGB"),
+                    ("White balance", "Auto"),
+                    ("35 mm equivalent", "50 mm"),
+                    ("Print resolution", "300 × 150 ppi"),
+                ]
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+            );
+        }
+    }
+
+    #[test]
+    fn invalid_or_absent_tags_never_infer_camera_settings() {
+        let mut data = camera_and_scan_tags(true);
+        for end in 0..data.len() {
+            let _ = exif_details(&data[..end]);
+        }
+        data[54] = 3;
+        data[108] = 0x10;
+        data[132] = 1;
+        data[200..204].fill(0);
+        let fields = exif_details(&data);
+        for (label, value) in [
+            ("Print resolution", "300 × 150 px/cm"),
+            ("Flash fired", "No"),
+            ("White balance", "Manual"),
+            ("Exposure compensation", "0 EV"),
+        ] {
+            assert!(fields.contains(&(label.into(), value.into())));
+        }
+        data[30..34].fill(255); // invalid horizontal resolution offset
+        data[180..199].fill(b' ');
+        data[204..208].fill(0); // invalid EV denominator
+        for i in [108, 120, 132, 144] {
+            data[i..i + 2].fill(255);
+        }
+        data[144..146].fill(0); // focal length unknown
+        assert_eq!(
+            exif_details(&data),
+            [("EXIF description".into(), "Art".into())]
+        );
+    }
 
     #[test]
     fn camera_tags_require_valid_rational_offsets_and_denominators() {

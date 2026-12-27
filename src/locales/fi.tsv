@@ -935,3 +935,23 @@ Gentle pan and zoom	Pehmeä panorointi ja zoomaus
 Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	Vertaa vanhoja ja uusia metatietoja rinnakkain. Korjaa kameran kellonaika koko kuvaerälle tai etsi GPS-tietoja sisältäviä kuvia.
 Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	Suurenna valintaa kaksoisnapsauttamalla. Suorista asiakirja sen neljän kulman avulla ja palaa aiempiin vaiheisiin muokkaushistoriassa.
 Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	Vertaa kuvia, joiden valintaa vielä harkitset. Toista sitten valitsemasi kuvat kuvateksteillä, sumennetulla taustalla tai pehmeällä liikkeellä.
+Date digitized	Digitointipäivä
+Print resolution	Tulostustarkkuus
+Flash fired	Salama käytössä
+Exposure compensation	Valotuksen korjaus
+35 mm equivalent	35 mm:n vastaavuus
+White balance	Valkotasapaino
+Color space	Väriavaruus
+EXIF description	EXIF-kuvaus
+Aperture	Aukko
+Focal length	Polttoväli
+Yes	Kyllä
+No	Ei
+Auto	Automaattinen
+Manual	Manuaalinen
+Show missing fields	Näytä puuttuvat kentät
+— means Seyir found no value in this file.	Merkki — tarkoittaa, ettei Seyir löytänyt arvoa tästä tiedostosta.
+Scans and shared images may lack camera details.	Skannatuista ja jaetuista kuvista voi puuttua kameran tietoja.
+Camera & lens	Kamera ja objektiivi
+Capture settings	Kuvausasetukset
+IPTC keywords	IPTC-avainsanat

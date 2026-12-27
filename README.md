@@ -2,12 +2,13 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
-In **Edit Area**, the **Adjust** panel looks for space beside, above or below your selection. If the selection fills the window, drag the panel by its title or dotted grip to see the part underneath. Double-click the title or grip to restore automatic placement.
+In **Edit Area**, the **Adjust** panel opens near its button and looks for space clear of your selection. With **Healing Brush**, the panel opens below the button or flips above it when space is tight. Drag the panel by its title or dotted grip to see the part underneath. Double-click the title or grip to restore automatic placement.
 
-## What’s new in Seyir 4.2.0 (build 83)
+## What’s new in Seyir 4.2.0 (build 84)
 
 The main toolbar is unchanged. The new tools are available alongside existing commands, through the right-click menu and command search.
 
+- In **Image Properties**, turn on **Show missing fields** to see 30 common fields grouped by image, camera and lens, capture settings and descriptive metadata. A dash means Seyir found no value for that field. A scan may have a digitization date and print resolution even when the original camera settings are missing.
 - **Metadata & Privacy** shows the **Before** and **After** values for each photo before writing. Switch between photos in a batch, turn on **Changes only** to focus on the differences, or go back to revise the settings. **Shift capture time** moves each existing timestamp earlier or later by the same interval. For example, choose **Earlier** and **2 hours** if your camera clock was two hours fast. Photos without capture times are skipped. Review the preview before choosing copies or updating originals.
 - **Filter** searches embedded keywords. Separate terms with commas to match all of them. **Photos with GPS data** finds geotagged shots without displaying coordinates. Keyword and GPS searches use local files.
 - **Available offline only** hides cloud placeholders. Arrow navigation and slideshows skip them. Open one directly to request it from your cloud provider. Seyir shows a percentage when available.

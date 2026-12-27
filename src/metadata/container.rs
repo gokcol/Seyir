@@ -21,6 +21,7 @@ pub(super) enum Format {
 
 pub(super) struct Layout {
     pub packet: Option<Vec<u8>>,
+    pub iptc_keywords: String,
     pub edit_note: Option<String>,
     replace: Range<usize>,
     pub(super) webp: Option<WebpHeader>,
@@ -35,6 +36,7 @@ impl Layout {
     fn new(insertion: usize) -> Self {
         Self {
             packet: None,
+            iptc_keywords: String::new(),
             edit_note: None,
             replace: insertion..insertion,
             webp: None,
@@ -177,6 +179,7 @@ pub(super) fn malformed() -> String {
 }
 
 fn jpeg(data: &[u8]) -> Result<Layout, String> {
+    let mut app13_budget = MAX_XMP_BYTES;
     let mut cursor = 2;
     let mut layout = Layout::new(cursor);
     loop {
@@ -219,6 +222,10 @@ fn jpeg(data: &[u8]) -> Result<Layout, String> {
             } else if contents.starts_with(b"MPF\0") {
                 layout.edit_note = Some("Multi-picture JPEG metadata is read-only.".into());
             }
+        } else if marker == 0xed && contents.len() <= app13_budget {
+            app13_budget -= contents.len();
+            // Read-only keywords. Never copy them into the editable XMP subjects.
+            let _ = super::iptc::append(contents, &mut layout.iptc_keywords);
         } else if marker == 0xe2 && contents.starts_with(b"MPF\0") {
             // The second image's offsets would need to be recalculated.
             layout.edit_note = Some("Multi-picture JPEG metadata is read-only.".into());

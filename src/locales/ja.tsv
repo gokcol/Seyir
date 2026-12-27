@@ -935,3 +935,23 @@ Gentle pan and zoom	ゆっくりパンとズーム
 Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	変更前と変更後のメタデータを並べて確認できます。カメラの時刻のずれをまとめて補正したり、GPS データを含む写真を探したりできます。
 Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	選択範囲をダブルクリックすると拡大できます。四隅を調整して書類のゆがみを補正したり、編集履歴から以前の手順に戻ったりできます。
 Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	選択に迷っている写真を比較し、選んだ写真をキャプション、背景のぼかし、ゆるやかな動きとともに再生できます。
+Date digitized	デジタル化日時
+Print resolution	印刷解像度
+Flash fired	フラッシュ発光
+Exposure compensation	露出補正
+35 mm equivalent	35mm判換算
+White balance	ホワイトバランス
+Color space	色空間
+EXIF description	EXIF の説明
+Aperture	絞り
+Focal length	焦点距離
+Yes	はい
+No	いいえ
+Auto	自動
+Manual	手動
+Show missing fields	値のない項目を表示
+— means Seyir found no value in this file.	「—」は、Seyir がこのファイル内に値を見つけられなかったことを示します。
+Scans and shared images may lack camera details.	スキャン画像や共有された画像にはカメラ情報が含まれない場合があります。
+Camera & lens	カメラとレンズ
+Capture settings	撮影設定
+IPTC keywords	IPTC キーワード

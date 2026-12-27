@@ -118,7 +118,7 @@ pub(super) fn read(packet: &[u8]) -> Result<EditableMetadata, String> {
     read_document(&document)
 }
 
-/// Include XMP-only dates and GPS presence in the same list used for EXIF.
+/// Include XMP-only dates and location presence in the same list used for EXIF.
 /// These tags can be valid even in a packet with no editable Dublin Core fields.
 pub(super) fn properties(
     packet: &[u8],
@@ -130,8 +130,12 @@ pub(super) fn properties(
     {
         super::use_xmp_time(details, &taken);
     }
-    if location_flags(&document).0 && !details.iter().any(|(label, _)| label == "Location") {
-        details.push(("Location".into(), "GPS".into()));
+    let (gps, location) = location_flags(&document);
+    if (gps || location) && !details.iter().any(|(label, _)| label == "Location") {
+        details.push((
+            "Location".into(),
+            if gps { "GPS" } else { "Embedded" }.into(),
+        ));
     }
     read_document(&document)
 }
@@ -393,6 +397,14 @@ pub(super) fn update(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_named_place_is_reported_without_displaying_it_or_claiming_gps() {
+        let packet = format!(r#"<r:RDF xmlns:r="{RDF}"><r:Description Location="Home"/></r:RDF>"#);
+        let mut details = Vec::new();
+        properties(packet.as_bytes(), &mut details).unwrap();
+        assert_eq!(details, [("Location".into(), "Embedded".into())]);
+    }
 
     #[test]
     fn escaped_xmp_fields_round_trip() {

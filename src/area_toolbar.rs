@@ -139,38 +139,62 @@ fn around(bounds: Rect, obstacle: Rect) -> [Rect; 4] {
     ]
 }
 
-fn panel_space(stage: Rect, bar: Rect, selection: Rect, knob: Pos2) -> (Rect, bool) {
-    let handle = Rect::from_center_size(knob, Vec2::splat(32.));
+fn panel_space(
+    stage: Rect,
+    bar: Rect,
+    opener: Pos2,
+    obstacle: Option<(Rect, Pos2)>,
+) -> (Rect, bool) {
     let strips = around(stage, bar.expand(GAP));
+    let width = PANEL_WIDTH
+        .min((stage.width() * 0.5 - 16.).max(MIN_WIDTH))
+        .min(stage.width());
+    let aligned = |room: Rect| {
+        let w = room.width().min(width);
+        let x = (opener.x - w * 0.5).min(room.right() - w).max(room.left());
+        Rect::from_min_size(pos2(x, room.top()), vec2(w, room.height()))
+    };
+    let [above, below, ..] = strips;
+    let up = below.height() < 360. && above.height() > below.height();
+    let attached = (aligned(if up { above } else { below }), up);
+    let Some((selection, knob)) = obstacle else {
+        return attached;
+    };
+    let handle = Rect::from_center_size(knob, Vec2::splat(32.));
     let spaces = strips.into_iter().flat_map(|r| around(r, handle));
     // Use the available space so switching from the menu to sliders
     // keeps the controls on the same side of the selection.
-    let width = PANEL_WIDTH.min((stage.width() * 0.5 - 16.).max(MIN_WIDTH));
     let mut best = None;
-    let mut score = 0.;
-    for room in spaces
+    let mut cost = f32::INFINITY;
+    for mut room in spaces
         .clone()
         .flat_map(|r| around(r, selection.expand(12.)))
     {
         if room.width() < MIN_WIDTH || room.height() < MIN_HEIGHT {
             continue;
         }
-        let w = room.width().min(width);
-        let x = (bar.right() - w).min(room.right() - w).max(room.left());
-        let space = Rect::from_min_size(pos2(x, room.top()), vec2(w, room.height()));
+        // Side strips may extend the entire height of the window. Start
+        // beside the toolbar, leaving enough room to reach the controls.
+        let height = room.height().min(360.);
         let up = room.bottom() <= bar.top()
-            || (room.top() < bar.bottom() && room.bottom() <= selection.top());
-        // A full Adjust menu needs about 360 points. Once it fits, keep
-        // the controls close to the button that opened them.
+            || (room.top() < bar.bottom()
+                && room.bottom() - bar.top() < height
+                && bar.bottom() - room.top() > room.bottom() - bar.top());
+        if up {
+            room.max.y = room.bottom().min(bar.bottom().max(room.top() + height));
+        } else {
+            room.min.y = room.top().max(bar.top().min(room.bottom() - height));
+        }
+        let space = aligned(room);
         let anchor = if up {
             space.center_bottom()
         } else {
             space.center_top()
         };
-        let value = w * room.height().min(360.) - bar.distance_to_pos(anchor);
-        if value > score {
+        let value = opener.distance(anchor) + (360. - height) + (width - space.width());
+        if value < cost {
             best = Some((space, up));
-            score = value;
+            cost = value;
         }
     }
     if let Some(placement) = best {
@@ -184,7 +208,7 @@ fn panel_space(stage: Rect, bar: Rect, selection: Rect, knob: Pos2) -> (Rect, bo
         if room.width() < MIN_WIDTH || room.height() < MIN_HEIGHT {
             continue;
         }
-        let size = vec2(MIN_WIDTH, room.height().min(190.));
+        let size = vec2(MIN_WIDTH, room.height().min(242.));
         for corner in [
             egui::Align2::LEFT_TOP,
             egui::Align2::RIGHT_TOP,
@@ -192,7 +216,8 @@ fn panel_space(stage: Rect, bar: Rect, selection: Rect, knob: Pos2) -> (Rect, bo
             egui::Align2::RIGHT_BOTTOM,
         ] {
             let rect = corner.align_size_within_rect(size, room);
-            let overlap = rect.intersect(selection).area();
+            let overlap = rect.intersect(selection).area().max(0.) / size.x
+                + opener.distance(rect.center()) * 0.5;
             if overlap < covered {
                 covered = overlap;
                 best = Some((rect, corner.y() == egui::Align::BOTTOM));
@@ -200,16 +225,7 @@ fn panel_space(stage: Rect, bar: Rect, selection: Rect, knob: Pos2) -> (Rect, bo
         }
     }
     // Even on a very short canvas, leave the toolbar accessible.
-    let [above, below, ..] = strips;
-    let up = above.height() > below.height();
-    let room = if up { above } else { below };
-    let corner = if knob.x < stage.center().x {
-        egui::Align2::RIGHT_TOP
-    } else {
-        egui::Align2::LEFT_TOP
-    };
-    let size = vec2(MIN_WIDTH.min(room.width()), room.height());
-    best.unwrap_or((corner.align_size_within_rect(size, room), up))
+    best.unwrap_or(attached)
 }
 
 fn shape_controls(ui: &mut egui::Ui, area: &mut Area) -> Option<Tool> {
@@ -271,6 +287,9 @@ impl CropSelection {
         let knob = area.knob(image, size).1;
         let draft = self.drawing.is_some() || self.ink.is_some();
         let visible = area.visible;
+        // Healing strokes can reach the whole image, but there is no
+        // selection outline or rotation handle for the panel to avoid.
+        let has_selection = !area.effect.healing() && !area.effect.shape.empty();
         let (name, initial) = if draft {
             ("area-draft-tools", vec2(525., 110.))
         } else if !visible {
@@ -283,7 +302,7 @@ impl CropSelection {
             .and_then(|s| s.size)
             .unwrap_or(initial);
         let at = self.toolbar.manual.unwrap_or_else(|| {
-            if draft || area.effect.healing() {
+            if draft || !has_selection {
                 // A draft's bounds change on every pointer move.
                 pos2(stage.center().x - extent.x * 0.5, stage.top() + GAP)
             } else {
@@ -291,6 +310,7 @@ impl CropSelection {
             }
         });
         let mut action = None;
+        let mut opener = None;
         let bar = egui::Area::new(id)
             .order(egui::Order::Middle)
             .fade_in(theme::smooth(ctx))
@@ -344,7 +364,7 @@ impl CropSelection {
                                     self.areas[self.active].visible = true;
                                 }
                             } else {
-                                action = self.quick_buttons(ui);
+                                (action, opener) = self.quick_buttons(ui);
                             }
                         });
                     });
@@ -359,7 +379,12 @@ impl CropSelection {
                     .clamp(stage.min, (stage.max - extent).max(stage.min));
                 (Rect::from_min_size(at, extent), false)
             } else {
-                panel_space(stage, bar, frame, knob)
+                panel_space(
+                    stage,
+                    bar,
+                    opener.unwrap_or(bar.center()),
+                    has_selection.then_some((frame, knob)),
+                )
             };
             action = self.tool_panel(ctx, space, up, size);
         } else {
@@ -376,9 +401,10 @@ impl CropSelection {
         action
     }
 
-    fn quick_buttons(&mut self, ui: &mut egui::Ui) -> Option<CropAction> {
+    fn quick_buttons(&mut self, ui: &mut egui::Ui) -> (Option<CropAction>, Option<Pos2>) {
         let effect = &mut self.areas[self.active].effect;
         let mut action = None;
+        let mut opener = None;
         let tint = self
             .toolbar
             .show_tint
@@ -392,17 +418,18 @@ impl CropSelection {
                     action = Some(CropAction::Select(mode));
                 }
             }
-            if ui
-                .add(
-                    ActionButton::new(shape_icon(&effect.shape), "Select Area")
-                        .compact(true)
-                        .dropdown()
-                        .toggle(self.toolbar.panel == Panel::Shape),
-                )
-                .clicked()
-            {
+            let shape = ui.add(
+                ActionButton::new(shape_icon(&effect.shape), "Select Area")
+                    .compact(true)
+                    .dropdown()
+                    .toggle(self.toolbar.panel == Panel::Shape),
+            );
+            if shape.clicked() {
                 effect.stop_picking();
                 self.toolbar.toggle(Panel::Shape);
+            }
+            if self.toolbar.panel == Panel::Shape {
+                opener = Some(shape.rect.center());
             }
             if ui
                 .add(
@@ -423,18 +450,24 @@ impl CropSelection {
             adjust.width(ui) + insert.width(ui) + crop.width(ui) + 2. * ui.spacing().item_spacing.x
                 > ui.available_width();
         for (panel, button) in [(Panel::Adjust, adjust), (Panel::Insert, insert)] {
-            if ui
-                .add(button.compact(compact).toggle(self.toolbar.panel == panel))
-                .clicked()
-            {
+            let response = ui.add(button.compact(compact).toggle(self.toolbar.panel == panel));
+            if response.clicked() {
                 effect.stop_picking();
                 self.toolbar.toggle(panel);
+            }
+            let parent = match self.toolbar.panel {
+                Panel::Settings if effect.mode().insert() => Panel::Insert,
+                Panel::Settings | Panel::Add => Panel::Adjust,
+                other => other,
+            };
+            if parent == panel {
+                opener = Some(response.rect.center());
             }
         }
         if ui.add(crop).clicked() {
             action = Some(CropAction::CropPhoto);
         }
-        action
+        (action, opener)
     }
 
     fn tool_panel(
@@ -469,7 +502,9 @@ impl CropSelection {
         // Leave the three rows of shape tools visible on short screens.
         let transfers = panel == Panel::Shape && !area.effect.shape.empty();
         let compact = transfers && space.height() < if theme::touch(ctx) { 300. } else { 240. };
-        let panel_rect = egui::Area::new("area-tool-panel".into())
+        let id = egui::Id::new("area-tool-panel");
+        let previous = egui::AreaState::load(ctx, id).and_then(|state| state.size);
+        let panel_rect = egui::Area::new(id)
             .order(egui::Order::Middle)
             .fade_in(theme::smooth(ctx))
             .default_size(vec2(space.width(), 112.))
@@ -657,6 +692,11 @@ impl CropSelection {
             })
             .response
             .rect;
+        // A bottom-anchored area uses the previous frame's height for layout.
+        // Settle the new header position before displaying or hit-testing it.
+        if up && previous.is_none_or(|s| (s.y - panel_rect.height()).abs() > 0.5) {
+            ctx.request_discard("tool panel height changed above the toolbar");
+        }
         if let Some(delta) = move_by {
             self.toolbar.manual_panel = Some(panel_rect.translate(delta));
             ctx.request_repaint();

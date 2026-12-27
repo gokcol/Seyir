@@ -320,6 +320,17 @@ mod tests {
                 self.frame(primary_touch(phase, p));
             }
         }
+        fn scroll_panel(&mut self, panel: Rect, delta: f32) -> egui::FullOutput {
+            // Small trackpad events scroll immediately, without wheel inertia.
+            let mut events = vec![Event::PointerMoved(panel.center())];
+            events.extend((0..5).map(|_| Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: vec2(0., delta / 5.),
+                modifiers: egui::Modifiers::NONE,
+            }));
+            self.frame(events);
+            self.frame(vec![])
+        }
         fn trace(&mut self, points: &[Pos2]) {
             self.frame(primary_touch(TouchPhase::Start, points[0]));
             for p in &points[1..] {
@@ -1166,6 +1177,55 @@ mod tests {
     }
 
     #[test]
+    fn healing_panel_follows_its_button_instead_of_avoiding_the_whole_photo() {
+        for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
+            for screen in [vec2(810., 720.), vec2(680., 420.), vec2(1200., 800.)] {
+                let mut ed = Editor::new();
+                ed.screen = screen;
+                theme::set_appearance(&ed.ctx, theme);
+                theme::apply(&ed.ctx, crate::layout::Layout::StudioDesk);
+                ed.crop.set_effect(
+                    RegionEffect::new(&ed.ctx, &RgbaImage::new(400, 300), 0., Mode::Heal).unwrap(),
+                );
+                let rect = |ed: &Editor, name: &'static str| {
+                    egui::AreaState::load(&ed.ctx, name.into()).unwrap().rect()
+                };
+                let adjust = ed.label("Adjust").unwrap();
+                let photo = ed.photo();
+                for (tool, up) in [("Adjust", false), ("Insert", false), ("Adjust", true)] {
+                    if up {
+                        let bar = rect(&ed, "area-context-tools");
+                        let grip = bar.min + vec2(12., 20.);
+                        let delta = vec2(0., screen.y - grip.y);
+                        ed.trace(&[grip, grip + delta * 0.5, grip + delta]);
+                    }
+                    let button = ed.label(tool).unwrap();
+                    ed.tap(tool);
+                    ed.frame(vec![]);
+                    ed.frame(vec![]);
+                    let bar = rect(&ed, "area-context-tools");
+                    let panel = rect(&ed, "area-tool-panel");
+                    let gap = if up {
+                        bar.top() - panel.bottom()
+                    } else {
+                        panel.top() - bar.bottom()
+                    };
+                    assert!(
+                        (5.0..=7.0).contains(&gap)
+                            && (panel.left()..=panel.right()).contains(&button.x)
+                            && Rect::from_min_size(Pos2::ZERO, screen).contains_rect(panel),
+                        "{tool} up={up} {screen:?} {button:?} {bar:?} {panel:?}"
+                    );
+                    assert_eq!(ed.photo(), photo);
+                    if !up {
+                        assert!(bar.contains(adjust));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn adjust_and_its_controls_stay_clear_of_the_active_selection() {
         for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
             for (screen, center, extent, angle) in [
@@ -1248,10 +1308,15 @@ mod tests {
         ed.tap("Blur");
         assert!(ed.crop.areas[0].effect.mode() == Mode::Blur);
         ed.frame(vec![]);
-        let header = panel(&ed).min + vec2(77., 23.);
+        let settings = panel(&ed);
+        // When opening upwards the shorter slider panel stays aligned
+        // to the same bottom edge as the taller menu.
+        assert_eq!(settings.left(), original.left());
+        assert!(settings.bottom() == original.bottom() || settings.top() == original.top());
+        let header = settings.min + vec2(77., 23.);
         ed.trace(&[header, header + delta]);
         ed.frame(vec![]);
-        assert!(panel(&ed).min.distance(original.min + delta) < 1.);
+        assert!(panel(&ed).min.distance(settings.min + delta) < 1.);
         ed.tap("Close tool panel");
         ed.tap("Adjust");
         ed.frame(vec![]);
@@ -1335,35 +1400,61 @@ mod tests {
                     if screen.x > 1000. {
                         assert!(!panel.intersects(from_image(photo, ed.crop.areas[0].rect)));
                     }
-                    for label in labels {
-                        assert!(
-                            out.platform_output
-                                .accesskit_update
-                                .as_ref()
-                                .unwrap()
-                                .nodes
-                                .iter()
-                                .any(|(_, n)| {
-                                    n.label() == Some(*label)
-                                        && n.bounds().is_some_and(|b| {
-                                            panel.expand(1.).contains_rect(Rect::from_min_max(
-                                                pos2(b.x0 as f32, b.y0 as f32),
-                                                pos2(b.x1 as f32, b.y1 as f32),
-                                            ))
-                                        })
-                                }),
-                            "missing {label} in {panel:?}"
-                        );
+                    let visible = |out: &egui::FullOutput, label: &str| {
+                        out.platform_output
+                            .accesskit_update
+                            .as_ref()
+                            .unwrap()
+                            .nodes
+                            .iter()
+                            .any(|(_, n)| {
+                                n.label() == Some(label)
+                                    && n.bounds().is_some_and(|b| {
+                                        panel.expand(1.).contains_rect(Rect::from_min_max(
+                                            pos2(b.x0 as f32, b.y0 as f32),
+                                            pos2(b.x1 as f32, b.y1 as f32),
+                                        ))
+                                    })
+                            })
+                    };
+                    // Compact panels scroll so translated tool names remain readable.
+                    // The first row must be visible, and every action reachable.
+                    assert!(visible(&out, labels[0]), "{menu} {panel:?}");
+                    let mut remaining: Vec<_> = labels
+                        .iter()
+                        .copied()
+                        .filter(|name| !visible(&out, name))
+                        .collect();
+                    if screen.x < 700. && menu != "Select Area" {
+                        for _ in 0..10 {
+                            if remaining.is_empty() {
+                                break;
+                            }
+                            let scrolled = ed.scroll_panel(panel, -30.);
+                            remaining.retain(|name| !visible(&scrolled, name));
+                        }
                     }
+                    assert!(remaining.is_empty(), "missing {remaining:?} in {panel:?}");
                     assert_eq!(ed.photo(), photo);
                     assert_eq!(ed.label("Apply"), Some(apply));
                     assert!(!ed.crop.can_step_area(false));
                 }
                 ed.tap("Sharpen");
-                assert!(ed.crop.areas[0].effect.mode() == Mode::Sharpen);
+                assert!(
+                    ed.crop.areas[0].effect.mode() == Mode::Sharpen,
+                    "{screen:?}"
+                );
                 ed.tap("Close tool panel");
                 assert!(ed.label("Strength").is_none());
                 ed.tap("Adjust");
+                if screen.x < 700. {
+                    let panel = egui::AreaState::load(&ed.ctx, "area-tool-panel".into())
+                        .unwrap()
+                        .rect();
+                    for _ in 0..8 {
+                        ed.scroll_panel(panel, 30.);
+                    }
+                }
                 ed.tap("Shadows & Highlights");
                 assert!(ed.label("Shadows").is_some() && ed.label("Highlights").is_some());
                 assert_eq!(ed.photo(), photo);

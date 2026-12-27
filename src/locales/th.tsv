@@ -935,3 +935,23 @@ Gentle pan and zoom	เลื่อนและซูมอย่างนุ่
 Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	เปรียบเทียบข้อมูลเมตาเดิมและใหม่แบบเคียงข้างกัน แก้เวลาของกล้องให้รูปภาพทั้งชุดหรือค้นหารูปภาพที่มีข้อมูล GPS
 Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	ดับเบิลคลิกพื้นที่ที่เลือกเพื่อขยาย ปรับมุมทั้งสี่เพื่อจัดเอกสารให้ตรงและย้อนกลับไปยังขั้นตอนก่อนหน้าในประวัติการแก้ไข
 Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	เปรียบเทียบรูปภาพที่ยังตัดสินใจไม่ได้ แล้วเล่นสไลด์โชว์รูปที่เลือกพร้อมคำบรรยาย พื้นหลังเบลอ หรือการเคลื่อนไหวอย่างนุ่มนวล
+Date digitized	วันที่แปลงเป็นดิจิทัล
+Print resolution	ความละเอียดในการพิมพ์
+Flash fired	ใช้แฟลช
+Exposure compensation	การชดเชยแสง
+35 mm equivalent	เทียบเท่า 35 มม.
+White balance	สมดุลแสงขาว
+Color space	ปริภูมิสี
+EXIF description	คำอธิบาย EXIF
+Aperture	รูรับแสง
+Focal length	ทางยาวโฟกัส
+Yes	ใช่
+No	ไม่
+Auto	อัตโนมัติ
+Manual	ปรับเอง
+Show missing fields	แสดงช่องข้อมูลที่ขาดหายไป
+— means Seyir found no value in this file.	เครื่องหมาย — หมายความว่า Seyir ไม่พบค่าในไฟล์นี้
+Scans and shared images may lack camera details.	ภาพที่สแกนหรือแชร์อาจไม่มีข้อมูลกล้อง
+Camera & lens	กล้องและเลนส์
+Capture settings	การตั้งค่าการถ่ายภาพ
+IPTC keywords	คำสำคัญ IPTC

@@ -935,3 +935,23 @@ Gentle pan and zoom	平缓平移与缩放
 Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	并排预览更改前后的元数据。批量校正相机时间，或查找含 GPS 数据的照片。
 Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	双击选区即可放大。调整四角来校正文档，并可通过编辑历史返回之前的步骤。
 Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	对比尚未决定取舍的照片，然后播放选中的照片，搭配说明文字、模糊背景或轻柔的动态效果。
+Date digitized	数字化日期
+Print resolution	打印分辨率
+Flash fired	闪光灯触发
+Exposure compensation	曝光补偿
+35 mm equivalent	35 毫米等效焦距
+White balance	白平衡
+Color space	色彩空间
+EXIF description	EXIF 描述
+Aperture	光圈
+Focal length	焦距
+Yes	是
+No	否
+Auto	自动
+Manual	手动
+Show missing fields	显示缺失的字段
+— means Seyir found no value in this file.	“—”表示 Seyir 在此文件中未找到相应的值。
+Scans and shared images may lack camera details.	扫描件和分享的图片可能不含相机信息。
+Camera & lens	相机和镜头
+Capture settings	拍摄设置
+IPTC keywords	IPTC 关键词

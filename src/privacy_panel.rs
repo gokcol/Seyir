@@ -100,13 +100,6 @@ pub(super) fn properties(ui: &mut egui::Ui, info: &ImageMetadata, enabled: bool)
             }
         }
     });
-    if let Some(data) = &info.editable {
-        for (key, value) in LABELS.into_iter().zip(data.values()).take(5) {
-            if !value.is_empty() {
-                panel_ui::detail(ui, key, value);
-            }
-        }
-    }
     open
 }
 
@@ -592,7 +585,9 @@ impl Dialog {
                 for (i, value) in [&f.before, &f.after].into_iter().enumerate() {
                     let col = &mut cols[i];
                     let text = match value {
-                        Some(privacy::Value::Text(s)) => egui::RichText::new(s),
+                        Some(privacy::Value::Text(s)) => egui::RichText::new(
+                            super::photo_fields::display_value(&f.label, s).as_ref(),
+                        ),
                         Some(privacy::Value::Embedded) => egui::RichText::new(tr("Embedded")),
                         None if i == 1 => egui::RichText::new(tr("Removed")).italics(),
                         None => egui::RichText::new("—").weak(),

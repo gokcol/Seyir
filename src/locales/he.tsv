@@ -935,3 +935,23 @@ Gentle pan and zoom	תנועה וזום עדינים
 Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	הציגו את המטא־נתונים הישנים והחדשים זה לצד זה. תקנו את שעת המצלמה לקבוצת תמונות שלמה או מצאו תמונות עם נתוני GPS.
 Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	לחצו פעמיים על בחירה כדי להגדיל אותה. ישרו מסמך בעזרת ארבע הפינות שלו וחזרו לשלבים קודמים בהיסטוריית העריכה.
 Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	השוו בין תמונות שטרם החלטתם לגביהן והציגו את התמונות שבחרתם עם כיתובים, רקע מטושטש או תנועה עדינה.
+Date digitized	תאריך הדיגיטציה
+Print resolution	רזולוציית הדפסה
+Flash fired	המבזק הופעל
+Exposure compensation	פיצוי חשיפה
+35 mm equivalent	שווה ערך ל־35 מ״מ
+White balance	איזון לבן
+Color space	מרחב צבע
+EXIF description	תיאור EXIF
+Aperture	צמצם
+Focal length	אורך מוקד
+Yes	כן
+No	לא
+Auto	אוטומטי
+Manual	ידני
+Show missing fields	הצגת שדות חסרים
+— means Seyir found no value in this file.	הסימן — מציין שיישום Seyir לא מצא ערך בקובץ זה.
+Scans and shared images may lack camera details.	ייתכן שבסריקות ובתמונות ששותפו חסרים פרטי המצלמה.
+Camera & lens	מצלמה ועדשה
+Capture settings	הגדרות צילום
+IPTC keywords	מילות מפתח של IPTC

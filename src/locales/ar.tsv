@@ -935,3 +935,23 @@ Gentle pan and zoom	تحريك وتكبير لطيفان
 Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	عاين البيانات الوصفية القديمة والجديدة جنبًا إلى جنب. صحّح توقيت الكاميرا لدفعة صور كاملة أو ابحث عن الصور التي تحتوي على بيانات GPS.
 Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	انقر مرتين على التحديد لتكبيره. قوّم مستندًا بضبط زواياه الأربع وارجع إلى خطوات سابقة من سجل التعديلات.
 Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	قارن الصور التي لم تحسم اختيارها بعد، ثم اعرض صورك المختارة مع تعليقات توضيحية أو خلفية ضبابية أو حركة هادئة.
+Date digitized	تاريخ الرقمنة
+Print resolution	دقة الطباعة
+Flash fired	تشغيل الفلاش
+Exposure compensation	تعويض التعريض
+35 mm equivalent	المكافئ لـ 35 مم
+White balance	توازن اللون الأبيض
+Color space	فضاء الألوان
+EXIF description	وصف EXIF
+Aperture	فتحة العدسة
+Focal length	البعد البؤري
+Yes	نعم
+No	لا
+Auto	تلقائي
+Manual	يدوي
+Show missing fields	إظهار الحقول المفقودة
+— means Seyir found no value in this file.	تعني العلامة — أن Seyir لم يجد قيمة في هذا الملف.
+Scans and shared images may lack camera details.	قد تفتقر الصور الممسوحة ضوئيًا والمُشارَكة إلى بيانات الكاميرا.
+Camera & lens	الكاميرا والعدسة
+Capture settings	إعدادات التصوير
+IPTC keywords	الكلمات المفتاحية في IPTC

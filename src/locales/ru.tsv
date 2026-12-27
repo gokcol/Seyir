@@ -935,3 +935,23 @@ Gentle pan and zoom	Плавное панорамирование и масшт�
 Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	Сравните старые и новые метаданные рядом. Исправьте время камеры для целой серии или найдите снимки с данными GPS.
 Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	Дважды щёлкните выделенную область, чтобы увеличить её. Выровняйте документ по четырём углам и вернитесь к нужному шагу в истории изменений.
 Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	Сравните снимки, по которым ещё не приняли решение, а затем покажите выбранные фото с подписями, размытым фоном или плавным движением.
+Date digitized	Дата оцифровки
+Print resolution	Разрешение печати
+Flash fired	Вспышка сработала
+Exposure compensation	Экспокоррекция
+35 mm equivalent	Эквивалент 35 мм
+White balance	Баланс белого
+Color space	Цветовое пространство
+EXIF description	Описание EXIF
+Aperture	Диафрагма
+Focal length	Фокусное расстояние
+Yes	Да
+No	Нет
+Auto	Авто
+Manual	Вручную
+Show missing fields	Показать отсутствующие поля
+— means Seyir found no value in this file.	Знак — означает, что Seyir не нашёл значения в этом файле.
+Scans and shared images may lack camera details.	В сканах и изображениях, которыми поделились, могут отсутствовать данные о камере.
+Camera & lens	Камера и объектив
+Capture settings	Параметры съёмки
+IPTC keywords	Ключевые слова IPTC

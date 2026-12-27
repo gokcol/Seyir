@@ -107,10 +107,20 @@ mod tests {
             bytes.extend(resource);
         }
         bytes.extend([255, 0xda]);
-        let info = super::super::inspect(Cursor::new(bytes)).unwrap();
+        let info = super::super::headers::inspect(Cursor::new(&bytes)).unwrap();
         assert!(!info.inconsistent);
         assert_eq!(info.iptc_keywords, "花, rain, café");
         assert!(info.keywords.is_empty());
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("iptc.jpg");
+        std::fs::write(&path, bytes).unwrap();
+        let properties = super::super::read(&path).unwrap();
+        assert!(
+            properties
+                .details
+                .contains(&("IPTC keywords".into(), info.iptc_keywords))
+        );
+        assert!(properties.editable.unwrap().keywords.is_empty());
     }
 
     #[test]

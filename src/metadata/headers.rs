@@ -3,15 +3,12 @@
 //! than loading every image in a folder or stopping at the first pixel block.
 use super::{
     container::{self, Format, JPEG_XMP, MAX_XMP_BYTES, PNG_XMP},
-    exif_details,
+    exif_details, iptc,
     privacy::packets,
     xmp,
 };
 use image::ImageDecoder;
 use std::io::{BufReader, Read, Seek};
-
-#[path = "iptc.rs"]
-mod iptc;
 
 #[derive(Default)]
 pub(super) struct Headers {

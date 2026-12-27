@@ -935,3 +935,23 @@ Gentle pan and zoom	부드러운 이동 및 확대
 Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	변경 전후의 메타데이터를 나란히 확인하세요. 여러 사진의 카메라 시간을 한 번에 바로잡거나 GPS 데이터가 있는 사진을 찾을 수 있습니다.
 Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	선택 영역을 두 번 클릭해 확대하세요. 네 모서리를 조절해 문서를 반듯하게 만들고 편집 기록에서 이전 단계로 돌아갈 수 있습니다.
 Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	아직 고르지 못한 사진을 비교한 다음 선택한 사진에 설명, 흐린 배경 또는 부드러운 움직임을 더해 재생하세요.
+Date digitized	디지털화 날짜
+Print resolution	인쇄 해상도
+Flash fired	플래시 발광
+Exposure compensation	노출 보정
+35 mm equivalent	35mm 환산
+White balance	화이트 밸런스
+Color space	색 공간
+EXIF description	EXIF 설명
+Aperture	조리개
+Focal length	초점 거리
+Yes	예
+No	아니요
+Auto	자동
+Manual	수동
+Show missing fields	누락된 필드 표시
+— means Seyir found no value in this file.	— 표시는 Seyir가 이 파일에서 값을 찾지 못했다는 뜻입니다.
+Scans and shared images may lack camera details.	스캔하거나 공유한 이미지에는 카메라 정보가 없을 수 있습니다.
+Camera & lens	카메라 및 렌즈
+Capture settings	촬영 설정
+IPTC keywords	IPTC 키워드
