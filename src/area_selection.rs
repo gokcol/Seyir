@@ -562,7 +562,11 @@ impl CropSelection {
             if self.areas[self.active].effect.shape.empty() {
                 ui.colored_label(ui.visuals().warn_fg_color, tr("Empty selection"));
             } else {
-                ui.label(format!("{} {}", tr("Edit Area"), self.active + 1));
+                ui.label(format!(
+                    "{} {}",
+                    tr("Selected Area"),
+                    self.area_number(self.active)
+                ));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if wand || brush {

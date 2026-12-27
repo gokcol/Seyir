@@ -13,6 +13,10 @@ const BAD: &str = "Invalid editable version";
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Plan {
     #[serde(default)]
+    full: bool,
+    #[serde(default)]
+    looks: Vec<Option<crate::viewer::light_color::Look>>,
+    #[serde(default)]
     locked: Vec<bool>,
     #[serde(default)]
     names: Vec<String>,
@@ -35,6 +39,8 @@ pub(crate) fn write_draft(
 ) -> Result<()> {
     let mut images = Vec::new();
     let mut plan = Plan {
+        full: editor.areas.first().is_some_and(|a| a.full),
+        looks: editor.areas.iter().map(|a| a.look).collect(),
         names: editor.areas.iter().map(|a| a.name.clone()).collect(),
         locked: editor.areas.iter().map(|a| a.locked).collect(),
         angle: editor.angle(),
@@ -141,17 +147,36 @@ pub(crate) fn read_draft(
         }
         let img = has_image.then(|| bitmap(&mut r, &mut budget)).transpose()?;
         let effect = template.restore_effect(ctx, saved, img)?;
+        let full = plan.full && editor.areas.is_empty();
+        if full
+            && (rect != Rect::from_min_max(Pos2::ZERO, pos2(1., 1.))
+                || effect.shape != crate::viewer::region_effect::Shape::Rectangle
+                || effect.rotation != 0.
+                || effect.mode().insert()
+                || effect.feather != 0
+                || !effect.mask.empty())
+        {
+            return Err(BAD.into());
+        }
         editor.areas.push(Area {
+            full,
+            look: plan
+                .looks
+                .get(editor.areas.len())
+                .copied()
+                .flatten()
+                .filter(|l| l.matches(effect.color())),
             name: plan
                 .names
                 .get(editor.areas.len())
                 .map(|s| s.chars().take(48).collect())
                 .unwrap_or_default(),
-            locked: plan
-                .locked
-                .get(editor.areas.len())
-                .copied()
-                .unwrap_or(false),
+            locked: full
+                || plan
+                    .locked
+                    .get(editor.areas.len())
+                    .copied()
+                    .unwrap_or(false),
             rect,
             visible,
             effect,
@@ -196,6 +221,8 @@ fn rotated_edit_document_preserves_overlap_order_hidden_areas_and_crop() {
         }
         effect.rotation = i as f32 * 7.5;
         editor.areas.push(Area {
+            full: false,
+            look: None,
             rect: Rect::from_center_size(
                 pos2(0.3 + (i % 6) as f32 * 0.08, 0.32 + (i / 6) as f32 * 0.12),
                 vec2(0.43, 0.25),

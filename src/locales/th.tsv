@@ -1028,3 +1028,10 @@ Pixel grid	ตารางพิกเซล
 Scroll or pinch to zoom. Drag to move. Double-click to reset.	เลื่อนหรือจีบนิ้วเพื่อซูม ลากเพื่อย้าย ดับเบิลคลิกเพื่อรีเซ็ต
 Drag a corner to resize.	ลากมุมเพื่อปรับขนาด
 Press M to toggle. Hold M for a quick look.	กด M เพื่อเปิดหรือปิดแว่นขยาย กด M ค้างไว้เพื่อดูชั่วคราว
+Adjust Image	ปรับแต่งรูปภาพ
+Adjust Image…	ปรับแต่งรูปภาพ…
+Full Image	ทั้งภาพ
+Selected Area	พื้นที่ที่เลือก
+Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	ปรับโทนสีทั้งภาพให้อุ่นขึ้น แล้วสลับไปที่ “พื้นที่ที่เลือก” เพื่อเพิ่มความสว่างให้ใบหน้าโดยไม่เปลี่ยนสีท้องฟ้า
+Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	ทั้งสองโหมดมีแถบเลื่อนและค่าที่ตั้งไว้ล่วงหน้าเหมือนกัน ลองใช้ “ปรับอัตโนมัติ” เฉพาะพื้นที่ที่เลือก
+Hold to see the original. Apply all your adjustments together and undo them in one step.	กดค้างเพื่อดูภาพต้นฉบับ ใช้การปรับแต่งทั้งหมดพร้อมกันและเลิกทำได้ในขั้นตอนเดียว

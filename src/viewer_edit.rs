@@ -18,6 +18,9 @@ enum AreaTransfer {
 
 pub(super) struct CropSession {
     import: Option<std::sync::mpsc::Receiver<Result<AreaTransfer, String>>>,
+    // Re-edit starts from the group's original photo. Copy Edits must also
+    // start at that boundary and replace, rather than repeat, its global look.
+    base_recipe: Recipe,
     pub(super) preview: Arc<Decoded>,
     texture: egui::TextureHandle,
     pub(super) selection: CropSelection,
@@ -33,6 +36,7 @@ impl CropSession {
             preview,
             texture,
             selection,
+            base_recipe: Recipe::default(),
             import: None,
         }
     }
@@ -61,6 +65,7 @@ impl CropSession {
     pub(super) fn snapshot(&self) -> Self {
         Self {
             import: None,
+            base_recipe: self.base_recipe.clone(),
             preview: self.preview.clone(),
             texture: self.texture.clone(),
             selection: self.selection.editable_copy(),
@@ -197,8 +202,8 @@ pub(super) struct EditHistory {
 }
 
 impl EditHistory {
-    fn with_angle(&self, angle: f32) -> Recipe {
-        let mut steps = self.recipe.clone();
+    fn with_angle(base: &Recipe, angle: f32) -> Recipe {
+        let mut steps = base.clone();
         if angle != 0. {
             Arc::make_mut(&mut steps).push(Operation::Rotate(angle));
         }
@@ -206,7 +211,7 @@ impl EditHistory {
     }
     pub(super) fn stage(&mut self, angle: f32, step: Operation) {
         let label = step.label();
-        let mut steps = self.with_angle(angle);
+        let mut steps = Self::with_angle(&self.recipe, angle);
         Arc::make_mut(&mut steps).push(step);
         self.pending = Some((label, steps));
     }
@@ -277,7 +282,8 @@ impl Viewer {
     }
     pub(super) fn copy_edits(&mut self) {
         if self.can_copy_edits() {
-            self.copied_edits = self.edit_history.with_angle(self.canvas.angle);
+            self.copied_edits =
+                EditHistory::with_angle(&self.edit_history.recipe, self.canvas.angle);
             self.flash_caption("Edits copied");
         }
     }
@@ -341,7 +347,6 @@ impl Viewer {
         {
             self.export = None;
         }
-        self.light_color = None;
     }
 
     pub(super) fn reload_saved_image(&mut self, path: std::path::PathBuf) {
@@ -399,10 +404,22 @@ impl Viewer {
             self.editing_image = true;
             self.crop = Some(CropSession {
                 import: None,
+                base_recipe: self.edit_history.recipe.clone(),
                 preview: image.clone(),
                 texture: texture.clone(),
                 selection: CropSelection::new(self.canvas.angle),
             });
+        }
+    }
+
+    pub(super) fn start_adjust(&mut self, ctx: &egui::Context, color: bool) {
+        if !self.can_transform_image() {
+            return;
+        }
+        use super::region_effect::Mode;
+        self.start_region_effect(ctx, if color { Mode::Color } else { Mode::Select });
+        if let Some(crop) = &mut self.crop {
+            crop.selection.start_full(color);
         }
     }
 
@@ -411,6 +428,11 @@ impl Viewer {
         ctx: &egui::Context,
         mode: super::region_effect::Mode,
     ) {
+        if !self.can_transform_image() {
+            return;
+        }
+        self.transition = None;
+        self.tools.magnifier.close();
         self.start_crop(ctx);
         let Some(crop) = &mut self.crop else { return };
         match super::region_effect::RegionEffect::new(
@@ -479,11 +501,11 @@ impl Viewer {
     pub(super) fn reedit(&mut self, ctx: &egui::Context) {
         if self.can_reedit() {
             self.stop_slideshow(ctx);
-            self.crop = self
-                .edit_history
-                .editable
-                .as_ref()
-                .map(|(_, original)| original.snapshot());
+            self.crop = self.edit_history.editable.as_ref().map(|(_, original)| {
+                let mut reopened = original.snapshot();
+                reopened.selection.reopen_adjustments();
+                reopened
+            });
             self.editing_image = true;
         }
     }
@@ -592,7 +614,18 @@ impl Viewer {
         }
         crop.selection
             .set_transfer_busy(self.copying || self.picker.is_some() || confirming);
+        if area {
+            crop.selection.connect_color(
+                &crop.preview,
+                self.tools.magnifier.options,
+                self.copied_adjustments,
+                confirming,
+            );
+        }
         let mut action = crop.selection.show(ctx, crop.texture.id(), size);
+        if area {
+            (self.tools.magnifier.options, self.copied_adjustments) = crop.selection.color_state();
+        }
         crop.selection.pick_color(ctx, &crop.preview.pixels);
         if !confirming
             && !received
@@ -628,7 +661,7 @@ impl Viewer {
             let (changed, bounds) = crop.selection.pending_crop(size);
             if !self.confirm_preview_exit(
                 ctx,
-                if area { "Edit Area" } else { "Crop Image" },
+                if area { "Adjust Image" } else { "Crop Image" },
                 changed,
                 bounds.is_some(),
             ) {
@@ -648,7 +681,19 @@ impl Viewer {
         let mut crop = self.crop.take().expect("active crop");
         let angle = crop.selection.angle();
         if area {
-            self.edit_history.pending = Some(("Edit Area", self.edit_history.with_angle(angle)));
+            let mut recipe = EditHistory::with_angle(&crop.base_recipe, angle);
+            let label = if let Some((values, filter)) = crop.selection.global_color() {
+                let step = filter.map_or(Operation::Color(values), |look| Operation::Filter {
+                    look,
+                    values,
+                });
+                let label = step.label();
+                Arc::make_mut(&mut recipe).push(step);
+                label
+            } else {
+                "Adjust Image"
+            };
+            self.edit_history.pending = Some((label, recipe));
         } else {
             let (w, h) = canvas::oriented_size(crop.preview.pixels.dimensions(), angle);
             let (w, h) = (f64::from(w), f64::from(h));
@@ -665,7 +710,9 @@ impl Viewer {
         self.edit_history.applying = area.then(|| {
             crop.selection
                 .prepare_composition(ctx, &crop.preview.pixels);
-            Box::new(crop.snapshot())
+            let mut pending = Box::new(crop.snapshot());
+            pending.selection.carry_preview(&crop.selection);
+            pending
         });
         let max_side = self.max_texture_side;
         let token = self.image_request;
@@ -772,12 +819,14 @@ impl Viewer {
         keep_view: bool,
     ) {
         self.editing_image = false;
-        self.light_color = None;
         let quit = matches!(self.preview_exit, Some(super::PreviewExit::Applying));
         if quit {
             self.preview_exit = None;
         }
-        let areas = self.edit_history.applying.take();
+        let mut areas = self.edit_history.applying.take();
+        if let Some(session) = areas.as_mut() {
+            session.selection.release_preview();
+        }
         let (label, next_recipe) = self
             .edit_history
             .pending
@@ -933,14 +982,21 @@ mod tests {
         show: fn(&mut Viewer, &egui::Context),
         label: &str,
     ) {
+        click_at_size(v, ctx, show, label, egui::vec2(680., 420.));
+    }
+
+    fn click_at_size(
+        v: &mut Viewer,
+        ctx: &egui::Context,
+        show: fn(&mut Viewer, &egui::Context),
+        label: &str,
+        size: egui::Vec2,
+    ) {
         ctx.enable_accesskit();
         let frame = |v: &mut Viewer, events| {
             ctx.run(
                 egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        egui::vec2(680., 420.),
-                    )),
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                     events,
                     ..Default::default()
                 },
@@ -1895,7 +1951,6 @@ mod tests {
 
     #[test]
     fn copy_shortcut_in_area_sends_only_selected_pixels_to_the_clipboard_worker() {
-        use crate::chrome::EditAction;
         use image::{Rgba, RgbaImage};
         let ctx = egui::Context::default();
         let mut v = Viewer::new(
@@ -1910,7 +1965,7 @@ mod tests {
             source.clone(),
             super::super::load_texture(&ctx, "base", &source.pixels),
         ));
-        v.apply_image_edit(&ctx, EditAction::EditArea);
+        v.start_region_effect(&ctx, super::super::region_effect::Mode::Select);
         // Hold the reply outside the real event queue. This exercises pending
         // frames even on a fast machine and never writes to the system clipboard.
         let (tx, rx) = std::sync::mpsc::channel();
@@ -2138,7 +2193,6 @@ mod tests {
 
     #[test]
     fn edit_area_mixed_batch_with_two_pastes_is_one_history_step() {
-        use crate::chrome::EditAction;
         let ctx = egui::Context::default();
         let mut v = Viewer::new(
             &eframe::CreationContext::_new_kittest(ctx.clone()),
@@ -2155,7 +2209,7 @@ mod tests {
             original.clone(),
             super::super::load_texture(&ctx, "base", &original.pixels),
         ));
-        v.apply_image_edit(&ctx, EditAction::EditArea);
+        v.start_region_effect(&ctx, super::super::region_effect::Mode::Select);
         choose_area_adjustment(&mut v, &ctx, "Blur");
         click_dialog(&mut v, &ctx, Viewer::show_crop, "Add Area");
         choose_area_adjustment(&mut v, &ctx, "Pixelate");
@@ -2297,7 +2351,7 @@ mod tests {
         frame(&mut v, vec![button(end, false)]);
         let before = photo_rect(&frame(&mut v, vec![]), id);
         assert!(before.center().distance(start) > 30.);
-        v.apply_image_edit(&ctx, crate::chrome::EditAction::EditArea);
+        v.start_region_effect(&ctx, super::super::region_effect::Mode::Select);
         frame(&mut v, vec![]);
         let selected = photo_rect(&frame(&mut v, vec![]), id);
         for label in ["Blur", "Shadows & Highlights", "Pixelate"] {
@@ -2324,8 +2378,118 @@ mod tests {
     }
 
     #[test]
+    fn reedit_replaces_copied_adjustments_and_can_remove_the_last_look() {
+        use super::super::light_color::Adjustments;
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let source = Arc::new(Decoded {
+            pixels: image::RgbaImage::from_pixel(96, 65, image::Rgba([173, 100, 49, 255])),
+            format: "PNG".into(),
+        });
+        v.original = Some(source.clone());
+        v.picture = Some((
+            source.clone(),
+            super::super::load_texture(&ctx, "source", &source.pixels),
+        ));
+        v.canvas.rotate_by(90.);
+        let click = |v: &mut Viewer, label| {
+            click_at_size(v, &ctx, Viewer::show_crop, label, egui::vec2(1340., 920.));
+        };
+        let original = canvas::oriented_pixels(&source.pixels, 90.).unwrap();
+        v.start_adjust(&ctx, true);
+        for (label, values) in [
+            Adjustments::presets()[2],
+            Adjustments::presets()[4],
+            ("Reset", Adjustments::default()),
+        ] {
+            click(&mut v, label);
+            click(&mut v, "Apply");
+            settle(&mut v, &ctx);
+            assert!(!v.region_editor_open());
+            let expected = values.render(&original);
+            assert_eq!(v.picture.as_ref().unwrap().0.pixels, expected);
+            v.copy_edits();
+            assert_eq!(replay(&source.pixels, &v.copied_edits).unwrap(), expected);
+            if label != "Reset" {
+                v.reedit(&ctx);
+                assert_eq!(
+                    v.crop.as_ref().unwrap().selection.pending_crop([96, 65]),
+                    (false, None)
+                );
+            }
+        }
+        v.step_edit_history(false);
+        v.copy_edits();
+        assert_eq!(
+            replay(&source.pixels, &v.copied_edits).unwrap(),
+            Adjustments::presets()[4].1.render(&original)
+        );
+    }
+
+    #[test]
+    fn adjust_image_switches_targets_and_applies_both_looks_in_one_step() {
+        use super::super::light_color::Adjustments;
+        for dark in [false, true] {
+            let ctx = egui::Context::default();
+            let mut v = Viewer::new(
+                &eframe::CreationContext::_new_kittest(ctx.clone()),
+                Default::default(),
+            );
+            ctx.set_visuals(if dark {
+                egui::Visuals::dark()
+            } else {
+                egui::Visuals::light()
+            });
+            let source = Arc::new(Decoded {
+                pixels: image::RgbaImage::from_pixel(120, 80, image::Rgba([160, 80, 32, 255])),
+                format: "PNG".into(),
+            });
+            v.original = Some(source.clone());
+            v.picture = Some((
+                source.clone(),
+                super::super::load_texture(&ctx, "source", &source.pixels),
+            ));
+            let click = |v: &mut Viewer, label| {
+                click_at_size(v, &ctx, Viewer::show_crop, label, egui::vec2(1340., 920.));
+            };
+            let full = |v: &Viewer| v.crop.as_ref().unwrap().selection.full_image();
+            v.apply_image_edit(&ctx, crate::chrome::EditAction::EditArea);
+            assert!(full(&v));
+            click(&mut v, "Light & Color");
+            click(&mut v, "Warm");
+            let warm = Adjustments::presets()[2].1;
+            let mono = Adjustments::presets()[4].1;
+            assert_eq!(v.color_session().unwrap().adjustments(), warm);
+            click(&mut v, "Selected Area");
+            assert!(!full(&v));
+            click(&mut v, "Mono");
+            assert_eq!(v.color_session().unwrap().adjustments(), mono);
+            click(&mut v, "Full Image");
+            assert!(full(&v));
+            click(&mut v, "Selected Area");
+            assert!(!full(&v));
+            assert!(Arc::ptr_eq(&v.picture.as_ref().unwrap().0, &source));
+            click(&mut v, "Apply");
+            settle(&mut v, &ctx);
+            let global = warm.render(&source.pixels);
+            let mixed = mono.render(&global);
+            let result = v.picture.as_ref().unwrap().0.clone();
+            assert_eq!(result.pixels[(0, 0)], global[(0, 0)]);
+            assert_eq!(result.pixels[(60, 40)], mixed[(60, 40)]);
+            assert_ne!(result.pixels[(0, 0)], result.pixels[(60, 40)]);
+            v.step_edit_history(false);
+            assert!(Arc::ptr_eq(&v.picture.as_ref().unwrap().0, &source));
+            assert!(!v.edit_history.can_undo());
+            v.step_edit_history(true);
+            assert_eq!(v.picture.as_ref().unwrap().0.pixels, result.pixels);
+        }
+    }
+
+    #[test]
     fn edit_area_switches_effects_without_applying_until_confirmed_and_undoes_once() {
-        use crate::chrome::EditAction;
         let ctx = egui::Context::default();
         let mut v = Viewer::new(
             &eframe::CreationContext::_new_kittest(ctx.clone()),
@@ -2343,7 +2507,7 @@ mod tests {
             super::super::load_texture(&ctx, "source", &source.pixels),
         ));
         v.canvas.rotate_by(90.);
-        v.apply_image_edit(&ctx, EditAction::EditArea);
+        v.start_region_effect(&ctx, super::super::region_effect::Mode::Select);
         choose_area_adjustment(&mut v, &ctx, "Shadows & Highlights");
         let size = [120, 80];
         let pending = |v: &Viewer| v.crop.as_ref().unwrap().selection.pending_crop(size);
@@ -2358,7 +2522,7 @@ mod tests {
         assert!(v.confirming_preview());
         click_dialog(&mut v, &ctx, Viewer::show_crop, "Discard");
         assert!(!v.region_editor_open() && !v.edit_history.can_undo());
-        v.apply_image_edit(&ctx, EditAction::EditArea);
+        v.start_region_effect(&ctx, super::super::region_effect::Mode::Select);
         choose_area_adjustment(&mut v, &ctx, "Pixelate");
         click_dialog(&mut v, &ctx, Viewer::show_crop, "Apply");
         assert!(!v.region_editor_open());

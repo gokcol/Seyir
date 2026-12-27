@@ -19,19 +19,19 @@ pub(super) const WELCOME_WIDTH: f32 = 536.;
 // Keep the heading identical to the command, then show how it helps on a real photo.
 const HIGHLIGHTS: [(Glyph, &str, &str); 3] = [
     (
-        Glyph::Grid,
-        "Quick Grid",
-        "Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.",
+        Glyph::Image,
+        "Adjust Image",
+        "Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.",
     ),
     (
-        Glyph::Info,
-        "Metadata & Privacy",
-        "Save a template, fill only missing fields or add keywords without replacing the ones already there.",
+        Glyph::Color,
+        "Light & Color",
+        "Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.",
     ),
     (
-        Glyph::Paste,
-        "Paste edits",
-        "Choose which edits to paste and preview the result. Apply them together in one undoable step.",
+        Glyph::Eye,
+        "Compare",
+        "Hold to see the original. Apply all your adjustments together and undo them in one step.",
     ),
 ];
 

@@ -46,6 +46,17 @@ impl Placement {
         let edge = self.size * 0.5 - self.local(col, row).abs();
         (edge.min_elem() / (self.size.min_elem() * super::SOFT_EDGE)).clamp(0., 1.)
     }
+
+    // Coordinates of the entire canvas relative to the unclipped selection.
+    // Keep vignette centred on that selection even at the photo's edge.
+    pub(super) fn color_region(&self, canvas: (u32, u32)) -> Rect {
+        let size =
+            self.size * self.axes.x.abs() + vec2(self.size.y, self.size.x) * self.axes.y.abs();
+        let center = self.center + vec2(self.bounds[0] as f32, self.bounds[1] as f32);
+        let origin = size * 0.5 - center;
+        let end = origin + vec2(canvas.0 as f32, canvas.1 as f32);
+        Rect::from_min_max((origin / size).to_pos2(), (end / size).to_pos2())
+    }
 }
 
 #[derive(Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]

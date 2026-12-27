@@ -323,7 +323,7 @@ impl Viewer {
             || self.loading
             || self.saving_image
             || self.info.saving
-            || (self.editing_image && self.crop.is_none() && self.light_color.is_none())
+            || (self.editing_image && self.crop.is_none())
         {
             return;
         }
@@ -358,7 +358,7 @@ impl Viewer {
             if changed && ready.is_none() {
                 return;
             }
-            if changed && selection.is_area_editor() {
+            if (changed || dirty && selection.reopened()) && selection.is_area_editor() {
                 stage = Stage::Area;
                 base = &crop.preview;
                 angle = selection.angle();
@@ -366,11 +366,6 @@ impl Viewer {
                 areas = Some(selection);
             } else if changed {
                 stage = Stage::Crop(selection.draft());
-            }
-        } else if let Some(session) = &self.light_color {
-            let values = session.adjustments();
-            if values != Adjustments::default() {
-                stage = Stage::Light(values);
             }
         }
         if !dirty && stage == Stage::Photo {
@@ -487,8 +482,8 @@ impl Viewer {
             }
             Stage::Light(values) => {
                 self.start_light_color(ctx);
-                if let Some(session) = self.light_color.as_mut() {
-                    session.recover(values);
+                if let Some(crop) = &mut self.crop {
+                    crop.selection.recover_color(ctx, values);
                 }
             }
             Stage::Photo => {}
@@ -667,7 +662,11 @@ mod tests {
         v.canvas.angle = 90.;
         let values = Adjustments::local([10, 22, 30, -42, 11]);
         v.start_light_color(&ctx);
-        v.light_color.as_mut().unwrap().recover(values);
+        v.crop
+            .as_mut()
+            .unwrap()
+            .selection
+            .recover_color(&ctx, values);
         let draft = save(&mut v, &ctx);
         drop(v);
         let mut changed = Decoded {
@@ -679,11 +678,14 @@ mod tests {
         let mut v = open(&ctx, tmp.path());
         wait(&mut v, &ctx, |v| v.recovery.offer.is_some());
         v.recover(&ctx);
-        wait(&mut v, &ctx, |v| v.light_color.is_some());
-        assert_eq!(v.light_color.as_ref().unwrap().adjustments(), values);
+        wait(&mut v, &ctx, |v| v.region_editor_open());
+        assert_eq!(
+            v.crop.as_ref().unwrap().selection.global_color().unwrap().0,
+            values
+        );
         assert_eq!(v.canvas.angle, 90.);
         assert_eq!(v.picture.as_ref().unwrap().0.pixels, base.pixels);
-        v.light_color = None;
+        v.crop = None;
         v.editing_image = false;
         v.step_edit_history(false);
         v.step_edit_history(false);

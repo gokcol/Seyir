@@ -3,6 +3,21 @@ use crate::canvas::touch_events::{primary_touch, touch};
 use crate::viewer::Viewer;
 use egui::{Event, Modifiers, PointerButton, TouchPhase, pos2};
 
+#[test]
+fn oriented_workspace_surface_maps_zoom_and_pan_to_bounded_source_pixels() {
+    let image = Rect::from_min_size(egui::pos2(-85., -150.), vec2(600., 880.));
+    let surface = Surface::Workspace(image);
+    let size = (300, 440);
+    assert_eq!(surface.pixel_at(image.left_top(), size), Some((0, 0)));
+    assert_eq!(
+        surface.pixel_at(image.right_bottom(), size),
+        Some((299, 439))
+    );
+    assert_eq!(surface.pixel_at(egui::pos2(15., 20.), size), Some((50, 85)));
+    assert_eq!(surface.pixel_at(egui::pos2(520., 15.), size), None);
+    assert_eq!(surface.pixel_at(image.center(), (0, 440)), None);
+}
+
 struct Photo {
     ctx: egui::Context,
     viewer: Viewer,
@@ -60,12 +75,13 @@ impl Photo {
         };
         self.ctx.run(raw, |ctx| {
             self.viewer.shortcuts(ctx);
-            if self.viewer.light_color.is_some() {
-                self.viewer.show_light_color(ctx);
+            if self.viewer.region_editor_open() {
+                self.viewer.show_crop(ctx);
+            } else {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE)
+                    .show(ctx, |ui| self.viewer.image_stage(ui, false));
             }
-            egui::CentralPanel::default()
-                .frame(egui::Frame::NONE)
-                .show(ctx, |ui| self.viewer.image_stage(ui, false));
         })
     }
     fn activate(&mut self, pos: Pos2) {
@@ -76,8 +92,7 @@ impl Photo {
     }
     fn lens(&self) -> &Magnifier {
         self.viewer
-            .light_color
-            .as_ref()
+            .color_session()
             .map_or(&self.viewer.tools.magnifier, |s| &s.magnifier)
     }
     fn click(&mut self, p: Pos2) {
@@ -180,7 +195,7 @@ fn floating_controls_work_in_both_modes_and_release_the_tile_on_close() {
         assert_eq!(p.lens().options.percent, 100);
         p.frame(vec![key(Key::Escape, true), key(Key::Escape, false)]);
         assert!(!p.lens().active());
-        assert_eq!(p.viewer.light_color.is_some(), editing);
+        assert_eq!(p.viewer.color_session().is_some(), editing);
         assert!(p.viewer.canvas.zoom.is_none());
         assert!(!p.viewer.has_pixel_edits());
     }

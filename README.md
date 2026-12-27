@@ -2,7 +2,14 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
-In **Edit Area**, the **Adjust** panel opens near its button and looks for space clear of your selection. With **Healing Brush**, the panel opens below the button or flips above it when space is tight. Drag the panel by its title or dotted grip to see the part underneath. Double-click the title or grip to restore automatic placement.
+In **Edit Image → Adjust Image**, the **Adjust** panel opens near its button and looks for space clear of your selection. With **Healing Brush**, the panel opens below the button or flips above it when space is tight. Drag the panel by its title or dotted grip to see the part underneath. Double-click the title or grip to restore automatic placement.
+
+## What’s new in Seyir 4.4.0 (build 88)
+
+- Open **Edit Image → Adjust Image** to work on **Full Image** or **Selected Area**. The **Light & Color** shortcut opens the same workspace directly. The main toolbar and floating toolbar keep their familiar controls.
+- Try **Warm** on the full photo, switch to **Selected Area**, then move or reshape the selection and raise **Shadows**. Switching back keeps both sets of settings. Full Image adjustments run first, followed by the individual areas in order.
+- Both targets have the same 17 Light, Color and Detail sliders, presets, filters, strength control and saved looks. **Auto Enhance**, **Auto Greyscale**, the histogram and clipping warnings follow the selection. Hold **Compare** to see the original, use **Shift+O** for a split view or press **M** for the 100–800% magnifier.
+- Use **Undo** and **Redo** as you work. **Apply** groups the changes into one undoable edit in the viewer. A saved editable version keeps your full-image settings, selections and preset strengths together.
 
 ## What’s new in Seyir 4.3.0 (build 87)
 

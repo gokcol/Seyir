@@ -587,9 +587,9 @@ impl Viewer {
     }
     pub(super) fn original_held(&self, ctx: &egui::Context) -> bool {
         self.tools.original.is_some()
-            && (self.has_pixel_edits() || self.canvas.angle != 0. || self.light_color.is_some())
+            && (self.has_pixel_edits() || self.canvas.angle != 0.)
             && !self.settings_open
-            && (!self.image_dialog_open() || self.light_color.is_some())
+            && !self.image_dialog_open()
             && !super::native_menu::text_focused(ctx)
             && !egui::Popup::is_any_open(ctx)
             && ctx.input(|i| i.focused && i.modifiers.is_none() && i.key_down(Key::O))

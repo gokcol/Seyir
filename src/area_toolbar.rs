@@ -24,6 +24,7 @@ struct Tint {
     texture: egui::TextureHandle,
 }
 
+#[derive(Clone)]
 struct Composition {
     areas: Vec<Area>,
     texture: egui::TextureHandle,
@@ -37,7 +38,7 @@ pub(super) struct Toolbar {
     checker: Option<egui::TextureHandle>,
     show_tint: Option<bool>,
     hover: Option<(usize, Mode, f64)>,
-    preview: Option<Vec<Area>>,
+    pub(super) preview: Option<Vec<Area>>,
     panel: Panel,
     focus_tool: bool,
     manual: Option<Pos2>,
@@ -46,8 +47,22 @@ pub(super) struct Toolbar {
 }
 
 impl Toolbar {
+    pub(super) fn open_adjust(&mut self, color: bool) {
+        self.clear_preview();
+        self.panel = if color {
+            Panel::Settings
+        } else {
+            Panel::Adjust
+        };
+        self.manual_panel = None;
+    }
+
     pub(super) fn settings_open(&self) -> bool {
         self.panel == Panel::Settings
+    }
+
+    pub(super) fn carry_preview(&mut self, previous: &Self) {
+        self.composition = previous.composition.clone();
     }
 
     pub(super) fn composed_texture(&self) -> Option<egui::TextureId> {
@@ -228,6 +243,55 @@ fn panel_space(
     best.unwrap_or(attached)
 }
 
+fn scope_tabs(ui: &mut egui::Ui, full: bool) -> Option<bool> {
+    let mut changed = None;
+    let styles = ui.visuals();
+    let soft = styles.window_fill.lerp_to_gamma(styles.text_color(), 0.065);
+    egui::Frame::new()
+        .fill(soft)
+        .corner_radius(10)
+        .inner_margin(3)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.;
+                let width = (ui.available_width() - 2.) * 0.5;
+                for (target, name) in [(true, "Full Image"), (false, "Selected Area")] {
+                    let selected = target == full;
+                    let label = tr(name);
+                    let ink = if selected {
+                        ui.visuals().selection.stroke.color
+                    } else {
+                        ui.visuals().text_color()
+                    };
+                    let font = theme::caption_size(ui, label, 13., width - 12.);
+                    let mut button =
+                        egui::Button::new(egui::RichText::new(label).size(font).color(ink))
+                            .corner_radius(8)
+                            .min_size(vec2(width, 29.))
+                            .truncate();
+                    if selected {
+                        button = button.fill(ui.visuals().window_fill)
+                    } else {
+                        button = button.frame_when_inactive(false)
+                    }
+                    let r = ui.add(button);
+                    r.widget_info(|| {
+                        egui::WidgetInfo::selected(
+                            egui::WidgetType::SelectableLabel,
+                            ui.is_enabled(),
+                            selected,
+                            label,
+                        )
+                    });
+                    if r.on_hover_text(label).clicked() && !selected {
+                        changed = Some(target);
+                    }
+                }
+            });
+        });
+    changed
+}
+
 fn shape_controls(ui: &mut egui::Ui, area: &mut Area) -> Option<Tool> {
     let mut chosen = None;
     for pair in Tool::ALL.chunks(2) {
@@ -287,9 +351,10 @@ impl CropSelection {
         let knob = area.knob(image, size).1;
         let draft = self.drawing.is_some() || self.ink.is_some();
         let visible = area.visible;
+        let full = area.full;
         // Healing strokes can reach the whole image, but there is no
         // selection outline or rotation handle for the panel to avoid.
-        let has_selection = !area.effect.healing() && !area.effect.shape.empty();
+        let has_selection = !area.full && !area.effect.healing() && !area.effect.shape.empty();
         let (name, initial) = if draft {
             ("area-draft-tools", vec2(525., 110.))
         } else if !visible {
@@ -378,6 +443,48 @@ impl CropSelection {
                     .min
                     .clamp(stage.min, (stage.max - extent).max(stage.min));
                 (Rect::from_min_size(at, extent), false)
+            } else if self.palette_open() {
+                let mut space = stage;
+                // The full palette needs more vertical space than a tool grid.
+                // Prefer a side clear of the selection and the toolbar.
+                let left = has_selection && frame.center().x > stage.center().x;
+                let room = if left {
+                    frame.left() - stage.left()
+                } else {
+                    stage.right() - frame.right()
+                };
+                let width = if !full && room >= MIN_WIDTH + GAP {
+                    PANEL_WIDTH.min(room - GAP)
+                } else {
+                    PANEL_WIDTH
+                };
+                if left {
+                    space.max.x = (stage.left() + width).min(stage.right());
+                } else {
+                    space.min.x = (stage.right() - width).max(stage.left());
+                }
+                if space.intersects(bar) {
+                    if stage.bottom() - bar.bottom() > bar.top() - stage.top() {
+                        space.min.y = bar.bottom() + GAP;
+                    } else {
+                        space.max.y = bar.top() - GAP;
+                    }
+                }
+                if !full && space.intersects(frame) {
+                    let alternative = panel_space(
+                        stage,
+                        bar,
+                        opener.unwrap_or(bar.center()),
+                        Some((frame, knob)),
+                    );
+                    if alternative.0.height() > 280. && !alternative.0.intersects(frame) {
+                        alternative
+                    } else {
+                        (space, false)
+                    }
+                } else {
+                    (space, false)
+                }
             } else {
                 panel_space(
                     stage,
@@ -402,13 +509,15 @@ impl CropSelection {
     }
 
     fn quick_buttons(&mut self, ui: &mut egui::Ui) -> (Option<CropAction>, Option<Pos2>) {
+        let full = self.full_image();
         let effect = &mut self.areas[self.active].effect;
         let mut action = None;
         let mut opener = None;
-        let tint = self
-            .toolbar
-            .show_tint
-            .unwrap_or(effect.mode() == Mode::Select);
+        let tint = !full
+            && self
+                .toolbar
+                .show_tint
+                .unwrap_or(effect.mode() == Mode::Select);
         ui.add_enabled_ui(!effect.healing(), |ui| {
             for (mode, icon, label) in SelectionMode::ALL {
                 if ui
@@ -432,7 +541,8 @@ impl CropSelection {
                 opener = Some(shape.rect.center());
             }
             if ui
-                .add(
+                .add_enabled(
+                    !full,
                     ActionButton::new(Glyph::Eye, "Highlight Selection")
                         .compact(true)
                         .toggle(tint),
@@ -467,6 +577,18 @@ impl CropSelection {
         if ui.add(crop).clicked() {
             action = Some(CropAction::CropPhoto);
         }
+        if full
+            && (action.is_some_and(|a| matches!(a, CropAction::Select(_)))
+                || matches!(self.toolbar.panel, Panel::Shape | Panel::Insert))
+        {
+            let panel = self.toolbar.panel;
+            if panel == Panel::Insert {
+                self.add_area(false);
+            } else {
+                self.change_scope(ui.ctx(), false, false);
+            }
+            self.toolbar.panel = panel;
+        }
         (action, opener)
     }
 
@@ -480,10 +602,12 @@ impl CropSelection {
         let panel = self.toolbar.panel;
         let area = &mut self.areas[self.active];
         let original_rect = area.rect;
+        let color = panel == Panel::Settings && area.effect.mode() == Mode::Color;
+        let mut target = None;
         let mut preserved = None;
         let (icon, label) = match panel {
             Panel::Closed => return None,
-            Panel::Adjust => (Glyph::Filter, "Adjust"),
+            Panel::Adjust => (Glyph::Filter, "Adjust Image"),
             Panel::Add => (Glyph::Plus, "Add adjustment"),
             Panel::Insert => (Glyph::Plus, "Insert"),
             Panel::Shape => (shape_icon(&area.effect.shape), "Select Area"),
@@ -538,7 +662,7 @@ impl CropSelection {
                             let count = if compact {
                                 4
                             } else if panel == Panel::Settings {
-                                2 + usize::from(area.effect.can_add_step())
+                                2 + usize::from(area.effect.can_add_step(area.full))
                             } else {
                                 1
                             };
@@ -589,9 +713,12 @@ impl CropSelection {
                                             .clicked()
                                     {
                                         area.effect.reset_tool(ctx);
+                                        if color {
+                                            area.look = None;
+                                        }
                                     }
                                     if panel == Panel::Settings
-                                        && area.effect.can_add_step()
+                                        && area.effect.can_add_step(area.full)
                                         && ui
                                             .add(
                                                 ActionButton::new(Glyph::Plus, "Add adjustment")
@@ -605,6 +732,9 @@ impl CropSelection {
                                 },
                             );
                         });
+                        if matches!(panel, Panel::Adjust | Panel::Add) || color {
+                            target = scope_tabs(ui, area.full);
+                        }
                         let max_height = ui.available_height().max(35.);
                         let key = (self.active, panel, label);
                         egui::ScrollArea::vertical()
@@ -617,6 +747,7 @@ impl CropSelection {
                                     Panel::Closed => {}
                                     Panel::Adjust | Panel::Add | Panel::Insert => {
                                         if panel == Panel::Adjust
+                                            && !area.full
                                             && area.effect.accepts_effects()
                                             && self.toolbar.presets.show(ui, &mut area.effect)
                                         {
@@ -630,6 +761,7 @@ impl CropSelection {
                                                 panel == Panel::Add,
                                                 &mut area.rect,
                                                 canvas,
+                                                area.full,
                                             );
                                     }
                                     Panel::Shape => {
@@ -681,9 +813,26 @@ impl CropSelection {
                                         }
                                     }
                                     Panel::Settings => {
+                                        if color {
+                                            let palette = self.color.palette.get_or_insert_with(
+                                                crate::viewer::light_color::Session::new,
+                                            );
+                                            palette.sync(area.effect.color(), area.look);
+                                            palette.controls(ui, &mut self.color.clipboard);
+                                            area.look = palette.look();
+                                            if area.effect.color() != palette.adjustments() {
+                                                area.effect.set_color(ctx, palette.adjustments());
+                                            }
+                                        }
                                         action = area
                                             .effect
-                                            .controls(ui, &mut area.rect, canvas, opening)
+                                            .controls(
+                                                ui,
+                                                &mut area.rect,
+                                                canvas,
+                                                opening,
+                                                area.full,
+                                            )
                                             .or(action);
                                     }
                                 })
@@ -705,6 +854,13 @@ impl CropSelection {
         // A locked frame must keep its geometry even when its effect changes.
         if area.locked {
             area.rect = original_rect;
+        }
+        if color && let Some(p) = &mut self.color.palette {
+            p.panel = panel_rect;
+        }
+        if let Some(full) = target {
+            self.change_scope(ctx, full, color);
+            return None;
         }
         if close {
             area.effect.stop_picking();
@@ -748,7 +904,8 @@ impl CropSelection {
                 if self.toolbar.panel == Panel::Add {
                     preview[self.active].effect.add_step(ctx, mode);
                 } else {
-                    preview[self.active].effect.quick_tool(ctx, mode);
+                    let full = preview[self.active].full;
+                    preview[self.active].effect.choose_tool(ctx, mode, full);
                 }
                 self.toolbar.preview = Some(preview);
             }
@@ -789,8 +946,29 @@ impl CropSelection {
         if let Some(preview) = &mut self.toolbar.preview {
             std::mem::swap(preview, &mut self.areas);
         }
+        let color = self.palette_open()
+            || self
+                .areas
+                .iter()
+                .any(|a| a.visible && a.effect.has_color() && a.effect.active());
+        if color && (ui.is_enabled() || self.toolbar.composition.is_none()) {
+            if let Some(frame) = self.color_preview(ui.ctx()) {
+                let texture = ui.ctx().load_texture(
+                    "Adjust Image preview",
+                    frame.image,
+                    egui::TextureOptions::LINEAR,
+                );
+                self.toolbar.composition = Some(Composition {
+                    areas: frame.areas,
+                    texture,
+                    alpha: frame.alpha,
+                });
+            }
+        } else {
+            self.color.preview = None;
+        }
         if self.composite() {
-            self.paint_composition(ui, image);
+            self.paint_composition(ui, image, color);
         } else {
             self.toolbar.composition = None;
             self.prepare_areas(ui.ctx(), size);
@@ -815,13 +993,13 @@ impl CropSelection {
 
     // A transparent pixel must reveal the canvas, never a second copy of
     // the original photo. Reuse the preview while only the pointer moves.
-    fn paint_composition(&mut self, ui: &egui::Ui, image: Rect) {
+    fn paint_composition(&mut self, ui: &egui::Ui, image: Rect, color: bool) {
         let current = self
             .toolbar
             .composition
             .as_ref()
             .is_some_and(|c| Area::same_visible(&c.areas, &self.areas));
-        if !current {
+        if !current && !color {
             let source = self.areas[0].effect.sample_image();
             let rendered = self.render_areas(source.clone(), true);
             let alpha = rendered.pixels().any(|p| p[3] != 255);
@@ -839,7 +1017,9 @@ impl CropSelection {
             });
             ui.ctx().request_repaint();
         }
-        let c = self.toolbar.composition.as_ref().unwrap();
+        let Some(c) = self.toolbar.composition.as_ref() else {
+            return;
+        };
         if c.alpha {
             ui.painter().rect_filled(image, 0, theme::canvas(ui.ctx()));
             let tile = self.toolbar.checker.get_or_insert_with(|| {
@@ -876,7 +1056,7 @@ impl CropSelection {
     fn selection_tint(&mut self, ui: &egui::Ui, image: Rect, size: [u32; 2]) {
         let area = &self.areas[self.active];
         let shape = &area.effect.shape;
-        if !area.visible || area.effect.healing() || shape.empty() {
+        if area.full || !area.visible || area.effect.healing() || shape.empty() {
             return;
         }
         let draft = self.drawing.as_ref();

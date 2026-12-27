@@ -368,7 +368,7 @@ fn cases() -> Vec<Case> {
             "Cancel",
             &["Apply"],
             Viewer::start_light_color,
-            Viewer::show_light_color,
+            Viewer::show_crop,
         ),
         case(
             "Resize",

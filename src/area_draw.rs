@@ -1164,15 +1164,31 @@ mod tests {
         ed.tap("Adjust");
         ed.tap("Light & Color");
         assert!(ed.crop.areas[0].effect.mode() == Mode::Color);
-        for label in [
-            "Exposure",
-            "Brightness",
-            "Contrast",
-            "Warmth",
-            "Saturation",
-            "Opacity",
+        // The full palette keeps colour and detail on their own tabs.
+        ed.screen = vec2(1360., 1120.);
+        for (tab, labels) in [
+            (
+                "Light",
+                &[
+                    "Exposure",
+                    "Brightness",
+                    "Contrast",
+                    "Highlights",
+                    "Shadows",
+                    "Whites",
+                    "Blacks",
+                ][..],
+            ),
+            ("Color", &["Warmth", "Saturation", "Vibrance", "Tint"][..]),
+            (
+                "Detail",
+                &["Clarity", "Sharpness", "Film grain", "Opacity"][..],
+            ),
         ] {
-            assert!(ed.label(label).is_some(), "{label}");
+            ed.tap(tab);
+            for label in labels {
+                assert!(ed.label(label).is_some(), "{label}");
+            }
         }
     }
 

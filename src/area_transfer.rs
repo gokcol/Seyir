@@ -90,6 +90,8 @@ impl CropSelection {
         let mut effect = self.areas[self.active].effect.fresh();
         effect.paste(ctx, Ok(pixels));
         self.areas.push(Area {
+            full: false,
+            look: None,
             name: String::new(),
             locked: false,
             visible: true,

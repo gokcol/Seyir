@@ -42,7 +42,7 @@ pub(super) fn warnings(photo: &RgbaImage) -> Warning {
 // Both global maps depend only on the source photo. Reuse them when moving
 // the inspector, and release them as soon as the inspector is dismissed.
 #[derive(Default)]
-pub(super) struct Maps {
+pub(in crate::viewer) struct Maps {
     pub(super) glow: Option<image::GrayImage>,
     pub(super) haze: Option<tone::Haze>,
 }
@@ -312,10 +312,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ctx| {
-                    v.show_light_color(ctx);
-                    egui::CentralPanel::default()
-                        .frame(egui::Frame::NONE)
-                        .show(ctx, |ui| v.image_stage(ui, false));
+                    v.show_crop(ctx);
                 },
             )
         };
@@ -356,7 +353,7 @@ mod tests {
             })
             .expect("clipping button");
         click(&mut v, warning);
-        assert!(v.light_color.as_ref().unwrap().clipping);
+        assert!(v.color_session().unwrap().clipping);
         click(&mut v, lens);
         let p = pos2(320., 400.);
         let q = p + vec2(30., 15.);
@@ -366,7 +363,7 @@ mod tests {
         let start = std::time::Instant::now();
         loop {
             let out = frame(&mut v, vec![]);
-            let session = v.light_color.as_ref().unwrap();
+            let session = v.color_session().unwrap();
             let loupe = &session.magnifier;
             assert_eq!(loupe.center, Some(q));
             if let Some((_, actual)) = &loupe.tile.as_ref().unwrap().texture
@@ -390,20 +387,23 @@ mod tests {
         }
         click(&mut v, lens);
         click(&mut v, warning);
-        let session = v.light_color.as_ref().unwrap();
+        let session = v.color_session().unwrap();
         assert!(!session.clipping && !session.histogram_open && !session.magnifier.active());
         assert_eq!(session.values, Adjustments::default());
         assert!(Arc::ptr_eq(&v.picture.as_ref().unwrap().0, &photo));
-        v.light_color.as_mut().unwrap().recover(Adjustments {
-            brightness: 20,
-            highlights: -30,
-            ..Default::default()
-        });
+        v.crop.as_mut().unwrap().selection.recover_color(
+            &ctx,
+            Adjustments {
+                brightness: 20,
+                highlights: -30,
+                ..Default::default()
+            },
+        );
         let brightness = label(&frame(&mut v, vec![]), "Brightness");
         click(&mut v, brightness);
-        assert_eq!(v.light_color.as_ref().unwrap().values.brightness, 20);
+        assert_eq!(v.color_session().unwrap().values.brightness, 20);
         click(&mut v, brightness);
-        let values = v.light_color.as_ref().unwrap().values;
+        let values = v.color_session().unwrap().values;
         assert_eq!(values.brightness, 0);
         assert_eq!(values.highlights, -30);
     }

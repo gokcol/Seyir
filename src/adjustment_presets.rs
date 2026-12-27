@@ -6,6 +6,39 @@ use eframe::egui;
 use std::{collections::BTreeMap, fs, io, path::Path};
 
 type Recipes = BTreeMap<String, Adjustments>;
+impl Adjustments {
+    // Selection stacks and presets both persist the complete recipe.
+    pub(in crate::viewer) fn valid(self) -> bool {
+        [
+            self.exposure,
+            self.blacks,
+            self.whites,
+            self.clarity,
+            self.dehaze,
+            self.brightness,
+            self.contrast,
+            self.warmth,
+            self.tint,
+            self.vibrance,
+            self.shadows,
+            self.highlights,
+            self.saturation,
+            self.vignette,
+        ]
+        .into_iter()
+        .all(|v| (-100..=100).contains(&v))
+            && [
+                self.grain,
+                self.glow,
+                self.split_tone,
+                self.sharpness,
+                self.denoise,
+            ]
+            .into_iter()
+            .all(|v| (0..=100).contains(&v))
+    }
+}
+
 fn read(file: &Path) -> io::Result<Recipes> {
     match fs::metadata(file) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Recipes::new()),
@@ -15,32 +48,7 @@ fn read(file: &Path) -> io::Result<Recipes> {
     }
     let recipes: Recipes = serde_json::from_slice(&fs::read(file)?)?;
     for (name, a) in &recipes {
-        if name.trim().is_empty()
-            || name.chars().count() > 48
-            || ![
-                a.exposure,
-                a.blacks,
-                a.whites,
-                a.clarity,
-                a.dehaze,
-                a.brightness,
-                a.contrast,
-                a.warmth,
-                a.tint,
-                a.vibrance,
-                a.shadows,
-                a.highlights,
-                a.saturation,
-            ]
-            .into_iter()
-            .all(|v| (-100..=100).contains(&v))
-            || !(0..=100).contains(&a.grain)
-            || !(0..=100).contains(&a.glow)
-            || !(0..=100).contains(&a.split_tone)
-            || !(0..=100).contains(&a.sharpness)
-            || !(0..=100).contains(&a.denoise)
-            || !(-100..=100).contains(&a.vignette)
-        {
+        if name.trim().is_empty() || name.chars().count() > 48 || !a.valid() {
             return Err(io::Error::other("Invalid preset"));
         }
     }

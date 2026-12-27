@@ -1,13 +1,13 @@
 //! Preview non-destructive adjustments and commit them to the working image on Apply.
-use super::{Decoded, Loaded, Reply, Viewer, post, scaled};
+use super::{Decoded, Viewer, scaled};
 use crate::work::Latest;
 #[path = "light_color_palette.rs"]
 mod palette;
-pub(super) const PALETTE: &str = "seyir-light-color-palette";
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
 use image::RgbaImage;
 pub(super) use palette::preset_label;
-use std::sync::{Arc, mpsc};
+use std::sync::Arc;
+use std::sync::mpsc;
 
 #[path = "photo_filters.rs"]
 mod filters;
@@ -25,7 +25,7 @@ mod presets;
 mod tone;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
-pub(super) struct Adjustments {
+pub(crate) struct Adjustments {
     exposure: i32,
     whites: i32,
     blacks: i32,
@@ -303,7 +303,7 @@ impl Adjustments {
     }
 
     // Render the loupe with the same pixel coordinates and neighbourhoods as Apply.
-    fn render_patch(
+    pub(super) fn render_patch(
         self,
         source: &RgbaImage,
         region: egui::Rect,
@@ -413,31 +413,121 @@ impl Adjustments {
     }
 }
 
+/// Retain the underlying preset, so returning to a scope restores its strength
+/// slider without baking it into the other scope or scaling it twice.
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Look {
+    recipe: Adjustments,
+    filter: Option<Adjustments>,
+    strength: i32,
+}
+
+impl Look {
+    pub(crate) fn matches(self, values: Adjustments) -> bool {
+        (0..=100).contains(&self.strength)
+            && self.recipe.valid()
+            && self.filter.is_none_or(Adjustments::valid)
+            && self.recipe.at_strength(self.strength) == values
+    }
+
+    pub(crate) fn filter(self) -> Option<Adjustments> {
+        self.filter
+            .map(|look| look.at_strength(self.strength))
+            .filter(|a| *a != Adjustments::default())
+    }
+}
+
+// A preview worker owns one fixed full-image proxy for its entire lifetime.
+// Reuse the source-dependent maps while the user drags the sliders.
 #[derive(Default)]
-struct PreviewRequest {
-    values: Adjustments,
-    render: bool,
+pub(crate) struct PreviewMaps(inspect::Maps);
+
+impl PreviewMaps {
+    pub(crate) fn render(&mut self, source: &RgbaImage, values: Adjustments) -> RgbaImage {
+        values.render_patch(
+            source,
+            egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
+            [0, 0, source.width(), source.height()],
+            &mut self.0,
+        )
+    }
+}
+
+pub(crate) struct Analysis {
+    thumb: RgbaImage,
+    thumbnails: Vec<ColorImage>,
+    levels: Adjustments,
+    enhance: Adjustments,
+}
+
+impl Analysis {
+    pub(crate) fn new(sample: &RgbaImage, original: Option<&RgbaImage>) -> Self {
+        let levels = Adjustments::auto_levels(original.unwrap_or(sample));
+        let enhance = levels.enhance(sample);
+        // Crop to the visible subject for preset thumbnails. A small or
+        // off-centre selection should not yield a strip of empty thumbnails.
+        let (w, h) = sample.dimensions();
+        let (mut left, mut top, mut right, mut bottom) = (w, h, 0, 0);
+        for (x, y, p) in sample.enumerate_pixels() {
+            if p[3] != 0 {
+                left = left.min(x);
+                top = top.min(y);
+                right = right.max(x + 1);
+                bottom = bottom.max(y + 1);
+            }
+        }
+        let small = if right > left && bottom > top {
+            let part = image::imageops::crop_imm(sample, left, top, right - left, bottom - top);
+            let scale = 180. / (right - left).max(bottom - top) as f32;
+            image::imageops::thumbnail(
+                &*part,
+                ((right - left) as f32 * scale).round().max(1.) as u32,
+                ((bottom - top) as f32 * scale).round().max(1.) as u32,
+            )
+        } else {
+            scaled(sample, 180)
+        };
+        let thumb = image::DynamicImage::ImageRgba8(small)
+            .resize_to_fill(110, 84, image::imageops::FilterType::Triangle)
+            .into_rgba8();
+        let thumbnails = Adjustments::presets()
+            .into_iter()
+            .chain(Adjustments::filter_choices())
+            .map(|(_, preset)| {
+                ColorImage::from_rgba_unmultiplied([110, 84], preset.render(&thumb).as_raw())
+            })
+            .collect();
+        Self {
+            thumb,
+            thumbnails,
+            levels,
+            enhance,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(crate) struct Guides {
     histogram: bool,
     clipping: bool,
 }
-
-enum Preview {
-    Ready {
-        thumb: RgbaImage,
-        thumbnails: Vec<ColorImage>,
-        levels: Adjustments,
-        enhance: Adjustments,
-    },
-    SourceHistogram(Box<Histogram>),
-    Clipping(Adjustments, inspect::Warning),
-    Adjusted {
-        values: Adjustments,
-        image: Option<ColorImage>,
-        histogram: Option<Box<Histogram>>,
-    },
+pub(crate) struct Readout {
+    source: Option<Box<Histogram>>,
+    histogram: Option<Box<Histogram>>,
+    warning: Option<inspect::Warning>,
 }
 
-pub(super) struct Session {
+impl Guides {
+    pub(crate) fn measure(self, before: &RgbaImage, after: &RgbaImage) -> Readout {
+        Readout {
+            source: self.histogram.then(|| Box::new(Histogram::new(before))),
+            histogram: self.histogram.then(|| Box::new(Histogram::new(after))),
+            warning: self.clipping.then(|| inspect::warnings(after)),
+        }
+    }
+}
+
+pub(crate) struct Session {
     presets: presets::Presets,
     levels: Option<Adjustments>,
     enhance: Option<Adjustments>,
@@ -448,121 +538,25 @@ pub(super) struct Session {
     clipping: bool,
     clip_mask: Option<(Adjustments, TextureHandle, [f32; 2])>,
     guide: guide::Guide,
-    pub(super) magnifier: super::magnifier::Magnifier,
-    source: Arc<Decoded>,
+    pub(crate) magnifier: super::magnifier::Magnifier,
     source_histogram: Option<Box<Histogram>>,
     histogram: Option<Box<Histogram>>,
     split: Option<f32>,
     dragging_split: bool,
-    panel: egui::Rect,
-    fade_next: bool,
-    fade: Option<(f64, Option<TextureHandle>)>,
+    pub(crate) panel: egui::Rect,
     values: Adjustments,
     thumbnails: Vec<TextureHandle>,
     tab: palette::Tab,
-    pub(super) comparing: bool,
-    adjusted: Option<TextureHandle>,
-    worker: Latest<PreviewRequest>,
-    previews: mpsc::Receiver<Preview>,
-    applying: bool,
+    pub(crate) comparing: bool,
 }
 
 impl Session {
-    pub(super) fn applying(&self) -> bool {
-        self.applying
-    }
-
-    fn new(ctx: &egui::Context, source: Arc<Decoded>, angle: f32) -> Self {
-        let original = source.clone();
-        let (send, previews) = mpsc::channel();
-        let repaint = ctx.clone();
-        let mut base = None;
-        let mut rendered: Option<(Adjustments, RgbaImage)> = None;
-        let mut source_histogram_sent = false;
-        let mut maps = inspect::Maps::default();
-        let worker = Latest::cancellable(move |request: PreviewRequest, cancelled| {
-            let to_texture = |pixels: &RgbaImage| {
-                ColorImage::from_rgba_unmultiplied(
-                    [pixels.width() as usize, pixels.height() as usize],
-                    pixels.as_raw(),
-                )
-            };
-            let publish = |preview| {
-                if send.send(preview).is_ok() {
-                    repaint.request_repaint();
-                }
-            };
-            let pixels = base.get_or_insert_with(|| {
-                let p = if source.pixels.width().max(source.pixels.height()) > 1280 {
-                    scaled(&source.pixels, 1280)
-                } else {
-                    source.pixels.clone()
-                };
-                let small = scaled(&p, 180);
-                let oriented = crate::canvas::oriented_pixels(&small, angle).unwrap_or(small);
-                let thumb = image::DynamicImage::ImageRgba8(oriented)
-                    .resize_to_fill(110, 84, image::imageops::FilterType::Triangle)
-                    .into_rgba8();
-                let thumbnails = Adjustments::presets()
-                    .into_iter()
-                    .chain(Adjustments::filter_choices())
-                    .map(|(_, preset)| to_texture(&preset.render(&thumb)))
-                    .collect();
-                let levels = Adjustments::auto_levels(&source.pixels);
-                publish(Preview::Ready {
-                    thumb,
-                    thumbnails,
-                    levels,
-                    enhance: levels.enhance(&p),
-                });
-                p
-            });
-            // Keep only the latest, display-sized result. Opening the histogram
-            // can use it without applying the edits or uploading a texture again.
-            let values = request.values;
-            if request.histogram && !source_histogram_sent {
-                publish(Preview::SourceHistogram(Box::new(Histogram::new(pixels))));
-                source_histogram_sent = true;
-            }
-            if values == Adjustments::default() {
-                rendered = None;
-                if request.clipping && !cancelled() {
-                    publish(Preview::Clipping(values, inspect::warnings(pixels)));
-                }
-                return;
-            }
-            // A request to open the graph may supersede a queued slider change.
-            let cached = rendered.as_ref().is_some_and(|(v, _)| *v == values);
-            if !cached {
-                // The preview source is fixed. Reuse its haze and glow maps across
-                // slider changes instead of rescanning it for every frame.
-                drop(rendered.take());
-                let [w, h] = [pixels.width(), pixels.height()];
-                let bounds = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.));
-                rendered = Some((
-                    values,
-                    values.render_patch(pixels, bounds, [0, 0, w, h], &mut maps),
-                ));
-            }
-            let (_, adjusted) = rendered.as_ref().unwrap();
-            publish(Preview::Adjusted {
-                values,
-                image: (request.render || !cached).then(|| to_texture(adjusted)),
-                histogram: request
-                    .histogram
-                    .then(|| Box::new(Histogram::new(adjusted))),
-            });
-            if request.clipping && !cancelled() {
-                publish(Preview::Clipping(values, inspect::warnings(adjusted)));
-            }
-        });
-        worker.submit(PreviewRequest::default());
+    pub(crate) fn new() -> Self {
         Self {
             values: Adjustments::default(),
             thumbnails: Vec::new(),
             tab: palette::Tab::Light,
             comparing: false,
-            adjusted: None,
             levels: None,
             enhance: None,
             recipe: None,
@@ -573,164 +567,95 @@ impl Session {
             clip_mask: None,
             guide: Default::default(),
             magnifier: Default::default(),
-            source: original,
             source_histogram: None,
             histogram: None,
             split: None,
             dragging_split: false,
             panel: egui::Rect::NOTHING,
-            fade_next: false,
-            fade: None,
             presets: presets::Presets::load(),
-            worker,
-            previews,
-            applying: false,
         }
     }
 
-    pub(super) fn adjustments(&self) -> Adjustments {
+    pub(crate) fn adjustments(&self) -> Adjustments {
         self.values
     }
-
-    pub(super) fn recover(&mut self, values: Adjustments) {
-        self.values = values;
-        self.request_preview(true);
+    pub(crate) fn look(&self) -> Option<Look> {
+        self.recipe.map(|recipe| Look {
+            recipe,
+            filter: self.filter,
+            strength: self.strength,
+        })
     }
 
-    fn request_preview(&self, changed: bool) {
-        self.worker.submit(PreviewRequest {
-            values: self.values,
-            render: changed || self.adjusted.is_none(),
+    pub(crate) fn sync(&mut self, values: Adjustments, look: Option<Look>) {
+        let look = look.filter(|l| l.matches(values));
+        if self.values == values && self.look() == look {
+            return;
+        }
+        self.values = values;
+        self.filter = look.and_then(|l| l.filter);
+        self.strength = look.map_or(100, |l| l.strength);
+        self.recipe = look.map(|l| l.recipe);
+    }
+
+    pub(crate) fn guides(&self) -> Guides {
+        Guides {
             histogram: self.histogram_open,
             clipping: self.clipping,
+        }
+    }
+
+    pub(crate) fn clear_analysis(&mut self) {
+        self.levels = None;
+        self.enhance = None;
+        self.clip_mask = None;
+        self.source_histogram = None;
+        self.histogram = None;
+        self.guide = Default::default();
+        self.thumbnails.clear();
+    }
+
+    pub(crate) fn set_analysis(&mut self, ctx: &egui::Context, data: Analysis) {
+        self.levels = Some(data.levels);
+        self.enhance = Some(data.enhance);
+        self.guide.thumb = Some(data.thumb);
+        self.thumbnails = data
+            .thumbnails
+            .into_iter()
+            .map(|t| ctx.load_texture("Light & Color preset", t, TextureOptions::LINEAR))
+            .collect();
+    }
+
+    pub(crate) fn set_readout(&mut self, ctx: &egui::Context, data: Readout) {
+        self.source_histogram = data.source;
+        self.histogram = data.histogram;
+        self.clip_mask = data.warning.map(|w| {
+            (
+                self.values,
+                ctx.load_texture("Exposure warning", w.mask, TextureOptions::NEAREST),
+                w.percentages,
+            )
         });
     }
 
-    fn receive_preview(&mut self, ctx: &egui::Context) {
-        for preview in self.previews.try_iter() {
-            match preview {
-                Preview::Ready {
-                    thumb,
-                    thumbnails,
-                    levels,
-                    enhance,
-                } => {
-                    self.guide.thumb = Some(thumb);
-                    self.enhance = Some(enhance);
-                    self.thumbnails = thumbnails
-                        .into_iter()
-                        .map(|image| {
-                            ctx.load_texture("Light & Color preset", image, TextureOptions::LINEAR)
-                        })
-                        .collect();
-                    self.levels = Some(levels);
-                }
-                Preview::SourceHistogram(histogram) => self.source_histogram = Some(histogram),
-                Preview::Clipping(
-                    values,
-                    inspect::Warning {
-                        mask: image,
-                        percentages,
-                    },
-                ) => {
-                    if self.clipping && self.values == values {
-                        if let Some((last, texture, counts)) = &mut self.clip_mask {
-                            *counts = percentages;
-                            *last = values;
-                            texture.set(image, TextureOptions::NEAREST);
-                        } else {
-                            self.clip_mask = Some((
-                                values,
-                                ctx.load_texture(
-                                    "Exposure warning",
-                                    image,
-                                    TextureOptions::NEAREST,
-                                ),
-                                percentages,
-                            ));
-                        }
-                    }
-                }
-                Preview::Adjusted {
-                    values,
-                    image,
-                    histogram,
-                } => {
-                    // While dragging, display the latest completed frame. Ignore
-                    // late results after a reset or a different preset selection.
-                    if self.values == Adjustments::default()
-                        || (values != self.values
-                            && (self.fade_next || !ctx.input(|i| i.pointer.primary_down())))
-                    {
-                        continue;
-                    }
-                    if values == self.values || image.is_some() {
-                        self.histogram = histogram;
-                    }
-                    let Some(image) = image else { continue };
-                    if self.fade_next && ctx.style().animation_time > 0. {
-                        self.fade = Some((ctx.input(|i| i.time), self.adjusted.take()));
-                    }
-                    self.fade_next = false;
-                    if let Some(texture) = &mut self.adjusted {
-                        texture.set(image, TextureOptions::LINEAR);
-                    } else {
-                        self.adjusted = Some(ctx.load_texture(
-                            "Light & Color preview",
-                            image,
-                            TextureOptions::LINEAR,
-                        ));
-                    }
-                }
-            }
+    pub(crate) fn paint_guides(&self, ui: &egui::Ui, image: egui::Rect) {
+        if self.clipping
+            && let Some((v, texture, _)) = &self.clip_mask
+            && *v == self.values
+        {
+            ui.painter().image(
+                texture.id(),
+                image,
+                egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
+                egui::Color32::WHITE,
+            );
         }
     }
 
-    pub(super) fn paint_comparison(
-        &mut self,
-        ui: &mut egui::Ui,
-        canvas: &super::Canvas,
-        view: egui::Rect,
-        source: egui::TextureId,
-        size: [u32; 2],
-    ) {
+    pub(crate) fn divider_input(&mut self, ui: &egui::Ui, view: egui::Rect) -> bool {
         use egui::{Rect, pos2, vec2};
-        if self.comparing {
-            self.dragging_split = false;
-            super::view_tools::pill(
-                ui,
-                view.left_top() + vec2(66., 26.),
-                crate::i18n::tr("Original"),
-                1.,
-            );
-            return;
-        }
-        if let Some((start, old)) = &self.fade {
-            let t = ((ui.input(|i| i.time) - start) / 0.14).clamp(0., 1.) as f32;
-            if t >= 1. {
-                self.fade = None;
-            } else {
-                let previous = old.as_ref().map_or(source, TextureHandle::id);
-                ui.scope(|ui| {
-                    ui.set_opacity(1. - t * t * (3. - 2. * t));
-                    canvas.paint_region(ui, previous, size, view, view);
-                });
-                ui.ctx().request_repaint();
-            }
-        }
-        if self.clipping
-            && !self.applying
-            && let Some((values, mask, _)) = &self.clip_mask
-            && *values == self.values
-        {
-            canvas.paint_region(ui, mask.id(), size, view, view);
-        }
-        if !self.applying {
-            self.magnifier
-                .paint(ui, canvas, view, self.panel, &self.source, self.values);
-        }
         let Some(fraction) = &mut self.split else {
-            return;
+            return false;
         };
         let x = |f: f32| view.left() + view.width() * f;
         let hit = Rect::from_center_size(
@@ -740,7 +665,7 @@ impl Session {
         .intersect(view);
         // The palette is modal. Admit just the divider gesture on the canvas,
         // excluding presses on the palette itself and its floating menus.
-        let blocked = self.applying || egui::Popup::is_any_open(ui.ctx());
+        let blocked = !ui.is_enabled() || egui::Popup::is_any_open(ui.ctx());
         let resize = ui.input(|input| {
             let p = &input.pointer;
             let Some(pos) = p.interact_pos().filter(|_| input.focused && !blocked) else {
@@ -763,89 +688,42 @@ impl Session {
         if resize {
             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
         }
-        let edge = x(*fraction);
-        let left = Rect::from_min_max(view.min, pos2(edge, view.bottom()));
-        ui.painter()
-            .rect_filled(left, 0, crate::theme::canvas(ui.ctx()));
-        canvas.paint_region(ui, source, size, view, left);
-        super::split_view::divider(ui, view, edge, false);
+
+        resize
     }
 
-    pub(super) fn preview(&self) -> Option<egui::TextureId> {
-        if self.comparing || self.values == Adjustments::default() {
-            None
-        } else {
-            self.adjusted.as_ref().map(TextureHandle::id)
-        }
+    pub(crate) fn split_edge(&self, stage: egui::Rect) -> Option<f32> {
+        self.split.map(|t| stage.left() + t * stage.width())
+    }
+    pub(crate) fn paint_split(ui: &egui::Ui, stage: egui::Rect, edge: f32) {
+        super::split_view::divider(ui, stage, edge, false);
+    }
+    pub(crate) fn dismiss_guides(&mut self) {
+        self.magnifier.close();
+        self.comparing = false;
+        self.clipping = false;
+        self.split = None;
+        self.dragging_split = false;
+        self.clip_mask = None;
     }
 }
 
-#[derive(Clone, Copy)]
-enum DialogAction {
-    Apply,
-    Cancel,
+pub(crate) fn original_hint(ui: &egui::Ui, view: egui::Rect) {
+    super::view_tools::pill(
+        ui,
+        view.left_top() + egui::vec2(66., 26.),
+        crate::i18n::tr("Original"),
+        1.,
+    );
 }
 
 impl Viewer {
     pub(super) fn start_light_color(&mut self, ctx: &egui::Context) {
-        if !self.can_transform_image() {
-            return;
-        }
-        self.stop_slideshow(ctx);
-        if let Some((source, _)) = &self.picture {
-            self.transition = None;
-            let mut session = Session::new(ctx, source.clone(), self.canvas.angle);
-            session.magnifier.options = self.tools.magnifier.options;
-            self.tools.magnifier.close();
-            self.light_color = Some(session);
-            ctx.request_repaint();
-            self.editing_image = true;
-        }
+        self.start_adjust(ctx, true);
     }
-
-    pub(super) fn show_light_color(&mut self, ctx: &egui::Context) {
-        let confirming = self.confirming_preview();
-        let Some(session) = &mut self.light_color else {
-            return;
-        };
-        let action = session.show(ctx, &mut self.copied_adjustments, confirming);
-        if confirming || matches!(action, Some(DialogAction::Cancel)) {
-            let changed = session.values != Adjustments::default();
-            if !self.confirm_preview_exit(ctx, "Light & Color", changed, true) {
-                return;
-            }
-        } else if !matches!(action, Some(DialogAction::Apply)) {
-            return;
-        }
-        let (Some(session), Some((source, _))) = (&mut self.light_color, &self.picture) else {
-            return;
-        };
-        session.applying = true;
-        let values = session.values;
-        use super::image_edit::Operation;
-        let operation = match session
-            .filter
-            .map(|look| look.at_strength(session.strength))
-        {
-            Some(look) if look != Adjustments::default() => Operation::Filter { look, values },
-            _ => Operation::Color(values),
-        };
-        self.edit_history.stage(0., operation);
-        let source = source.clone();
-        let token = self.image_request;
-        let max_side = self.max_texture_side;
-        let post = post(self.sender.clone(), ctx.clone());
-        std::thread::spawn(move || {
-            let image = Arc::new(Decoded {
-                pixels: values.render(&source.pixels),
-                format: source.format.clone(),
-            });
-            post(Reply::ImageEdited {
-                token,
-                result: Ok(Loaded::new(image, max_side)),
-                keep_view: true,
-            });
-        });
+    #[cfg(test)]
+    pub(super) fn color_session(&self) -> Option<&Session> {
+        self.crop.as_ref()?.selection.color_session()
     }
 }
 
@@ -1073,27 +951,9 @@ mod tests {
                 frame(&mut viewer, vec![]);
                 frame(&mut viewer, vec![]);
                 let out = frame(&mut viewer, vec![]);
-                for label in [
-                    "Light & Color",
-                    "Auto Enhance",
-                    "Auto Greyscale",
-                    "Natural",
-                    "Vivid",
-                    "Warm",
-                    "Cool",
-                    "Mono",
-                    "Light",
-                    "Color",
-                    "Detail",
-                    "Exposure",
-                    "Brightness",
-                    "Highlights",
-                    "Whites",
-                    "Blacks",
-                    "Compare",
-                    "Reset",
-                    "Apply",
-                ] {
+                // The body scrolls at this height. Target controls, the
+                // palette heading and the workspace footer must remain accessible.
+                let visible = |out: &egui::FullOutput, label: &str| {
                     let (rect, clip) = out
                         .shapes
                         .iter()
@@ -1108,46 +968,58 @@ mod tests {
                         screen.contains_rect(rect) && clip.expand(1.).contains_rect(rect),
                         "{layout:?} {mode:?} {label} {rect:?} clipped by {clip:?}"
                     );
-                    if label == "Apply" {
-                        assert_eq!(
-                            ctx.layer_id_at(rect.center()),
-                            ctx.memory(|m| m.top_modal_layer()),
-                            "palette obscured in {layout:?}"
-                        );
-                    }
+                    rect.center()
+                };
+                for label in [
+                    "Light & Color",
+                    "Full Image",
+                    "Selected Area",
+                    "Compare",
+                    "Auto Enhance",
+                    "Auto Greyscale",
+                    "Apply",
+                    "Cancel",
+                ] {
+                    visible(&out, label);
                 }
-                let session = viewer.light_color.as_mut().unwrap();
-                assert!(!session.histogram_open);
-                session.histogram_open = true;
-                session.source_histogram = Some(Box::new(Histogram::new(
-                    &viewer.original.as_ref().unwrap().pixels,
-                )));
-                session.values = Adjustments::presets()[0].1;
-                session.recipe = Some(session.values);
-                frame(&mut viewer, vec![]);
-                let expanded = frame(&mut viewer, vec![]);
-                for label in ["Strength", "RGB histogram", "Compare", "Reset", "Apply"] {
-                    let (rect, clip) = expanded
-                        .shapes
-                        .iter()
-                        .find_map(|s| match &s.shape {
-                            Shape::Text(t) if t.galley.job.text == label => {
-                                Some((Rect::from_min_size(t.pos, t.galley.size()), s.clip_rect))
-                            }
-                            Shape::Rect(r)
-                                if label == "RGB histogram"
-                                    && r.rect.width() > 260.
-                                    && (r.rect.height() - 66.).abs() < 0.5 =>
-                            {
-                                Some((r.rect, s.clip_rect))
-                            }
-                            _ => None,
-                        })
-                        .unwrap_or_else(|| panic!("missing {label} in {layout:?} {mode:?}"));
-                    assert!(
-                        screen.contains_rect(rect) && clip.expand(1.).contains_rect(rect),
-                        "{layout:?} {mode:?} {label} {rect:?} clipped by {clip:?}"
+                let palette = viewer.color_session().unwrap();
+                assert!(!palette.histogram_open);
+                assert!(!palette.panel.contains(visible(&out, "Apply")));
+                let pos = visible(&out, "…") + vec2(32., 0.);
+                frame(&mut viewer, vec![Event::PointerMoved(pos)]);
+                for pressed in [true, false] {
+                    frame(
+                        &mut viewer,
+                        vec![Event::PointerButton {
+                            pos,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: egui::Modifiers::NONE,
+                        }],
                     );
+                }
+                let expanded = frame(&mut viewer, vec![]);
+                assert!(viewer.color_session().unwrap().histogram_open);
+                let pos = visible(&expanded, "Selected Area");
+                frame(&mut viewer, vec![Event::PointerMoved(pos)]);
+                for pressed in [true, false] {
+                    frame(
+                        &mut viewer,
+                        vec![Event::PointerButton {
+                            pos,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: egui::Modifiers::NONE,
+                        }],
+                    );
+                }
+                frame(&mut viewer, vec![]);
+                let local = frame(&mut viewer, vec![]);
+                assert!(!viewer.crop.as_ref().unwrap().selection.full_image());
+                assert!(viewer.color_session().unwrap().histogram_open);
+                for label in ["Full Image", "Selected Area", "Compare", "Apply", "Cancel"] {
+                    visible(&expanded, label);
+                    visible(&local, label);
                 }
                 let pos = pos2(35., 130.);
                 for pressed in [true, false] {
@@ -1164,9 +1036,8 @@ mod tests {
                         ],
                     );
                 }
-                assert!(viewer.light_color.is_some());
-                // Resetting all adjustments leaves no changes to confirm.
-                viewer.light_color.as_mut().unwrap().values = Adjustments::default();
+                assert!(viewer.color_session().is_some());
+                // Opening the histogram and changing target are both navigation.
                 for pressed in [true, false] {
                     frame(
                         &mut viewer,
@@ -1179,7 +1050,7 @@ mod tests {
                         }],
                     );
                 }
-                assert!(viewer.light_color.is_none() && !viewer.editing_image);
+                assert!(viewer.color_session().is_none() && !viewer.editing_image);
             }
         }
     }
@@ -1202,7 +1073,7 @@ mod tests {
         ));
         viewer.canvas.rotate_by(90.);
         viewer.canvas.set_zoom(2.);
-        let screen = Rect::from_min_size(Pos2::ZERO, vec2(680., 760.));
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(1080., 1010.));
         let frame = |v: &mut Viewer, events| {
             ctx.run(
                 egui::RawInput {
@@ -1211,8 +1082,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ctx| {
-                    v.show_light_color(ctx);
-                    egui::CentralPanel::default().show(ctx, |ui| v.image_stage(ui, false));
+                    v.show_crop(ctx);
                 },
             )
         };
@@ -1290,14 +1160,8 @@ mod tests {
                 matches!(&s.shape, Shape::Circle(c) if c.radius == 2.4 && c.fill == ctx.style().visuals.selection.stroke.color)
             }).count()
         };
-        let painted = |out: &egui::FullOutput| -> TextureId {
-            out.shapes
-                .iter()
-                .find_map(|s| match &s.shape {
-                    Shape::Mesh(m) => Some(m.texture_id),
-                    _ => None,
-                })
-                .expect("image preview")
+        let painted = |out: &egui::FullOutput, id: TextureId| -> bool {
+            out.shapes.iter().any(|s|matches!(&s.shape, Shape::Mesh(m) if m.texture_id==id && m.calc_bounds().height() > 100.))
         };
         let button = |pos, pressed| Event::PointerButton {
             pos,
@@ -1313,6 +1177,7 @@ mod tests {
 
         // Open and cancel a changed preview, then repeat and apply it.
         theme::apply(&ctx, crate::layout::Layout::FloatingControls);
+        ctx.enable_accesskit();
         for apply in [false, true] {
             ctx.set_theme(if apply {
                 egui::Theme::Dark
@@ -1323,7 +1188,7 @@ mod tests {
             frame(&mut viewer, vec![]);
             let mut out = frame(&mut viewer, vec![]);
             let title = label(&out, "Light & Color");
-            let dest = title + vec2(if apply { 90. } else { -90. }, -32.);
+            let dest = title + vec2(-90., 32.);
             frame(&mut viewer, vec![Event::PointerMoved(title)]);
             frame(&mut viewer, vec![button(title, true)]);
             frame(&mut viewer, vec![Event::PointerMoved(dest)]);
@@ -1340,12 +1205,12 @@ mod tests {
             if apply {
                 // A copied recipe survives Cancel and a fresh session.
                 assert_eq!(
-                    viewer.light_color.as_ref().unwrap().values,
+                    viewer.color_session().unwrap().values,
                     Adjustments::default()
                 );
                 menu(&mut viewer, &out, "Paste adjustments");
                 assert_eq!(
-                    viewer.light_color.as_ref().unwrap().values,
+                    viewer.color_session().unwrap().values,
                     Adjustments::auto_levels(&source.pixels).greyscale()
                 );
             }
@@ -1355,7 +1220,7 @@ mod tests {
                     out = frame(&mut viewer, vec![]);
                 }
                 click(&mut viewer, label(&out, name));
-                assert_eq!(viewer.light_color.as_ref().unwrap().values, expected);
+                assert_eq!(viewer.color_session().unwrap().values, expected);
                 out = frame(&mut viewer, vec![]);
                 let focus = match name {
                     "Portrait" | "Vintage" | "Dramatic" => "Exposure",
@@ -1395,11 +1260,14 @@ mod tests {
             }
             click(&mut viewer, label(&out, "‹"));
             out = frame(&mut viewer, vec![]);
-            click(&mut viewer, label(&out, "Reset"));
+            click(
+                &mut viewer,
+                crate::crop::command_position(&out, "Reset").unwrap(),
+            );
             out = frame(&mut viewer, vec![]);
             assert_eq!(marked_tabs(&out), 0);
             assert_eq!(
-                viewer.light_color.as_ref().unwrap().values,
+                viewer.color_session().unwrap().values,
                 Adjustments::default()
             );
             for (tab, sliders) in [
@@ -1414,24 +1282,24 @@ mod tests {
                 out = frame(&mut viewer, vec![]);
                 for name in sliders {
                     let rail = track(&out, name);
-                    let old = viewer.light_color.as_ref().unwrap().values;
+                    let old = viewer.color_session().unwrap().values;
                     click(
                         &mut viewer,
                         pos2(rail.left() + rail.width() * 0.7, rail.center().y),
                     );
-                    assert_ne!(viewer.light_color.as_ref().unwrap().values, old, "{name}");
+                    assert_ne!(viewer.color_session().unwrap().values, old, "{name}");
                 }
             }
             click(&mut viewer, label(&out, "Light"));
             out = frame(&mut viewer, vec![]);
             let start = Instant::now();
-            while viewer.light_color.as_ref().unwrap().levels.is_none() {
+            while viewer.color_session().unwrap().levels.is_none() {
                 frame(&mut viewer, vec![]);
                 assert!(start.elapsed() < Duration::from_secs(5));
                 std::thread::yield_now();
             }
             assert_eq!(
-                viewer.light_color.as_ref().unwrap().thumbnails.len(),
+                viewer.color_session().unwrap().thumbnails.len(),
                 Adjustments::presets().len() + Adjustments::filter_choices().count()
             );
             let levels = Adjustments::auto_levels(&source.pixels);
@@ -1444,7 +1312,7 @@ mod tests {
                 click(&mut viewer, label(&out, "Color"));
             }
             click(&mut viewer, label(&out, button_name));
-            assert_eq!(viewer.light_color.as_ref().unwrap().values, preset);
+            assert_eq!(viewer.color_session().unwrap().values, preset);
             out = frame(&mut viewer, vec![]);
             if !apply {
                 check_slider(&out, "Saturation", -100);
@@ -1456,10 +1324,9 @@ mod tests {
             let start = Instant::now();
             let adjusted = loop {
                 let out = frame(&mut viewer, vec![]);
-                let s = viewer.light_color.as_ref().unwrap();
-                if let Some(texture) = &s.adjusted {
-                    assert_eq!(painted(&out), texture.id());
-                    break texture.id();
+                if let Some(texture) = viewer.crop.as_ref().unwrap().selection.color_texture() {
+                    assert!(painted(&out, texture));
+                    break texture;
                 }
                 assert!(start.elapsed() < Duration::from_secs(5));
                 std::thread::sleep(Duration::from_millis(1));
@@ -1467,10 +1334,20 @@ mod tests {
             let compare = label(&out, "Compare");
             frame(&mut viewer, vec![Event::PointerMoved(compare)]);
             let held = frame(&mut viewer, vec![button(compare, true)]);
-            assert_eq!(painted(&held), viewer.picture.as_ref().unwrap().1.id());
+            assert!(painted(&held, viewer.picture.as_ref().unwrap().1.id()));
+            assert!(!painted(&held, adjusted));
             label(&held, "Original");
             let released = frame(&mut viewer, vec![button(compare, false)]);
-            assert_eq!(painted(&released), adjusted);
+            assert!(painted(
+                &released,
+                viewer
+                    .crop
+                    .as_ref()
+                    .unwrap()
+                    .selection
+                    .color_texture()
+                    .unwrap()
+            ));
             assert!(!viewer.edit_history.can_undo());
             assert!(Arc::ptr_eq(&viewer.picture.as_ref().unwrap().0, &source));
 
@@ -1478,7 +1355,8 @@ mod tests {
                 menu(&mut viewer, &out, "Copy adjustments");
                 assert_eq!(viewer.copied_adjustments, Some(preset));
             }
-            let expected = preset.render(&source.pixels);
+            let expected =
+                preset.render(&crate::canvas::oriented_pixels(&source.pixels, 90.).unwrap());
             if apply {
                 click(&mut viewer, label(&out, "Apply"));
             } else {
@@ -1497,7 +1375,7 @@ mod tests {
                 assert!(viewer.confirming_preview());
                 let prompt = frame(&mut viewer, vec![]);
                 click(&mut viewer, label(&prompt, "Discard"));
-                assert!(viewer.light_color.is_none());
+                assert!(viewer.color_session().is_none());
                 assert!(!viewer.edit_history.can_undo());
                 continue;
             }
@@ -1508,7 +1386,7 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(1));
             }
             assert_eq!(viewer.picture.as_ref().unwrap().0.pixels, expected);
-            assert_eq!(viewer.canvas.angle, 90.);
+            assert_eq!(viewer.canvas.angle, 0.);
             assert_eq!(viewer.canvas.zoom_ratio(), 2.);
             viewer.step_edit_history(false);
             assert!(Arc::ptr_eq(&viewer.picture.as_ref().unwrap().0, &source));

@@ -1,5 +1,5 @@
 //! The adjustments float over the viewer. The canvas owns the photo and its transforms.
-use super::{Adjustments, DialogAction, Session, guide};
+use super::{Adjustments, Session, guide};
 use crate::i18n::tr;
 use crate::{
     theme,
@@ -89,7 +89,6 @@ fn tool(
 impl Session {
     // Only follow explicit preset choices. Dragging a slider never changes tabs.
     fn select_preset(&mut self, values: Adjustments) {
-        self.fade_next = self.values != values;
         self.recipe = Some(values);
         self.filter = None;
         self.strength = 100;
@@ -97,49 +96,14 @@ impl Session {
         self.tab = Tab::for_preset(&values);
     }
 
-    pub(super) fn show(
-        &mut self,
-        ctx: &egui::Context,
-        clipboard: &mut Option<Adjustments>,
-        confirming: bool,
-    ) -> Option<DialogAction> {
-        self.receive_preview(ctx);
-        let before = self.values;
-        let histogram_was_open = self.histogram_open;
-        let clipping_was_on = self.clipping;
-        let bounds = ctx.content_rect().shrink(8.);
-        let compact = bounds.height() < 650.;
-        let width = 338_f32.min(bounds.width() - 26.);
-        let placement = crate::viewer::panel_memory::Panel::new(
-            ctx,
-            "floating-color.json",
-            bounds,
-            bounds.right_top() + vec2(-width - 34., ((bounds.height() - 580.) * 0.5).max(0.)),
-            vec2(width + 26., 460.),
-        );
-        let area = egui::Area::new(super::PALETTE.into())
-            .order(egui::Order::Foreground)
-            .fade_in(theme::smooth(ctx))
-            .movable(true)
-            .pivot(Align2::RIGHT_TOP)
-            .default_pos(placement.rect.right_top())
-            .default_size(vec2(width + 26., 460.))
-            .constrain_to(bounds);
-        // Keep unrelated file actions out of the edit, without a dimming backdrop
-        // or dismissing the user's adjustments on an outside click.
-        ctx.memory_mut(|m| m.set_modal_layer(area.layer()));
+    pub(crate) fn shortcuts(&mut self, ctx: &egui::Context) -> bool {
         let popup_open = egui::Popup::is_any_open(ctx);
-        let escape = !confirming
-            && !popup_open
+        let escape = !popup_open
             && !crate::viewer::native_menu::text_focused(ctx)
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-        let mut action = None;
+
         let mut cancel = escape;
-        if !confirming
-            && !popup_open
-            && !crate::viewer::native_menu::text_focused(ctx)
-            && !self.applying
-        {
+        if !popup_open && !crate::viewer::native_menu::text_focused(ctx) {
             if escape && self.magnifier.active() {
                 self.magnifier.close();
                 cancel = false;
@@ -157,118 +121,65 @@ impl Session {
         } else if self.magnifier.temporary() {
             self.magnifier.cancel_hold();
         }
-        self.panel = area
-            .show(ctx, |ui| {
-                theme::floating(ctx)
-                    .inner_margin(egui::Margin::symmetric(12, 10))
-                    .show(ui, |ui| {
-                        ui.set_width(width);
-                        // A previous Detail tab is shorter. Measure against the viewport
-                        // so the four-control tabs can grow in the same frame.
-                        ui.set_max_height(bounds.height() - 22.);
-                        ui.spacing_mut().item_spacing = vec2(6., if compact { 3. } else { 6. });
-                        if self.applying {
-                            ui.disable();
-                        }
-                        if self.header(ui, clipboard) || cancel {
-                            action = Some(DialogAction::Cancel);
-                        }
-                        ui.separator();
-                        let max = (bounds.height() - if compact { 113. } else { 130. }).max(80.);
-                        egui::ScrollArea::vertical()
-                            .max_height(max)
-                            .auto_shrink([false, true])
-                            .show(ui, |ui| {
-                                self.auto_buttons(ui);
-                                self.preset_strip(ui, compact);
-                                if let Some(recipe) = self.recipe {
-                                    let old = self.strength;
-                                    ui.push_id("strength", |ui| {
-                                        control(ui, "Strength", &mut self.strength, 0, None, true)
-                                            .on_hover_ui(|ui| {
-                                                self.guide.tip(
-                                                    ui,
-                                                    "Strength",
-                                                    self.thumbnails
-                                                        .get(Adjustments::presets().len()),
-                                                    Some(recipe),
-                                                    self.strength != 100,
-                                                )
-                                            });
-                                    });
-                                    if old != self.strength {
-                                        self.values = recipe.at_strength(self.strength);
-                                        self.fade_next = false;
-                                    }
-                                }
-                                if self.clipping {
-                                    let counts = self
-                                        .clip_mask
-                                        .as_ref()
-                                        .filter(|(v, _, _)| *v == self.values)
-                                        .map(|(_, _, p)| *p);
-                                    guide::clipping_summary(ui, counts);
-                                }
-                                if self.histogram_open {
-                                    let (rect, _) = ui.allocate_exact_size(
-                                        vec2(ui.available_width(), 66.),
-                                        Sense::hover(),
-                                    );
-                                    let histogram = if self.comparing || self.adjusted.is_none() {
-                                        self.source_histogram.as_ref()
-                                    } else {
-                                        self.histogram.as_ref()
-                                    };
-                                    if let Some(hist) = histogram {
-                                        hist.paint(ui, rect);
-                                    }
-                                }
-                                self.tabs(ui);
-                                let previous = self.values;
-                                self.sliders(ui, compact);
-                                if previous != self.values {
-                                    self.fade_next = false;
-                                    if self.recipe.is_some() {
-                                        // The adjusted mix is the new 100% for subsequent scaling.
-                                        self.filter =
-                                            self.filter.map(|look| look.at_strength(self.strength));
-                                        self.recipe = Some(self.values);
-                                        self.strength = 100;
-                                    }
-                                }
-                            });
-                        ui.separator();
-                        if let Some(next) = self.footer(ui) {
-                            action = Some(next);
-                        }
-                    });
-            })
-            .response
-            .rect;
-        placement.remember(ctx, self.panel);
-        if self.values != before {
-            self.fade = None;
-            if !self.histogram_open {
-                self.histogram = None;
+        cancel
+    }
+
+    pub(crate) fn controls(&mut self, ui: &mut Ui, clipboard: &mut Option<Adjustments>) {
+        let compact = ui.ctx().content_rect().height() < 720. || ui.available_width() < 310.;
+        ui.spacing_mut().item_spacing = vec2(4., if compact { 3. } else { 5. });
+        ui.horizontal(|ui| {
+            self.compare_buttons(ui);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.options(ui, clipboard)
+            });
+        });
+        self.auto_buttons(ui);
+        self.preset_strip(ui, compact);
+        if let Some(recipe) = self.recipe {
+            let old = self.strength;
+            ui.push_id("strength", |ui| {
+                control(ui, "Strength", &mut self.strength, 0, None, true).on_hover_ui(|ui| {
+                    self.guide.tip(
+                        ui,
+                        "Strength",
+                        self.thumbnails.get(Adjustments::presets().len()),
+                        Some(recipe),
+                        self.strength != 100,
+                    )
+                });
+            });
+            if old != self.strength {
+                self.values = recipe.at_strength(self.strength);
             }
-            if self.values == Adjustments::default() {
-                self.adjusted = None;
-                self.histogram = None;
-                self.fade_next = false;
+        }
+        if self.clipping {
+            let counts = self
+                .clip_mask
+                .as_ref()
+                .filter(|(v, _, _)| *v == self.values)
+                .map(|(_, _, p)| *p);
+            guide::clipping_summary(ui, counts);
+        }
+        if self.histogram_open {
+            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 66.), Sense::hover());
+            let histogram = if self.comparing || self.values == Adjustments::default() {
+                self.source_histogram.as_ref()
+            } else {
+                self.histogram.as_ref()
+            };
+            if let Some(hist) = histogram {
+                hist.paint(ui, rect);
             }
-            self.request_preview(true);
-        } else if self.clipping && !clipping_was_on
-            || self.histogram_open
-                && !histogram_was_open
-                && (self.source_histogram.is_none()
-                    || (self.values != Adjustments::default() && self.histogram.is_none()))
-        {
-            self.request_preview(false);
         }
-        if !self.clipping {
-            self.clip_mask = None;
+        self.tabs(ui);
+        let previous = self.values;
+        self.sliders(ui, compact);
+        if previous != self.values && self.recipe.is_some() {
+            // The adjusted mix is the new 100% for subsequent scaling.
+            self.filter = self.filter.map(|look| look.at_strength(self.strength));
+            self.recipe = Some(self.values);
+            self.strength = 100;
         }
-        if self.applying { None } else { action }
     }
 
     fn reset_adjustments(&mut self) {
@@ -350,99 +261,62 @@ impl Session {
         });
     }
 
-    fn header(&mut self, ui: &mut Ui, clipboard: &mut Option<Adjustments>) -> bool {
-        ui.horizontal(|ui| {
-            let grip = panel_ui::drag_grip(ui);
-            let (symbol, _) = ui.allocate_exact_size(vec2(18., 18.), Sense::hover());
-            let accent = ui.visuals().selection.stroke.color;
-            for (y, x) in [(-5., -3.), (0., 3.), (5., -1.)] {
-                ui.painter().hline(
-                    symbol.x_range().shrink(1.),
-                    symbol.center().y + y,
-                    Stroke::new(1.4_f32, accent),
-                );
-                ui.painter().circle(
-                    symbol.center() + vec2(x, y),
-                    2.,
-                    ui.visuals().window_fill,
-                    Stroke::new(1.4_f32, accent),
-                );
-            }
-            let name = tr("Light & Color");
-            let title = ui.add_sized(
-                vec2(94., 26.),
-                egui::Label::new(
-                    RichText::new(name)
-                        .strong()
-                        .size(theme::caption_size(ui, name, 15., 94.)),
+    fn options(&mut self, ui: &mut Ui, clipboard: &mut Option<Adjustments>) {
+        let hist = ui.add(
+            egui::Button::new(RichText::new(" ").size(13.))
+                .min_size(vec2(27., 26.))
+                .corner_radius(7)
+                .selected(self.histogram_open),
+        );
+        hist.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::WidgetType::Checkbox,
+                true,
+                self.histogram_open,
+                tr("RGB histogram"),
+            )
+        });
+        let base = hist.rect.center() + vec2(-7., 6.);
+        for (i, h) in [4., 9., 6., 12., 8., 3.].into_iter().enumerate() {
+            let x = base.x + i as f32 * 2.8;
+            ui.painter()
+                .vline(x, base.y - h..=base.y, (1.75, ui.visuals().text_color()));
+        }
+        if hist.on_hover_text(tr("RGB histogram")).clicked() {
+            self.histogram_open = !self.histogram_open;
+        }
+        ui.menu_button(RichText::new("…").size(18.), |ui| {
+            ui.ctx().move_to_top(ui.layer_id());
+            ui.set_width(198.);
+            if ui
+                .add_enabled(
+                    self.values != Adjustments::default(),
+                    ActionButton::new(Glyph::Copy, "Copy adjustments"),
                 )
-                .truncate()
-                .selectable(false)
-                .sense(Sense::hover()),
-            );
-            panel_ui::drag_cursor(ui, grip.union(title.rect));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let close = panel_ui::close_button(ui).clicked();
-                let hist = ui.add(
-                    egui::Button::new(RichText::new(" ").size(13.))
-                        .min_size(vec2(27., 26.))
-                        .corner_radius(7)
-                        .selected(self.histogram_open),
-                );
-                hist.widget_info(|| {
-                    egui::WidgetInfo::selected(
-                        egui::WidgetType::Checkbox,
-                        true,
-                        self.histogram_open,
-                        tr("RGB histogram"),
-                    )
-                });
-                let base = hist.rect.center() + vec2(-7., 6.);
-                for (i, h) in [4., 9., 6., 12., 8., 3.].into_iter().enumerate() {
-                    let x = base.x + i as f32 * 2.8;
-                    ui.painter()
-                        .vline(x, base.y - h..=base.y, (1.75, ui.visuals().text_color()));
-                }
-                if hist.on_hover_text(tr("RGB histogram")).clicked() {
-                    self.histogram_open = !self.histogram_open;
-                }
-                ui.menu_button(RichText::new("…").size(18.), |ui| {
-                    ui.ctx().move_to_top(ui.layer_id());
-                    ui.set_width(198.);
-                    if ui
-                        .add_enabled(
-                            self.values != Adjustments::default(),
-                            ActionButton::new(Glyph::Copy, "Copy adjustments"),
-                        )
-                        .clicked()
-                    {
-                        *clipboard = Some(self.values);
-                        ui.close();
-                    }
-                    if ui
-                        .add_enabled(
-                            clipboard.is_some(),
-                            ActionButton::new(Glyph::Paste, "Paste adjustments"),
-                        )
-                        .clicked()
-                        && let Some(values) = *clipboard
-                    {
-                        self.select_preset(values);
-                        ui.close();
-                    }
-                    if let Some(values) = self.presets.show(ui, self.values) {
-                        self.select_preset(values);
-                    }
-                })
-                .response
-                .on_hover_text(tr("My presets"));
-                self.more_filters(ui);
-                self.inspection_tools(ui);
-                close
-            })
-            .inner
+                .clicked()
+            {
+                *clipboard = Some(self.values);
+                ui.close();
+            }
+            if ui
+                .add_enabled(
+                    clipboard.is_some(),
+                    ActionButton::new(Glyph::Paste, "Paste adjustments"),
+                )
+                .clicked()
+                && let Some(values) = *clipboard
+            {
+                self.select_preset(values);
+                ui.close();
+            }
+            if let Some(values) = self.presets.show(ui, self.values) {
+                self.select_preset(values);
+            }
         })
-        .inner
+        .response
+        .on_hover_text(tr("My presets"));
+        self.more_filters(ui);
+        self.inspection_tools(ui);
     }
 
     fn inspection_tools(&mut self, ui: &mut Ui) {
@@ -829,103 +703,50 @@ impl Session {
         };
     }
 
-    fn footer(&mut self, ui: &mut Ui) -> Option<DialogAction> {
+    fn compare_buttons(&mut self, ui: &mut Ui) {
         let changed = self.values != Adjustments::default();
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.;
-            if self.applying {
-                ui.spinner();
-                ui.label(tr("Applying adjustments…"));
-                return None;
-            }
-            let compare = ui
-                .add_enabled(
-                    changed,
-                    tool(
-                        "Compare",
-                        Glyph::Interface,
-                        82.,
-                        ui.visuals().text_color(),
-                        None,
-                    ),
-                )
-                .on_hover_text(tr("Hold to see the image before these adjustments"));
-            self.comparing = compare.enabled()
-                && ui.input(|i| i.focused)
-                && (compare.is_pointer_button_down_on()
-                    || (compare.has_focus()
-                        && ui.input(|i| {
-                            i.key_down(egui::Key::Space) || i.key_down(egui::Key::Enter)
-                        })));
-            let split = ui.add(
-                egui::Button::new(" ")
-                    .selected(self.split.is_some())
-                    .min_size(vec2(32., 30.))
-                    .corner_radius(8),
-            );
-            let label = tr("Split comparison");
-            split.widget_info(|| {
-                egui::WidgetInfo::selected(
-                    egui::WidgetType::Checkbox,
-                    true,
-                    self.split.is_some(),
-                    label,
-                )
-            });
-            let rect = split.rect.shrink(7.);
-            let ink = ui.visuals().text_color();
-            ui.painter()
-                .rect_stroke(rect, 3, (1.3, ink), StrokeKind::Inside);
-            ui.painter()
-                .vline(rect.center().x, rect.y_range().expand(2.), (1.6, ink));
-            ui.painter().circle_filled(rect.center(), 2.4, ink);
-            if split.on_hover_text(format!("{label} · Shift+O")).clicked() {
-                self.toggle_split();
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let visual = ui.visuals();
-                let apply = tool(
-                    "Apply",
-                    Glyph::Check,
-                    73.,
-                    visual.window_fill,
-                    Some(visual.selection.stroke.color),
-                );
-                if ui.add_enabled(changed, apply).clicked() {
-                    return Some(DialogAction::Apply);
-                }
-                let cancel =
-                    egui::Button::new(RichText::new(tr("Cancel")).size(theme::caption_size(
-                        ui,
-                        tr("Cancel"),
-                        12.5,
-                        53.,
-                    )))
-                    .min_size(vec2(61., 30.))
-                    .corner_radius(8);
-                if ui.add(cancel).clicked() {
-                    return Some(DialogAction::Cancel);
-                }
-                if ui
-                    .add_enabled(
-                        changed || self.recipe.is_some(),
-                        tool(
-                            "Reset",
-                            Glyph::Refresh,
-                            72.,
-                            ui.visuals().text_color(),
-                            None,
-                        ),
-                    )
-                    .clicked()
-                {
-                    self.reset_adjustments();
-                }
-                None
-            })
-            .inner
-        })
-        .inner
+        let compare = ui
+            .add_enabled(
+                changed,
+                tool(
+                    "Compare",
+                    Glyph::Interface,
+                    82.,
+                    ui.visuals().text_color(),
+                    None,
+                ),
+            )
+            .on_hover_text(tr("Hold to see the image before these adjustments"));
+        self.comparing = compare.enabled()
+            && ui.input(|i| i.focused)
+            && (compare.is_pointer_button_down_on()
+                || (compare.has_focus()
+                    && ui.input(|i| i.key_down(egui::Key::Space) || i.key_down(egui::Key::Enter))));
+        let split = ui.add(
+            egui::Button::new(" ")
+                .selected(self.split.is_some())
+                .min_size(vec2(32., 30.))
+                .corner_radius(8),
+        );
+        let label = tr("Split comparison");
+        split.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::WidgetType::Checkbox,
+                true,
+                self.split.is_some(),
+                label,
+            )
+        });
+        let rect = split.rect.shrink(7.);
+        let ink = ui.visuals().text_color();
+        ui.painter()
+            .rect_stroke(rect, 3, (1.3, ink), StrokeKind::Inside);
+        ui.painter()
+            .vline(rect.center().x, rect.y_range().expand(2.), (1.6, ink));
+        ui.painter().circle_filled(rect.center(), 2.4, ink);
+        if split.on_hover_text(format!("{label} · Shift+O")).clicked() {
+            self.toggle_split();
+        }
     }
 }
 
@@ -1215,11 +1036,7 @@ mod tests {
     fn spectrum_ruler_follows_only_the_dragged_slider_in_both_themes() {
         let ctx = egui::Context::default();
         theme::apply(&ctx, crate::layout::Layout::FloatingControls);
-        let photo = Arc::new(Decoded {
-            pixels: image::RgbaImage::new(12, 12),
-            format: "PNG".into(),
-        });
-        let mut palette = Session::new(&ctx, photo, 0.);
+        let mut palette = Session::new();
         palette.tab = Tab::Color;
         let mut previous_neutral = None;
         for mode in [egui::Theme::Light, egui::Theme::Dark] {
@@ -1333,10 +1150,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ctx| {
-                    v.show_light_color(ctx);
-                    egui::CentralPanel::default()
-                        .frame(egui::Frame::NONE)
-                        .show(ctx, |ui| v.image_stage(ui, false));
+                    v.show_crop(ctx);
                 },
             )
         };
@@ -1377,24 +1191,21 @@ mod tests {
         };
         frame(&mut v, vec![]);
         let mut out = frame(&mut v, vec![]);
-        assert!(!v.light_color.as_ref().unwrap().histogram_open);
+        assert!(!v.color_session().unwrap().histogram_open);
         let filters = label(&out, "…") - vec2(34., 0.);
         out = click(&mut v, filters);
         for (name, _) in Adjustments::filter_choices() {
             assert!(ctx.content_rect().contains(label(&out, name)));
         }
         out = click(&mut v, label(&out, "35mm"));
-        let session = v.light_color.as_ref().unwrap();
+        let session = v.color_session().unwrap();
         assert_eq!(session.values, Adjustments::filters()[1].1);
         assert_eq!(session.strength, 100);
         assert!(!egui::Popup::is_any_open(&ctx));
         out = click(&mut v, label(&out, "…") - vec2(34., 0.));
         out = click(&mut v, label(&out, "Original"));
-        assert_eq!(
-            v.light_color.as_ref().unwrap().values,
-            Adjustments::default()
-        );
-        assert!(v.light_color.as_ref().unwrap().recipe.is_none());
+        assert_eq!(v.color_session().unwrap().values, Adjustments::default());
+        assert!(v.color_session().unwrap().recipe.is_none());
         out = click(&mut v, label(&out, "Warm"));
         let y = label(&out, "Strength").y;
         let rail = out
@@ -1412,7 +1223,7 @@ mod tests {
             })
             .expect("strength rail");
         out = click(&mut v, rail.center());
-        let session = v.light_color.as_ref().unwrap();
+        let session = v.color_session().unwrap();
         assert_eq!(session.strength, 50);
         assert_eq!(session.values.warmth, 16);
         let split_button = out
@@ -1429,7 +1240,7 @@ mod tests {
             })
             .expect("split icon");
         click(&mut v, split_button);
-        assert_eq!(v.light_color.as_ref().unwrap().split, Some(0.5));
+        assert_eq!(v.color_session().unwrap().split, Some(0.5));
         let middle = pos2(520., 400.);
         let left = pos2(485., 400.);
         frame(
@@ -1455,7 +1266,7 @@ mod tests {
             })
             .expect("warmth rail");
         click(&mut v, bar);
-        let warmth = v.light_color.as_ref().unwrap().values.warmth;
+        let warmth = v.color_session().unwrap().values.warmth;
         frame(
             &mut v,
             vec![Event::MouseWheel {
@@ -1464,40 +1275,40 @@ mod tests {
                 modifiers: Modifiers::NONE,
             }],
         );
-        assert_eq!(v.light_color.as_ref().unwrap().values.warmth, warmth + 1);
+        assert_eq!(v.color_session().unwrap().values.warmth, warmth + 1);
         click(&mut v, bar);
-        let session = v.light_color.as_ref().unwrap();
+        let session = v.color_session().unwrap();
         assert_eq!(session.values.warmth, 0);
         assert_eq!(session.values.tint, 3);
         assert!(session.split.is_some());
         out = frame(&mut v, key(Key::Escape, Modifiers::NONE));
-        assert!(v.light_color.as_ref().unwrap().split.is_none());
-        assert!(v.light_color.as_ref().unwrap().source_histogram.is_none());
-        assert!(v.light_color.as_ref().unwrap().histogram.is_none());
+        assert!(v.color_session().unwrap().split.is_none());
+        assert!(v.color_session().unwrap().source_histogram.is_none());
+        assert!(v.color_session().unwrap().histogram.is_none());
         let hist = label(&out, "…") + vec2(33., 0.);
         click(&mut v, hist);
-        assert!(v.light_color.as_ref().unwrap().histogram_open);
+        assert!(v.color_session().unwrap().histogram_open);
         let start = std::time::Instant::now();
-        while v.light_color.as_ref().unwrap().histogram.is_none() {
+        while v.color_session().unwrap().histogram.is_none() {
             frame(&mut v, vec![]);
             assert!(start.elapsed() < std::time::Duration::from_secs(5));
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
-        assert!(v.light_color.as_ref().unwrap().source_histogram.is_some());
+        assert!(v.color_session().unwrap().source_histogram.is_some());
         frame(&mut v, key(Key::O, Modifiers::SHIFT));
-        assert!(v.light_color.as_ref().unwrap().split.is_some());
+        assert!(v.color_session().unwrap().split.is_some());
         frame(&mut v, key(Key::Escape, Modifiers::NONE));
         frame(&mut v, key(Key::Escape, Modifiers::NONE));
         assert!(v.confirming_preview());
         frame(&mut v, key(Key::Escape, Modifiers::NONE));
         assert!(!v.confirming_preview());
-        assert_eq!(v.light_color.as_ref().unwrap().values.tint, 3);
+        assert_eq!(v.color_session().unwrap().values.tint, 3);
         frame(&mut v, key(Key::Escape, Modifiers::NONE));
         let out = frame(&mut v, vec![]);
         click(&mut v, label(&out, "Discard"));
-        assert!(v.light_color.is_none() && !v.has_pixel_edits());
+        assert!(v.color_session().is_none() && !v.has_pixel_edits());
         assert_eq!(v.canvas.angle, 24.);
         v.start_light_color(&ctx);
-        assert!(!v.light_color.as_ref().unwrap().histogram_open);
+        assert!(!v.color_session().unwrap().histogram_open);
     }
 }

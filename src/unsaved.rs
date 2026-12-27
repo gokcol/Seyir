@@ -76,8 +76,7 @@ impl Viewer {
     }
 
     pub(super) fn has_preview_editor(&self) -> bool {
-        self.light_color.is_some()
-            || self.crop.is_some()
+        self.crop.is_some()
             || self.perspective.is_some()
             || self.collage.is_some()
             || self
@@ -97,8 +96,6 @@ impl Viewer {
             egui::Popup::close_all(ctx);
             self.preview_exit = Some(if self.collage.as_ref().is_some_and(|c| c.saving()) {
                 PreviewExit::Exporting { quit: true }
-            } else if self.light_color.as_ref().is_some_and(|s| s.applying()) {
-                PreviewExit::Applying
             } else {
                 PreviewExit::Confirm { quit: true }
             });
@@ -116,7 +113,6 @@ impl Viewer {
         if !quit && self.continue_project_open(ctx) {
             return;
         }
-        self.light_color = None;
         self.crop = None;
         self.perspective = None;
         self.export = None;

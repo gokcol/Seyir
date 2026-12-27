@@ -12,7 +12,7 @@ mod controls;
 use controls::{Button, Controls};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) struct Options {
+pub(crate) struct Options {
     pub percent: u16,
     pub size: u16,
     pub grid: bool,
@@ -56,15 +56,41 @@ enum Drag {
 }
 
 #[derive(Default)]
-pub(super) struct Magnifier {
+pub(crate) struct Magnifier {
     pub options: Options,
     enabled: bool,
     held_since: Option<f64>,
     pub center: Option<Pos2>,
-    pub tile: Option<Tile>,
+    pub(super) tile: Option<Tile>,
     drag: Option<Drag>,
     controls_until: f64,
     zoom_fraction: f32,
+}
+
+// The viewer draws a rotated source quad. The adjustment workspace has already
+// rotated the pixels and maps the resulting bitmap to a zoomable rectangle.
+pub(crate) enum Surface<'a> {
+    Viewer(&'a Canvas),
+    Workspace(Rect),
+}
+
+impl Surface<'_> {
+    fn pixel_at(&self, p: Pos2, size: (u32, u32)) -> Option<(u32, u32)> {
+        match self {
+            Self::Viewer(canvas) => canvas.pixel_at(p, size),
+            Self::Workspace(image) => {
+                let (w, h) = size;
+                if !image.is_positive() || !image.contains(p) || w == 0 || h == 0 {
+                    return None;
+                }
+                let uv = (p - image.min) / image.size();
+                Some((
+                    ((uv.x * w as f32) as u32).min(w - 1),
+                    ((uv.y * h as f32) as u32).min(h - 1),
+                ))
+            }
+        }
+    }
 }
 
 impl Magnifier {
@@ -181,13 +207,9 @@ impl Magnifier {
         }
         let available = |p| {
             !panel.contains(p)
-                && ctx.layer_id_at(p).is_none_or(|layer| {
-                    // The palette is modal, so egui also reports its layer
-                    // for the otherwise clear area of the underlying photo.
-                    layer == ui.layer_id()
-                        || (panel.is_positive()
-                            && layer.id == egui::Id::new(super::light_color::PALETTE))
-                })
+                && ctx
+                    .layer_id_at(p)
+                    .is_none_or(|layer| layer == ui.layer_id())
         };
         if let Some(touch) = pinch
             && (matches!(self.drag, Some(Drag::Pinch))
@@ -314,15 +336,34 @@ impl Magnifier {
         photo: &Arc<Decoded>,
         values: Adjustments,
     ) {
+        self.paint_on(
+            ui,
+            Surface::Viewer(canvas),
+            view,
+            panel,
+            Some(photo),
+            values,
+        );
+    }
+
+    pub(crate) fn paint_on(
+        &mut self,
+        ui: &mut Ui,
+        surface: Surface<'_>,
+        view: Rect,
+        panel: Rect,
+        photo: Option<&Arc<Decoded>>,
+        values: Adjustments,
+    ) {
         if !self.active() || view.size().min_elem() < 68. {
             return;
         }
-        let size = photo.pixels.dimensions();
+        let size = photo.map_or((1, 1), |photo| photo.pixels.dimensions());
         // A key press over a slider should open the lens beside the panel.
         if self.tile.is_none() && self.center.is_some_and(|p| panel.contains(p)) {
             self.center = None;
         }
-        let valid = |p| canvas.pixel_at(p, size).is_some();
+        let valid = |p| view.contains(p) && surface.pixel_at(p, size).is_some();
         let under_pointer = ui
             .input(|i| i.pointer.hover_pos())
             .filter(|&p| !panel.contains(p) && valid(p));
@@ -345,36 +386,58 @@ impl Magnifier {
         if !self.enabled || self.center.is_none_or(|p| !valid(p)) {
             self.center = Some(origin);
         }
-        if self.tile.as_ref().is_none_or(|tile| !tile.matches(photo)) {
-            self.tile = Some(Tile::new(ui.ctx(), photo));
+        if let Some(photo) = photo {
+            if self.tile.as_ref().is_none_or(|tile| !tile.matches(photo)) {
+                self.tile = Some(Tile::new(ui.ctx(), photo));
+                self.reveal(ui.input(|i| i.time));
+            }
+        } else if self.tile.take().is_some() || self.controls_until == 0. {
             self.reveal(ui.input(|i| i.time));
         }
         self.interact(ui, self.geometry(view, origin), origin, panel, valid);
+        if !self.active() {
+            return;
+        }
         let origin = follow.or(self.center).unwrap_or(origin);
-        let Some(pixel) = canvas.pixel_at(origin, size) else {
+        let Some(pixel) = surface.pixel_at(origin, size) else {
             return;
         };
         let glass = self.geometry(view, origin);
         if let Some(tile) = &mut self.tile {
-            tile.paint(ui, glass, pixel, canvas.angle, values, self.options);
-            let now = ui.input(|i| i.time);
-            if self.controls_until > now {
-                let remaining = self.controls_until - now;
-                let alpha = if crate::theme::smooth(ui.ctx()) {
-                    (remaining as f32 / 0.18).min(1.)
-                } else {
-                    1.
-                };
-                Controls::new(ui, glass, self.options).paint(ui, alpha);
-                ui.ctx()
-                    .request_repaint_after(std::time::Duration::from_secs_f64(
-                        if alpha < 1. || remaining <= 0.18 {
-                            0.016
-                        } else {
-                            remaining - 0.18
-                        },
-                    ));
-            }
+            let angle = match surface {
+                Surface::Viewer(canvas) => canvas.angle,
+                Surface::Workspace(_) => 0.,
+            };
+            tile.paint(ui, glass, pixel, angle, values, self.options);
+        } else {
+            // Keep the controls responsive while a mixed composition renders.
+            // Never show a magnified pixel from a superseded composition.
+            ui.painter().rect_stroke(
+                glass,
+                5,
+                (1.5, ui.visuals().selection.stroke.color),
+                egui::StrokeKind::Inside,
+            );
+            egui::Spinner::new()
+                .paint_at(ui, Rect::from_center_size(glass.center(), Vec2::splat(22.)));
+        }
+        let now = ui.input(|i| i.time);
+        if self.controls_until > now {
+            let remaining = self.controls_until - now;
+            let alpha = if crate::theme::smooth(ui.ctx()) {
+                (remaining as f32 / 0.18).min(1.)
+            } else {
+                1.
+            };
+            Controls::new(ui, glass, self.options).paint(ui, alpha);
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs_f64(
+                    if alpha < 1. || remaining <= 0.18 {
+                        0.016
+                    } else {
+                        remaining - 0.18
+                    },
+                ));
         }
     }
 }

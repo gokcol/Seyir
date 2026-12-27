@@ -158,7 +158,7 @@ pub(super) fn picker(
             if list.is_empty() {
                 ui.weak(format!(
                     "{} → {} → {}",
-                    tr("Edit Area"),
+                    tr("Adjust Image"),
                     tr("Insert"),
                     tr("Save sticker")
                 ));

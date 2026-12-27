@@ -57,9 +57,9 @@ use folder_nav::Visit;
 #[path = "viewer_edit.rs"]
 mod image_edit;
 #[path = "light_color.rs"]
-mod light_color;
+pub(crate) mod light_color;
 #[path = "magnifier.rs"]
-mod magnifier;
+pub(crate) mod magnifier;
 #[path = "viewer_menu.rs"]
 pub(crate) mod native_menu;
 #[path = "navigation.rs"]
@@ -599,7 +599,6 @@ pub struct Viewer {
     editing_image: bool,
     crop: Option<image_edit::CropSession>,
     perspective: Option<perspective::Session>,
-    light_color: Option<light_color::Session>,
     max_texture_side: u32,
     textures: VecDeque<(std::sync::Weak<Decoded>, egui::TextureHandle)>,
     thumbnails: ThumbnailCache,
@@ -845,7 +844,6 @@ impl Viewer {
             editing_image: false,
             crop: None,
             perspective: None,
-            light_color: None,
             max_texture_side: max_side,
             textures: VecDeque::new(),
             thumbnails: ThumbnailCache::new(),
@@ -2751,7 +2749,6 @@ impl Viewer {
             || self.paste_open()
             || self.history_open()
             || self.applying_areas()
-            || self.light_color.is_some()
     }
 
     fn history_shortcut(ctx: &egui::Context) -> Option<crate::chrome::EditAction> {
@@ -4287,10 +4284,6 @@ impl eframe::App for Viewer {
             );
         }
 
-        // Process the floating controls first so Compare affects this frame's canvas.
-        if self.light_color.is_some() {
-            self.show_light_color(ctx);
-        }
         self.tools.hover_photo = None;
         if self.region_editor_open() || self.applying_areas() {
             self.show_crop(ctx);
@@ -5357,11 +5350,7 @@ impl Viewer {
                 && !self.image_dialog_open()
                 && !self.settings_open
                 && !egui::Popup::is_any_open(ui.ctx());
-            let display = self
-                .light_color
-                .as_ref()
-                .and_then(light_color::Session::preview)
-                .unwrap_or_else(|| texture.id());
+            let display = texture.id();
             self.canvas.preferences(self.extras.appearance.viewing);
             self.canvas.smooth = self.extras.appearance.smooth
                 && self.reference.is_none()
@@ -5405,17 +5394,6 @@ impl Viewer {
                     self.browse.loading_since = None;
                 }
             }
-            if let Some(session) = &mut self.light_color {
-                session.paint_comparison(
-                    ui,
-                    &self.canvas,
-                    canvas.rect,
-                    texture.id(),
-                    [image.pixels.width(), image.pixels.height()],
-                );
-                self.tools.magnifier.options = session.magnifier.options;
-                return;
-            }
             if let Some(focus) = &mut self.tools.focus
                 && self.animation.is_none()
                 && self.transition.is_none()
@@ -5440,7 +5418,6 @@ impl Viewer {
                 && self.reference.is_none()
                 && self.slideshow.is_none()
                 && !self.tools.info
-                && self.light_color.is_none()
                 && self.tools.split.is_none()
                 && self.tools.focus.is_none()
             {
@@ -5688,7 +5665,7 @@ impl Viewer {
             EditAction::Crop => self.start_crop(ctx),
             EditAction::Perspective => self.start_perspective(ctx),
             EditAction::History => self.open_history(ctx),
-            EditAction::EditArea => self.start_region_effect(ctx, region_effect::Mode::Select),
+            EditAction::EditArea => self.start_adjust(ctx, false),
             EditAction::Reedit => self.reedit(ctx),
             EditAction::CopyEdits => self.copy_edits(),
             EditAction::PasteEdits => self.paste_edits(ctx),
@@ -6043,7 +6020,7 @@ fn slideshow_controls(ui: &mut egui::Ui, settings: &mut SlideshowDefaults, id: &
     *settings != before
 }
 
-fn scaled(image: &RgbaImage, maximum: u32) -> RgbaImage {
+pub(crate) fn scaled(image: &RgbaImage, maximum: u32) -> RgbaImage {
     let ratio = f64::from(maximum) / f64::from(image.width().max(image.height()));
     let dimension = |size| (f64::from(size) * ratio).round().max(1.) as u32;
     image::imageops::thumbnail(image, dimension(image.width()), dimension(image.height()))
@@ -7278,9 +7255,10 @@ mod tests {
         };
         let check_menu = |output: &egui::FullOutput| {
             let names = [
+                "Adjust Image…",
+                "Light & Color…",
                 "Crop…",
                 "Resize Image…",
-                "Light & Color…",
                 "Flip Horizontal",
                 "Flip Vertical",
                 "Rotation",
@@ -7395,7 +7373,7 @@ mod tests {
                 ),
                 (
                     edit,
-                    &["Edit Area…", "Crop…", "Resize Image…", "Light & Color…"][..],
+                    &["Adjust Image…", "Light & Color…", "Crop…", "Resize Image…"][..],
                 ),
             ] {
                 frame(&mut viewer, vec![egui::Event::PointerMoved(item)]);
@@ -7594,7 +7572,7 @@ mod tests {
                 );
                 for (key, first, last) in [
                     ("View", "Fit Image", "Always on Top"),
-                    ("Edit Image", "Crop…", "Saved Edit"),
+                    ("Edit Image", "Adjust Image…", "Saved Edit"),
                     ("Collage", "Create from Picks…", "Recent Projects"),
                     ("Manage Images", "Copy Image", "Move to Trash"),
                 ] {
@@ -7763,7 +7741,7 @@ mod tests {
             .expect("menu remains open after lift");
         frame(&mut viewer, 10.75, primary_touch(TouchPhase::Start, edit));
         frame(&mut viewer, 10.8, primary_touch(TouchPhase::End, edit));
-        assert!(has(&frame(&mut viewer, 10.9, vec![]), "Edit Area…"));
+        assert!(has(&frame(&mut viewer, 10.9, vec![]), "Adjust Image…"));
     }
 
     #[test]

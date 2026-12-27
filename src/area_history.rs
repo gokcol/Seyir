@@ -17,6 +17,8 @@ impl Snapshot {
                 .areas
                 .iter()
                 .map(|a| Area {
+                    full: a.full,
+                    look: a.look,
                     name: a.name.clone(),
                     locked: a.locked,
                     rect: a.rect,
@@ -37,7 +39,8 @@ impl Snapshot {
             && self.ink == editor.ink
             && self.areas.len() == editor.areas.len()
             && self.areas.iter().zip(&editor.areas).all(|(a, b)| {
-                a.name == b.name
+                a.full == b.full
+                    && a.name == b.name
                     && a.locked == b.locked
                     && a.rect == b.rect
                     && a.visible == b.visible
@@ -83,6 +86,7 @@ impl Timeline {
 #[derive(Default)]
 pub(super) struct History {
     revision: u64,
+    reopened: Option<Snapshot>,
     edits: Timeline,
     draft: Option<Timeline>,
 }
@@ -102,6 +106,32 @@ impl History {
 }
 
 impl CropSelection {
+    pub(crate) fn reopen_adjustments(&mut self) {
+        self.history.reopened = Some(Snapshot::capture(self));
+        self.toolbar.for_effect(&self.areas[self.active].effect);
+    }
+
+    pub(crate) fn reopened(&self) -> bool {
+        self.history.reopened.is_some()
+    }
+
+    pub(super) fn changed_since_apply(&self) -> Option<bool> {
+        let base = self.history.reopened.as_ref()?;
+        let relevant = |a: &&Area| a.effect.active();
+        let mut previous = base.areas.iter().filter(relevant);
+        let changed = self.areas.iter().filter(relevant).any(|b| {
+            previous.next().is_none_or(|a| {
+                a.full != b.full
+                    || a.visible != b.visible
+                    || a.locked != b.locked
+                    || a.rect != b.rect
+                    || a.name != b.name
+                    || !a.effect.same_edit(&b.effect)
+            })
+        });
+        Some(base.photo_crop != self.photo_crop || changed || previous.next().is_some())
+    }
+
     pub(crate) fn recovery_revision(&self) -> u64 {
         self.history.revision
     }
@@ -109,6 +139,23 @@ impl CropSelection {
     pub(super) fn begin_history(&mut self) {
         if self.history.edits.current.is_none() {
             self.history.edits.current = Some(Snapshot::capture(self));
+        }
+    }
+
+    // Opening a neutral target is navigation. Keep the redo branch and let
+    // the first actual change be the next step, including after a scope swap.
+    pub(super) fn navigate_scope(&mut self, change: impl FnOnce(&mut Self)) {
+        let settled = self.history.draft.is_none()
+            && self
+                .history
+                .edits
+                .current
+                .as_ref()
+                .is_some_and(|s| s.matches(self));
+        change(self);
+        if settled {
+            self.history.edits.current = Some(Snapshot::capture(self));
+            self.history.edits.typing = None;
         }
     }
 

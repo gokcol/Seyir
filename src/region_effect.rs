@@ -16,7 +16,7 @@ pub(crate) use stamp::StampPreview;
 
 use super::{
     collage::text::Lettering,
-    light_color::{detail, luminance, shadow_highlight_shift},
+    light_color::{Adjustments, detail, luminance, shadow_highlight_shift},
     panel_ui::{ActionButton, Glyph},
 };
 use crate::{canvas, i18n::tr, theme};
@@ -48,6 +48,7 @@ pub(crate) enum Mode {
 }
 
 pub(super) const TOOLS: [(Mode, Glyph, &str); 18] = [
+    (Mode::Color, Glyph::Color, "Light & Color"),
     (Mode::Blur, Glyph::Blur, "Blur"),
     (Mode::Pixelate, Glyph::Pixelate, "Pixelate"),
     (Mode::Light, Glyph::Light, "Shadows & Highlights"),
@@ -56,7 +57,6 @@ pub(super) const TOOLS: [(Mode, Glyph, &str); 18] = [
     (Mode::Text, Glyph::Text, "Add Text"),
     (Mode::Svg, Glyph::Vector, "SVG"),
     (Mode::Watermark, Glyph::Watermark, "Watermark"),
-    (Mode::Color, Glyph::Color, "Light & Color"),
     (Mode::Replace, Glyph::ReplaceColor, "Replace Color"),
     (Mode::Mono, Glyph::Greyscale, "Black & White"),
     (Mode::Sharpen, Glyph::Detail, "Sharpen"),
@@ -90,7 +90,13 @@ struct Settings {
     disabled: bool,
     mode: Mode,
     strength: i32,
-    local: [i32; 5],
+    #[serde(
+        default,
+        alias = "local",
+        deserialize_with = "read_color",
+        skip_serializing_if = "neutral_color"
+    )]
+    color: Adjustments,
     opacity: i32,
     shadows: i32,
     highlights: i32,
@@ -100,13 +106,35 @@ struct Settings {
     tolerance: i32,
 }
 
+fn neutral_color(values: &Adjustments) -> bool {
+    *values == Adjustments::default()
+}
+
+// Versions through 4.3 stored five numbers under "local". Accept that layout
+// in editable photos, recovery files, and named selection presets alike.
+fn read_color<'de, D: serde::Deserializer<'de>>(source: D) -> Result<Adjustments, D::Error> {
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum Color {
+        Legacy(Vec<i32>),
+        Recipe(Adjustments),
+    }
+    match <Color as serde::Deserialize>::deserialize(source)? {
+        Color::Legacy(sliders) => sliders
+            .try_into()
+            .map(Adjustments::local)
+            .map_err(|_| serde::de::Error::custom("Expected five local adjustments")),
+        Color::Recipe(values) => Ok(values),
+    }
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
             disabled: false,
             mode: Mode::Blur,
             strength: 50,
-            local: [0; 5],
+            color: Adjustments::default(),
             opacity: 100,
             shadows: 0,
             highlights: 0,
@@ -211,7 +239,9 @@ impl Settings {
                     pixel
                 })
             }
-            Mode::Color => super::light_color::Adjustments::local(self.local).render(source),
+            // The composition renderer must see the current selection and
+            // stack input for spatial effects, even for a single Color step.
+            Mode::Color => RgbaImage::new(1, 1),
             Mode::Light => {
                 let mut result = source.clone();
                 for pixel in result.pixels_mut() {
@@ -715,6 +745,37 @@ impl RegionEffect {
         self.settings.mode
     }
 
+    // Switching whole-image tools composes them instead of replacing a
+    // previous adjustment. Keep the same behaviour for a local color recipe.
+    pub(crate) fn choose_tool(&mut self, ctx: &egui::Context, mode: Mode, full: bool) {
+        if mode == Mode::Color && (self.mode().stackable() || self.mode() == Mode::Select) {
+            self.select_color(ctx);
+        } else if (full || self.mode() == Mode::Color)
+            && self.mode().stackable()
+            && mode.stackable()
+            && self.active()
+            && !self.steps().any(|s| s.mode == mode)
+        {
+            self.add_step(ctx, mode);
+        } else {
+            self.quick_tool(ctx, mode);
+        }
+    }
+
+    // Brushes and inserts cannot join an adjustment stack. Start a fresh
+    // area over the original so those tools cannot erase previous edits.
+    fn preserve_for_tool(&mut self, mode: Mode, full: bool) -> Option<Self> {
+        if self.mode() == mode || (self.mode().stackable() && mode.stackable()) {
+            return None;
+        }
+        // The full-image slot stays available even if the first action is a
+        // brush stroke. Its locked geometry isn't suitable for local tools.
+        if (full && !mode.stackable()) || ((full || mode == Mode::Color) && self.active()) {
+            return Some(self.split_selection());
+        }
+        self.separate_stack()
+    }
+
     pub(crate) fn quick_tool(&mut self, ctx: &egui::Context, mode: Mode) {
         self.stop_picking();
         if mode != self.mode() {
@@ -1170,7 +1231,7 @@ impl RegionEffect {
         let defaults = Settings::default();
         next.opacity = 100;
         match self.mode() {
-            Mode::Color => next.local = [0; 5],
+            Mode::Color => next.color = Adjustments::default(),
             Mode::Select => self.feather = 0,
             Mode::Mono | Mode::Pop | Mode::Transparent => {}
             Mode::Blur | Mode::Pixelate | Mode::Sharpen | Mode::Spotlight => {
@@ -1220,6 +1281,7 @@ impl RegionEffect {
         adding: bool,
         rect: &mut Rect,
         canvas: Rect,
+        full: bool,
     ) -> (
         bool,
         Option<crate::crop::CropAction>,
@@ -1256,7 +1318,7 @@ impl RegionEffect {
             TOOLS
                 .into_iter()
                 .filter(|(mode, _, _)| {
-                    !mode.insert()
+                    mode.offered(full)
                         && (!adding || (mode.stackable() && !self.steps().any(|s| s.mode == *mode)))
                 })
                 .map(|(mode, _, _)| Tool(mode))
@@ -1290,7 +1352,7 @@ impl RegionEffect {
                         self.paste_error = error;
                     }
                     if let Some(pixels) = pixels {
-                        preserved = self.separate_stack();
+                        preserved = self.preserve_for_tool(Mode::Paste, full);
                         show_settings = self.paste(ui.ctx(), Ok(pixels));
                     }
                 }
@@ -1342,7 +1404,7 @@ impl RegionEffect {
         }
         if !insert
             && !adding
-            && self.can_add_step()
+            && self.can_add_step(full)
             && ui
                 .add(ActionButton::row(Glyph::Plus, tr("Add adjustment")).active(true))
                 .clicked()
@@ -1358,16 +1420,14 @@ impl RegionEffect {
                 }
                 action = Some(CropAction::Paste);
             } else {
-                if !mode.stackable() {
-                    preserved = self.separate_stack();
-                }
+                preserved = self.preserve_for_tool(mode, full);
                 if mode == Mode::Watermark && self.mode() != mode {
                     *rect = self.watermark.position(canvas, egui::vec2(1., 1.));
                 }
                 if adding {
                     self.add_step(ui.ctx(), mode);
                 } else {
-                    self.quick_tool(ui.ctx(), mode);
+                    self.choose_tool(ui.ctx(), mode, full);
                 }
                 if mode == Mode::Emoji && self.sticker.is_none() {
                     self.set_emoji(ui.ctx(), 0);
@@ -1398,6 +1458,7 @@ impl RegionEffect {
         rect: &mut Rect,
         canvas: Rect,
         opening: bool,
+        full: bool,
     ) -> Option<crate::crop::CropAction> {
         use crate::crop::CropAction;
         let mut action = None;
@@ -1430,7 +1491,9 @@ impl RegionEffect {
             next.mode,
             Mode::Select | Mode::Mono | Mode::Transparent | Mode::Pop
         ) {
-            self.feather_control(ui);
+            if !full {
+                self.feather_control(ui);
+            }
         } else if next.mode == Mode::Heal {
             ui.horizontal_wrapped(|ui| {
                 ui.label(tr("Brush size"));
@@ -1453,13 +1516,6 @@ impl RegionEffect {
                     action = Some(CropAction::UndoStroke);
                 }
             });
-        } else if next.mode == Mode::Color {
-            for (label, value) in ["Exposure", "Brightness", "Contrast", "Warmth", "Saturation"]
-                .into_iter()
-                .zip(next.local.iter_mut())
-            {
-                slider(ui, label, value, -100);
-            }
         } else if next.mode == Mode::Light {
             slider(ui, "Shadows", &mut next.shadows, -100);
             slider(ui, "Highlights", &mut next.highlights, -100);
@@ -1613,7 +1669,7 @@ impl RegionEffect {
                 });
                 slider(ui, "Opacity", &mut pasted.opacity, 0);
             }
-        } else {
+        } else if next.mode != Mode::Color {
             slider(ui, "Strength", &mut next.strength, 1);
         }
         if !next.mode.insert() && next.mode != Mode::Select {
@@ -1771,19 +1827,7 @@ impl RegionEffect {
             _ => {}
         }
         if settings.mode == Mode::Color {
-            // Local colour controls are point operations. Work in strips so a
-            // full-frame selection never allocates two more full-size images.
-            let values = super::light_color::Adjustments::local(settings.local);
-            let rows = (256 * 1024 / w.max(1)).max(1);
-            for offset in (0..h).step_by(rows as usize) {
-                let patch =
-                    imageops::crop_imm(image, x, y + offset, w, (h - offset).min(rows)).to_image();
-                let adjusted = values.render(&patch);
-                for (i, j, pix) in adjusted.enumerate_pixels() {
-                    let dest = &mut image[(x + i, y + offset + j)];
-                    *dest = blend(*dest, *pix, settings.weight(mask.at(i, offset + j)));
-                }
-            }
+            settings.apply_color(image, frame, mask);
             return;
         }
         if matches!(
@@ -1879,7 +1923,7 @@ mod tests {
         for &language in Language::ALL {
             language.activate();
             theme::install_ui_font(&ctx, false);
-            for insert in [false, true] {
+            for (insert, full) in [(false, false), (false, true), (true, false)] {
                 for height in [138., 800.] {
                     let input = egui::RawInput {
                         screen_rect: Some(Rect::from_min_size(
@@ -1897,7 +1941,14 @@ mod tests {
                                 .show(ui, |ui| {
                                     assert!(ui.available_width() <= 278.);
                                     let mut rect = Rect::EVERYTHING;
-                                    effect.tool_menu(ui, insert, false, &mut rect, ui.max_rect());
+                                    effect.tool_menu(
+                                        ui,
+                                        insert,
+                                        false,
+                                        &mut rect,
+                                        ui.max_rect(),
+                                        full,
+                                    );
                                 });
                         });
                     });
@@ -1913,7 +1964,13 @@ mod tests {
                     if height == 800. {
                         for (mode, _, name) in TOOLS {
                             if mode.insert() == insert {
-                                assert!(labels.contains(&tr(name)), "{language:?}: {name}");
+                                let local =
+                                    matches!(mode, Mode::Spotlight | Mode::Pop | Mode::Light);
+                                assert_eq!(
+                                    labels.contains(&tr(name)),
+                                    !(full && local),
+                                    "{language:?}: {name}"
+                                );
                             }
                         }
                     }
@@ -2205,7 +2262,7 @@ mod tests {
         e.change(
             &ctx,
             Settings {
-                local: values,
+                color: Adjustments::local(values),
                 opacity: 80,
                 ..e.settings
             },
@@ -2236,7 +2293,7 @@ mod tests {
             e.change(
                 &ctx,
                 Settings {
-                    local: values,
+                    color: Adjustments::local(values),
                     opacity,
                     ..e.settings
                 },

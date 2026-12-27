@@ -1028,3 +1028,10 @@ Pixel grid	像素网格
 Scroll or pinch to zoom. Drag to move. Double-click to reset.	滚动或双指捏合以缩放。拖动可移动放大镜，双击可重置。
 Drag a corner to resize.	拖动边角可调整大小。
 Press M to toggle. Hold M for a quick look.	按 M 键可显示或隐藏放大镜。按住 M 键可快速查看。
+Adjust Image	调整图片
+Adjust Image…	调整图片…
+Full Image	整张图片
+Selected Area	选区
+Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	先为整张照片增加暖色调，再切换到“选区”，即可提亮人脸而不改变天空。
+Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	两种模式下都可以使用相同的滑块和预设。试试仅对选区使用“自动增强”。
+Hold to see the original. Apply all your adjustments together and undo them in one step.	按住可查看原图。所有调整都能一起应用，也能一次撤销。

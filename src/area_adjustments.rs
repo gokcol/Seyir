@@ -12,6 +12,13 @@ impl Mode {
     pub(super) fn stackable(self) -> bool {
         !self.insert() && !matches!(self, Self::Select | Self::Heal)
     }
+
+    pub(super) fn offered(self, full: bool) -> bool {
+        // Pop and Spotlight need a foreground and a background. The separate
+        // feathered Light tool is local, while full-image tone controls live
+        // in Light & Color.
+        !self.insert() && (!full || !matches!(self, Self::Spotlight | Self::Pop | Self::Light))
+    }
 }
 
 impl Stack {
@@ -30,10 +37,9 @@ impl Stack {
             (0..=100).contains(&s.opacity)
                 && (0..=100).contains(&s.strength)
                 && (0..=100).contains(&s.tolerance)
-                && s.local
-                    .iter()
-                    .chain([&s.shadows, &s.highlights])
-                    .all(|n| (-100..=100).contains(n))
+                && s.color.valid()
+                && (-100..=100).contains(&s.shadows)
+                && (-100..=100).contains(&s.highlights)
         })
     }
 }
@@ -56,7 +62,7 @@ impl RegionEffect {
             Mode::Select => false,
             Mode::Heal => self.brush.active(),
             Mode::Stamp => self.stamp.active(),
-            Mode::Color => s.local != [0; 5],
+            Mode::Color => !neutral_color(&s.color),
             Mode::Light => s.shadows != 0 || s.highlights != 0,
             Mode::Paste | Mode::Emoji | Mode::Text | Mode::Svg | Mode::Watermark => {
                 self.overlay().is_some_and(|p| p.opacity > 0)
@@ -70,8 +76,135 @@ impl RegionEffect {
         !self.stack.others.is_empty()
             || matches!(
                 self.mode(),
-                Mode::Transparent | Mode::Stamp | Mode::Spotlight | Mode::Pop
+                Mode::Transparent | Mode::Stamp | Mode::Spotlight | Mode::Pop | Mode::Color
             )
+    }
+
+    pub(crate) fn color(&self) -> Adjustments {
+        self.steps()
+            .find(|s| s.mode == Mode::Color)
+            .map_or_else(Adjustments::default, |s| s.color)
+    }
+
+    pub(crate) fn has_color(&self) -> bool {
+        self.steps().any(|s| s.mode == Mode::Color)
+    }
+
+    // A render-only copy for the eyedropper. Exclude Replace Color itself
+    // and later adjustments, even when re-sampling an existing replacement.
+    pub(crate) fn before_picker(&self) -> Option<Self> {
+        let (&last, earlier) = self.stack.others[..self.stack.index].split_last()?;
+        let mut input = self.clone();
+        input.settings = last;
+        input.stack.others = earlier.to_vec();
+        input.stack.index = earlier.len();
+        input.picking = false;
+        Some(input)
+    }
+
+    fn color_prefix(&self) -> impl Iterator<Item = Settings> + '_ {
+        self.steps()
+            .take_while(|s| s.mode != Mode::Color)
+            .filter(|s| self.enabled_step(*s))
+    }
+
+    pub(crate) fn same_color_input(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.source, &other.source)
+            && self.shape == other.shape
+            && self.mask == other.mask
+            && self.rotation == other.rotation
+            && self.feather == other.feather
+            && self.color_prefix().eq(other.color_prefix())
+            && (!self.color_prefix().any(|s| s.mode == Mode::Stamp) || self.stamp == other.stamp)
+    }
+
+    pub(crate) fn select_color(&mut self, ctx: &egui::Context) {
+        self.stop_picking();
+        let index = self.steps().position(|s| s.mode == Mode::Color);
+        if let Some(i) = index {
+            if i != self.stack.index {
+                self.select_step(ctx, i);
+            }
+        } else if self.mode() == Mode::Select {
+            self.quick_tool(ctx, Mode::Color);
+        } else {
+            self.add_step(ctx, Mode::Color);
+        }
+    }
+
+    pub(crate) fn set_color(&mut self, ctx: &egui::Context, values: Adjustments) {
+        self.select_color(ctx);
+        if self.mode() == Mode::Color {
+            self.change(
+                ctx,
+                Settings {
+                    color: values,
+                    ..self.settings
+                },
+            );
+        }
+    }
+
+    // A full, unmasked step can be sampled directly by the magnifier. The
+    // caller also verifies that this area's bounds are the whole image.
+    pub(crate) fn plain_color(&self) -> Option<Adjustments> {
+        (self.mode() == Mode::Color
+            && !self.stacked()
+            && self.active()
+            && self.settings.opacity == 100
+            && self.shape == Shape::Rectangle
+            && self.feather == 0
+            && self.rotation == 0.
+            && self.mask.empty())
+        .then_some(self.settings.color)
+    }
+
+    fn color_frame(&self, image: &RgbaImage, rect: Rect) -> Option<Placement> {
+        let size = [image.width(), image.height()];
+        let crate::crop::CropAction::Apply {
+            x,
+            y,
+            width,
+            height,
+        } = crate::crop::pixel_bounds(rect, size)?
+        else {
+            return None;
+        };
+        Some(Placement::new([x, y, width, height], self.rotation, size))
+    }
+
+    // Replay only the preceding steps so an automatic adjustment never
+    // analyses its own result, or a later adjustment in the stack.
+    pub(crate) fn color_input(&self, image: &mut RgbaImage, rect: Rect) {
+        let Some(frame) = self.color_frame(image, rect) else {
+            return;
+        };
+        let mut mask = None;
+        for step in self.color_prefix() {
+            let coverage = mask.get_or_insert_with(|| self.coverage(&frame));
+            self.apply_step(image, &frame, coverage, step, true);
+        }
+    }
+
+    // Keep the image coordinates for the clipping overlay, with the same
+    // opacity mask as Apply. Fully excluded pixels contribute no statistics.
+    pub(crate) fn color_sample(&self, image: &RgbaImage, rect: Rect) -> RgbaImage {
+        let mut sample = RgbaImage::new(image.width(), image.height());
+        let Some(frame) = self.color_frame(image, rect) else {
+            return sample;
+        };
+        let [x, y, w, h] = frame.bounds;
+        let mask = self.coverage(&frame);
+        for j in 0..h {
+            for i in 0..w {
+                let mut p = image[(x + i, y + j)];
+                p[3] = ((u32::from(p[3]) * u32::from(mask.at(i, j)) + 127) / 255) as u8;
+                if p[3] != 0 {
+                    sample[(x + i, y + j)] = p;
+                }
+            }
+        }
+        sample
     }
 
     pub(crate) fn add_step(&mut self, ctx: &egui::Context, mode: Mode) {
@@ -126,15 +259,19 @@ impl RegionEffect {
     // Keep the existing stack in place and start the new tool on a copy of
     // its selection. Only split once the insert/tool choice is confirmed.
     pub(crate) fn separate_stack(&mut self) -> Option<Self> {
-        if !self.stacked() {
+        if !(self.stacked() || (self.mode() == Mode::Color && self.active())) {
             return None;
         }
+        Some(self.split_selection())
+    }
+
+    pub(super) fn split_selection(&mut self) -> Self {
         let mut next = self.fresh();
         next.shape = self.shape.clone();
         next.rotation = self.rotation;
         next.feather = self.feather;
         next.mask = self.mask.clone();
-        Some(std::mem::replace(self, next))
+        std::mem::replace(self, next)
     }
 
     pub(crate) fn can_make_transparent(&self) -> bool {
@@ -166,9 +303,11 @@ impl RegionEffect {
         }
     }
 
-    pub(crate) fn can_add_step(&self) -> bool {
+    pub(crate) fn can_add_step(&self, full: bool) -> bool {
         self.mode().stackable()
-            && self.stack.others.len() + 1 < TOOLS.iter().filter(|(m, _, _)| m.stackable()).count()
+            && TOOLS.iter().any(|(m, _, _)| {
+                m.offered(full) && m.stackable() && !self.steps().any(|s| s.mode == *m)
+            })
     }
 
     pub(super) fn adjustment_controls(&mut self, ui: &mut egui::Ui) {
@@ -257,6 +396,43 @@ impl RegionEffect {
 }
 
 impl Settings {
+    pub(super) fn apply_color(self, image: &mut RgbaImage, frame: &Placement, mask: &Coverage) {
+        let [x, y, w, h] = frame.bounds;
+        let region = frame.color_region(image.dimensions());
+        // Keep the full image coordinate system for grain, glow and dehaze.
+        // Delay writing a band until the next is computed, so all neighbours
+        // (including clarity's maximum radius of 128) are still original.
+        let rows = (256 * 1024 / w.max(1)).max(128);
+        let mut maps = Default::default();
+        let mut pending = None;
+        let commit = |image: &mut RgbaImage, (offset, band): (u32, RgbaImage)| {
+            if self.opacity == 100 && matches!(mask, Coverage::Full) && w == image.width() {
+                if band.dimensions() == image.dimensions() {
+                    *image = band;
+                } else {
+                    let start = (y + offset) as usize * w as usize * 4;
+                    let bytes = band.as_raw();
+                    image.as_mut()[start..start + bytes.len()].copy_from_slice(bytes);
+                }
+                return;
+            }
+            for (i, j, &pixel) in band.enumerate_pixels() {
+                let dst = &mut image[(x + i, y + offset + j)];
+                *dst = blend(*dst, pixel, self.weight(mask.at(i, offset + j)));
+            }
+        };
+        for offset in (0..h).step_by(rows as usize) {
+            let bounds = [x, y + offset, w, (h - offset).min(rows)];
+            let band = self.color.render_patch(image, region, bounds, &mut maps);
+            if let Some(previous) = pending.replace((offset, band)) {
+                commit(image, previous);
+            }
+        }
+        if let Some(last) = pending {
+            commit(image, last);
+        }
+    }
+
     pub(super) fn apply_mask(self, image: &mut RgbaImage, frame: &Placement, mask: &Coverage) {
         let [x, y, w, h] = frame.bounds;
         if self.mode == Mode::Transparent {
@@ -333,6 +509,161 @@ mod tests {
 
     fn photo() -> RgbaImage {
         RgbaImage::from_fn(100, 100, |x, y| Rgba([x as u8 + 100, y as u8, 70, 255]))
+    }
+
+    #[test]
+    fn full_color_matches_all_global_controls_across_three_render_bands() {
+        let ctx = egui::Context::default();
+        let base = RgbaImage::from_fn(1024, 520, |x, y| {
+            Rgba([x as u8, y as u8, (x ^ y) as u8, (x + y) as u8])
+        });
+        let recipe: Adjustments = serde_json::from_value(serde_json::json!({
+            "exposure": 18, "whites": 17, "blacks": -13, "clarity": 80, "vignette": 41,
+            "dehaze": 12, "brightness": -10, "contrast": 19, "shadows": 25, "highlights": -42,
+            "warmth": 23, "saturation": -27, "tint": 20, "vibrance": 35, "sharpness": 42,
+            "denoise": 65, "grain": 37, "glow": 58, "split_tone": 61
+        }))
+        .unwrap();
+        let mut e = RegionEffect::new(&ctx, &base, 0., Mode::Select).unwrap();
+        e.set_color(&ctx, recipe);
+        assert_eq!(e.plain_color(), Some(recipe));
+        assert!(e.composite() && e.has_color());
+        let expected = recipe.render(&base);
+        let mut out = base.clone();
+        e.apply(&mut out, 0, 0, 1024, 520);
+        for (x, y, p) in out.enumerate_pixels() {
+            assert_eq!(*p, expected[(x, y)], "{x},{y}");
+        }
+    }
+
+    #[test]
+    fn color_analysis_uses_only_preceding_steps_and_the_true_selection() {
+        let ctx = egui::Context::default();
+        let base = photo();
+        let rect = Rect::from_min_max(pos2(0.2, 0.1), pos2(0.8, 0.9));
+        let mut e = RegionEffect::new(&ctx, &base, 0., Mode::Mono).unwrap();
+        e.shape = Shape::Ellipse;
+        e.rotation = 25.;
+        e.feather = 20;
+        e.mask.gradient = Some(90);
+        e.mask.dab(pos2(0.6, 0.4), 15);
+        let mut expected = base.clone();
+        e.apply(&mut expected, 20, 10, 60, 80);
+        e.select_color(&ctx);
+        let before = e.clone();
+        let recipe = Adjustments::filters()[2].1;
+        e.set_color(&ctx, recipe);
+        e.choose_tool(&ctx, Mode::Fill, false);
+        assert_eq!(e.steps().count(), 3);
+        assert!(e.same_color_input(&before));
+        assert_eq!(e.color(), recipe);
+        assert!(e.plain_color().is_none());
+        let mut input = base.clone();
+        e.color_input(&mut input, rect);
+        assert_eq!(input, expected);
+        let sample = e.color_sample(&input, rect);
+        let (cut, [x, y, w, h]) = e.extract(&input, [20, 10, 60, 80]);
+        assert_eq!(sample.dimensions(), base.dimensions());
+        assert_eq!(imageops::crop_imm(&sample, x, y, w, h).to_image(), cut);
+        assert_eq!(sample[(0, 0)], Rgba([0; 4]));
+        assert!((1..255).contains(&sample[(50, 50)][3]));
+        let mut other = e.clone();
+        other.stack.others[0].disabled = true;
+        assert!(!e.same_color_input(&other));
+        other = e.clone();
+        other.mask.gradient = None;
+        assert!(!e.same_color_input(&other));
+    }
+
+    #[test]
+    fn color_recipes_round_trip_old_and_new_and_reject_invalid_detail() {
+        let ctx = egui::Context::default();
+        let base = photo();
+        let mut e = RegionEffect::new(&ctx, &base, 0., Mode::Color).unwrap();
+        let values = [10, 50, -37, 8, -11];
+        let mut old = serde_json::to_value(e.save_effect().0).unwrap();
+        old["settings"]["local"] = serde_json::json!(values);
+        let restored = e
+            .restore_effect(&ctx, serde_json::from_value(old.clone()).unwrap(), None)
+            .unwrap();
+        assert_eq!(restored.color(), Adjustments::local(values));
+        old["settings"]["local"] = serde_json::json!([3, 2, 1]);
+        assert!(serde_json::from_value::<SavedEffect>(old).is_err());
+        for (_, recipe) in Adjustments::presets()
+            .into_iter()
+            .chain(Adjustments::filters())
+        {
+            e.set_color(&ctx, recipe);
+            let json = serde_json::to_vec(&e.save_effect().0).unwrap();
+            let restored = e
+                .restore_effect(&ctx, serde_json::from_slice(&json).unwrap(), None)
+                .unwrap();
+            assert_eq!(restored.color(), recipe);
+            let mut output = base.clone();
+            restored.apply(&mut output, 0, 0, 100, 100);
+            assert_eq!(output, recipe.render(&base));
+        }
+        let mut invalid = serde_json::to_value(e.save_effect().0).unwrap();
+        invalid["settings"]["color"]["denoise"] = serde_json::json!(101);
+        assert!(
+            e.restore_effect(&ctx, serde_json::from_value(invalid).unwrap(), None)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn selection_vignette_uses_its_own_center_and_color_respects_holes() {
+        let ctx = egui::Context::default();
+        let base = RgbaImage::from_pixel(160, 120, Rgba([190, 120, 25, 195]));
+        let mut e = RegionEffect::new(&ctx, &base, 0., Mode::Color).unwrap();
+        let values = serde_json::from_value(serde_json::json!({"vignette": 100})).unwrap();
+        e.set_color(&ctx, values);
+        let mut out = base.clone();
+        e.apply(&mut out, 0, 0, 64, 72);
+        assert_eq!(out[(32, 36)], base[(32, 36)]);
+        assert!(out[(0, 0)][0] < base[(0, 0)][0]);
+        assert_eq!(out[(0, 0)], out[(63, 71)]);
+        assert_eq!(out[(65, 37)], base[(65, 37)]);
+        let ring = |a, b| vec![pos2(a, a), pos2(b, a), pos2(b, b), pos2(a, b)];
+        e.shape = Shape::Combined(vec![ring(0., 1.), ring(0.25, 0.75)].into());
+        e.set_color(&ctx, Adjustments::filters()[3].1);
+        e.apply(&mut out, 0, 0, 64, 72);
+        assert_eq!(out[(32, 36)], base[(32, 36)]);
+        assert_eq!(out[(65, 37)], base[(65, 37)]);
+        assert_eq!(out[(2, 3)][3], 195);
+    }
+
+    #[test]
+    fn full_tool_switching_keeps_existing_settings_and_retains_them_for_healing() {
+        let ctx = egui::Context::default();
+        let mut blank = RegionEffect::new(&ctx, &photo(), 0., Mode::Select).unwrap();
+        let original = blank.preserve_for_tool(Mode::Heal, true).unwrap();
+        blank.choose_tool(&ctx, Mode::Heal, true);
+        assert!(blank.healing() && original.mode() == Mode::Select);
+        let mut e = RegionEffect::new(&ctx, &photo(), 0., Mode::Blur).unwrap();
+        e.choose_tool(&ctx, Mode::Mono, true);
+        e.choose_tool(&ctx, Mode::Color, true);
+        let values = Adjustments::filters()[0].1;
+        e.set_color(&ctx, values);
+        e.choose_tool(&ctx, Mode::Sharpen, true);
+        e.choose_tool(&ctx, Mode::Color, true);
+        assert_eq!(e.color(), values);
+        assert_eq!(e.steps().count(), 4);
+        assert_eq!(e.stack.index, 2);
+        assert!(e.plain_color().is_none());
+        let saved = e.preserve_for_tool(Mode::Heal, true).unwrap();
+        e.choose_tool(&ctx, Mode::Heal, true);
+        assert!(e.healing() && !e.active());
+        assert_eq!(saved.color(), values);
+        assert_eq!(saved.steps().count(), 4);
+        let mut all = saved;
+        for (mode, _, _) in TOOLS {
+            if mode.stackable() && mode.offered(true) {
+                all.add_step(&ctx, mode);
+            }
+        }
+        assert!(!all.can_add_step(true));
+        assert!(all.can_add_step(false));
     }
 
     #[test]
@@ -419,7 +750,7 @@ mod tests {
             assert_eq!(out[(50, 50)], Rgba([220, 35, 16, 255]));
             assert_eq!(out[(3, 5)], base[(3, 5)]);
             e.add_step(&ctx, Mode::Color);
-            e.settings.local[1] = 45;
+            e.settings.color = Adjustments::local([0, 45, 0, 0, 0]);
             e.add_step(&ctx, Mode::Sharpen);
             let mut brighter = base.clone();
             e.apply(&mut brighter, 10, 10, 80, 80);

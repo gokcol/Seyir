@@ -5,6 +5,7 @@ use crate::viewer::region_effect::Shape;
 impl Area {
     pub(super) fn contains(&self, size: [u32; 2], p: Pos2) -> bool {
         self.visible
+            && !self.full
             && !self.effect.healing()
             && self
                 .effect
@@ -296,15 +297,7 @@ impl CropSelection {
                     }
                     for (idx, area) in self.areas.iter().enumerate() {
                         let (_, name) = area.effect.description();
-                        let label = format!(
-                            "{}  {}",
-                            idx + 1,
-                            if area.name.trim().is_empty() {
-                                &name
-                            } else {
-                                &area.name
-                            }
-                        );
+                        let label = self.area_label(idx, &name);
                         let font = egui::FontId::proportional(12.);
                         let width = (ui
                             .painter()
@@ -394,7 +387,7 @@ impl CropSelection {
                             } else {
                                 v.weak_text_color()
                             };
-                            if area.locked {
+                            if area.locked && !area.full {
                                 let badge = Rect::from_center_size(
                                     pos2(rect.right() - 12., rect.center().y),
                                     Vec2::splat(16.),
@@ -408,7 +401,8 @@ impl CropSelection {
                             }
                             let text = Rect::from_min_max(
                                 pos2(thumb.right() + 6., rect.top()),
-                                rect.right_bottom() - vec2(if area.locked { 23. } else { 5. }, 0.),
+                                rect.right_bottom()
+                                    - vec2(if area.locked && !area.full { 23. } else { 5. }, 0.),
                             );
                             let galley =
                                 ui.painter().layout(label.clone(), font, ink, f32::INFINITY);

@@ -1028,3 +1028,10 @@ Pixel grid	ピクセルグリッド
 Scroll or pinch to zoom. Drag to move. Double-click to reset.	スクロールまたはピンチ操作で倍率を調整します。ドラッグで移動し、ダブルクリックでリセットします。
 Drag a corner to resize.	角をドラッグしてサイズを変更します。
 Press M to toggle. Hold M for a quick look.	M キーで拡大鏡の表示と非表示を切り替えます。長押しすると、押している間だけ拡大できます。
+Adjust Image	画像を調整
+Adjust Image…	画像を調整…
+Full Image	画像全体
+Selected Area	選択範囲
+Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	写真全体を暖かい色合いにしてから「選択範囲」に切り替えると、空の色を変えずに顔を明るくできます。
+Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	どちらのモードでも同じスライダーとプリセットを使えます。選択した範囲だけに自動補正を試してみましょう。
+Hold to see the original. Apply all your adjustments together and undo them in one step.	長押しすると元の写真を確認できます。すべての調整をまとめて適用し、1回の操作で元に戻せます。

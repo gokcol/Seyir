@@ -14,13 +14,13 @@ fn results(v: &Viewer, ctx: &egui::Context, query: &str) -> Vec<(Command, String
     use Command::*;
     let mut commands = vec![
         EditArea,
+        LightColor,
         Reedit,
         CopyEdits,
         PasteEdits,
         Crop,
         Perspective,
         History,
-        LightColor,
         Resize,
         CreateCollage,
         Compare,
@@ -87,8 +87,9 @@ fn results(v: &Viewer, ctx: &egui::Context, query: &str) -> Vec<(Command, String
         }
         let title = command.label(v, ctx).replace("&&", "&");
         let alias = match command {
-            Area(_, _) => crate::i18n::native("Edit Area"),
-            LightColor => crate::i18n::native("Filter"),
+            Area(region_effect::Mode::Color, _) => crate::i18n::native("Selected Area"),
+            Area(_, _) => crate::i18n::native("Adjust Image"),
+            LightColor => crate::i18n::native("Full Image"),
             Open(_) => crate::i18n::native("Open"),
             Batch => crate::i18n::native("Contact sheet"),
             Tool(super::super::view_tools::Tool::Grid) => crate::i18n::native("Photo Stacks"),
@@ -99,7 +100,17 @@ fn results(v: &Viewer, ctx: &egui::Context, query: &str) -> Vec<(Command, String
         } else {
             format!("{title}   ·   {alias}")
         };
-        let key = display.to_lowercase();
+        // Old command names remain searchable without cluttering the new labels.
+        let legacy = match command {
+            EditArea => crate::i18n::native("Edit Area"),
+            LightColor => crate::i18n::native("Filter"),
+            _ => "",
+        };
+        let mut key = display.to_lowercase();
+        if !legacy.is_empty() {
+            key.push(' ');
+            key.push_str(&legacy.to_lowercase());
+        }
         if query.split_whitespace().all(|part| key.contains(part)) {
             list.push((command, display));
         }
@@ -203,6 +214,22 @@ fn keyboard_search_filters_unavailable_actions_and_dispatches_the_right_editor()
         format: "PNG".into(),
     });
     v.picture = Some((decoded.clone(), load_texture(&ctx, "test", &decoded.pixels)));
+    assert!(matches!(
+        results(&v, &ctx, "Edit Area").first(),
+        Some((Command::EditArea, name)) if name == "Adjust Image…"
+    ));
+    assert!(matches!(
+        results(&v, &ctx, "Adjust Image").first(),
+        Some((Command::EditArea, _))
+    ));
+    assert!(matches!(
+        results(&v, &ctx, "Light Color Full Image").first(),
+        Some((Command::LightColor, _))
+    ));
+    assert!(matches!(
+        results(&v, &ctx, "Light Color Selected Area").first(),
+        Some((Command::Area(region_effect::Mode::Color, _), _))
+    ));
     assert_eq!(results(&v, &ctx, "BLUR").len(), 1);
     let key = |key, modifiers| egui::Event::Key {
         key,

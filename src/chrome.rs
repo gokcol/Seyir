@@ -669,28 +669,28 @@ pub(crate) fn edit_panel(
         4.
     };
     ui.spacing_mut().item_spacing = vec2(5., gap);
-    let crop = menu_button(ui, Icon::Crop, "Crop…", tools.enabled, "");
+    let adjust = menu_button(ui, Icon::Area, "Adjust Image…", tools.enabled, "");
     if focus_first && tools.enabled {
-        crop.request_focus();
+        adjust.request_focus();
     }
-    if crop.clicked() {
+    if adjust.clicked() {
         ui.close();
-        return Some(EditAction::Crop);
-    }
-    if menu_item(ui, Icon::Perspective, "Perspective…", tools.enabled, "") {
-        return Some(EditAction::Perspective);
-    }
-    if menu_item(ui, Icon::Area, "Edit Area…", tools.enabled, "") {
         return Some(EditAction::EditArea);
     }
-    if tools.can_reedit && menu_item(ui, Icon::Area, "Re-edit Areas…", true, "") {
-        return Some(EditAction::Reedit);
+    if menu_item(ui, Icon::LightColor, "Light & Color…", tools.enabled, "") {
+        return Some(EditAction::LightColor);
+    }
+    if menu_item(ui, Icon::Crop, "Crop…", tools.enabled, "") {
+        return Some(EditAction::Crop);
     }
     if menu_item(ui, Icon::Fit, "Resize Image…", tools.enabled, "") {
         return Some(EditAction::Resize);
     }
-    if menu_item(ui, Icon::LightColor, "Light & Color…", tools.enabled, "") {
-        return Some(EditAction::LightColor);
+    if menu_item(ui, Icon::Perspective, "Perspective…", tools.enabled, "") {
+        return Some(EditAction::Perspective);
+    }
+    if tools.can_reedit && menu_item(ui, Icon::Area, "Re-edit Areas…", true, "") {
+        return Some(EditAction::Reedit);
     }
     if tools.can_copy_edits && menu_item(ui, Icon::Copy, "Copy edits", true, "") {
         return Some(EditAction::CopyEdits);

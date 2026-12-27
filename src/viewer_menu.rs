@@ -143,7 +143,7 @@ impl Command {
             Self::Reedit => "Re-edit Areas…",
             Self::CopyEdits => "Copy edits",
             Self::PasteEdits => "Paste edits",
-            Self::EditArea => "Edit Area…",
+            Self::EditArea => "Adjust Image…",
             Self::Crop => "Crop…",
             Self::Perspective => "Perspective…",
             Self::History => "Edit History",
@@ -548,21 +548,21 @@ impl MenuBar {
         edit.append(&separator())?;
         self.add(
             &edit,
-            &[Crop, Perspective, EditArea, Reedit, History],
+            &[
+                EditArea,
+                LightColor,
+                Crop,
+                Resize,
+                Perspective,
+                Reedit,
+                History,
+            ],
             v,
             ctx,
         )?;
         self.add(
             &edit,
-            &[
-                Resize,
-                LightColor,
-                Rotate(-90.),
-                Rotate(90.),
-                Flip(true),
-                Flip(false),
-                Revert,
-            ],
+            &[Rotate(-90.), Rotate(90.), Flip(true), Flip(false), Revert],
             v,
             ctx,
         )?;
@@ -890,6 +890,30 @@ mod tests {
             );
         }
         crate::i18n::Language::English.activate();
+    }
+
+    #[test]
+    fn adjustment_commands_and_scope_labels_are_localized_together() {
+        use crate::i18n::{Language, native};
+        let ctx = egui::Context::default();
+        let v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        for &lang in Language::ALL {
+            lang.activate();
+            let adjust = Command::EditArea.label(&v, &ctx);
+            assert_eq!(adjust, format!("{}…", native("Adjust Image")));
+            assert_eq!(
+                Command::LightColor.label(&v, &ctx),
+                native("Light && Color…")
+            );
+            for key in ["Full Image", "Selected Area", "Adjust Image…"] {
+                assert!(lang.is_english() || native(key) != key, "{lang:?} {key}");
+            }
+            assert_ne!(native("Full Image"), native("Selected Area"));
+        }
+        Language::English.activate();
     }
 
     #[test]

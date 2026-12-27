@@ -35,8 +35,8 @@
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>Seyir</string>
   <key>CFBundleExecutable</key><string>Seyir</string>
-  <key>CFBundleShortVersionString</key><string>4.3.0</string>
-  <key>CFBundleVersion</key><string>87</string>
+  <key>CFBundleShortVersionString</key><string>4.4.0</string>
+  <key>CFBundleVersion</key><string>88</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>CFBundleDocumentTypes</key>
