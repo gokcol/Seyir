@@ -113,8 +113,7 @@ fn clipboard_image() -> bool {
 #[derive(Default)]
 pub(super) struct SelectionMenu {
     target: Option<(usize, Pos2)>,
-    hold: Option<(egui::TouchDeviceId, egui::TouchId, Pos2, f64)>,
-    touching: bool,
+    press: TouchHold,
     holding: bool,
     busy: bool,
     #[cfg(test)]
@@ -207,10 +206,20 @@ impl SelectionMenu {
         item(ui, Command::Remove);
         clicked
     }
+}
 
+#[derive(Default)]
+pub(super) struct TouchHold {
+    hold: Option<(egui::TouchDeviceId, egui::TouchId, Pos2, f64)>,
+    touching: bool,
+}
+
+impl TouchHold {
     // Some touchscreens send native contacts without a matching pointer.
     // A stationary finger needs one wake-up, even when no move event follows.
-    fn long_press(&mut self, ui: &egui::Ui, image: Rect, mut first: bool) -> Option<Pos2> {
+    pub(super) fn long_press(&mut self, ui: &egui::Ui, bounds: Rect) -> Option<Pos2> {
+        let mut first = !self.touching;
+        self.touching = ui.input(|i| i.any_touches());
         let now = ui.input(|i| i.time);
         ui.input(|i| {
             // Raw touch events don't always produce an egui multi-touch gesture.
@@ -231,7 +240,7 @@ impl SelectionMenu {
                     continue;
                 };
                 match phase {
-                    TouchPhase::Start if first && image.contains(pos) => {
+                    TouchPhase::Start if first && bounds.contains(pos) => {
                         self.hold = Some((device_id, id, pos, now))
                     }
                     TouchPhase::Move
@@ -283,10 +292,8 @@ impl CropSelection {
         let ctx = ui.ctx();
         let id = Self::selection_menu_id();
         let open = Popup::is_id_open(ctx, id);
-        let first = !self.menu.touching;
-        self.menu.touching = ui.input(|i| i.any_touches());
         let held = self.menu.holding;
-        self.menu.holding &= self.menu.touching;
+        self.menu.holding &= ui.input(|i| i.any_touches());
         if !ui.is_enabled()
             || !self.accepts_paste()
             || self.clean
@@ -296,14 +303,17 @@ impl CropSelection {
             || self.stamp_drag
             || (!open && Popup::is_any_open(ctx))
         {
-            self.menu.hold = None;
+            self.menu.press = TouchHold {
+                touching: ui.input(|i| i.any_touches()),
+                ..Default::default()
+            };
             if open {
                 Popup::close_id(ctx, id);
             }
             return (false, None);
         }
-        let press = if !held && !open {
-            self.menu.long_press(ui, image, first)
+        let press = if !open {
+            self.menu.press.long_press(ui, image)
         } else {
             None
         };

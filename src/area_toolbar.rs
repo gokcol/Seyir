@@ -347,7 +347,7 @@ fn shape_controls(ui: &mut egui::Ui, area: &mut Area) -> Option<Tool> {
     chosen
 }
 
-fn shape_icon(shape: &Shape) -> Glyph {
+pub(super) fn shape_icon(shape: &Shape) -> Glyph {
     match shape {
         Shape::Rectangle => Glyph::Rectangle,
         Shape::Ellipse => Glyph::Ellipse,
@@ -546,6 +546,7 @@ impl CropSelection {
 
     fn quick_buttons(&mut self, ui: &mut egui::Ui) -> (Option<CropAction>, Option<Pos2>) {
         let full = self.full_image();
+        let locked = !full && self.areas[self.active].locked;
         let effect = &mut self.areas[self.active].effect;
         let mut action = None;
         let mut opener = None;
@@ -557,7 +558,10 @@ impl CropSelection {
         ui.add_enabled_ui(!effect.healing(), |ui| {
             for (mode, icon, label) in SelectionMode::ALL {
                 if ui
-                    .add(ActionButton::new(icon, label).compact(true).illustrated())
+                    .add_enabled(
+                        !locked || mode == SelectionMode::New,
+                        ActionButton::new(icon, label).compact(true).illustrated(),
+                    )
                     .clicked()
                 {
                     action = Some(CropAction::Select(mode));
@@ -624,6 +628,18 @@ impl CropSelection {
                 self.change_scope(ui.ctx(), false);
             }
             self.toolbar.panel = panel;
+        }
+        // Full Image can route selection commands to a saved, locked area.
+        // New starts a separate selection. Combining shapes needs an unlock.
+        if let Some(CropAction::Select(mode)) = action
+            && self.areas[self.active].locked
+        {
+            if mode == SelectionMode::New {
+                self.add_area(false);
+            } else {
+                self.toolbar.panel = Panel::Shape;
+                action = None;
+            }
         }
         (action, opener)
     }

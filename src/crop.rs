@@ -171,6 +171,7 @@ pub(crate) struct CropSelection {
     edge_cache: Option<area_selection::EdgeRegion>,
     history: area_history::History,
     inventory_open: bool,
+    inventory_menu: area_inventory::Menu,
     active: usize,
     drawing: Option<SelectionDraft>,
     stamp_drag: bool,
@@ -257,6 +258,7 @@ impl CropSelection {
             edge_cache: None,
             history: Default::default(),
             inventory_open: false,
+            inventory_menu: Default::default(),
             active: 0,
             drawing: None,
             stamp_drag: false,
@@ -1158,6 +1160,7 @@ impl CropSelection {
         if self.inventory_panel(ctx, applying) {
             action = Some(CropAction::CropPhoto);
         }
+        let canvas = ctx.available_rect();
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::canvas(ctx)))
             .show(ctx, |ui| {
@@ -1209,10 +1212,12 @@ impl CropSelection {
             self.trim_dialog(ctx, texture, size);
             return None;
         }
-        // Use an overlay so the photo and selection stay in the same place.
+        // Keep the editor's close button on the canvas, clear of the
+        // adjustment dock's own close button, even while resizing it.
         let close = !self.clean
             && !self.compare
             && egui::Area::new("area-close".into())
+                .constrain_to(canvas)
                 .anchor(egui::Align2::RIGHT_TOP, vec2(-10., 10.))
                 .movable(false)
                 .order(egui::Order::Middle)
@@ -1965,13 +1970,19 @@ fn draw_grid(painter: &egui::Painter, rect: Rect) {
 // position, translated label width and whether the button also paints text.
 #[cfg(test)]
 pub(crate) fn command_position(out: &egui::FullOutput, label: &str) -> Option<Pos2> {
+    command_position_in(out, label, Rect::EVERYTHING)
+}
+
+#[cfg(test)]
+fn command_position_in(out: &egui::FullOutput, label: &str, region: Rect) -> Option<Pos2> {
     let update = out.platform_output.accesskit_update.as_ref()?;
     update.nodes.iter().find_map(|(_, node)| {
         if node.label() != Some(label) || !node.supports_action(egui::accesskit::Action::Click) {
             return None;
         }
         let b = node.bounds()?;
-        Some(pos2((b.x0 + b.x1) as f32 * 0.5, (b.y0 + b.y1) as f32 * 0.5))
+        let p = pos2((b.x0 + b.x1) as f32 * 0.5, (b.y0 + b.y1) as f32 * 0.5);
+        region.contains(p).then_some(p)
     })
 }
 

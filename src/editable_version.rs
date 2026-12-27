@@ -51,6 +51,14 @@ fn project_file(path: &Path) -> Result<File> {
     Ok(file)
 }
 
+// Apply only to the stored composition, before re-editing takes its baseline.
+// Normal Undo, recovery and private versions retain the user's current locks.
+pub(crate) fn lock_project_areas(editor: &mut CropSelection) {
+    for area in &mut editor.areas {
+        area.locked = true;
+    }
+}
+
 pub(crate) fn open_project(
     path: &Path,
     ctx: &egui::Context,
@@ -58,9 +66,12 @@ pub(crate) fn open_project(
     if !project_extension(path) {
         return Err(tr("Choose a .seyir file.").into());
     }
-    project_file(path)
+    let (base, mut editor) = project_file(path)
         .and_then(|file| read(file, ctx))
-        .map_err(|_| tr("Unable to open the edit project.").to_owned())
+        .map_err(|_| tr("Unable to open the edit project.").to_owned())?;
+    // Older .seyir files could store unlocked selections.
+    lock_project_areas(&mut editor);
+    Ok((base, editor))
 }
 
 pub(crate) fn save_project(
@@ -95,7 +106,7 @@ pub(crate) fn save_project(
     // Same-volume staging, sync, revision check and atomic persist. A new
     // destination stays no-clobber even if another app writes it meanwhile.
     output::write_file(&path, target, |file| {
-        write(file, base, editor).map_err(|_| failed.to_owned())
+        write_document(file, Some(base), editor, true).map_err(|_| failed.to_owned())
     })
     .map_err(|_| failed.to_owned())?;
     Ok(path)
@@ -137,16 +148,29 @@ pub(crate) fn write(mut file: impl Write, base: &RgbaImage, editor: &CropSelecti
 // Recovery can share the verified original instead of writing all its pixels
 // on every adjustment. Manually saved documents are always self contained.
 pub(crate) fn write_draft(
+    file: impl Write,
+    base: Option<&RgbaImage>,
+    editor: &CropSelection,
+) -> Result<()> {
+    write_document(file, base, editor, false)
+}
+
+fn write_document(
     mut file: impl Write,
     base: Option<&RgbaImage>,
     editor: &CropSelection,
+    lock_positions: bool,
 ) -> Result<()> {
     let mut images = Vec::new();
     let mut plan = Plan {
         full: editor.areas.first().is_some_and(|a| a.full),
         looks: editor.areas.iter().map(|a| a.look).collect(),
         names: editor.areas.iter().map(|a| a.name.clone()).collect(),
-        locked: editor.areas.iter().map(|a| a.locked).collect(),
+        locked: editor
+            .areas
+            .iter()
+            .map(|a| lock_positions || a.locked)
+            .collect(),
         angle: editor.angle(),
         active: editor.active,
         trim: editor.photo_crop,
@@ -354,6 +378,78 @@ fn portable_project_keeps_original_replacement_and_insert_across_sessions() {
     assert!(!is_edit_project(&private));
     assert!(open_project(&private, &ctx).is_err());
     assert_eq!(read(File::open(private).unwrap(), &ctx).unwrap().0, base);
+}
+
+#[test]
+fn project_locks_geometry_on_disk_and_on_open_without_changing_private_versions() {
+    use crate::viewer::region_effect::Shape;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Detail.seyir");
+    let ctx = egui::Context::default();
+    let (base, mut editor) = project_sample(&ctx);
+    editor.add_area(false);
+    let local = &mut editor.areas[2];
+    let rect = Rect::from_min_max(pos2(0.137, 0.25), pos2(0.75, 0.823));
+    local.rect = rect;
+    local.effect.shape = Shape::Ellipse;
+    local.effect.rotation = 17.25;
+    local.effect.quick_tool(&ctx, Mode::Pixelate);
+    editor.prepare_composition(&ctx, &base);
+    let rendered = editor.apply_areas(base.clone());
+    // A pre-lock project stored the same bytes as a private editable version.
+    write(File::create(&path).unwrap(), &base, &editor).unwrap();
+    let (_, private) = read(File::open(&path).unwrap(), &ctx).unwrap();
+    assert!(private.areas[0].locked);
+    assert!(private.areas[1..].iter().all(|a| !a.locked));
+
+    let (_, mut previous) = open_project(&path, &ctx).unwrap();
+    assert!(previous.areas.iter().all(|a| a.locked));
+    previous.reopen_adjustments();
+    previous.start_selection(SelectionMode::New, Tool::Polygon);
+    assert!(previous.drawing.is_none());
+    assert_eq!(previous.changed_since_apply(), Some(false));
+    previous.toggle_lock(2);
+    previous.start_selection(SelectionMode::New, Tool::Polygon);
+    assert!(previous.drawing.is_some());
+
+    save_project(path.clone(), &base, &editor, true).unwrap();
+    let (_, saved) = read(File::open(path).unwrap(), &ctx).unwrap();
+    assert!(saved.areas.iter().all(|a| a.locked));
+    assert_eq!(saved.areas[2].rect, rect);
+    assert!(saved.areas[2].effect.shape == Shape::Ellipse);
+    assert_eq!(saved.areas[2].effect.rotation, 17.25);
+    assert_eq!(saved.apply_areas(base), rendered);
+}
+
+#[test]
+fn deleting_the_final_project_adjustment_can_be_applied_saved_and_reopened() {
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    let base = RgbaImage::from_pixel(64, 48, image::Rgba([130, 35, 22, 255]));
+    for full in [false, true] {
+        let path = dir.path().join(format!("Photo-{full}.seyir"));
+        let mut editor = CropSelection::new(0.);
+        editor.set_effect(RegionEffect::new(&ctx, &base, 0., Mode::Mono).unwrap());
+        if full {
+            editor.start_full(false);
+        }
+        save_project(path.clone(), &base, &editor, false).unwrap();
+        let (_, mut reopened) = open_project(&path, &ctx).unwrap();
+        reopened.reopen_adjustments();
+        assert!(reopened.areas[0].effect.delete_inventory_step(&ctx, 0));
+        assert!(matches!(
+            reopened.pending_crop([64, 48]),
+            (true, Some(CropAction::Apply { .. }))
+        ));
+        save_project(path.clone(), &base, &reopened, true).unwrap();
+        let (_, mut cleared) = open_project(&path, &ctx).unwrap();
+        cleared.reopen_adjustments();
+        assert_eq!(cleared.pending_crop([64, 48]), (false, None));
+        assert_eq!(cleared.full_image(), full);
+        assert_eq!(cleared.areas[0].rect, editor.areas[0].rect);
+        assert!(cleared.areas[0].locked && cleared.areas[0].effect.inventory().next().is_none());
+        assert_eq!(cleared.apply_areas(base.clone()), base);
+    }
 }
 
 #[test]

@@ -245,7 +245,10 @@ impl Viewer {
                     tr("Edit project saved"),
                     path_name(&path)
                 )));
-                if let Some((picture, session)) = &self.edit_history.editable {
+                if let Some((picture, session)) = &mut self.edit_history.editable {
+                    // Re-editing immediately should match reopening the file.
+                    // Never lock the working copy when a save fails or is cancelled.
+                    editable::lock_project_areas(&mut session.selection);
                     self.edit_project = Some(Document {
                         revision,
                         path,
@@ -449,6 +452,44 @@ mod tests {
         wait(&mut v, &ctx);
         assert!(v.project_current() && !v.image_changed());
         assert_eq!(editable::open_project(&copy, &ctx).unwrap().0, flipped);
+    }
+
+    #[test]
+    fn reediting_locks_positions_only_after_a_successful_project_save() {
+        let ctx = egui::Context::default();
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("Portrait.seyir");
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        v.accept_paste(
+            &ctx,
+            RgbaImage::from_pixel(100, 80, Rgba([90, 10, 80, 255])),
+        );
+        v.start_region_effect(&ctx, Mode::Mono);
+        click_dialog(&mut v, &ctx, Viewer::show_crop, tr("Apply all changes"));
+        wait(&mut v, &ctx);
+        let snapshot = |v: &Viewer| {
+            let (_, session) = v.edit_history.editable.as_ref().unwrap();
+            let mut bytes = Vec::new();
+            editable::write(&mut bytes, &session.preview.pixels, &session.selection).unwrap();
+            bytes
+        };
+        let before = snapshot(&v);
+        v.save_edit_project(&ctx, path.with_extension("png"));
+        wait(&mut v, &ctx);
+        assert!(v.error && !v.project_current());
+        assert_eq!(snapshot(&v), before);
+        v.save_edit_project(&ctx, path.clone());
+        wait(&mut v, &ctx);
+        assert!(v.project_current() && !v.image_changed());
+        let saved = fs::read(path).unwrap();
+        assert_ne!(before, saved);
+        assert_eq!(snapshot(&v), saved);
+        v.reedit(&ctx);
+        let selection = &v.crop.as_ref().unwrap().selection;
+        assert_eq!(selection.pending_crop([100, 80]), (false, None));
     }
 
     #[test]

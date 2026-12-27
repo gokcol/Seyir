@@ -1015,17 +1015,21 @@ mod tests {
         };
         frame(v, vec![]);
         let out = frame(v, vec![]);
-        let pos = out
-            .shapes
-            .iter()
-            .find_map(|s| match &s.shape {
-                egui::Shape::Text(t) if t.galley.job.text == label => {
-                    Some(t.pos + t.galley.size() * 0.5)
-                }
-                _ => None,
-            })
-            .or_else(|| crate::crop::command_position(&out, label))
-            .unwrap_or_else(|| panic!("missing {label}"));
+        let mut matches = out.shapes.iter().filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.job.text == label => {
+                Some(t.pos + t.galley.size() * 0.5)
+            }
+            _ => None,
+        });
+        // In Adjust Image, prefer a floating tool over a step with the same
+        // title underneath it. Dialogs use the first labeled control.
+        let pos = if v.region_editor_open() {
+            matches.next_back()
+        } else {
+            matches.next()
+        }
+        .or_else(|| crate::crop::command_position(&out, label))
+        .unwrap_or_else(|| panic!("missing {label}"));
         frame(v, vec![egui::Event::PointerMoved(pos)]);
         for pressed in [true, false] {
             frame(
@@ -2527,6 +2531,8 @@ mod tests {
         let selected = &v.crop.as_ref().unwrap().selection;
         assert!(!selected.full_image());
         assert_eq!(selected.pending_crop([120, 80]), (false, None));
+        // Reset also changes the outline. Saved selections start locked.
+        click(&mut v, &ctx, "Unlock Area");
         click(&mut v, &ctx, "Hide adjustments");
         click(&mut v, &ctx, "Reset");
         click(&mut v, &ctx, "Apply all changes");

@@ -228,7 +228,8 @@ impl CropSelection {
             self.ink = None;
         } else if accept && let Some((rect, pixels)) = self.ink.as_ref().unwrap().rasterize(size) {
             self.ink = None;
-            if self.areas[self.active].effect.active() || self.areas[self.active].effect.stacked() {
+            let target = &self.areas[self.active];
+            if target.locked || target.effect.active() || target.effect.stacked() {
                 self.add_area(false);
             }
             let area = &mut self.areas[self.active];
@@ -281,10 +282,13 @@ mod tests {
                     ..input
                 },
                 |ctx| {
+                    let result = self
+                        .crop
+                        .show(ctx, egui::TextureId::Managed(12345), [400, 300]);
                     assert!(
-                        self.crop
-                            .show(ctx, egui::TextureId::Managed(12345), [400, 300])
-                            .is_none()
+                        result.is_none(),
+                        "unexpected {result:?} at {:?}",
+                        ctx.input(|i| i.pointer.latest_pos())
                     );
                 },
             )
@@ -387,6 +391,335 @@ mod tests {
             assert!(!ed.crop.areas[1].visible);
             assert_eq!(ed.crop.changed_since_apply(), Some(false));
             assert_eq!(ed.crop.apply_areas(source), expected);
+        }
+    }
+
+    #[test]
+    fn grouped_adjustments_fit_the_narrowest_dock_and_keep_both_targets_clickable() {
+        use egui::containers::panel::PanelState;
+        for dark in [false, true] {
+            let mut ed = Editor::new();
+            ed.ctx.set_visuals(if dark {
+                egui::Visuals::dark()
+            } else {
+                egui::Visuals::light()
+            });
+            ed.screen = vec2(860., 760.);
+            let dock = egui::Id::new("adjustment-inventory");
+            let rect = Rect::from_min_size(Pos2::ZERO, vec2(212., 760.));
+            ed.ctx
+                .data_mut(|d| d.insert_persisted(dock, PanelState { rect }));
+            ed.crop.areas[0].effect.quick_tool(&ed.ctx, Mode::Blur);
+            ed.crop.start_full(false);
+            ed.crop.add_area(false);
+            ed.crop.areas[1].effect.quick_tool(&ed.ctx, Mode::Sharpen);
+            ed.crop.areas[1].effect.shape = Shape::Ellipse;
+            for name in ["Calico", "Calico with an exceptionally long selection name"] {
+                ed.crop.areas[1].name = name.into();
+                ed.crop.reopen_adjustments();
+                ed.frame(vec![]);
+                let out = ed.frame(vec![]);
+                let panel = PanelState::load(&ed.ctx, dock).unwrap().rect;
+                // SidePanel adds its frame stroke outside the minimum width.
+                let border = ed.ctx.style().visuals.window_stroke.width;
+                assert!(
+                    panel.width() <= rect.width() + 2. * border,
+                    "dock {panel:?} for {name}"
+                );
+                let text = |label: &str| {
+                    out.shapes
+                        .iter()
+                        .find_map(|s| match &s.shape {
+                            egui::Shape::Text(t)
+                                if panel.contains(t.pos) && t.galley.text() == label =>
+                            {
+                                Some(t)
+                            }
+                            _ => None,
+                        })
+                        .unwrap_or_else(|| panic!("missing {label} in dock"))
+                };
+                let full = text("Full Image");
+                let local = text("Selected Area 1");
+                let blue = full.galley.job.sections[0].format.color;
+                let amber = local.galley.job.sections[0].format.color;
+                assert!(blue.b() > blue.r() && amber.r() > amber.b());
+                assert!(!full.galley.elided && !local.galley.elided);
+                let subtitle = format!("{name} · Ellipse");
+                assert_eq!(text(&subtitle).galley.elided, name != "Calico");
+                let mut bottom = panel.top();
+                for label in [
+                    "Full Image",
+                    "Blur",
+                    "Selected Area 1",
+                    subtitle.as_str(),
+                    "Sharpen",
+                ] {
+                    let t = text(label);
+                    let bounds = Rect::from_min_size(t.pos, t.galley.size());
+                    assert!(
+                        bounds.top() >= bottom && panel.contains_rect(bounds),
+                        "{label}"
+                    );
+                    bottom = bounds.bottom();
+                }
+                ed.tap("1. Blur");
+                assert!(ed.crop.full_image());
+                ed.tap("2. Sharpen");
+                assert_eq!(ed.crop.active, 1);
+                assert_eq!(ed.crop.changed_since_apply(), Some(false));
+            }
+        }
+    }
+
+    fn inventory_sample() -> Editor {
+        let mut ed = Editor::new();
+        ed.crop.areas[0].effect.quick_tool(&ed.ctx, Mode::Blur);
+        ed.crop.areas[0].effect.add_step(&ed.ctx, Mode::Mono);
+        ed.crop.start_full(false);
+        ed.crop.add_area(false);
+        let local = &mut ed.crop.areas[1];
+        local.effect.quick_tool(&ed.ctx, Mode::Fill);
+        local.effect.add_step(&ed.ctx, Mode::Mono);
+        local.effect.shape = Shape::Ellipse;
+        local.locked = true;
+        ed.crop.reopen_adjustments();
+        ed
+    }
+
+    #[test]
+    fn inventory_heading_controls_work_independently_of_the_editor_controls() {
+        use egui::containers::panel::PanelState;
+        let mut ed = inventory_sample();
+        ed.screen = vec2(1200., 800.);
+        ed.crop.areas[1].name = "Calico".into();
+        ed.frame(vec![]);
+        let out = ed.frame(vec![]);
+        let panel = PanelState::load(&ed.ctx, "adjustment-inventory".into())
+            .unwrap()
+            .rect;
+        for label in ["Calico · Ellipse", "Locked", "Up", "Down", "Delete"] {
+            let count = out
+                .shapes
+                .iter()
+                .filter(|s| {
+                    matches!(&s.shape,
+                        egui::Shape::Text(t) if panel.contains(t.pos) && t.galley.text() == label
+                    )
+                })
+                .count();
+            assert_eq!(count, 1, "expected a single {label} in the dock");
+        }
+        // The bottom strip has its own Undo and Redo. Hit the dock buttons.
+        let tap_dock = |ed: &mut Editor, label: &str| {
+            let out = ed.frame(vec![]);
+            let p = command_position_in(&out, label, panel)
+                .unwrap_or_else(|| panic!("missing {label} in dock"));
+            for phase in [TouchPhase::Start, TouchPhase::End] {
+                ed.frame(primary_touch(phase, p));
+            }
+        };
+        tap_dock(&mut ed, "Unlock Area");
+        assert!(!ed.crop.areas[1].locked);
+        tap_dock(&mut ed, "Undo");
+        assert!(ed.crop.areas[1].locked);
+        tap_dock(&mut ed, "Redo");
+        assert!(!ed.crop.areas[1].locked);
+        tap_dock(&mut ed, "Hide adjustments");
+        assert!(ed.label("1. Blur").is_none());
+    }
+
+    #[test]
+    fn inventory_localized_touch_controls_stay_inside_the_narrow_dock() {
+        use crate::i18n::Language;
+        use egui::containers::panel::PanelState;
+        let mut ed = inventory_sample();
+        let previous = crate::i18n::current();
+        let dock = egui::Id::new("adjustment-inventory");
+        let rect = Rect::from_min_size(pos2(788., 0.), vec2(212., 760.));
+        ed.ctx.data_mut(|d| {
+            d.insert_persisted(dock, PanelState { rect });
+            d.insert_temp("touch-ui".into(), true);
+        });
+        ed.crop.areas[1].visible = false;
+        for &lang in Language::ALL {
+            lang.activate();
+            let out = ed.ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, ed.screen)),
+                    ..Default::default()
+                },
+                |ctx| {
+                    ed.crop.inventory_panel(ctx, false);
+                },
+            );
+            let panel = PanelState::load(&ed.ctx, dock).unwrap().rect;
+            assert!(
+                panel.width() <= 214.,
+                "{lang:?} expanded the dock to {panel:?}"
+            );
+            for key in ["Hide adjustments", "Unlock Area", "Move up", "Delete"] {
+                let label = if matches!(key, "Move up" | "Delete") {
+                    format!("{} · 4. {}", tr(key), tr("Black & White"))
+                } else {
+                    tr(key).to_string()
+                };
+                let pos = command_position(&out, &label)
+                    .unwrap_or_else(|| panic!("missing {label} for {lang:?}"));
+                assert!(
+                    panel.shrink(19.).contains(pos),
+                    "{lang:?} clipped {key} at {pos:?}"
+                );
+            }
+        }
+        previous.activate();
+    }
+
+    #[test]
+    fn inventory_actions_are_scoped_undoable_and_do_not_unlock_positions() {
+        let mut ed = inventory_sample();
+        let local = ed.crop.areas[1].clone();
+        let global = ed.crop.areas[0].clone();
+        let base = RgbaImage::from_pixel(400, 300, Rgba([201, 34, 102, 255]));
+        let before = ed.crop.apply_areas(base.clone());
+        ed.tap("Move up · 4. Black & White");
+        assert!(ed.crop.areas[0].effect.same_edit(&global.effect));
+        assert!(ed.crop.areas[1].locked);
+        assert_eq!(ed.crop.areas[1].rect, local.rect);
+        assert!(ed.crop.areas[1].effect.shape == Shape::Ellipse);
+        assert!(ed.label("3. Black & White").is_some());
+        let after = ed.crop.apply_areas(base.clone());
+        assert_ne!(before, after);
+        assert_eq!(before[(0, 0)], after[(0, 0)]);
+        ed.tap("Undo");
+        assert_eq!(ed.crop.apply_areas(base.clone()), before);
+        ed.tap("Redo");
+        assert_eq!(ed.crop.apply_areas(base), after);
+        ed.tap("Move down · 3. Black & White");
+        assert_eq!(ed.crop.changed_since_apply(), Some(false));
+        ed.tap("Unlock Area");
+        assert!(!ed.crop.areas[1].locked);
+        ed.tap("Lock Area");
+        assert!(ed.crop.areas[1].locked);
+        ed.tap("1. Blur");
+        ed.tap("Move down · 1. Blur");
+        assert!(ed.label("2. Blur").is_some());
+        ed.tap("Delete · 2. Blur");
+        assert!(!ed.crop.areas[0].effect.stacked());
+        assert!(ed.crop.areas[1].effect.same_edit(&local.effect));
+        assert!(ed.label("2. Solid Fill").is_some());
+        ed.tap("Undo");
+        assert!(ed.crop.areas[0].effect.stacked());
+        assert!(ed.crop.areas[0].full && ed.crop.areas[0].locked);
+    }
+
+    #[test]
+    fn inventory_context_targets_the_pressed_step_in_the_dock_and_small_popup() {
+        for compact in [false, true] {
+            let mut ed = inventory_sample();
+            if compact {
+                ed.screen = vec2(690., 820.);
+                ed.tap("Applied adjustments");
+            }
+            let anchor = ed.label("1. Blur").unwrap();
+            ed.right_click(anchor);
+            assert!(ed.label("Move down").is_some());
+            assert_eq!(ed.crop.changed_since_apply(), Some(false));
+            assert_eq!(ed.crop.active, 1);
+            ed.tap("Move down");
+            assert!(ed.crop.full_image());
+            assert!(ed.crop.areas[0].effect.inventory().nth(1).unwrap().1 == Mode::Blur);
+            assert!(ed.crop.areas[1].effect.inventory().next().unwrap().1 == Mode::Fill);
+            ed.tap("Undo");
+            assert_eq!(ed.crop.changed_since_apply(), Some(false));
+        }
+    }
+
+    #[test]
+    fn inventory_menu_unlocks_or_removes_only_the_requested_local_step() {
+        let mut ed = inventory_sample();
+        ed.tap("1. Blur");
+        let local = ed.crop.areas[1].clone();
+        let global = ed.crop.areas[0].clone();
+        // Click the menu text, not the identically named strip/header icons.
+        let menu = |ed: &mut Editor, row, command| {
+            let anchor = ed.label(row).unwrap();
+            ed.right_click(anchor);
+            let out = ed.frame(vec![]);
+            let p = out
+                .shapes
+                .iter()
+                .rev()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.text() == command => {
+                        Some(t.pos + t.galley.size() * 0.5)
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("missing menu command {command}"));
+            for phase in [TouchPhase::Start, TouchPhase::End] {
+                ed.frame(primary_touch(phase, p));
+            }
+        };
+        menu(&mut ed, "3. Solid Fill", "Unlock Area");
+        assert!(!ed.crop.areas[1].locked);
+        assert!(ed.crop.full_image());
+        ed.tap("Undo");
+        assert!(ed.crop.areas[1].locked);
+        menu(&mut ed, "4. Black & White", "Delete");
+        assert!(ed.crop.areas[1].effect.mode() == Mode::Fill);
+        assert!(!ed.crop.areas[1].effect.stacked());
+        menu(&mut ed, "3. Solid Fill", "Delete");
+        assert!(ed.crop.areas[1].effect.inventory().next().is_none());
+        assert!(ed.label("No adjustments yet").is_some());
+        assert!(ed.label("Unlock Area").is_some());
+        assert_eq!(ed.crop.areas[1].rect, local.rect);
+        assert!(ed.crop.areas[0].effect.same_edit(&global.effect));
+        ed.tap("Undo");
+        ed.tap("Undo");
+        assert!(ed.crop.areas[1].effect.same_edit(&local.effect));
+        assert_eq!(ed.crop.changed_since_apply(), Some(false));
+    }
+
+    #[test]
+    fn inventory_touch_hold_allows_local_actions_but_scrolling_does_not() {
+        use crate::canvas::touch_events::touch;
+        for raw in [false, true] {
+            let mut ed = inventory_sample();
+            ed.ctx.data_mut(|d| d.insert_temp("touch-ui".into(), true));
+            let anchor = ed.label("3. Solid Fill").unwrap();
+            let wait = |ed: &mut Editor| {
+                ed.input(egui::RawInput {
+                    time: Some(ed.ctx.input(|i| i.time) + 0.7),
+                    ..Default::default()
+                });
+            };
+            let events = |phase, p| {
+                if raw {
+                    vec![touch(1, phase, p)]
+                } else {
+                    primary_touch(phase, p)
+                }
+            };
+            let end = anchor + vec2(0., 38.);
+            ed.frame(events(TouchPhase::Start, anchor));
+            ed.frame(events(TouchPhase::Move, end));
+            wait(&mut ed);
+            ed.frame(events(TouchPhase::End, end));
+            assert!(!egui::Popup::is_any_open(&ed.ctx));
+            ed.frame(events(TouchPhase::Start, anchor));
+            wait(&mut ed);
+            assert!(
+                egui::Popup::is_any_open(&ed.ctx),
+                "during hold raw={raw} anchor={anchor:?}"
+            );
+            ed.frame(events(TouchPhase::End, anchor));
+            assert!(egui::Popup::is_any_open(&ed.ctx), "after release raw={raw}");
+            assert_eq!(ed.crop.changed_since_apply(), Some(false));
+            ed.tap("Move down");
+            assert!(ed.crop.areas[1].locked);
+            assert!(ed.label("4. Solid Fill").is_some());
+            assert!(!egui::Popup::is_any_open(&ed.ctx));
         }
     }
 
@@ -2081,5 +2414,80 @@ mod tests {
         let out = ed.crop.apply_areas(photo.clone());
         assert_eq!(photo[(120, 150)], out[(120, 150)]);
         assert_ne!(photo[(200, 80)], out[(200, 80)]);
+    }
+
+    #[test]
+    fn locked_area_new_keeps_the_saved_shape_from_either_scope() {
+        for full in [false, true] {
+            let mut ed = Editor::new();
+            ed.crop.areas[0].effect.shape = Shape::Ellipse;
+            ed.crop.toggle_lock(0);
+            let original = ed.crop.areas[0].clone();
+            if full {
+                ed.crop.change_scope(&ed.ctx, true);
+            }
+            ed.tap("New");
+            let saved = usize::from(full);
+            assert_eq!(ed.crop.active, saved + 1);
+            assert!(!ed.crop.areas[ed.crop.active].locked);
+            assert_eq!(ed.crop.drawing.as_ref().unwrap().mode, SelectionMode::New);
+            ed.trace(&[pos2(400., 310.), pos2(560., 448.)]);
+            assert!(ed.crop.drawing.is_none());
+            assert!(ed.crop.areas[saved].locked);
+            assert_eq!(ed.crop.areas[saved].rect, original.rect);
+            assert!(ed.crop.areas[saved].effect.same_edit(&original.effect));
+            ed.crop.step_area(&ed.ctx, false);
+            assert_eq!(ed.crop.areas.len(), saved + 1);
+            assert!(ed.crop.areas[saved].locked);
+        }
+    }
+
+    #[test]
+    fn locked_area_combine_requires_unlock_and_reuses_the_selected_area() {
+        let mut ed = Editor::new();
+        ed.crop.toggle_lock(0);
+        ed.crop.change_scope(&ed.ctx, true);
+        ed.tap("Subtract");
+        assert!(ed.crop.drawing.is_none());
+        assert_eq!(ed.crop.active, 1);
+        assert!(ed.crop.areas[1].locked);
+        let controls = ed.frame(vec![]).platform_output.accesskit_update.unwrap();
+        for label in ["Add", "Subtract", "Intersect"] {
+            assert!(
+                controls
+                    .nodes
+                    .iter()
+                    .any(|(_, node)| node.label() == Some(label) && node.is_disabled())
+            );
+        }
+        ed.tap("Unlock Area");
+        assert!(!ed.crop.areas[1].locked);
+        ed.crop.change_scope(&ed.ctx, true);
+        ed.tap("Subtract");
+        assert_eq!(ed.crop.areas.len(), 2);
+        assert_eq!(ed.crop.active, 1);
+        assert_eq!(
+            ed.crop.drawing.as_ref().unwrap().mode,
+            SelectionMode::Subtract
+        );
+    }
+
+    #[test]
+    fn locked_area_without_an_active_effect_is_preserved_when_drawing() {
+        let mut ed = Editor::new();
+        ed.crop.areas[0].effect = ed.crop.areas[0].effect.fresh();
+        ed.crop.areas[0].effect.shape = Shape::Ellipse;
+        ed.crop.toggle_lock(0);
+        let original = ed.crop.areas[0].clone();
+        ed.tap("Insert");
+        ed.tap("Draw");
+        ed.trace(&[pos2(387., 311.), pos2(581., 413.), pos2(612., 338.)]);
+        ed.tap("Done");
+        assert_eq!(ed.crop.areas.len(), 2);
+        assert_eq!(ed.crop.active, 1);
+        assert!(ed.crop.areas[0].locked && !ed.crop.areas[1].locked);
+        assert_eq!(ed.crop.areas[0].rect, original.rect);
+        assert!(ed.crop.areas[0].effect.same_edit(&original.effect));
+        assert_eq!(ed.crop.areas[1].effect.description().1, "Draw");
     }
 }

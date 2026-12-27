@@ -283,6 +283,63 @@ impl RegionEffect {
         })
     }
 
+    // The panel omits unfinished tools, so adjacent rows need not have
+    // consecutive stack indices. Never cross the bounds of this effect.
+    fn inventory_neighbors(&self, index: usize) -> Option<(Option<usize>, Option<usize>)> {
+        let mut rows = self.recorded_steps().map(|(i, _)| i);
+        let mut previous = None;
+        while let Some(i) = rows.next() {
+            if i == index {
+                return Some((previous, rows.next()));
+            }
+            previous = Some(i);
+        }
+        None
+    }
+
+    pub(crate) fn move_inventory_step(
+        &mut self,
+        ctx: &egui::Context,
+        index: usize,
+        up: bool,
+    ) -> bool {
+        let Some(dest) = self
+            .inventory_neighbors(index)
+            .and_then(|(prev, next)| if up { prev } else { next })
+        else {
+            return false;
+        };
+        let mut list: Vec<_> = self.steps().collect();
+        list.swap(index, dest);
+        self.update_steps(ctx, list, dest);
+        true
+    }
+
+    pub(crate) fn delete_inventory_step(&mut self, ctx: &egui::Context, index: usize) -> bool {
+        let Some((previous, next)) = self.inventory_neighbors(index) else {
+            return false;
+        };
+        if let Some(neighbor) = next.or(previous) {
+            let mut list: Vec<_> = self.steps().collect();
+            list.remove(index);
+            self.update_steps(ctx, list, neighbor - usize::from(neighbor > index));
+        } else {
+            // A lone insert or brush owns data outside Settings. Clear that
+            // too, retaining the selection, mask, rotation and feather.
+            self.split_selection();
+        }
+        true
+    }
+
+    // Use the row's stored colors even when another step is selected.
+    pub(crate) fn inventory_replacement(&self, index: usize) -> Option<([u8; 3], [u8; 3], u8)> {
+        let s = self.steps().nth(index)?;
+        if s.mode != Mode::Replace {
+            return None;
+        }
+        Some((s.from?, s.target, u8::try_from(s.tolerance).ok()?))
+    }
+
     pub(crate) fn inventory_note(&self, index: usize) -> Option<String> {
         let s = self.steps().nth(index)?;
         let hex = |[r, g, b]: [u8; 3]| format!("#{r:02X}{g:02X}{b:02X}");
@@ -834,6 +891,100 @@ mod tests {
         assert!(!e.can_make_transparent());
         e.make_transparent(&ctx);
         assert!(e.has_insert() && e.mode() == Mode::Paste);
+    }
+
+    #[test]
+    fn inventory_swatches_follow_the_replacement_step_and_keep_the_full_note() {
+        let ctx = egui::Context::default();
+        let mut e = RegionEffect::new(&ctx, &photo(), 0., Mode::Replace).unwrap();
+        assert_eq!(e.inventory_replacement(0), None);
+        e.settings.from = Some([182, 63, 154]);
+        e.settings.target = [54, 126, 228];
+        e.settings.tolerance = 27;
+        e.settings.disabled = true;
+        e.add_step(&ctx, Mode::Sharpen);
+        let expected = Some(([182, 63, 154], [54, 126, 228], 27));
+        assert_eq!(e.inventory_replacement(0), expected);
+        assert_eq!(e.inventory_replacement(1), None);
+        assert_eq!(e.inventory_replacement(2), None);
+        assert!(e.move_inventory_step(&ctx, 0, false));
+        assert_eq!(e.inventory_replacement(0), None);
+        assert_eq!(e.inventory_replacement(1), expected);
+        assert_eq!(
+            e.inventory_note(1),
+            Some(format!("#B63F9A → #367EE4 · {} 27%", tr("Tolerance")))
+        );
+    }
+
+    #[test]
+    fn inventory_moves_and_deletes_only_recorded_steps_in_this_effect() {
+        let ctx = egui::Context::default();
+        let base = photo();
+        let mut e = RegionEffect::new(&ctx, &base, 0., Mode::Fill).unwrap();
+        e.settings.fill = [200, 50, 20];
+        e.add_step(&ctx, Mode::Color); // no input yet
+        e.add_step(&ctx, Mode::Mono);
+        e.add_step(&ctx, Mode::Sharpen);
+        e.settings.disabled = true;
+        e.add_step(&ctx, Mode::Replace); // waiting for a sample
+        let rows = |effect: &RegionEffect| {
+            effect
+                .inventory()
+                .map(|(i, mode, enabled)| (i, mode.tool().1, enabled))
+                .collect::<Vec<_>>()
+        };
+        let before = e.clone();
+        assert_eq!(
+            rows(&e),
+            [
+                (0, "Solid Fill", true),
+                (2, "Black & White", true),
+                (3, "Sharpen", false)
+            ]
+        );
+        assert!(!e.move_inventory_step(&ctx, 0, true));
+        assert!(!e.move_inventory_step(&ctx, 3, false));
+        assert!(!e.move_inventory_step(&ctx, 1, false));
+        assert!(!e.delete_inventory_step(&ctx, 4));
+        assert!(!e.delete_inventory_step(&ctx, usize::MAX));
+        assert!(e.same_edit(&before));
+        assert!(e.move_inventory_step(&ctx, 2, true));
+        assert!(e.mode() == Mode::Mono && e.stack.index == 0);
+        let mut out = base.clone();
+        e.apply(&mut out, 10, 10, 80, 80);
+        assert_eq!(out[(50, 50)], Rgba([200, 50, 20, 255]));
+        assert_eq!(out[(0, 0)], base[(0, 0)]);
+        let restored = e.restore_effect(&ctx, e.save_effect().0, None).unwrap();
+        assert!(e.same_edit(&restored));
+        assert!(e.move_inventory_step(&ctx, 0, false));
+        assert!(e.same_edit(&before));
+        assert!(e.delete_inventory_step(&ctx, 2));
+        assert!(e.mode() == Mode::Sharpen && e.settings.disabled);
+        assert_eq!(rows(&e), [(0, "Solid Fill", true), (2, "Sharpen", false)]);
+        assert!(e.delete_inventory_step(&ctx, 2));
+        assert!(e.mode() == Mode::Fill);
+        assert!(e.delete_inventory_step(&ctx, 0));
+        assert!(e.mode() == Mode::Select && !e.active() && !e.stacked() && !e.picking());
+        assert!(rows(&e).is_empty());
+        assert!(!e.delete_inventory_step(&ctx, 0));
+    }
+
+    #[test]
+    fn deleting_a_standalone_inventory_item_keeps_geometry_and_clears_its_content() {
+        let ctx = egui::Context::default();
+        let mut e = RegionEffect::new(&ctx, &photo(), 0., Mode::Select).unwrap();
+        e.shape = Shape::Ellipse;
+        e.rotation = 37.;
+        e.feather = 12;
+        e.mask.dab(pos2(0.3, 0.4), 12);
+        let blank = e.clone();
+        assert!(e.paste(&ctx, Ok(photo())));
+        assert!(e.delete_inventory_step(&ctx, 0));
+        assert!(e.same_edit(&blank) && e.save_effect().1.is_none());
+        e.quick_tool(&ctx, Mode::Heal);
+        e.stroke(pos2(0.6, 0.6), true);
+        assert!(e.delete_inventory_step(&ctx, 0));
+        assert!(e.same_edit(&blank));
     }
 
     #[test]
