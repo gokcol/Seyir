@@ -58,6 +58,8 @@ use folder_nav::Visit;
 mod image_edit;
 #[path = "light_color.rs"]
 mod light_color;
+#[path = "magnifier.rs"]
+mod magnifier;
 #[path = "viewer_menu.rs"]
 pub(crate) mod native_menu;
 #[path = "navigation.rs"]
@@ -556,6 +558,7 @@ pub struct Viewer {
     browse: browse::Browse,
     show_hidden_folders: bool,
     tools: view_tools::Tools,
+    magnifier_save_at: Option<f64>,
     extras: navigation::Extras,
     local: local_edits::LocalEdits,
     recovery: recovery::Recovery,
@@ -794,6 +797,7 @@ impl Viewer {
             browse: browse::Browse::load(),
             show_hidden_folders: preferences.show_hidden_folders,
             tools: Default::default(),
+            magnifier_save_at: None,
             extras: navigation::Extras::load(),
             recovery: recovery::Recovery::new(),
             local: local_edits::LocalEdits::new(post(tx.clone(), ctx.clone())),
@@ -892,6 +896,7 @@ impl Viewer {
             error: false,
             loading: false,
         };
+        viewer.tools.magnifier.options = preferences.into();
         if !cfg!(mac_app_store)
             && viewer.incoming.lock().is_ok_and(|queue| queue.is_empty())
             && let Some(dirs) = directories::BaseDirs::new()
@@ -1767,6 +1772,9 @@ impl Viewer {
             loop_browsing: self.loop_browsing,
             lock_zoom: self.lock_zoom,
             keep_position: self.keep_position,
+            magnifier_percent: self.tools.magnifier.options.percent,
+            magnifier_size: self.tools.magnifier.options.size,
+            magnifier_grid: self.tools.magnifier.options.grid,
             thumbnail_size: self.thumbnail_size,
             browse_transition: self.browse_transition,
             slideshow: self.slideshow_defaults,
@@ -2765,7 +2773,7 @@ impl Viewer {
     }
 
     fn shortcuts(&mut self, ctx: &egui::Context) {
-        self.finish_picker_key(ctx);
+        self.finish_tool_keys(ctx);
         if self.area_history_available(ctx)
             && !native_menu::text_focused(ctx)
             && let Some(action) = Self::history_shortcut(ctx)
@@ -3162,6 +3170,7 @@ impl Viewer {
                                 ("Fit / actual pixels", "0 / 1"),
                                 ("Zoom in / out", "+ / −"),
                                 ("Lock zoom while browsing", "Z"),
+                                ("Magnifier", "M"),
                                 ("Magnify under pointer", "Hold M"),
                                 ("Compare side by side", "C"),
                                 ("Hold to compare", "B"),
@@ -4178,6 +4187,9 @@ impl Viewer {
 
 impl eframe::App for Viewer {
     fn on_exit(&mut self) {
+        if self.magnifier_save_at.is_some() {
+            self.persist_settings();
+        }
         self.recovery.reset();
         self.save_review();
         self.remember_folder_view();
@@ -4210,6 +4222,7 @@ impl eframe::App for Viewer {
             .configure(self.extras.appearance.viewing.cache_mb, self.browse.private);
         crate::theme::input_style(ctx, self.extras.appearance.smooth);
         let previous_image_request = self.image_request;
+        let previous_lens = self.tools.magnifier.options;
         if let Some(layout) = self.next_layout.take() {
             self.change_layout(ctx, layout);
         }
@@ -4337,6 +4350,20 @@ impl eframe::App for Viewer {
             self.remember_folder_view();
         }
         self.sync_native_menu(ctx);
+        // A trackpad can deliver many zoom updates per second. Persist only
+        // after the gesture settles, even if the controls have since closed.
+        let now = ctx.input(|i| i.time);
+        if self.tools.magnifier.options != previous_lens {
+            self.magnifier_save_at = Some(now + 0.45);
+        }
+        if let Some(deadline) = self.magnifier_save_at {
+            if now >= deadline {
+                self.magnifier_save_at = None;
+                self.persist_settings();
+            } else {
+                ctx.request_repaint_after(Duration::from_secs_f64(deadline - now));
+            }
+        }
         if self.image_request != previous_image_request {
             let title = self.file.as_deref().map_or_else(
                 || {
@@ -5255,7 +5282,6 @@ impl Viewer {
         if input
             && !overlay
             && self.picture.is_some()
-            && ui.input(|i| i.focused && i.modifiers.is_none() && i.key_down(egui::Key::M))
             && let Some(reference) = &self.reference
         {
             self.canvas.linked_lens(ui, &reference.canvas);
@@ -5342,12 +5368,17 @@ impl Viewer {
                 && self.tools.split.is_none();
             let holding_menu = self.canvas.holding_menu();
             let picking = canvas_input_allowed && self.picking_color(ui);
+            let inspecting = self.tools.magnifier.active()
+                && view_tools::Tool::Magnifier.enabled(self)
+                && !self.image_dialog_open()
+                && !self.settings_open
+                && !picking;
             let (canvas, menu_point, swipe) = self.canvas.paint(
                 ui,
                 display,
                 [image.pixels.width(), image.pixels.height()],
                 transition,
-                canvas_input_allowed && !picking,
+                canvas_input_allowed && !picking && !inspecting,
                 (display == texture.id()
                     && texture.size()[0] < image.pixels.width() as usize
                     && self.animation.as_ref().is_none_or(|a| a.paused))
@@ -5382,6 +5413,7 @@ impl Viewer {
                     texture.id(),
                     [image.pixels.width(), image.pixels.height()],
                 );
+                self.tools.magnifier.options = session.magnifier.options;
                 return;
             }
             if let Some(focus) = &mut self.tools.focus
@@ -5403,6 +5435,7 @@ impl Viewer {
             }
             self.paint_hud(ui, canvas.rect);
             if canvas_input_allowed
+                && !inspecting
                 && !picking
                 && self.reference.is_none()
                 && self.slideshow.is_none()
@@ -5421,7 +5454,18 @@ impl Viewer {
             if picking {
                 self.color_picker(ui, &canvas);
             }
-            if canvas.drag_started_by(egui::PointerButton::Primary)
+            if inspecting && let Some((photo, _)) = &self.picture {
+                self.tools.magnifier.paint(
+                    ui,
+                    &self.canvas,
+                    canvas.rect,
+                    egui::Rect::NOTHING,
+                    photo,
+                    Default::default(),
+                );
+            }
+            if !inspecting
+                && canvas.drag_started_by(egui::PointerButton::Primary)
                 && ui.input(|i| i.modifiers.alt && !i.any_touches())
                 && !self.in_archive()
             {

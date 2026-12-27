@@ -80,6 +80,9 @@ pub(crate) struct Preferences {
     pub loop_browsing: bool,
     pub lock_zoom: bool,
     pub keep_position: bool,
+    pub magnifier_percent: u16,
+    pub magnifier_size: u16,
+    pub magnifier_grid: bool,
     pub thumbnail_size: ThumbnailSize,
     pub browse_transition: TransitionStyle,
     pub slideshow: SlideshowDefaults,
@@ -141,6 +144,9 @@ impl Default for Preferences {
             loop_browsing: true,
             lock_zoom: false,
             keep_position: true,
+            magnifier_percent: 100,
+            magnifier_size: 212,
+            magnifier_grid: false,
             thumbnail_size: ThumbnailSize::Medium,
             browse_transition: TransitionStyle::default(),
             slideshow: SlideshowDefaults::default(),
@@ -242,6 +248,17 @@ impl Preferences {
                 "image-info" => preferences.image_info = show_or_hide(value).unwrap_or(false),
                 "lock-zoom" => preferences.lock_zoom = value == "true",
                 "keep-position" => preferences.keep_position = value != "false",
+                "magnifier-percent" => {
+                    if let Ok(percent) = value.parse::<u16>() {
+                        preferences.magnifier_percent = percent.clamp(100, 800);
+                    }
+                }
+                "magnifier-size" => {
+                    if let Ok(size) = value.parse::<u16>() {
+                        preferences.magnifier_size = size.clamp(156, 420);
+                    }
+                }
+                "magnifier-grid" => preferences.magnifier_grid = value == "true",
                 "thumbnail-size" => {
                     if let Some(size) = ThumbnailSize::ALL
                         .into_iter()
@@ -334,6 +351,9 @@ impl Preferences {
         writeln!(replacement, "slideshow-seconds={}", self.slideshow.seconds)?;
         writeln!(replacement, "lock-zoom={}", self.lock_zoom)?;
         writeln!(replacement, "keep-position={}", self.keep_position)?;
+        writeln!(replacement, "magnifier-percent={}", self.magnifier_percent)?;
+        writeln!(replacement, "magnifier-size={}", self.magnifier_size)?;
+        writeln!(replacement, "magnifier-grid={}", self.magnifier_grid)?;
         writeln!(
             replacement,
             "thumbnail-size={}",
@@ -521,6 +541,30 @@ mod tests {
     }
 
     #[test]
+    fn magnifier_settings_use_safe_limits_and_defaults_for_existing_installations() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("layout");
+        let read = |settings: &str| {
+            std::fs::write(&path, format!("filmstrip\n{settings}")).unwrap();
+            let p = Preferences::load_at(&path);
+            (p.magnifier_percent, p.magnifier_size, p.magnifier_grid)
+        };
+        assert_eq!(read("lock-zoom=true"), (100, 212, false));
+        assert_eq!(
+            read("magnifier-percent=NaN\nmagnifier-size=bad\nmagnifier-grid=invalid"),
+            (100, 212, false)
+        );
+        assert_eq!(
+            read("magnifier-percent=0\nmagnifier-size=8"),
+            (100, 156, false)
+        );
+        assert_eq!(
+            read("magnifier-percent=1000\nmagnifier-size=888\nmagnifier-grid=true"),
+            (800, 420, true)
+        );
+    }
+
+    #[test]
     fn layout_preference_survives_replacement_and_defaults_when_missing_or_invalid() {
         let directory = tempfile::tempdir().unwrap();
         let setting = directory.path().join("config/layout");
@@ -539,6 +583,9 @@ mod tests {
                 loop_browsing: false,
                 lock_zoom: true,
                 keep_position: false,
+                magnifier_percent: 375,
+                magnifier_size: 312,
+                magnifier_grid: true,
                 thumbnail_size: super::ThumbnailSize::Large,
                 browse_transition: crate::canvas::TransitionStyle::Wipe,
                 slideshow: super::SlideshowDefaults {

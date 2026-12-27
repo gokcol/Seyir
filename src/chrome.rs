@@ -30,6 +30,7 @@ pub(crate) enum Icon {
     Fit,
     FitWidth,
     FitHeight,
+    Magnifier,
     Focus,
     Grid,
     Compare,
@@ -906,6 +907,7 @@ impl Icon {
             | Self::Fit
             | Self::FitWidth
             | Self::FitHeight
+            | Self::Magnifier
             | Self::Focus
             | Self::Grid
             | Self::Compare
@@ -1094,6 +1096,19 @@ impl Icon {
                 line(&[(7.4, 10.2), (13., 10.2)]);
                 if matches!(self, Self::ZoomIn) {
                     line(&[(10.2, 7.4), (10.2, 13.)]);
+                }
+            }
+            Self::Magnifier => {
+                circle(9.5, 9.5, 6.8);
+                line(&[(14.4, 14.4), (21.2, 21.2)]);
+                for x in [6.4, 10.1] {
+                    for y in [6.4, 10.1] {
+                        painter.rect_filled(
+                            Rect::from_min_max(point(x, y), point(x + 2.5, y + 2.5)),
+                            0.5,
+                            ink,
+                        );
+                    }
                 }
             }
             Self::Fit => {

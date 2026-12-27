@@ -117,7 +117,7 @@ impl Session {
             bounds.right_top() + vec2(-width - 34., ((bounds.height() - 580.) * 0.5).max(0.)),
             vec2(width + 26., 460.),
         );
-        let area = egui::Area::new("seyir-light-color-palette".into())
+        let area = egui::Area::new(super::PALETTE.into())
             .order(egui::Order::Foreground)
             .fade_in(theme::smooth(ctx))
             .movable(true)
@@ -140,14 +140,22 @@ impl Session {
             && !crate::viewer::native_menu::text_focused(ctx)
             && !self.applying
         {
-            if escape && (self.loupe.take().is_some() || std::mem::take(&mut self.clipping)) {
+            if escape && self.magnifier.active() {
+                self.magnifier.close();
+                cancel = false;
+            } else if escape && std::mem::take(&mut self.clipping) {
                 cancel = false;
             } else if escape && self.split.take().is_some() {
                 cancel = false;
                 self.dragging_split = false;
             } else if ctx.input_mut(|i| i.consume_key(egui::Modifiers::SHIFT, egui::Key::O)) {
                 self.toggle_split();
+            } else if self.magnifier.key_input(ctx, egui::Key::M) && self.magnifier.active() {
+                self.split = None;
+                self.dragging_split = false;
             }
+        } else if self.magnifier.temporary() {
+            self.magnifier.cancel_hold();
         }
         self.panel = area
             .show(ctx, |ui| {
@@ -438,7 +446,7 @@ impl Session {
     }
 
     fn inspection_tools(&mut self, ui: &mut Ui) {
-        use super::inspect::{LIGHT, Loupe, SHADOW};
+        use super::inspect::{LIGHT, SHADOW};
         let button = |text: &str, active| {
             egui::Button::new(RichText::new(text).strong().size(12.))
                 .min_size(vec2(28., 26.))
@@ -457,25 +465,41 @@ impl Session {
         if warning.on_hover_ui(guide::clipping_tip).clicked() {
             self.clipping = !self.clipping;
         }
-        let lens = ui.add(button("1:1", self.loupe.is_some()));
-        let name = tr("Actual Pixels");
+        let adjusted = self.magnifier.options.percent != 100;
+        let lens = ui.add(button(
+            if adjusted { " " } else { "1:1" },
+            self.magnifier.active(),
+        ));
+        if adjusted {
+            crate::chrome::Icon::Magnifier.paint(
+                ui.painter(),
+                lens.rect.center(),
+                ui.visuals().text_color(),
+            );
+        }
+        let name = tr("Magnifier");
         lens.widget_info(|| {
-            egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, self.loupe.is_some(), name)
+            egui::WidgetInfo::selected(
+                egui::WidgetType::Checkbox,
+                true,
+                self.magnifier.active(),
+                name,
+            )
         });
         if lens
-            .on_hover_text(format!(
-                "{name}\n{}",
-                tr("Click or drag on the photo to inspect details.")
-            ))
+            .on_hover_ui(|ui| {
+                ui.strong(format!("{name} · 100%–800%"));
+                ui.label(tr("Press M to toggle. Hold M for a quick look."));
+                ui.label(tr(
+                    "Scroll or pinch to zoom. Drag to move. Double-click to reset.",
+                ));
+                ui.label(tr("Drag a corner to resize."));
+            })
             .clicked()
         {
-            if self.loupe.is_some() {
-                self.loupe = None;
-            } else {
-                self.split = None;
-                self.dragging_split = false;
-                self.loupe = Some(Loupe::new(ui.ctx(), self.source.clone()));
-            }
+            self.magnifier.toggle();
+            self.split = None;
+            self.dragging_split = false;
         }
     }
 
@@ -796,7 +820,7 @@ impl Session {
     }
 
     fn toggle_split(&mut self) {
-        self.loupe = None;
+        self.magnifier.close();
         self.dragging_split = false;
         self.split = if self.split.is_some() {
             None

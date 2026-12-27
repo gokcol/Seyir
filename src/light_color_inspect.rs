@@ -1,6 +1,6 @@
-//! Display-only exposure warnings and a one-source-pixel-per-display-pixel inspector.
+//! Display-only exposure warnings and full-resolution inspection tiles.
 use super::*;
-use egui::{Color32, Pos2, Rect, Vec2, pos2, vec2};
+use egui::{Color32, Pos2, Rect, pos2, vec2};
 
 pub(super) const SHADOW: Color32 = Color32::from_rgb(45, 126, 255);
 pub(super) const LIGHT: Color32 = Color32::from_rgb(255, 68, 64);
@@ -53,19 +53,22 @@ struct Sample {
     rect: [u32; 4],
 }
 
-pub(super) struct Loupe {
-    size: (u32, u32),
-    center: Option<Pos2>,
-    dragging: bool,
+pub(in crate::viewer) struct Tile {
+    source: std::sync::Weak<Decoded>,
     requested: Option<Sample>,
     texture: Option<(Sample, TextureHandle)>,
     worker: Latest<Sample>,
     results: mpsc::Receiver<(Sample, ColorImage)>,
 }
 
-impl Loupe {
-    pub(super) fn new(ctx: &egui::Context, photo: Arc<Decoded>) -> Self {
-        let size = photo.pixels.dimensions();
+impl Tile {
+    pub(in crate::viewer) fn matches(&self, photo: &Arc<Decoded>) -> bool {
+        self.source.as_ptr() == Arc::as_ptr(photo)
+    }
+
+    pub(in crate::viewer) fn new(ctx: &egui::Context, photo: &Arc<Decoded>) -> Self {
+        let source = Arc::downgrade(photo);
+        let photo = photo.clone();
         let (send, results) = mpsc::channel();
         let mut maps = Maps::default();
         let repaint = ctx.clone();
@@ -83,9 +86,7 @@ impl Loupe {
             }
         });
         Self {
-            size,
-            center: None,
-            dragging: false,
+            source,
             requested: None,
             texture: None,
             worker,
@@ -93,66 +94,33 @@ impl Loupe {
         }
     }
 
-    pub(super) fn paint(
+    pub(in crate::viewer) fn paint(
         &mut self,
         ui: &mut egui::Ui,
-        canvas: &super::super::Canvas,
-        view: Rect,
-        panel: Rect,
+        glass: Rect,
+        (x, y): (u32, u32),
+        angle: f32,
         values: Adjustments,
+        options: crate::viewer::magnifier::Options,
     ) {
-        let ctx = ui.ctx();
-        let side = view.size().min_elem().min(172.);
-        if side < 50. {
-            return;
-        }
-        // Moving the pointer back to a slider keeps the last inspected spot visible.
-        let pos = ui.input(|i| {
-            if !i.focused || !i.pointer.primary_down() {
-                self.dragging = false;
-            }
-            (i.pointer.primary_pressed() || self.dragging)
-                .then(|| i.pointer.interact_pos())
-                .flatten()
-        });
-        if let Some(pos) = pos
-            && !egui::Popup::is_any_open(ctx)
-            && !panel.contains(pos)
-            && canvas.pixel_at(pos, self.size).is_some()
-        {
-            self.center = Some(pos);
-            self.dragging = true;
-            ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
-        }
-        let origin = self
-            .center
-            .filter(|&p| canvas.pixel_at(p, self.size).is_some())
-            .unwrap_or_else(|| {
-                let center = view.center();
-                let side = if panel.center().x >= center.x {
-                    -1.
-                } else {
-                    1.
-                };
-                (0..8)
-                    .map(|n| center + vec2(side * n as f32 * view.width() / 16., 0.))
-                    .find(|&p| {
-                        !panel.expand(96.).contains(p) && canvas.pixel_at(p, self.size).is_some()
-                    })
-                    .unwrap_or(center)
-            });
-        let Some((x, y)) = canvas.pixel_at(origin, self.size) else {
+        let Some(photo) = self.source.upgrade() else {
             return;
         };
+        let size = photo.pixels.dimensions();
+        let ctx = ui.ctx();
+        let angle = angle.to_radians();
+        // Percentages refer to physical display pixels even on Retina. Crop
+        // the source before applying edits so 800% never scales a whole photo.
         let ppp = ctx.pixels_per_point();
-        let angle = canvas.angle.to_radians();
-        let radius = ((side * ppp * 0.5) * (angle.cos().abs() + angle.sin().abs())).ceil() as u32;
+        let scale = options.percent as f32 / 100. / ppp;
+        let radius =
+            (glass.width() * 0.5 / scale * (angle.cos().abs() + angle.sin().abs())).ceil() as u32;
         // Pad each request so small movements are instantaneous. When a new
         // tile is in flight, draw the last one at its true source location.
         let bounds = |r| {
             let (left, top) = (x.saturating_sub(r), y.saturating_sub(r));
-            let w = (x + r + 1).min(self.size.0) - left;
-            let h = (y + r + 1).min(self.size.1) - top;
+            let w = (x + r + 1).min(size.0) - left;
+            let h = (y + r + 1).min(size.1) - top;
             [left, top, w, h]
         };
         let [left, top, w, h] = bounds(radius);
@@ -184,40 +152,68 @@ impl Loupe {
                 }
             }
         }
-        let glass = Rect::from_center_size(origin, Vec2::splat(side));
         let accent = ui.visuals().selection.stroke.color;
-        let painter = ui.painter().with_clip_rect(view);
+        let painter = ui.painter();
+        painter.rect_filled(
+            glass.expand(4.).translate(vec2(0., 1.)),
+            6,
+            Color32::from_black_alpha(68),
+        );
         painter.rect_filled(glass.expand(3.), 5, ui.visuals().window_fill());
         painter.rect_filled(glass, 0, crate::theme::canvas(ctx));
         if let Some((tile, texture)) = &self.texture {
-            let [left, top, ..] = tile.rect;
-            let size = texture.size_vec2() / ppp;
-            let offset =
-                size * 0.5 - vec2(x as f32 - left as f32 + 0.5, y as f32 - top as f32 + 0.5) / ppp;
-            let center = origin + egui::emath::Rot2::from_angle(angle) * offset;
-            let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(glass));
-            ui.set_clip_rect(glass.intersect(view));
-            egui::Image::new(texture)
-                .rotate(angle, Vec2::splat(0.5))
-                .paint_at(&ui, Rect::from_center_size(center, size));
+            let [left, top, w, h] = tile.rect;
+            let dimensions = texture.size_vec2() * scale;
+            let offset = dimensions * 0.5
+                - vec2(x as f32 - left as f32 + 0.5, y as f32 - top as f32 + 0.5) * scale;
+            let rotation = egui::emath::Rot2::from_angle(angle);
+            let center = glass.center() + rotation * offset;
+            // Avoid independent rounding of the textured rectangle before
+            // rotation. The grid and texture share one subpixel transform.
+            let detail = painter.with_clip_rect(glass);
+            let mut mesh = egui::Mesh::with_texture(texture.id());
+            mesh.add_rect_with_uv(
+                Rect::from_center_size(center, dimensions),
+                Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+                Color32::WHITE,
+            );
+            mesh.rotate(rotation, center);
+            detail.add(egui::Shape::mesh(mesh));
+            if options.percent == 800 && options.grid {
+                // Grid edges follow the very same transform as the photo, even
+                // after fine-angle rotation or near the edge of a source tile.
+                let point = |x: u32, y: u32| {
+                    center + rotation * (vec2(x as f32, y as f32) * scale - dimensions * 0.5)
+                };
+                let line = |a, b| {
+                    for (width, color) in [
+                        (1.6, Color32::from_black_alpha(90)),
+                        (0.8, Color32::from_white_alpha(110)),
+                    ] {
+                        detail.line_segment([a, b], (width / ppp, color));
+                    }
+                };
+                // Reusing a tile from 100% should only draw the visible lines.
+                let visible = |at: u32, first, count| {
+                    at.saturating_sub(radius).saturating_sub(first)
+                        ..=(at + radius + 1).saturating_sub(first).min(count)
+                };
+                for col in visible(x, left, w) {
+                    line(point(col, 0), point(col, h));
+                }
+                for row in visible(y, top, h) {
+                    line(point(0, row), point(w, row));
+                }
+            }
         }
         painter.rect_stroke(glass.expand(3.), 5, (1.5, accent), egui::StrokeKind::Inside);
-        let tag = Rect::from_min_size(glass.min + vec2(4., 4.), vec2(34., 19.));
-        painter.rect_filled(tag, 5, Color32::from_black_alpha(184));
-        painter.text(
-            tag.center(),
-            egui::Align2::CENTER_CENTER,
-            "1:1",
-            egui::FontId::proportional(12.),
-            Color32::WHITE,
-        );
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui::{Event, Modifiers, PointerButton, Shape};
+    use egui::{Event, Modifiers, PointerButton, Shape, Vec2};
     use image::Rgba;
 
     #[test]
@@ -371,9 +367,9 @@ mod tests {
         loop {
             let out = frame(&mut v, vec![]);
             let session = v.light_color.as_ref().unwrap();
-            let loupe = session.loupe.as_ref().unwrap();
+            let loupe = &session.magnifier;
             assert_eq!(loupe.center, Some(q));
-            if let Some((_, actual)) = &loupe.texture
+            if let Some((_, actual)) = &loupe.tile.as_ref().unwrap().texture
                 && session.clip_mask.is_some()
             {
                 let bounds = out
@@ -395,7 +391,7 @@ mod tests {
         click(&mut v, lens);
         click(&mut v, warning);
         let session = v.light_color.as_ref().unwrap();
-        assert!(!session.clipping && !session.histogram_open && session.loupe.is_none());
+        assert!(!session.clipping && !session.histogram_open && !session.magnifier.active());
         assert_eq!(session.values, Adjustments::default());
         assert!(Arc::ptr_eq(&v.picture.as_ref().unwrap().0, &photo));
         v.light_color.as_mut().unwrap().recover(Adjustments {
@@ -410,5 +406,161 @@ mod tests {
         let values = v.light_color.as_ref().unwrap().values;
         assert_eq!(values.brightness, 0);
         assert_eq!(values.highlights, -30);
+    }
+
+    // Deliberately close to the top edge so that the sampled patch isn't
+    // symmetrical. Rotation must keep this pixel under the lens center.
+    const TARGET: (u32, u32) = (1597, 19);
+
+    fn tile_frame(
+        ctx: &egui::Context,
+        tile: &mut Tile,
+        values: Adjustments,
+        percent: u16,
+        angle: f32,
+        grid: bool,
+    ) -> egui::FullOutput {
+        let options = crate::viewer::magnifier::Options {
+            percent,
+            size: 200,
+            grid,
+        };
+        let glass = Rect::from_center_size(pos2(260., 230.), Vec2::splat(200.));
+        let start = std::time::Instant::now();
+        loop {
+            let mut input = egui::RawInput::default();
+            input
+                .viewports
+                .get_mut(&egui::ViewportId::ROOT)
+                .unwrap()
+                .native_pixels_per_point = Some(2.);
+            let out = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    tile.paint(ui, glass, TARGET, angle, values, options);
+                });
+            });
+            if let Some((sample, _)) = &tile.texture
+                && Some(*sample) == tile.requested
+            {
+                return out;
+            }
+            assert!(start.elapsed() < std::time::Duration::from_secs(8));
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn retina_magnification_and_grid_follow_the_rotated_source_pixel() {
+        let ctx = egui::Context::default();
+        let photo = Arc::new(Decoded {
+            pixels: RgbaImage::new(2048, 540),
+            format: "PNG".into(),
+        });
+        let mut tile = Tile::new(&ctx, &photo);
+        for (percent, angle, grid) in [
+            (800, 23.5, false),
+            (800, 23.5, true),
+            (375, 0., true),
+            (100, 90., true),
+            (800, -17.5, true),
+        ] {
+            let out = tile_frame(
+                &ctx,
+                &mut tile,
+                Adjustments::default(),
+                percent,
+                angle,
+                grid,
+            );
+            let (sample, texture) = tile.texture.as_ref().unwrap();
+            let [left, top, w, h] = sample.rect;
+            let (mesh, clip) = out
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    Shape::Mesh(m) if m.texture_id == texture.id() => Some((m, s.clip_rect)),
+                    _ => None,
+                })
+                .unwrap();
+            let corner = mesh.vertices[0].pos;
+            let dx = (mesh.vertices[1].pos - corner) / w as f32;
+            let dy = (mesh.vertices[2].pos - corner) / h as f32;
+            assert_eq!(out.pixels_per_point, 2.);
+            let rotation = egui::emath::Rot2::from_angle(angle.to_radians());
+            let factor = percent as f32 / 100.;
+            assert!((dx * out.pixels_per_point - rotation * vec2(factor, 0.)).length() < 0.001);
+            assert!((dy * out.pixels_per_point - rotation * vec2(0., factor)).length() < 0.001);
+            let cell = corner + dx * (TARGET.0 - left) as f32 + dy * (TARGET.1 - top) as f32;
+            let drift = (cell + 0.5 * (dx + dy)).distance(clip.center()) * out.pixels_per_point;
+            assert!(drift < 0.02, "{drift} px drift at {percent}% and {angle}°");
+
+            let lines: Vec<_> = out
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    Shape::LineSegment { points, .. } if s.clip_rect == clip => Some(*points),
+                    _ => None,
+                })
+                .collect();
+            if grid && percent == 800 {
+                // Zooming back in can reuse the large 1:1 tile. Only draw
+                // lines around the visible patch, without uploading it again.
+                assert!(
+                    !out.textures_delta
+                        .set
+                        .iter()
+                        .any(|(id, _)| *id == texture.id())
+                );
+                assert!(lines.len() < 300);
+                // All four boundaries should coincide with the edges of the
+                // actual textured cell, even after a non-right-angle rotation.
+                for (origin, axis) in [(cell, dx), (cell + dy, dx), (cell, dy), (cell + dx, dy)] {
+                    assert!(lines.iter().any(|&[a, b]| {
+                        Rect::from_two_pos(a, b).expand(0.01).contains(origin)
+                            && (a - origin).dot(axis.rot90()).abs() < 0.01
+                            && (b - origin).dot(axis.rot90()).abs() < 0.01
+                    }));
+                }
+            } else {
+                assert!(lines.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn magnifier_uploads_original_pixel_detail_and_live_edits_without_changing_source() {
+        let ctx = egui::Context::default();
+        let pixels = RgbaImage::from_fn(2048, 128, |x, y| {
+            Rgba([if x % 2 == 0 { 60 } else { 170 }, y as u8, 90, 255])
+        });
+        let photo = Arc::new(Decoded {
+            pixels: pixels.clone(),
+            format: "PNG".into(),
+        });
+        let mut tile = Tile::new(&ctx, &photo);
+        for brightness in [0, 30, -40] {
+            let values = Adjustments {
+                brightness,
+                ..Default::default()
+            };
+            let out = tile_frame(&ctx, &mut tile, values, 800, 0., false);
+            let (sample, texture) = tile.texture.as_ref().unwrap();
+            let [left, top, w, h] = sample.rect;
+            assert!(w < 200 && h < 200);
+            let (_, delta) = out
+                .textures_delta
+                .set
+                .iter()
+                .find(|(id, _)| *id == texture.id())
+                .unwrap();
+            assert_eq!(delta.options, TextureOptions::NEAREST);
+            let egui::ImageData::Color(actual) = &delta.image;
+            let edited = values.render(&pixels);
+            let patch = image::imageops::crop_imm(&edited, left, top, w, h).to_image();
+            let expected =
+                ColorImage::from_rgba_unmultiplied([w as usize, h as usize], patch.as_raw());
+            assert!(actual.as_ref() == &expected, "brightness {brightness}");
+        }
+        assert_eq!(photo.pixels, pixels);
     }
 }

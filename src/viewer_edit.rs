@@ -321,6 +321,7 @@ impl Viewer {
         });
     }
     pub(super) fn clear_image_edits(&mut self) {
+        self.tools.magnifier.close();
         self.clear_status();
         self.preview_exit = None;
         self.tools.original = None;

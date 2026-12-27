@@ -3,6 +3,7 @@ use super::{Decoded, Loaded, Reply, Viewer, post, scaled};
 use crate::work::Latest;
 #[path = "light_color_palette.rs"]
 mod palette;
+pub(super) const PALETTE: &str = "seyir-light-color-palette";
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
 use image::RgbaImage;
 pub(super) use palette::preset_label;
@@ -17,6 +18,7 @@ mod histogram;
 use histogram::Histogram;
 #[path = "light_color_inspect.rs"]
 mod inspect;
+pub(super) use inspect::Tile;
 #[path = "adjustment_presets.rs"]
 mod presets;
 #[path = "light_color_tone.rs"]
@@ -446,7 +448,7 @@ pub(super) struct Session {
     clipping: bool,
     clip_mask: Option<(Adjustments, TextureHandle, [f32; 2])>,
     guide: guide::Guide,
-    loupe: Option<inspect::Loupe>,
+    pub(super) magnifier: super::magnifier::Magnifier,
     source: Arc<Decoded>,
     source_histogram: Option<Box<Histogram>>,
     histogram: Option<Box<Histogram>>,
@@ -570,7 +572,7 @@ impl Session {
             clipping: false,
             clip_mask: None,
             guide: Default::default(),
-            loupe: None,
+            magnifier: Default::default(),
             source: original,
             source_histogram: None,
             histogram: None,
@@ -723,10 +725,9 @@ impl Session {
         {
             canvas.paint_region(ui, mask.id(), size, view, view);
         }
-        if let Some(loupe) = &mut self.loupe
-            && !self.applying
-        {
-            loupe.paint(ui, canvas, view, self.panel, self.values);
+        if !self.applying {
+            self.magnifier
+                .paint(ui, canvas, view, self.panel, &self.source, self.values);
         }
         let Some(fraction) = &mut self.split else {
             return;
@@ -793,7 +794,10 @@ impl Viewer {
         self.stop_slideshow(ctx);
         if let Some((source, _)) = &self.picture {
             self.transition = None;
-            self.light_color = Some(Session::new(ctx, source.clone(), self.canvas.angle));
+            let mut session = Session::new(ctx, source.clone(), self.canvas.angle);
+            session.magnifier.options = self.tools.magnifier.options;
+            self.tools.magnifier.close();
+            self.light_color = Some(session);
             ctx.request_repaint();
             self.editing_image = true;
         }

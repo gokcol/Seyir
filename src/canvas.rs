@@ -365,11 +365,21 @@ impl Canvas {
         }
     }
     pub(crate) fn linked_lens(&self, ui: &egui::Ui, other: &Self) {
-        if let (Some((src, from, _)), Some((to, view, texture)), Some(p)) =
-            (self.last, other.last, ui.input(|i| i.pointer.hover_pos()))
+        // The temporary 3× lens is specific to linked comparison. A still
+        // image uses the adjustable source-pixel lens, even when M is held.
+        if let (Some((src, from, source)), Some(p)) =
+            (self.last, ui.input(|i| i.pointer.hover_pos()))
             && from.contains(p)
             && src.contains(p)
+            && ui.rect_contains_pointer(from)
+            && ui.input(|i| {
+                i.focused && i.modifiers.is_none() && !i.any_touches() && i.key_down(egui::Key::M)
+            })
         {
+            src.magnify(ui, source, from, p);
+            let Some((to, view, texture)) = other.last else {
+                return;
+            };
             let d = p - src.center;
             let uv =
                 egui::vec2(d.x * src.cos + d.y * src.sin, d.y * src.cos - d.x * src.sin) / src.half;
@@ -607,17 +617,6 @@ impl Canvas {
             self.navigator(ui, &image, texture);
         }
         self.shown = Some((zoom, offset));
-        if touch_allowed
-            && !native_touch
-            && response.hovered()
-            && ui.input(|i| i.focused && i.modifiers.is_none() && i.key_down(egui::Key::M))
-            && let Some(pointer) = response.hover_pos()
-            && layer.clip.contains(pointer)
-            && quad.contains(pointer)
-        {
-            quad.magnify(ui, texture, view, pointer);
-        }
-
         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Image, true, "Image"));
         if response.clicked_by(egui::PointerButton::Primary) {
             response.request_focus();
@@ -1108,7 +1107,7 @@ mod tests {
     }
 
     #[test]
-    fn magnifier_tracks_the_pointer_without_changing_the_rotated_view() {
+    fn compare_magnifier_tracks_the_pointer_without_changing_the_rotated_view() {
         let ctx = egui::Context::default();
         let mut canvas = Canvas::default();
         canvas.rotate_by(45.);
@@ -1125,6 +1124,9 @@ mod tests {
                 |ctx| {
                     egui::CentralPanel::default().show(ctx, |ui| {
                         canvas.paint(ui, texture, [600, 400], None, allowed, None);
+                        if allowed {
+                            canvas.linked_lens(ui, &Canvas::default());
+                        }
                     });
                 },
             );

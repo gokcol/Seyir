@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 pub(super) struct Tools {
     // Preserve the normal panel visibility while the borderless window is in use.
     pub borderless: Option<(bool, bool)>,
+    pub magnifier: super::magnifier::Magnifier,
     pub pipette: bool,
     picker_key_at: Option<f64>,
     pub image_menu_id: Option<egui::Id>,
@@ -43,6 +44,7 @@ pub(super) enum Tool {
     FitWidth,
     FitHeight,
     Borderless,
+    Magnifier,
     Picker,
     Grid,
     Review,
@@ -72,10 +74,11 @@ impl Tool {
         Self::RestoreEditable,
         Self::DeleteEditable,
     ];
-    pub(super) const VIEW: [Self; 12] = [
+    pub(super) const VIEW: [Self; 13] = [
         Self::FitWidth,
         Self::FitHeight,
         Self::Borderless,
+        Self::Magnifier,
         Self::Picker,
         Self::Grid,
         Self::Review,
@@ -86,9 +89,10 @@ impl Tool {
         Self::Split,
         Self::OnTop,
     ];
-    const IMAGE_VIEW: [Self; 6] = [
+    const IMAGE_VIEW: [Self; 7] = [
         Self::FitWidth,
         Self::FitHeight,
+        Self::Magnifier,
         Self::Picker,
         Self::Overlay,
         Self::Focus,
@@ -99,6 +103,8 @@ impl Tool {
         match self {
             Self::FitWidth => "Fit Width",
             Self::FitHeight => "Fit Height",
+            Self::Magnifier if v.tools.magnifier.active() => "Hide Magnifier",
+            Self::Magnifier => "Magnifier",
             Self::Picker => "Color Picker",
             Self::Borderless if v.tools.borderless.is_some() => "Exit Borderless",
             Self::Borderless => "Borderless",
@@ -141,7 +147,7 @@ impl Tool {
                 v.can_transform_image() && v.local.editable.is_some()
             }
             Self::FitWidth | Self::FitHeight => v.can_transform_image(),
-            Self::Picker => {
+            Self::Magnifier | Self::Picker => {
                 v.can_transform_image()
                     && v.reference.is_none()
                     && v.tools.split.is_none()
@@ -192,7 +198,14 @@ impl Tool {
         }
         match self {
             Self::FitWidth | Self::FitHeight => v.canvas.fit_axis(matches!(self, Self::FitWidth)),
-            Self::Picker => v.tools.pipette = !v.tools.pipette,
+            Self::Magnifier => {
+                v.tools.magnifier.toggle();
+                v.tools.clear_picker();
+            }
+            Self::Picker => {
+                v.tools.magnifier.close();
+                v.tools.pipette = !v.tools.pipette;
+            }
             Self::Borderless => {
                 if let Some((browser, info)) = v.tools.borderless.take() {
                     v.browser = browser;
@@ -220,6 +233,7 @@ impl Tool {
             Self::Organize => v.organizer = Some(Default::default()),
             Self::Split => {
                 if v.tools.split.take().is_none() {
+                    v.tools.magnifier.close();
                     v.tools.split = Some(0.5);
                 }
             }
@@ -264,6 +278,7 @@ impl Tool {
         let (icon, key) = match self {
             Self::FitWidth => (Icon::FitWidth, ""),
             Self::FitHeight => (Icon::FitHeight, ""),
+            Self::Magnifier => (Icon::Magnifier, "M"),
             Self::Picker => (Icon::ColorPicker, "K"),
             Self::Borderless => (Icon::Fullscreen, "F9"),
             Self::Organize => (Icon::OpenFolder, ""),
@@ -282,6 +297,14 @@ impl Tool {
             Self::CopyPath => (Icon::Copy, ""),
             Self::Wallpaper => (Icon::OpenImage, ""),
         };
+        // Capture the anchor before menu_item closes its parent popup. Other
+        // commands (including the hamburger menu) must not reuse a stale click.
+        let anchor = v.image_menu_anchor.filter(|_| {
+            matches!(self, Self::Magnifier)
+                && v.tools
+                    .image_menu_id
+                    .is_some_and(|id| egui::Popup::is_id_open(ui.ctx(), id))
+        });
         if chrome::menu_item(
             ui,
             icon,
@@ -290,7 +313,19 @@ impl Tool {
             v.bindings.label(key),
         ) {
             self.run(v, ui.ctx());
+            if let Some(point) = anchor
+                && v.tools.magnifier.active()
+            {
+                v.tools.magnifier.place_at(point);
+            }
         }
+    }
+}
+
+impl Tools {
+    fn clear_picker(&mut self) {
+        self.pipette = false;
+        self.picker_key_at = None;
     }
 }
 
@@ -361,7 +396,18 @@ impl Viewer {
         }
     }
 
-    pub(super) fn finish_picker_key(&mut self, ctx: &egui::Context) {
+    pub(super) fn finish_tool_keys(&mut self, ctx: &egui::Context) {
+        // A dialog or a focus change may intercept the key-up event.
+        if self.tools.magnifier.temporary()
+            && (!ctx.input(|i| i.focused)
+                || !Tool::Magnifier.enabled(self)
+                || self.image_dialog_open()
+                || self.settings_open
+                || super::native_menu::text_focused(ctx)
+                || egui::Popup::is_any_open(ctx))
+        {
+            self.tools.magnifier.cancel_hold();
+        }
         if let Some(start) = self.tools.picker_key_at
             && ctx.input(|i| !i.focused || !i.key_down(self.bindings.key(Key::K)))
         {
@@ -423,6 +469,16 @@ impl Viewer {
             }
             return true;
         }
+        if Tool::Magnifier.enabled(self) {
+            if self.tools.magnifier.active() && tapped(ctx, Key::Escape) {
+                self.tools.magnifier.close();
+                return true;
+            }
+            if self.tools.magnifier.key_input(ctx, Key::M) {
+                self.tools.clear_picker();
+                return true;
+            }
+        }
         if tapped(ctx, self.bindings.key(Key::K)) && Tool::Picker.enabled(self) {
             Tool::Picker.run(self, ctx);
             self.tools.picker_key_at = ctx.input(|i| {
@@ -431,8 +487,7 @@ impl Viewer {
             return true;
         }
         if self.tools.pipette && tapped(ctx, Key::Escape) {
-            self.tools.pipette = false;
-            self.tools.picker_key_at = None;
+            self.tools.clear_picker();
             return true;
         }
         if tapped(ctx, Key::F9) || (self.tools.borderless.is_some() && tapped(ctx, Key::Escape)) {
@@ -633,6 +688,7 @@ impl Viewer {
                     if let Some(m) = criterion
                         && showing
                         && !self.tools.pipette
+                        && !self.tools.magnifier.active()
                         && self.reference.is_none()
                         && self.crop.is_none()
                     {
@@ -721,6 +777,147 @@ pub(crate) fn pill(ui: &egui::Ui, center: egui::Pos2, text: &str, alpha: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui::{Event, Modifiers, PointerButton, Pos2, RawInput, pos2};
+
+    fn magnifier_viewer(ctx: &egui::Context) -> Viewer {
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        assert!(!Tool::Magnifier.enabled(&v));
+        let photo = std::sync::Arc::new(super::super::Decoded {
+            pixels: image::RgbaImage::new(720, 480),
+            format: "PNG".into(),
+        });
+        let texture = super::super::load_texture(ctx, "test", &photo.pixels);
+        v.picture = Some((photo, texture));
+        v
+    }
+
+    #[test]
+    fn magnifier_can_be_shown_and_hidden_from_the_photo_view_submenu() {
+        let ctx = egui::Context::default();
+        let mut v = magnifier_viewer(&ctx);
+        let frame = |v: &mut Viewer, events| {
+            ctx.run(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(960., 650.))),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| v.image_stage(ui, false));
+                },
+            )
+        };
+        let label = |v: &mut Viewer, name: &str| {
+            for _ in 0..4 {
+                frame(v, vec![]);
+            }
+            frame(v, vec![])
+                .shapes
+                .into_iter()
+                .find_map(|s| match s.shape {
+                    egui::Shape::Text(text) if text.galley.text() == name => {
+                        Some(text.pos + text.galley.size() * 0.5)
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("missing {name}"))
+        };
+        let click = |v: &mut Viewer, pos, button| {
+            frame(v, vec![Event::PointerMoved(pos)]);
+            for pressed in [true, false] {
+                frame(
+                    v,
+                    vec![Event::PointerButton {
+                        pos,
+                        button,
+                        pressed,
+                        modifiers: Modifiers::NONE,
+                    }],
+                );
+            }
+        };
+        frame(&mut v, vec![]);
+        let at = pos2(328., 253.);
+        for (name, active) in [("Magnifier", true), ("Hide Magnifier", false)] {
+            click(&mut v, at, PointerButton::Secondary);
+            assert_eq!(v.image_menu_anchor, Some(at));
+            let view = label(&mut v, "View");
+            frame(&mut v, vec![Event::PointerMoved(view)]);
+            let entry = label(&mut v, name);
+            click(&mut v, entry, PointerButton::Primary);
+            assert_eq!(v.tools.magnifier.active(), active);
+            if active {
+                assert_eq!(v.tools.magnifier.center, Some(at));
+            }
+            assert!(v.canvas.zoom.is_none());
+            assert!(!egui::Popup::is_any_open(&ctx));
+        }
+    }
+
+    #[test]
+    fn magnifier_shortcut_handles_taps_holds_and_interrupted_gestures() {
+        let ctx = egui::Context::default();
+        let mut v = magnifier_viewer(&ctx);
+        let frame = |v: &mut Viewer, time, key, down: &[bool]| {
+            let events = down
+                .iter()
+                .map(|&pressed| Event::Key {
+                    key,
+                    physical_key: None,
+                    modifiers: Modifiers::NONE,
+                    pressed,
+                    repeat: false,
+                })
+                .collect();
+            let _ = ctx.run(
+                RawInput {
+                    time: Some(time),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| v.shortcuts(ctx),
+            );
+        };
+        let tap = &[true, false];
+        let more = chrome::more_menu_id();
+        egui::Popup::open_id(&ctx, more);
+        frame(&mut v, 1., Key::M, tap);
+        assert!(!v.photo_menu_open(&ctx) && v.tools.magnifier.active());
+        frame(&mut v, 1.1, Key::Escape, tap);
+        assert!(!v.tools.magnifier.active());
+        frame(&mut v, 2., Key::M, &[true]);
+        frame(&mut v, 2.5, Key::M, &[]);
+        assert!(v.tools.magnifier.active());
+        frame(&mut v, 2.6, Key::M, &[false]);
+        assert!(!v.tools.magnifier.active());
+        frame(&mut v, 3., Key::M, &[true]);
+        v.settings_open = true;
+        frame(&mut v, 3.1, Key::M, &[false]);
+        frame(&mut v, 3.2, Key::M, tap);
+        v.settings_open = false;
+        assert!(!v.tools.magnifier.active());
+        frame(&mut v, 4., Key::K, tap);
+        assert!(v.tools.pipette);
+        frame(&mut v, 4.1, Key::M, tap);
+        assert!(v.tools.magnifier.active() && !v.tools.pipette);
+        frame(&mut v, 4.2, Key::K, tap);
+        assert!(!v.tools.magnifier.active() && v.tools.pipette);
+        frame(&mut v, 4.3, Key::Escape, tap);
+        frame(&mut v, 4.4, Key::M, tap);
+        assert!(v.tools.magnifier.active());
+        frame(&mut v, 4.5, Key::M, &[true]);
+        frame(&mut v, 5., Key::M, &[false]);
+        assert!(v.tools.magnifier.active() && !v.tools.magnifier.temporary());
+        frame(&mut v, 5.1, Key::M, tap);
+        assert!(!v.tools.magnifier.active());
+        v.tools.split = Some(0.5);
+        frame(&mut v, 5.2, Key::M, tap);
+        assert!(!v.tools.magnifier.active());
+    }
+
     #[test]
     fn grid_review_and_original_respect_edits_and_do_not_write_files() {
         let dir = tempfile::tempdir().unwrap();
