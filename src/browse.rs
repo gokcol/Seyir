@@ -74,6 +74,9 @@ pub(super) struct Filter {
     ext: String,
     shape: Shape,
     camera: String,
+    keywords: String,
+    gps: bool,
+    offline: bool,
     year: String,
     min_mp: u32,
     min_kb: u32,
@@ -101,6 +104,15 @@ impl Filter {
                 return false;
             }
         }
+        let keywords = self.keywords.trim();
+        if self.gps || !keywords.is_empty() {
+            let Some((tags, gps)) = crate::metadata::keyword_location(path) else {
+                return false;
+            };
+            if (self.gps && !gps) || !Self::keywords_match(&tags, keywords) {
+                return false;
+            }
+        }
         let year = self.year.trim();
         let exact = self
             .exact
@@ -117,6 +129,14 @@ impl Filter {
         };
         exact.is_none_or(|m| m.matches(&tags)) && Self::tags_match(&tags, camera, year)
     }
+    fn keywords_match(tags: &str, query: &str) -> bool {
+        let tags = tags.to_lowercase();
+        query
+            .split(',')
+            .map(str::trim)
+            .all(|term| tags.contains(&term.to_lowercase()))
+    }
+
     fn tags_match(tags: &[(String, String)], camera: &str, year: &str) -> bool {
         (year.is_empty()
             || tags
@@ -190,15 +210,20 @@ impl Scope {
                 let mut entry = Entry::selected(p.clone());
                 if let Some(archive) = crate::archive::parent(p) {
                     entry.archive_member = true;
-                    if crate::archive::byte_len(p).is_none() {
+                    let Ok(meta) = archive.metadata() else {
+                        continue;
+                    };
+                    entry.online_only = crate::decode::online_metadata(&meta);
+                    if !entry.online_only && crate::archive::byte_len(p).is_none() {
                         continue;
                     }
-                    entry.modified = archive.metadata().and_then(|m| m.modified()).ok();
+                    entry.modified = meta.modified().ok();
                 } else {
                     let Ok(meta) = p.metadata() else { continue };
                     if !meta.is_file() {
                         continue;
                     }
+                    entry.online_only = crate::decode::online_metadata(&meta);
                     entry.modified = meta.modified().ok();
                 }
                 items.push(entry);
@@ -214,11 +239,13 @@ impl Scope {
                 .take_while(|_| !cancelled())
                 .filter_map(|p| {
                     let source = crate::archive::source(p);
-                    if !source.is_file() {
+                    let meta = source.metadata().ok()?;
+                    if !meta.is_file() {
                         return None;
                     }
                     let mut entry = Entry::selected(p.clone());
                     entry.archive_member = source != p;
+                    entry.online_only = crate::decode::online_metadata(&meta);
                     Some(entry)
                 })
                 .collect()
@@ -228,25 +255,46 @@ impl Scope {
         if let Some(root) = path_list::config_path("local-edits") {
             super::local_edits::annotate(&mut entries, &root, &cancelled);
         }
-        let filter = &self.filter;
-        let query = filter.name.trim().to_lowercase();
-        let camera = filter.camera.trim().to_lowercase();
-        let ext = filter.ext.trim().trim_start_matches('.');
-        if filter != &Filter::default() {
+        self.filter.retain(&mut entries, picks, cancelled);
+        Ok(entries)
+    }
+}
+
+impl Filter {
+    fn retain(
+        &self,
+        entries: &mut Vec<Entry>,
+        picks: &HashSet<PathBuf>,
+        cancelled: impl Fn() -> bool,
+    ) {
+        // A cloud placeholder may match a name or extension, but inspecting
+        // pixels and embedded tags would trigger an unsolicited download.
+        let local_required = self.offline
+            || self.gps
+            || !self.keywords.trim().is_empty()
+            || !self.camera.trim().is_empty()
+            || !self.year.trim().is_empty()
+            || self.min_mp > 0
+            || self.shape != Shape::All
+            || self.exact.is_some();
+        let query = self.name.trim().to_lowercase();
+        let camera = self.camera.trim().to_lowercase();
+        let ext = self.ext.trim().trim_start_matches('.');
+        if self != &Filter::default() {
             entries.retain(|e| {
                 !cancelled()
                     && (e.directory
-                        || ((!filter.edited || e.edited)
-                            && (!filter.picks || picks.contains(&e.path))
+                        || ((!local_required || !e.online_only)
+                            && (!self.edited || e.edited)
+                            && (!self.picks || picks.contains(&e.path))
                             && (query.is_empty() || work::name_matches(&e.name, &query))
                             && (ext.is_empty()
                                 || e.path
                                     .extension()
                                     .is_some_and(|v| v.eq_ignore_ascii_case(ext)))
-                            && filter.metadata_matches(&e.path, &camera)))
+                            && self.metadata_matches(&e.path, &camera)))
             });
         }
-        Ok(entries)
     }
 }
 
@@ -266,6 +314,7 @@ pub(super) struct Browse {
     pub(super) unavailable: Option<String>,
     pub(super) offline_attempts: u8,
     pub(super) loading_since: Option<Instant>,
+    pub(super) download: Option<super::cloud_open::Progress>,
     pub(super) swapped: bool,
     pub(super) note: Option<(&'static str, Instant)>,
     pub(super) private: bool,
@@ -651,65 +700,78 @@ impl Viewer {
         let dialog = egui::Modal::new("filter".into())
             .frame(crate::theme::floating(ctx).inner_margin(16))
             .show(ctx, |ui| {
-                ui.set_width(330.);
+                ui.set_width((ctx.content_rect().width() - 48.).clamp(260., 356.));
                 crate::viewer::panel_ui::dialog_heading(ui, tr("Filter"));
                 ui.add_space(6.);
-                ui.horizontal(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut filter.name)
-                            .hint_text(tr("Search filenames…"))
-                            .desired_width(210.),
-                    );
-                    ui.add(
-                        egui::TextEdit::singleline(&mut filter.ext)
-                            .hint_text(".jpg")
-                            .desired_width(84.),
-                    );
-                });
-                ui.horizontal_wrapped(|ui| {
-                    for shape in [Shape::All, Shape::Landscape, Shape::Portrait, Shape::Square] {
-                        ui.selectable_value(&mut filter.shape, shape, tr(shape.label()));
-                    }
-                });
-                if !self.browse.scope.all_picks {
-                    ui.checkbox(&mut filter.picks, tr("Show Picks Only"));
-                }
-                ui.checkbox(&mut filter.edited, tr("Saved edits only"));
-                if let Some(m) = &filter.exact
-                    && ui
-                        .add(ActionButton::new(Glyph::Close, &m.label()).active(true))
-                        .clicked()
-                {
-                    filter.exact = None;
-                }
-                ui.collapsing(tr("Advanced search"), |ui| {
-                    ui.horizontal(|ui| {
+                egui::ScrollArea::vertical()
+                    .max_height((ctx.content_rect().height() - 154.).max(92.))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut filter.name)
+                                    .hint_text(tr("Search filenames…"))
+                                    .desired_width(210.),
+                            );
+                            ui.add(
+                                egui::TextEdit::singleline(&mut filter.ext)
+                                    .hint_text(".jpg")
+                                    .desired_width(84.),
+                            );
+                        });
                         ui.add(
-                            egui::TextEdit::singleline(&mut filter.camera)
-                                .hint_text(tr("Camera model"))
-                                .desired_width(188.),
+                            egui::TextEdit::singleline(&mut filter.keywords)
+                                .hint_text(tr("Search embedded keywords…"))
+                                .desired_width(f32::INFINITY),
                         );
-                        ui.add(
-                            egui::TextEdit::singleline(&mut filter.year)
-                                .hint_text(tr("Year taken"))
-                                .char_limit(4)
-                                .desired_width(104.),
-                        );
+                        ui.horizontal_wrapped(|ui| {
+                            for shape in
+                                [Shape::All, Shape::Landscape, Shape::Portrait, Shape::Square]
+                            {
+                                ui.selectable_value(&mut filter.shape, shape, tr(shape.label()));
+                            }
+                        });
+                        if !self.browse.scope.all_picks {
+                            ui.checkbox(&mut filter.picks, tr("Show Picks Only"));
+                        }
+                        ui.checkbox(&mut filter.edited, tr("Saved edits only"));
+                        ui.checkbox(&mut filter.offline, tr("Available offline only"));
+                        ui.checkbox(&mut filter.gps, tr("Photos with GPS data"));
+                        if let Some(m) = &filter.exact
+                            && ui
+                                .add(ActionButton::new(Glyph::Close, &m.label()).active(true))
+                                .clicked()
+                        {
+                            filter.exact = None;
+                        }
+                        ui.collapsing(tr("Advanced search"), |ui| {
+                            ui.horizontal(|ui| {
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut filter.camera)
+                                        .hint_text(tr("Camera model"))
+                                        .desired_width(188.),
+                                );
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut filter.year)
+                                        .hint_text(tr("Year taken"))
+                                        .char_limit(4)
+                                        .desired_width(104.),
+                                );
+                            });
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(tr("Minimum"));
+                                ui.add(
+                                    egui::DragValue::new(&mut filter.min_mp)
+                                        .suffix(" MP")
+                                        .range(0..=1000),
+                                );
+                                ui.add(
+                                    egui::DragValue::new(&mut filter.min_kb)
+                                        .suffix(" KB")
+                                        .range(0..=1000000),
+                                );
+                            });
+                        });
                     });
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(tr("Minimum"));
-                        ui.add(
-                            egui::DragValue::new(&mut filter.min_mp)
-                                .suffix(" MP")
-                                .range(0..=1000),
-                        );
-                        ui.add(
-                            egui::DragValue::new(&mut filter.min_kb)
-                                .suffix(" KB")
-                                .range(0..=1000000),
-                        );
-                    });
-                });
                 ui.separator();
                 ui.horizontal_wrapped(|ui| {
                     apply = ui
@@ -852,6 +914,71 @@ mod tests {
         let path = dir.join(name);
         RgbaImage::new(w, h).save(&path).unwrap();
         path
+    }
+
+    #[test]
+    fn offline_filter_and_metadata_search_leave_folders_browsable() {
+        let set = || {
+            let mut folder = Entry::selected("Albums".into());
+            folder.directory = true;
+            let mut remote = Entry::selected("cloud.png".into());
+            remote.online_only = true;
+            vec![folder, remote, Entry::selected("available.png".into())]
+        };
+        let mut entries = set();
+        let picks = HashSet::new();
+        let mut filter = Filter {
+            offline: true,
+            ..Default::default()
+        };
+        filter.retain(&mut entries, &picks, || false);
+        assert_eq!(
+            entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+            ["Albums", "available.png"]
+        );
+        filter.offline = false;
+        filter.name = "cloud".into();
+        let mut entries = set();
+        filter.retain(&mut entries, &picks, || false);
+        assert!(entries[1].online_only);
+        filter.gps = true;
+        filter.retain(&mut entries, &picks, || false);
+        assert_eq!(entries.len(), 1);
+        assert!(entries[0].directory);
+    }
+
+    #[test]
+    fn keyword_and_location_filters_use_embedded_metadata() {
+        use crate::metadata;
+        let root = tempfile::tempdir().unwrap();
+        let path = photo(root.path(), "unrelated.png", 20, 12);
+        let info = metadata::read(&path).unwrap();
+        metadata::write(
+            &path,
+            &info,
+            &metadata::EditableMetadata {
+                keywords: "Skies, İstanbul, ÉTÉ".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let mut filter = Filter {
+            keywords: "été, skies".into(),
+            ..Default::default()
+        };
+        assert!(filter.metadata_matches(&path, ""));
+        filter.keywords = "unrelated".into();
+        assert!(!filter.metadata_matches(&path, ""));
+        filter.keywords.clear();
+        filter.gps = true;
+        assert!(!filter.metadata_matches(&path, ""));
+        let geo = root.path().join("geo.jpg");
+        std::fs::write(&geo, metadata::privacy::gps_fixture()).unwrap();
+        assert!(filter.metadata_matches(&geo, ""));
+        filter.keywords = "Beach".into();
+        assert!(filter.metadata_matches(&geo, ""));
+        filter.keywords = "irrelevant".into();
+        assert!(!filter.metadata_matches(&geo, ""));
     }
 
     fn press(ctx: &egui::Context, v: &mut Viewer, key: Key, modifiers: Modifiers) {

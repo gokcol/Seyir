@@ -402,8 +402,7 @@ impl Viewer {
         };
         let (close, keep) = b.show(ctx, &mut self.tools.sharpness);
         if let Some(p) = keep {
-            self.mark_photos(std::slice::from_ref(&p), true);
-            if self.browse.picks.contains(&p) {
+            if self.keep_review_candidate(&p) {
                 self.flash_caption("Pick");
                 return;
             }

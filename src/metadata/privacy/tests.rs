@@ -26,7 +26,7 @@ fn photo(format: ImageFormat) -> Vec<u8> {
 fn contains(bytes: &[u8], needle: &[u8]) -> bool {
     bytes.windows(needle.len()).any(|s| s == needle)
 }
-fn jpeg(little: bool) -> Vec<u8> {
+pub(super) fn jpeg(little: bool) -> Vec<u8> {
     let src = photo(ImageFormat::Jpeg);
     let mut bytes = src[..2].to_vec();
     rewrite::jpeg_segment(&mut bytes, 0xe1, b"Exif\0\0", &tiff::sample(little)).unwrap();
@@ -358,7 +358,25 @@ fn location_edits_compressed_png_xmp_and_webp_without_losing_other_fields() {
         (png, png_tagged, Format::Png),
         (webp, webp_tagged, Format::Webp),
     ] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photo");
+        fs::write(&path, &tagged).unwrap();
+        assert_eq!(
+            crate::metadata::keyword_location(&path),
+            Some((String::new(), true))
+        );
+        assert!(
+            read(&path)
+                .unwrap()
+                .details
+                .contains(&("Location".into(), "GPS".into()))
+        );
         let (updated, report) = transform(&tagged, &Change::Location).unwrap();
+        fs::write(&path, &updated).unwrap();
+        assert_eq!(
+            crate::metadata::keyword_location(&path),
+            Some((String::new(), false))
+        );
         assert_eq!(report.labels(), ["Location"]);
         let xmp = format.inspect(&updated).unwrap().packet.unwrap();
         assert!(contains(&xmp, b"preserved") && contains(&xmp, b"unchanged"));
@@ -367,5 +385,345 @@ fn location_edits_compressed_png_xmp_and_webp_without_losing_other_fields() {
             image::load_from_memory(&updated).unwrap().to_rgb8(),
             image::load_from_memory(&source).unwrap().to_rgb8()
         );
+    }
+}
+
+fn field<'a>(review: &'a Preview, key: &str) -> &'a Field {
+    review
+        .fields
+        .as_ref()
+        .unwrap()
+        .iter()
+        .find(|f| f.label == key)
+        .unwrap()
+}
+
+#[test]
+fn compare_readback_matches_properties_for_edit_clear_and_cleaning() {
+    use crate::metadata::keyword_location;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sunset.jpg");
+    let (photo, _) = transform(
+        &jpeg(true),
+        &edit(&[(0, "Sunset"), (2, "María"), (4, "sun, sea")]),
+    )
+    .unwrap();
+    fs::write(&path, &photo).unwrap();
+    let (keywords, gps) = keyword_location(&path).unwrap();
+    assert!(gps);
+    assert_eq!(keywords, "sun, sea, beach");
+    let review = preview(
+        &path,
+        edit(&[(0, "Sunset & sky 🌅"), (2, ""), (4, "blue,  sea, sky")]).into(),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        field(&review, "Author").before,
+        Some(Value::Text("María".into()))
+    );
+    assert_eq!(field(&review, "Author").after, None);
+    assert_eq!(
+        field(&review, "Title").before,
+        Some(Value::Text("Sunset".into()))
+    );
+    assert_eq!(
+        field(&review, "Title").after,
+        Some(Value::Text("Sunset & sky 🌅".into()))
+    );
+    assert!(!field(&review, "Camera model").changed());
+    assert!(
+        review
+            .fields
+            .as_ref()
+            .unwrap()
+            .iter()
+            .any(|f| f.label == "Keywords"
+                && f.source == "IPTC"
+                && !f.changed()
+                && f.after == Some(Value::Text("beach".into())))
+    );
+    assert_eq!(fs::read(&path).unwrap(), photo);
+    let copy = review.save(Some(dir.path())).unwrap();
+    let viewer = read(&copy).unwrap().editable.unwrap();
+    assert_eq!(
+        field(&review, "Keywords").after,
+        Some(Value::Text(viewer.keywords))
+    );
+    assert_eq!(
+        field(&review, "Title").after,
+        Some(Value::Text(viewer.title))
+    );
+
+    for change in [Change::Location, Change::Personal, CLEAR] {
+        let review = preview(&path, change.clone().into(), None).unwrap();
+        let location = field(&review, "Location");
+        assert_eq!(location.before, Some(Value::Text("GPS".into())));
+        assert_eq!(location.after, None);
+        assert_eq!(field(&review, "Author").changed(), change.strip());
+        assert_eq!(
+            field(&review, "Orientation").changed(),
+            change.drop_profile()
+        );
+        assert_eq!(
+            field(&review, "ICC profile").changed(),
+            change.drop_profile()
+        );
+        assert_eq!(
+            field(&review, "Camera model").changed(),
+            change.drop_profile()
+        );
+        let text = format!("{:?}", review.fields);
+        for hidden in ["secret", "gps-coordinate", "NewYork", "MakerNote"] {
+            assert!(!text.contains(hidden), "{hidden}");
+        }
+        let copy = review.save(Some(dir.path())).unwrap();
+        let (keywords, gps) = keyword_location(&copy).unwrap();
+        assert!(!gps);
+        assert_eq!(
+            keywords,
+            if change.strip() {
+                ""
+            } else {
+                "sun, sea, beach"
+            }
+        );
+    }
+    assert_eq!(fs::read(&path).unwrap(), photo);
+}
+
+#[test]
+fn relative_shifts_roundtrip_exif_xmp_and_preserve_unrelated_bytes() {
+    for little in [false, true] {
+        let photo = jpeg(little);
+        let (earlier, report) = transform(&photo, &Change::Shift(-3724)).unwrap();
+        assert_eq!(report.labels(), ["Date taken"]);
+        assert!(contains(&earlier, b"2024:02:28 23:59:59"));
+        assert!(contains(&earlier, b"2024-02-28T23:59:59"));
+        assert_eq!(transform(&earlier, &Change::Shift(3724)).unwrap().0, photo);
+    }
+    let packet = br#"<info DateTimeOriginal="2024-12-31T23:59:59.186+05:45">
+        <CreateDate>2024-12-31T23:59:58Z</CreateDate>
+        <DateCreated>2024-12-31T23:59:57-0230</DateCreated></info>"#;
+    let later = packets::xml(packet, &Change::Shift(3), &mut Summary::default()).unwrap();
+    for expected in [
+        "2025-01-01T00:00:02.186+05:45",
+        "2025-01-01T00:00:01Z",
+        "2025-01-01T00:00:00-0230",
+    ] {
+        assert!(contains(&later, expected.as_bytes()));
+    }
+    assert_eq!(
+        packets::xml(&later, &Change::Shift(-3), &mut Summary::default()).unwrap(),
+        packet
+    );
+    for bad in [
+        "2025-02-29T00:00:00",
+        "2024-01-02",
+        "2023-01-02T23:59:60Z",
+        "9999-12-31T23:59:59Z",
+        "2026-03-04T12:13:14+28:00",
+        "2026-03-04T12:13:14.em",
+    ] {
+        let packet = format!("<info DateTimeOriginal='{bad}'/>");
+        assert!(
+            packets::xml(
+                packet.as_bytes(),
+                &Change::Shift(1),
+                &mut Summary::default()
+            )
+            .is_err(),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn shifted_dates_and_browse_keywords_match_in_all_editable_formats() {
+    let dir = tempfile::tempdir().unwrap();
+    for format in [ImageFormat::Jpeg, ImageFormat::Png, ImageFormat::WebP] {
+        let path = dir.path().join(format!("test.{format:?}"));
+        let src = photo(format);
+        fs::write(&path, &src).unwrap();
+        let shift = Change::Shift(86400);
+        let missing = preview(&path, shift.clone().into(), None).unwrap();
+        assert!(!missing.summary.changed());
+        assert!(missing.save(None).is_err());
+        assert!(preview(&path, Change::Shift(0).into(), None).is_err());
+        let (dated, _) =
+            transform(&src, &edit(&[(5, "2024-02-28 12:00:00"), (4, "Flora, 花")])).unwrap();
+        fs::write(&path, &dated).unwrap();
+        let p = preview(&path, shift.into(), Some(&read(&path).unwrap())).unwrap();
+        assert_eq!(
+            field(&p, "Date taken").after,
+            Some(Value::Text("2024-02-29 12:00:00".into()))
+        );
+        p.save(None).unwrap();
+        assert_eq!(
+            crate::metadata::keyword_location(&path),
+            Some(("Flora, 花".into(), false))
+        );
+        assert_eq!(
+            read(&path).unwrap().editable.unwrap().taken,
+            "2024-02-29 12:00:00"
+        );
+        let reverted = transform(&fs::read(&path).unwrap(), &Change::Shift(-86400))
+            .unwrap()
+            .0;
+        assert_eq!(reverted, dated);
+    }
+}
+
+#[test]
+fn xmp_only_camera_clock_matches_sort_filter_properties_and_review() {
+    let dir = tempfile::tempdir().unwrap();
+    let packet = br#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+      <rdf:Description xmlns:e="http://ns.adobe.com/exif/1.0/" e:CreateDate="2026-12-31T00:01:00">
+        <e:DateTimeOriginal>2024-12-31T23:59:59.001-05:00</e:DateTimeOriginal>
+      </rdf:Description></rdf:RDF>"#;
+    for (format, codec) in [
+        (ImageFormat::Jpeg, Format::Jpeg),
+        (ImageFormat::Png, Format::Png),
+        (ImageFormat::WebP, Format::Webp),
+    ] {
+        let path = dir.path().join(format!("capture.{format:?}"));
+        let image = photo(format);
+        let mut data = Vec::new();
+        codec
+            .rewrite(&image, &codec.inspect(&image).unwrap(), packet, &mut data)
+            .unwrap();
+        fs::write(&path, data).unwrap();
+        let before = read(&path).unwrap();
+        assert_eq!(
+            before.editable.as_ref().unwrap().taken,
+            "2024-12-31 23:59:59"
+        );
+        assert_eq!(
+            date_taken(&path).unwrap().to_string(),
+            "2024-12-31 23:59:59"
+        );
+        let p = preview(&path, Change::Shift(1).into(), Some(&before)).unwrap();
+        let clock = field(&p, "Date taken");
+        assert_eq!(clock.source, "XMP");
+        assert_eq!(
+            clock.after,
+            Some(Value::Text("2025-01-01 00:00:00.001-05:00".into()))
+        );
+        p.save(None).unwrap();
+        let expected = ("Date taken".into(), "2025:01:01 00:00:00".into());
+        assert!(read(&path).unwrap().details.contains(&expected));
+        assert!(
+            crate::metadata::capture_tags(&path)
+                .unwrap()
+                .contains(&expected)
+        );
+        assert_eq!(
+            date_taken(&path).unwrap().to_string(),
+            "2025-01-01 00:00:00"
+        );
+    }
+    let photo = jpeg(true);
+    let mut data = Vec::new();
+    Format::Jpeg
+        .rewrite(
+            &photo,
+            &Format::Jpeg.inspect(&photo).unwrap(),
+            packet,
+            &mut data,
+        )
+        .unwrap();
+    let path = dir.path().join("camera.jpg");
+    fs::write(&path, data).unwrap();
+    assert_eq!(
+        date_taken(&path).unwrap().to_string(),
+        "2024-02-29 01:02:03"
+    );
+    assert_eq!(
+        read(&path).unwrap().editable.unwrap().taken,
+        "2024-02-29 01:02:03"
+    );
+}
+
+#[test]
+fn capture_shift_only_updates_the_primary_photo_and_previews_all_of_its_dates() {
+    let packet = br#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:e="http://ns.adobe.com/exif/1.0/">
+        <rdf:Description rdf:about="thumbnail" e:DateTimeOriginal="2000-01-01T00:00:00"/>
+        <rdf:Description rdf:about="" e:CreateDate="2025-01-01T00:10:00">
+          <e:DateTimeOriginal>2025-01-01T00:00:00</e:DateTimeOriginal>
+          <e:History><e:CreateDate>1980-01-01T01:20:00</e:CreateDate></e:History>
+        </rdf:Description>
+        <rdf:Description rdf:about="" e:DateCreated="2025-01-01T00:05:00"/>
+    </rdf:RDF>"#;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("multi.jpg");
+    let image = photo(ImageFormat::Jpeg);
+    let mut data = Vec::new();
+    Format::Jpeg
+        .rewrite(
+            &image,
+            &Format::Jpeg.inspect(&image).unwrap(),
+            packet,
+            &mut data,
+        )
+        .unwrap();
+    fs::write(&path, data).unwrap();
+    let p = preview(&path, Change::Shift(-60).into(), None).unwrap();
+    let times = p
+        .fields
+        .as_ref()
+        .unwrap()
+        .iter()
+        .filter(|f| f.label == "Date taken")
+        .collect::<Vec<_>>();
+    assert_eq!(times.len(), 3);
+    for (field, end) in times.into_iter().zip([
+        "2024-12-31 23:59:00",
+        "2025-01-01 00:04:00",
+        "2025-01-01 00:09:00",
+    ]) {
+        assert_eq!(field.after, Some(Value::Text(end.into())));
+    }
+    p.save(None).unwrap();
+    let saved = fs::read(&path).unwrap();
+    assert!(contains(&saved, b"2000-01-01T00:00:00"));
+    assert!(contains(&saved, b"1980-01-01T01:20:00"));
+    assert_eq!(
+        date_taken(&path).unwrap().to_string(),
+        "2024-12-31 23:59:00"
+    );
+}
+
+#[test]
+fn malformed_and_duplicate_packets_never_look_like_empty_metadata() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ambiguous.jpg");
+    let source = photo(ImageFormat::Jpeg);
+    let tag: &[u8] = br#"<info CreateDate="2025-02-01T00:00:00"/>"#;
+    let conflict: &[u8] = br#"<info CreateDate="2025-02-01T00:00:00"><CreateDate>2000-01-01T00:00:00</CreateDate></info>"#;
+    let subjects: &[u8] = br#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+        <rdf:Description rdf:about="a" CreateDate="2000-01-01T00:00:00"/>
+        <rdf:Description rdf:about="b" CreateDate="2025-02-01T00:00:00"/>
+        </rdf:RDF>"#;
+    for packets in [
+        vec![tag, tag],
+        vec![conflict],
+        vec![subjects],
+        vec![b"<broken" as &[u8]],
+    ] {
+        let mut data = source[..2].to_vec();
+        for packet in packets {
+            rewrite::jpeg_segment(&mut data, 0xe1, container::JPEG_XMP, packet).unwrap();
+        }
+        data.extend(&source[2..]);
+        fs::write(&path, &data).unwrap();
+        assert!(preview(&path, Change::Shift(1).into(), None).is_err());
+        let clean = preview(&path, CLEAR.into(), None).unwrap();
+        assert!(clean.fields.is_none());
+        assert!(clean.summary.labels().contains(&"XMP"));
+        assert_eq!(
+            fs::read(clean.save(Some(dir.path())).unwrap()).unwrap(),
+            source
+        );
+        assert_eq!(fs::read(&path).unwrap(), data);
     }
 }

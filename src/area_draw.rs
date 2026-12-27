@@ -369,6 +369,148 @@ mod tests {
     }
 
     #[test]
+    fn zoom_to_selection_restores_panned_view_without_editing_or_covering_work() {
+        for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
+            let mut ed = Editor::new();
+            theme::set_appearance(&ed.ctx, theme);
+            theme::apply(&ed.ctx, crate::layout::Layout::StudioDesk);
+            ed.crop.areas[0].rect = Rect::from_center_size(pos2(0.46, 0.51), vec2(0.16, 0.2));
+            ed.crop.areas[0].effect.rotation = 28.;
+            ed.frame(vec![]);
+            let bounds = ed.crop.areas[0].world_bounds([400, 300]);
+            let fit = ed.photo();
+            let anchor = fit.center() + vec2(-30., 0.);
+            ed.frame(vec![
+                Event::PointerMoved(anchor),
+                Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: vec2(0., 180.),
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]);
+            let enlarged = ed.photo();
+            assert!(enlarged.width() > fit.width());
+            assert!(to_image(enlarged, anchor).distance(to_image(fit, anchor)) < 0.0001);
+            let delta = vec2(38., -25.);
+            let middle = |pos, pressed| Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Middle,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            ed.frame(vec![middle(anchor, true)]);
+            ed.frame(vec![Event::PointerMoved(anchor + delta)]);
+            ed.frame(vec![middle(anchor + delta, false)]);
+            let panned = ed.photo();
+            assert!(panned.center().distance(enlarged.center() + delta) < 0.1);
+            let double_tap = |ed: &mut Editor, pos| {
+                for _ in 0..2 {
+                    ed.frame(primary_touch(TouchPhase::Start, pos));
+                    ed.frame(primary_touch(TouchPhase::End, pos));
+                }
+            };
+            double_tap(&mut ed, from_image(panned, bounds).center());
+            let focused = ed.photo();
+            let work = from_image(focused, bounds);
+            assert!(focused.width() > panned.width());
+            assert!(!work.contains(ed.label("Highlight Selection").unwrap()));
+            assert!(Rect::from_min_size(Pos2::ZERO, ed.screen).contains_rect(work));
+            double_tap(&mut ed, work.center());
+            assert_eq!(panned, ed.photo());
+            assert_eq!(bounds, ed.crop.areas[0].world_bounds([400, 300]));
+            assert!(!ed.crop.can_step_area(false));
+        }
+    }
+
+    #[test]
+    fn keyboard_zoom_and_space_pan_keep_the_selection_unchanged() {
+        use egui::Key;
+        let mut ed = Editor::new();
+        ed.crop.toolbar.close_panel();
+        ed.frame(vec![]);
+        let fit = ed.photo();
+        let key = |key, pressed| Event::Key {
+            key,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+            physical_key: None,
+            repeat: false,
+        };
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            modifiers: egui::Modifiers::NONE,
+            pressed,
+        };
+        for _ in 0..3 {
+            ed.frame(vec![key(Key::Plus, true), key(Key::Plus, false)]);
+        }
+        let before = ed.photo();
+        assert!(before.width() > fit.width() * 1.7);
+        let p = before.center();
+        let delta = vec2(60., -40.);
+        ed.frame(vec![Event::PointerMoved(p), key(Key::Space, true)]);
+        ed.frame(vec![button(p, true)]);
+        ed.frame(vec![Event::PointerMoved(p + delta)]);
+        ed.frame(vec![key(Key::Space, false), button(p + delta, false)]);
+        assert!(ed.photo().center().distance(p + delta) < 0.1);
+        ed.frame(vec![key(Key::Minus, true), key(Key::Minus, false)]);
+        assert!(ed.photo().width() < before.width());
+        ed.frame(vec![key(Key::Num0, true), key(Key::Num0, false)]);
+        assert_eq!(ed.photo(), fit);
+        assert_eq!(ed.crop.areas[0].rect, CropSelection::default_area());
+        assert!(!ed.crop.can_step_area(false));
+    }
+
+    #[test]
+    fn zoomed_selection_moves_in_photo_coordinates_and_restores_from_context_menu() {
+        let mut ed = Editor::new();
+        ed.crop.toolbar.close_panel();
+        ed.frame(vec![]);
+        let original = ed.crop.areas[0].rect;
+        let fit = ed.photo();
+        ed.right_click(fit.center());
+        ed.tap("Zoom to Selection");
+        let zoomed = ed.photo();
+        assert!(zoomed.width() > fit.width());
+        let p = from_image(zoomed, original).center();
+        let delta = vec2(0.048, 0.053);
+        ed.trace(&[p, p + zoomed.size() * delta]);
+        let moved = ed.crop.areas[0].rect;
+        assert!(moved.min.distance(original.min + delta) < 0.0001);
+        ed.right_click(from_image(zoomed, moved).center());
+        ed.tap("Restore View");
+        assert_eq!(fit, ed.photo());
+        assert_eq!(ed.crop.areas[0].rect, moved);
+        ed.crop.step_area(&ed.ctx, false);
+        assert_eq!(ed.crop.areas[0].rect, original);
+        assert!(!ed.crop.can_step_area(false));
+    }
+
+    #[test]
+    fn edit_area_pinch_zooms_in_place_without_drawing_or_triggering_long_press() {
+        use crate::canvas::touch_events::touch;
+        let mut ed = Editor::new();
+        ed.frame(vec![]);
+        let fit = ed.photo();
+        let p = fit.center();
+        let distance = vec2(40., 0.);
+        ed.frame(primary_touch(TouchPhase::Start, p - distance));
+        ed.frame(vec![touch(2, TouchPhase::Start, p + distance)]);
+        let mut events = primary_touch(TouchPhase::Move, p - distance * 2.);
+        events.push(touch(2, TouchPhase::Move, p + distance * 2.));
+        ed.frame(events);
+        ed.frame(vec![touch(2, TouchPhase::End, p + distance * 2.)]);
+        ed.frame(primary_touch(TouchPhase::End, p - distance * 2.));
+        let photo = ed.photo();
+        assert!((photo.width() - fit.width() * 2.).abs() < 0.5);
+        assert!(photo.center().distance(p) < 0.1);
+        assert_eq!(ed.crop.areas[0].rect, CropSelection::default_area());
+        assert!(!ed.crop.can_step_area(false));
+        assert!(!egui::Popup::is_any_open(&ed.ctx));
+    }
+
+    #[test]
     fn lock_area_prevents_touch_drag_resize_rotation_and_allows_unlock_and_history() {
         for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
             let mut ed = Editor::new();

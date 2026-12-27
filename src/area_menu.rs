@@ -4,6 +4,7 @@ use egui::{PointerButton, Popup, TouchPhase};
 
 #[derive(Clone, Copy)]
 enum Command {
+    Focus(bool),
     Lock(bool),
     Modify,
     CopyEffects,
@@ -28,6 +29,8 @@ enum Placement {
 impl Command {
     fn button(self, ui: &mut egui::Ui, placement: Placement, busy: bool) -> bool {
         let (icon, label) = match self {
+            Self::Focus(false) => (Glyph::Detail, "Zoom to Selection"),
+            Self::Focus(true) => (Glyph::Resize, "Restore View"),
             Self::Lock(locked) => (
                 Glyph::Lock(locked),
                 if locked { "Unlock Area" } else { "Lock Area" },
@@ -158,7 +161,14 @@ impl SelectionMenu {
         action
     }
 
-    fn commands(&self, ui: &mut egui::Ui, area: &Area, paste: bool, all: bool) -> Option<Command> {
+    fn commands(
+        &self,
+        ui: &mut egui::Ui,
+        area: &Area,
+        paste: bool,
+        all: bool,
+        focused: bool,
+    ) -> Option<Command> {
         ui.set_width(254_f32.min(ui.ctx().content_rect().width() - 28.));
         let mut clicked = None;
         let mut item = |ui: &mut egui::Ui, command: Command| {
@@ -169,6 +179,7 @@ impl SelectionMenu {
         if !area.locked {
             item(ui, Command::Modify);
         }
+        item(ui, Command::Focus(focused));
         item(ui, Command::Copy);
         item(ui, Command::Lift);
         if self.can_paste() {
@@ -266,6 +277,7 @@ impl CropSelection {
         ui: &egui::Ui,
         response: &egui::Response,
         image: Rect,
+        fit: Rect,
         size: [u32; 2],
     ) -> (bool, Option<CropAction>) {
         let ctx = ui.ctx();
@@ -347,8 +359,13 @@ impl CropSelection {
             .style(theme::menu_style)
             .show(|ui| {
                 let menu = |ui: &mut egui::Ui| {
-                    self.menu
-                        .commands(ui, &self.areas[index], self.effects.is_some(), all)
+                    self.menu.commands(
+                        ui,
+                        &self.areas[index],
+                        self.effects.is_some(),
+                        all,
+                        self.view.focused(),
+                    )
                 };
                 let available = ctx.content_rect().height() - 28.;
                 if available >= 480. {
@@ -366,6 +383,10 @@ impl CropSelection {
         };
         Popup::close_id(ctx, id);
         match command {
+            Command::Focus(_) => {
+                self.view
+                    .toggle(ui.clip_rect(), fit, self.areas[index].world_bounds(size));
+            }
             Command::Modify => {
                 self.toolbar.close_panel();
                 self.clean = false;

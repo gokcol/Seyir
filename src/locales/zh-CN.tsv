@@ -894,3 +894,44 @@ Seyir reuses open photos for thumbnails and skips online-only files when prepari
 Cloud drives	云盘
 Online only	仅联机可用
 Online only · Open to download	仅联机可用 · 打开即可下载
+Shift capture time	调整拍摄时间
+Move each photo’s date and time by the same amount. Photos without a capture time are skipped.	将每张照片的拍摄日期和时间移动相同的时长。没有拍摄时间的照片会被跳过。
+Earlier	提前
+Later	推迟
+Days	天
+Hours	小时
+Minutes	分钟
+Seconds	秒
+Invalid or out-of-range capture time.	拍摄时间无效或超出范围。
+No capture time	无拍摄时间
+Before	更改前
+After	更改后
+Removed	已移除
+Embedded	已嵌入
+Orientation	方向
+Changes only	仅显示更改
+Perspective	透视校正
+Perspective…	透视校正…
+Drag the four corners to straighten a document or photo.	拖动四个角来校正文档或照片的透视。
+Edit History	编辑历史
+Choose a step to return to it.	选择要返回的步骤。
+Current	当前
+Earlier edits	早先的编辑
+Zoom to Selection	放大选区
+Restore View	恢复视图
+Show clipping	显示高光和阴影溢出
+Click or drag on the photo to inspect details.	在照片上单击或拖动以查看细节。
+Double-click to reset.	双击可重置。
+Search embedded keywords…	搜索嵌入的关键词…
+Available offline only	仅显示离线可用的照片
+Photos with GPS data	含 GPS 数据的照片
+Downloading…	正在下载…
+Not enough offline photos	离线照片不足
+Undecided	待定
+Review remaining	查看剩余照片
+Compare remaining	比较剩余照片
+Blurred photo	模糊照片
+Gentle pan and zoom	平缓平移与缩放
+Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	并排预览更改前后的元数据。批量校正相机时间，或查找含 GPS 数据的照片。
+Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	双击选区即可放大。调整四角来校正文档，并可通过编辑历史返回之前的步骤。
+Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	对比尚未决定取舍的照片，然后播放选中的照片，搭配说明文字、模糊背景或轻柔的动态效果。

@@ -1,10 +1,13 @@
-//! Crop and flip the working image without changing the disk source.
+//! Transform the working image without changing the disk source.
 use super::{
     Canvas, Decoded, ExportImage, ExportKind, Loaded, Reply, Size, Viewer, canvas, egui, output,
     post,
 };
 use crate::crop::{CropAction, CropSelection};
 use std::{collections::VecDeque, sync::Arc};
+
+#[path = "edit_history.rs"]
+mod history;
 
 enum AreaTransfer {
     Insert(image::RgbaImage),
@@ -64,6 +67,7 @@ impl CropSession {
 }
 
 type Picture = (Arc<Decoded>, egui::TextureHandle);
+type Editable = Option<(std::sync::Weak<Decoded>, Box<CropSession>)>;
 
 // A recipe contains only global operations. Pixel data, metadata and inserted
 // content stay on their original photo. The current canvas angle is appended
@@ -75,6 +79,7 @@ pub(super) enum Operation {
     Resize(Size),
     Flip(bool),
     Crop([f64; 4]),
+    Perspective(super::perspective::Correction),
 }
 type Recipe = Arc<Vec<Operation>>;
 
@@ -90,6 +95,9 @@ fn replay(source: &image::RgbaImage, steps: &[Operation]) -> Result<image::RgbaI
             Operation::Flip(true) => image::imageops::flip_horizontal_in_place(pixels.to_mut()),
             Operation::Flip(false) => image::imageops::flip_vertical_in_place(pixels.to_mut()),
             Operation::Resize(size) => pixels = Cow::Owned(output::render(&pixels, 0., size)?),
+            Operation::Perspective(correction) => {
+                pixels = Cow::Owned(correction.render(&pixels)?);
+            }
             Operation::Crop([l, t, r, b]) => {
                 let (w, h) = pixels.dimensions();
                 let scale = |v: f64, n: u32| (v * f64::from(n)).round() as u32;
@@ -109,7 +117,9 @@ fn replay(source: &image::RgbaImage, steps: &[Operation]) -> Result<image::RgbaI
 enum EditStep {
     Rotation(f32),
     Pixels {
+        label: &'static str,
         picture: Picture,
+        editable: Editable,
         recipe: Recipe,
         canvas: Box<Canvas>,
     },
@@ -121,20 +131,38 @@ impl EditStep {
             Self::Rotation(_) => 0,
             Self::Pixels {
                 picture: (image, texture),
+                editable,
                 ..
-            } => image.pixels.as_raw().len() + texture.byte_size(),
+            } => {
+                image.pixels.as_raw().len()
+                    + texture.byte_size()
+                    + editable.as_ref().map_or(0, |(_, session)| {
+                        session.preview.pixels.as_raw().len()
+                            + session.texture.byte_size()
+                            + session.selection.history_bytes()
+                    })
+            }
         }
     }
 
-    fn swap(&mut self, current: &mut Picture, view: &mut Canvas, applied: &mut Recipe) {
+    fn swap(
+        &mut self,
+        current: &mut Picture,
+        view: &mut Canvas,
+        applied: &mut Recipe,
+        areas: &mut Editable,
+    ) {
         match self {
             Self::Rotation(angle) => std::mem::swap(angle, &mut view.angle),
             Self::Pixels {
                 picture,
+                editable,
                 canvas,
                 recipe,
+                ..
             } => {
                 std::mem::swap(recipe, applied);
+                std::mem::swap(editable, areas);
                 std::mem::swap(picture, current);
                 std::mem::swap(canvas.as_mut(), view);
             }
@@ -147,10 +175,12 @@ pub(super) struct EditHistory {
     undo: VecDeque<EditStep>,
     redo: VecDeque<EditStep>,
     rotation_start: Option<f32>,
+    history_open: bool,
+    truncated: bool,
     recipe: Recipe,
-    pending: Option<Recipe>,
+    pending: Option<(&'static str, Recipe)>,
     applying: Option<Box<CropSession>>,
-    pub(super) editable: Option<(std::sync::Weak<Decoded>, Box<CropSession>)>,
+    pub(super) editable: Editable,
 }
 
 impl EditHistory {
@@ -162,22 +192,25 @@ impl EditHistory {
         steps
     }
     pub(super) fn stage(&mut self, angle: f32, step: Operation) {
+        let label = step.label();
         let mut steps = self.with_angle(angle);
         Arc::make_mut(&mut steps).push(step);
-        self.pending = Some(steps);
+        self.pending = Some((label, steps));
     }
-    fn push(stack: &mut VecDeque<EditStep>, step: EditStep) {
+    fn push(stack: &mut VecDeque<EditStep>, step: EditStep) -> bool {
+        let previous = stack.len();
         stack.push_back(step);
         // Keep at least the last edit, even for an unusually large image.
         let mut bytes: usize = stack.iter().map(EditStep::bytes).sum();
         while stack.len() > 1 && (stack.len() > 64 || bytes > 128 * 1024 * 1024) {
             bytes -= stack.pop_front().unwrap().bytes();
         }
+        stack.len() <= previous
     }
 
     fn record(&mut self, step: EditStep) {
         self.redo.clear();
-        Self::push(&mut self.undo, step);
+        self.truncated |= Self::push(&mut self.undo, step);
     }
 
     pub(super) fn finish_rotation(&mut self, angle: f32) {
@@ -192,19 +225,25 @@ impl EditHistory {
         self.finish_rotation(canvas.angle);
         // Saving bakes the current angle into new pixels. The adjacent rotation
         // steps must still refer to the pixels they originally rotated.
-        for stack in [&mut self.undo, &mut self.redo] {
+        for (undo, stack) in [(true, &mut self.undo), (false, &mut self.redo)] {
             if let Some(EditStep::Rotation(angle)) = stack.back() {
                 let mut view = canvas.clone();
                 view.angle = *angle;
                 stack.pop_back();
-                Self::push(
+                let dropped = Self::push(
                     stack,
                     EditStep::Pixels {
+                        label: "Rotation",
                         picture: picture.clone(),
+                        editable: self
+                            .editable
+                            .as_ref()
+                            .map(|(image, session)| (image.clone(), Box::new(session.snapshot()))),
                         recipe: self.recipe.clone(),
                         canvas: Box::new(view),
                     },
                 );
+                self.truncated |= undo && dropped;
             }
         }
     }
@@ -248,7 +287,27 @@ impl Viewer {
             return;
         }
         Arc::make_mut(&mut recipe).extend(steps.iter().cloned());
-        self.edit_history.pending = Some(recipe);
+        self.edit_history.pending = Some(("Paste edits", recipe));
+        self.apply_steps(ctx, source, steps);
+    }
+
+    pub(super) fn apply_perspective(
+        &mut self,
+        ctx: &egui::Context,
+        correction: super::perspective::Correction,
+    ) {
+        let Some((source, _)) = &self.picture else {
+            self.editing_image = false;
+            return;
+        };
+        let source = source.clone();
+        // The correction samples the rotated image directly in a single pass.
+        let step = Operation::Perspective(correction);
+        self.edit_history.stage(0., step.clone());
+        self.apply_steps(ctx, source, vec![step]);
+    }
+
+    fn apply_steps(&mut self, ctx: &egui::Context, source: Arc<Decoded>, steps: Vec<Operation>) {
         self.stop_slideshow(ctx);
         self.editing_image = true;
         let token = self.image_request;
@@ -283,6 +342,7 @@ impl Viewer {
         self.edit_history = EditHistory::default();
         self.editing_image = false;
         self.crop = None;
+        self.perspective = None;
         if self
             .export
             .as_ref()
@@ -597,7 +657,7 @@ impl Viewer {
         let mut crop = self.crop.take().expect("active crop");
         let angle = crop.selection.angle();
         if area {
-            self.edit_history.pending = Some(self.edit_history.with_angle(angle));
+            self.edit_history.pending = Some(("Edit Area", self.edit_history.with_angle(angle)));
         } else {
             let (w, h) = canvas::oriented_size(crop.preview.pixels.dimensions(), angle);
             let (w, h) = (f64::from(w), f64::from(h));
@@ -727,7 +787,11 @@ impl Viewer {
             self.preview_exit = None;
         }
         let areas = self.edit_history.applying.take();
-        let next_recipe = self.edit_history.pending.take().unwrap_or_default();
+        let (label, next_recipe) = self
+            .edit_history
+            .pending
+            .take()
+            .unwrap_or_else(|| ("Revert to Original", Recipe::default()));
         match result {
             Ok(loaded) => {
                 let same_frame = areas.is_some()
@@ -735,8 +799,12 @@ impl Viewer {
                         canvas::oriented_size(old.pixels.dimensions(), self.canvas.angle)
                             == loaded.image.pixels.dimensions()
                     });
-                self.edit_history.editable =
-                    areas.map(|session| (Arc::downgrade(&loaded.image), session));
+                // Keep the editable group with the exact rendered pixels it
+                // belongs to, even when jumping over several later operations.
+                let editable = std::mem::replace(
+                    &mut self.edit_history.editable,
+                    areas.map(|session| (Arc::downgrade(&loaded.image), session)),
+                );
                 if let Some(player) = &mut self.animation {
                     player.paused = true;
                 }
@@ -756,6 +824,8 @@ impl Viewer {
                     self.edit_history.finish_rotation(canvas.angle);
                     let recipe = std::mem::replace(&mut self.edit_history.recipe, next_recipe);
                     self.edit_history.record(EditStep::Pixels {
+                        label,
+                        editable,
                         recipe,
                         picture,
                         canvas: Box::new(canvas),
@@ -790,6 +860,10 @@ impl Viewer {
     }
 
     pub(super) fn step_edit_history(&mut self, redo: bool) {
+        self.traverse_edit_history(redo, 1);
+    }
+
+    fn traverse_edit_history(&mut self, redo: bool, steps: usize) {
         self.extras.notice = None;
         if !self.can_transform_image() {
             return;
@@ -801,13 +875,19 @@ impl Viewer {
         } else {
             (&mut history.undo, &mut history.redo)
         };
-        if let Some(mut step) = from.pop_back() {
+        let count = steps.min(from.len());
+        for _ in 0..count {
+            let mut step = from.pop_back().expect("bounded history jump");
             step.swap(
                 self.picture.as_mut().expect("loaded image"),
                 &mut self.canvas,
                 &mut history.recipe,
+                &mut history.editable,
             );
-            EditHistory::push(to, step);
+            let dropped = EditHistory::push(to, step);
+            history.truncated |= redo && dropped;
+        }
+        if count > 0 {
             self.transition = None;
             self.report(Ok(if redo {
                 "Image edit redone."
@@ -827,7 +907,7 @@ mod tests {
     use super::*;
     use std::time::{Duration, Instant};
 
-    fn settle(viewer: &mut Viewer, ctx: &egui::Context) {
+    pub(super) fn settle(viewer: &mut Viewer, ctx: &egui::Context) {
         let start = Instant::now();
         while viewer.loading || viewer.editing_image || viewer.saving_image || viewer.info.saving {
             viewer.receive(ctx);
@@ -2031,8 +2111,27 @@ mod tests {
         );
         v.step_edit_history(false);
         assert!(Arc::ptr_eq(&first, &v.picture.as_ref().unwrap().0));
+        assert!(v.can_reedit());
+        let (_, session) = v.edit_history.editable.as_ref().unwrap();
+        assert_eq!(
+            session.selection.apply_areas(source.pixels.clone()),
+            first.pixels,
+            "Undo must restore the matching area composition"
+        );
         v.step_edit_history(true);
         assert!(v.can_reedit());
+        v.flip_image(&ctx, true);
+        settle(&mut v, &ctx);
+        assert!(!v.can_reedit());
+        v.open_history(&ctx);
+        click_dialog(&mut v, &ctx, Viewer::show_history, "Original");
+        assert!(!v.can_reedit() && !v.has_pixel_edits());
+        v.traverse_edit_history(true, 2);
+        assert!(v.can_reedit());
+        assert_eq!(
+            v.picture.as_ref().unwrap().0.pixels[(50, 50)],
+            Rgba([0, 128, 127, 255])
+        );
         v.clear_image_edits();
         assert!(!v.can_reedit());
     }

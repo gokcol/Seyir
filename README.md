@@ -4,6 +4,19 @@ Seyir is a native image viewer for macOS and Windows. Open one image and use the
 
 In **Edit Area**, the **Adjust** panel looks for space beside, above or below your selection. If the selection fills the window, drag the panel by its title or dotted grip to see the part underneath. Double-click the title or grip to restore automatic placement.
 
+## What’s new in Seyir 4.2.0 (build 83)
+
+The main toolbar is unchanged. The new tools are available alongside existing commands, through the right-click menu and command search.
+
+- **Metadata & Privacy** shows the **Before** and **After** values for each photo before writing. Switch between photos in a batch, turn on **Changes only** to focus on the differences, or go back to revise the settings. **Shift capture time** moves each existing timestamp earlier or later by the same interval. For example, choose **Earlier** and **2 hours** if your camera clock was two hours fast. Photos without capture times are skipped. Review the preview before choosing copies or updating originals.
+- **Filter** searches embedded keywords. Separate terms with commas to match all of them. **Photos with GPS data** finds geotagged shots without displaying coordinates. Keyword and GPS searches use local files.
+- **Available offline only** hides cloud placeholders. Arrow navigation and slideshows skip them. Open one directly to request it from your cloud provider. Seyir shows a percentage when available.
+- **Smart Review** summarises Picks, Rejects and Undecided photos when you reach the end. Choose **Review remaining** to revisit skipped photos in order or **Compare remaining** to see them side by side.
+- **Edit Area** lets you double-click a selection to enlarge it and double-click again to return. Use the wheel, pinch or **+** and **−** to zoom. Hold **Space** while dragging to pan, or use the middle mouse button. Press **0** to fit.
+- **Light & Color** can flag clipped shadows in blue and highlights in red. Use the **1:1** loupe to inspect full-resolution detail and double-click an adjustment label to reset that control.
+- **Edit Image → Perspective** straightens a photographed page or building. Drag the four corners, check the preview and choose **Apply**. **Edit History** lets you jump to an earlier or later step in the current image’s undo history. A new edit replaces the redo steps.
+- In **Settings → Playback**, personalise the slideshow with a background colour or blurred photo, file names, capture dates and gentle pan and zoom. To change only the current show, open **Appearance** while it plays.
+
 ## What’s new in Seyir 4.1.0 (build 82)
 
 - In **Edit Area**, hover over New, Add, Subtract or Intersect to see which parts of the selection will remain. Clone Stamp and Healing Brush also have illustrated tips. Floating panels share the same light and dark styling, and longer labels have more room in small windows.

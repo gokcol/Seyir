@@ -86,15 +86,37 @@ pub(crate) struct Preferences {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct SlideshowDefaults {
+    pub presentation: Presentation,
     pub seconds: u32,
     pub repeat: bool,
     pub shuffle: bool,
     pub transition: TransitionStyle,
 }
 
+#[derive(Clone, Copy, Default, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) enum Backdrop {
+    #[default]
+    Theme,
+    Black,
+    White,
+    Color,
+    Blur,
+}
+
+#[derive(Clone, Copy, Default, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub(crate) struct Presentation {
+    pub background: Backdrop,
+    pub color: [u8; 3],
+    pub filename: bool,
+    pub date: bool,
+    pub motion: bool,
+}
+
 impl Default for SlideshowDefaults {
     fn default() -> Self {
         Self {
+            presentation: Presentation::default(),
             seconds: 3,
             repeat: true,
             shuffle: false,
@@ -225,6 +247,10 @@ impl Preferences {
                         preferences.thumbnail_size = size;
                     }
                 }
+                "slideshow-presentation" => {
+                    preferences.slideshow.presentation =
+                        serde_json::from_str(value).unwrap_or_default();
+                }
                 "slideshow-shuffle" => preferences.slideshow.shuffle = value == "true",
                 "loop-browsing" => {
                     if let Ok(enabled) = value.parse() {
@@ -296,6 +322,11 @@ impl Preferences {
             replacement,
             "browse-transition={}",
             self.browse_transition.id()
+        )?;
+        writeln!(
+            replacement,
+            "slideshow-presentation={}",
+            serde_json::to_string(&self.slideshow.presentation)?
         )?;
         writeln!(replacement, "slideshow-seconds={}", self.slideshow.seconds)?;
         writeln!(replacement, "lock-zoom={}", self.lock_zoom)?;
@@ -506,6 +537,13 @@ mod tests {
                 thumbnail_size: super::ThumbnailSize::Large,
                 browse_transition: crate::canvas::TransitionStyle::Wipe,
                 slideshow: super::SlideshowDefaults {
+                    presentation: super::Presentation {
+                        background: super::Backdrop::Blur,
+                        filename: true,
+                        date: true,
+                        motion: true,
+                        color: [24, 18, 31],
+                    },
                     seconds: 16,
                     repeat: false,
                     shuffle: true,

@@ -894,3 +894,44 @@ Seyir reuses open photos for thumbnails and skips online-only files when prepari
 Cloud drives	Облачные диски
 Online only	Только в сети
 Online only · Open to download	Только в сети · Откройте фото для загрузки
+Shift capture time	Сдвинуть время съёмки
+Move each photo’s date and time by the same amount. Photos without a capture time are skipped.	Сдвиньте дату и время каждого снимка на один и тот же интервал. Снимки без времени съёмки пропускаются.
+Earlier	Раньше
+Later	Позже
+Days	Дни
+Hours	Часы
+Minutes	Минуты
+Seconds	Секунды
+Invalid or out-of-range capture time.	Время съёмки неверно или выходит за допустимые пределы.
+No capture time	Нет времени съёмки
+Before	До
+After	После
+Removed	Удалено
+Embedded	Встроено
+Orientation	Ориентация
+Changes only	Только изменения
+Perspective	Перспектива
+Perspective…	Перспектива…
+Drag the four corners to straighten a document or photo.	Перетащите четыре угла, чтобы выровнять документ или фото.
+Edit History	История изменений
+Choose a step to return to it.	Выберите шаг, к которому хотите вернуться.
+Current	Текущий
+Earlier edits	Ранние изменения
+Zoom to Selection	Увеличить выделение
+Restore View	Восстановить вид
+Show clipping	Показать потери в тенях и светах
+Click or drag on the photo to inspect details.	Щёлкните по фотографии или проведите по ней, чтобы рассмотреть детали.
+Double-click to reset.	Дважды щёлкните для сброса.
+Search embedded keywords…	Поиск по встроенным ключевым словам…
+Available offline only	Только доступные офлайн
+Photos with GPS data	Фото с данными GPS
+Downloading…	Загрузка…
+Not enough offline photos	Недостаточно фото офлайн
+Undecided	Без решения
+Review remaining	Просмотреть оставшиеся
+Compare remaining	Сравнить оставшиеся
+Blurred photo	Размытое фото
+Gentle pan and zoom	Плавное панорамирование и масштабирование
+Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	Сравните старые и новые метаданные рядом. Исправьте время камеры для целой серии или найдите снимки с данными GPS.
+Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	Дважды щёлкните выделенную область, чтобы увеличить её. Выровняйте документ по четырём углам и вернитесь к нужному шагу в истории изменений.
+Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	Сравните снимки, по которым ещё не приняли решение, а затем покажите выбранные фото с подписями, размытым фоном или плавным движением.

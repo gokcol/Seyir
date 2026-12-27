@@ -1,5 +1,6 @@
 //! Image inspection, lossless metadata updates and privacy controls.
 mod container;
+mod headers;
 pub(crate) mod privacy;
 mod xmp;
 
@@ -142,7 +143,7 @@ pub(crate) fn read(path: &Path) -> Result<ImageMetadata, String> {
         if let Some(kind) = container::Format::detect(&bytes)
             && let Ok(layout) = kind.inspect(&bytes)
             && let Some(packet) = layout.packet
-            && let Ok(fields) = xmp::read(&packet)
+            && let Ok(fields) = xmp::properties(&packet, &mut details)
         {
             append_xmp_details(&mut details, &fields);
         }
@@ -204,7 +205,7 @@ pub(crate) fn read(path: &Path) -> Result<ImageMetadata, String> {
                 let mut fields = layout
                     .packet
                     .as_deref()
-                    .map(xmp::read)
+                    .map(|packet| xmp::properties(packet, &mut details))
                     .transpose()?
                     .unwrap_or_default();
                 if let Some((_, date)) = details.iter().find(|(k, _)| k == "Date taken") {
@@ -309,14 +310,48 @@ pub(super) fn io_error(error: std::io::Error) -> String {
     error.to_string()
 }
 
+/// The browser stores just the searchable text and a presence bit. Never
+/// extract coordinates or fall back to scanning the contents of a photo.
+pub(crate) fn keyword_location(path: &Path) -> Option<(String, bool)> {
+    let info = if crate::archive::parent(path).is_some() {
+        headers::inspect(std::io::Cursor::new(crate::archive::read(path).ok()?))?
+    } else {
+        headers::inspect(BufReader::new(File::open(path).ok()?))?
+    };
+    let mut keywords = info.keywords;
+    if !info.iptc_keywords.is_empty() {
+        if !keywords.is_empty() {
+            keywords.push_str(", ");
+        }
+        keywords.push_str(&info.iptc_keywords);
+    }
+    Some((keywords, info.gps))
+}
+
 pub(crate) fn capture_tags(path: &Path) -> Option<Vec<(String, String)>> {
     // Only inspect image headers. Loading editable XMP would read the entire file.
     if crate::archive::parent(path).is_some() {
         return read_tags(std::io::Cursor::new(crate::archive::read(path).ok()?));
     }
-    read_tags(File::open(path).ok()?)
+    read_tags(BufReader::new(File::open(path).ok()?))
 }
-fn read_tags(file: impl Read + std::io::Seek) -> Option<Vec<(String, String)>> {
+
+fn use_xmp_time(tags: &mut Vec<(String, String)>, taken: &str) {
+    if taken.is_empty() || tags.iter().any(|(key, _)| key == "Date taken") {
+        return;
+    }
+    // Filtering and sorting consume the same camera-local format as EXIF.
+    tags.push(("Date taken".into(), taken.replacen('-', ":", 2)));
+}
+
+fn read_tags(mut file: impl Read + std::io::Seek) -> Option<Vec<(String, String)>> {
+    if let Some(mut info) = headers::inspect(&mut file) {
+        if let Some(date) = xmp::capture_time(&info.xmp_times) {
+            use_xmp_time(&mut info.details, &date);
+        }
+        return (!info.details.is_empty()).then_some(info.details);
+    }
+    file.rewind().ok()?;
     let mut reader = image::ImageReader::new(BufReader::new(file))
         .with_guessed_format()
         .ok()?;
@@ -383,6 +418,14 @@ fn exif_details(bytes: &[u8]) -> Vec<(String, String)> {
             if tag == 0x8825 && kind == 4 && count == 1 && u32_at(entry + 8).is_some_and(|p| p != 0)
             {
                 entries.push(("Location".into(), "GPS".into()));
+                continue;
+            }
+            if tag == 0x112
+                && kind == 3
+                && count == 1
+                && let Some(value @ 1..=8) = u16_at(entry + 8)
+            {
+                entries.push(("Orientation".into(), value.to_string()));
                 continue;
             }
             if count == 1

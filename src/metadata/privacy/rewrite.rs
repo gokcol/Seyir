@@ -140,7 +140,7 @@ impl Job<'_> {
                     }
                 }
                 0xe1 if value.starts_with(JPEG_XMP) => {
-                    if scanned && matches!(self.change, Change::Edit(_)) {
+                    if scanned && matches!(self.change, Change::Edit(_) | Change::Shift(_)) {
                         return Err(UNSAFE.into());
                     }
                     let new = packets::xml(&value[JPEG_XMP.len()..], self.change, self.report)?;

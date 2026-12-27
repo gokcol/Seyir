@@ -18,6 +18,8 @@ fn results(v: &Viewer, ctx: &egui::Context, query: &str) -> Vec<(Command, String
         CopyEdits,
         PasteEdits,
         Crop,
+        Perspective,
+        History,
         LightColor,
         Resize,
         CreateCollage,

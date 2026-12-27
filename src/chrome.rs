@@ -40,6 +40,8 @@ pub(crate) enum Icon {
     LightColor,
     Area,
     Crop,
+    Perspective,
+    History,
     FlipHorizontal,
     FlipVertical,
     Undo,
@@ -65,6 +67,8 @@ pub(crate) enum EditAction {
     Resize,
     LightColor,
     Crop,
+    Perspective,
+    History,
     FlipHorizontal,
     FlipVertical,
     Undo,
@@ -672,6 +676,9 @@ pub(crate) fn edit_panel(
         ui.close();
         return Some(EditAction::Crop);
     }
+    if menu_item(ui, Icon::Perspective, "Perspective…", tools.enabled, "") {
+        return Some(EditAction::Perspective);
+    }
     if menu_item(ui, Icon::Area, "Edit Area…", tools.enabled, "") {
         return Some(EditAction::EditArea);
     }
@@ -696,6 +703,9 @@ pub(crate) fn edit_panel(
             tools.show(ui)
         })
         .inner;
+    if menu_item(ui, Icon::History, "Edit History", tools.enabled, "") {
+        return Some(EditAction::History);
+    }
     let revert = |ui: &mut Ui| {
         ui.separator();
         menu_item(
@@ -912,6 +922,8 @@ impl Icon {
             | Self::LightColor
             | Self::Area
             | Self::Crop
+            | Self::History
+            | Self::Perspective
             | Self::FlipHorizontal
             | Self::FlipVertical
             | Self::Undo
@@ -1157,6 +1169,25 @@ impl Icon {
                         ]);
                     }
                 }
+            }
+            Self::Perspective => {
+                line(&[(4., 6.), (20., 3.), (20., 21.), (4., 18.), (4., 6.)]);
+                line(&[(4., 12.), (20., 12.)]);
+                line(&[(11., 5.), (11., 19.)]);
+                for (x, y) in [(4., 6.), (20., 3.), (20., 21.), (4., 18.)] {
+                    dot(x, y, 1.75);
+                }
+            }
+            Self::History => {
+                let arc = (0..=32)
+                    .map(|i| {
+                        let a = (205. + 308. * i as f32 / 32.).to_radians();
+                        (12. + 9. * a.cos(), 12. + 9. * a.sin())
+                    })
+                    .collect::<Vec<_>>();
+                line(&arc);
+                line(&[(3., 3.), (3., 9.), (9., 9.)]);
+                line(&[(12., 7.), (12., 12.), (16., 14.5)]);
             }
             Self::Crop => {
                 line(&[(7., 3.), (7., 17.), (21., 17.)]);

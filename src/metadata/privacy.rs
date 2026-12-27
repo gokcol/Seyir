@@ -1,6 +1,8 @@
 //! Preview and commit use the same deterministic, pixel-preserving transform.
-//! Retain only revisions and a summary between the two passes.
-mod packets;
+//! Retain revisions and display fields, never image buffers, between passes.
+mod comparison;
+pub(super) mod packets;
+pub(crate) use comparison::{Field, Value};
 mod rewrite;
 mod tiff;
 use super::{
@@ -9,7 +11,7 @@ use super::{
     io_error, read_editable_bytes, verify_original, xmp,
 };
 use crate::output;
-use chrono::NaiveDateTime;
+use chrono::{Datelike, NaiveDateTime, TimeDelta};
 use std::{
     fs,
     io::Write,
@@ -27,6 +29,7 @@ pub(crate) const LABELS: [&str; 6] = [
 ];
 pub(crate) const FORMAT_HINT: &str = "YYYY-MM-DD HH:MM:SS";
 pub(crate) const INVALID_DATE: &str = "Enter a valid date and time.";
+const INVALID_SHIFT: &str = "Invalid or out-of-range capture time.";
 pub(crate) const UNSUPPORTED: &str = "Embedded metadata editing supports JPEG, PNG and WebP.";
 pub(crate) const LIMIT: &str = "Embedded metadata editing is available for files up to 128 MiB.";
 const UNSAFE: &str = "This metadata layout cannot be changed safely.";
@@ -62,12 +65,22 @@ impl EditableMetadata {
 #[derive(Clone, Debug)]
 pub(crate) enum Change {
     Edit(Fields),
+    /// Signed wall-clock seconds, applied independently to each capture tag.
+    Shift(i64),
     Location,
     Personal,
-    All { orientation: bool, profile: bool },
+    All {
+        orientation: bool,
+        profile: bool,
+    },
 }
 impl Change {
     pub(crate) fn validate(&self) -> Result<(), String> {
+        if let Self::Shift(seconds) = self
+            && (*seconds == 0 || TimeDelta::try_seconds(*seconds).is_none())
+        {
+            return Err(INVALID_SHIFT.into());
+        }
         if let Self::Edit(fields) = self
             && let Some(s) = &fields[5]
             && !s.is_empty()
@@ -98,6 +111,18 @@ impl Change {
     fn drop_profile(&self) -> bool {
         matches!(self, Self::All { profile: false, .. })
     }
+}
+
+fn shifted(value: &str, layout: &str, seconds: i64) -> Result<String, String> {
+    let date = NaiveDateTime::parse_from_str(value, layout).map_err(|_| INVALID_SHIFT)?;
+    if date.year() < 1 || value.ends_with(":60") || date.format(layout).to_string() != value {
+        return Err(INVALID_SHIFT.into());
+    }
+    let delta = TimeDelta::try_seconds(seconds).ok_or(INVALID_SHIFT)?;
+    date.checked_add_signed(delta)
+        .filter(|next| (1..=9999).contains(&next.year()))
+        .map(|next| next.format(layout).to_string())
+        .ok_or_else(|| INVALID_SHIFT.into())
 }
 #[derive(Default, Debug)]
 pub(crate) struct Summary(Vec<&'static str>);
@@ -166,6 +191,7 @@ pub(super) fn transform(data: &[u8], change: &Change) -> Result<(Vec<u8>, Summar
 pub(crate) struct Preview {
     pub(crate) path: PathBuf,
     pub(crate) summary: Summary,
+    pub(crate) fields: Option<Vec<Field>>,
     pub(crate) writable: bool,
     revision: Revision,
     change: Arc<Change>,
@@ -197,10 +223,15 @@ pub(crate) fn preview(
     }
     let revision = Revision::from(&meta);
     let data = read_editable_bytes(path, &revision)?;
-    let (_, summary) = transform(&data, &change)?;
+    let (result, summary) = transform(&data, &change)?;
+    let fields = comparison::compare(&data, &result, &summary);
+    if matches!(*change, Change::Shift(_)) && fields.is_none() {
+        return Err(UNSAFE.into());
+    }
     Ok(Preview {
         path: path.to_owned(),
         summary,
+        fields,
         writable: !meta.permissions().readonly(),
         revision,
         change,
@@ -214,7 +245,10 @@ impl Preview {
         self.revision.check(&meta)?;
         let original = read_editable_bytes(path, &self.revision)?;
         let (updated, report) = transform(&original, &self.change)?;
-        if !self.summary.changed() || report.labels() != self.summary.labels() {
+        if !self.summary.changed()
+            || report.labels() != self.summary.labels()
+            || comparison::compare(&original, &updated, &report) != self.fields
+        {
             return Err(UNSAFE.into());
         }
         if let Some(dir) = folder {
@@ -252,3 +286,7 @@ impl Preview {
 }
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) fn gps_fixture() -> Vec<u8> {
+    tests::jpeg(true)
+}

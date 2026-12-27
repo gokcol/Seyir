@@ -115,7 +115,114 @@ fn value<'a, 'input: 'a>(
 
 pub(super) fn read(packet: &[u8]) -> Result<EditableMetadata, String> {
     let document = parse(text(packet)?)?;
-    let (_, descriptions) = descriptions(root(&document)?);
+    read_document(&document)
+}
+
+/// Include XMP-only dates and GPS presence in the same list used for EXIF.
+/// These tags can be valid even in a packet with no editable Dublin Core fields.
+pub(super) fn properties(
+    packet: &[u8],
+    details: &mut Vec<(String, String)>,
+) -> Result<EditableMetadata, String> {
+    let document = parse(text(packet)?)?;
+    if let Ok(values) = capture_values(&document)
+        && let Some(taken) = capture_time(&values)
+    {
+        super::use_xmp_time(details, &taken);
+    }
+    if location_flags(&document).0 && !details.iter().any(|(label, _)| label == "Location") {
+        details.push(("Location".into(), "GPS".into()));
+    }
+    read_document(&document)
+}
+
+pub(super) fn location_flags(doc: &Document<'_>) -> (bool, bool) {
+    let mut gps = false;
+    let mut location = false;
+    for node in doc.descendants().filter(|n| n.is_element()) {
+        let attrs = node.attributes().map(|a| a.name());
+        for name in attrs.chain([node.tag_name().name()]) {
+            gps |= name
+                .get(..3)
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case("gps"))
+                || matches!(name, "Latitude" | "Longitude");
+            location |= super::privacy::packets::location(name);
+        }
+    }
+    (gps, location)
+}
+
+pub(super) struct CaptureField {
+    pub value: String,
+    pub field: Range<usize>,
+    pub content: Range<usize>,
+}
+
+/// Use exactly the same subject, properties and precedence for display and
+/// writing. Ignore linked resources, edit history, and nested thumbnails.
+pub(super) fn capture_fields(doc: &Document<'_>) -> Result<Vec<CaptureField>, String> {
+    const KEYS: [&str; 3] = ["DateTimeOriginal", "DateCreated", "CreateDate"];
+    const AMBIGUOUS: &str = "This metadata layout cannot be changed safely.";
+    let index = |name: &str| KEYS.iter().position(|key| *key == name);
+    let mut roots = doc.descendants().filter(|n| n.has_tag_name((RDF, "RDF")));
+    let subjects = if let Some(rdf) = roots.next() {
+        let (subject, group) = descriptions(rdf);
+        if roots.next().is_some()
+            || (!subject.is_empty()
+                && rdf.children().any(|n| {
+                    n.has_tag_name((RDF, "Description"))
+                        && n.attribute((RDF, "about")) != Some(subject)
+                }))
+        {
+            return Err(AMBIGUOUS.into());
+        }
+        group.collect::<Vec<_>>()
+    } else {
+        vec![doc.root_element()]
+    };
+    let mut fields = [None, None, None];
+    let mut add = |i: usize, value: &str, field, content| -> Result<(), String> {
+        if fields[i].is_some() || value.len() > 128 {
+            return Err(AMBIGUOUS.into());
+        }
+        fields[i] = Some(CaptureField {
+            value: value.to_owned(),
+            field,
+            content,
+        });
+        Ok(())
+    };
+    for desc in subjects {
+        for attr in desc.attributes() {
+            if let Some(i) = index(attr.name()) {
+                add(i, attr.value(), attr.range(), attr.range_value())?;
+            }
+        }
+        for node in desc.children().filter(|n| n.is_element()) {
+            if let Some(i) = index(node.tag_name().name()) {
+                let text = node
+                    .first_child()
+                    .filter(|n| n.is_text() && n.next_sibling().is_none())
+                    .ok_or(AMBIGUOUS)?;
+                add(i, text.text().ok_or(AMBIGUOUS)?, node.range(), text.range())?;
+            }
+        }
+    }
+    Ok(fields.into_iter().flatten().collect())
+}
+
+pub(super) fn capture_values(doc: &Document<'_>) -> Result<Vec<String>, String> {
+    Ok(capture_fields(doc)?.into_iter().map(|d| d.value).collect())
+}
+pub(super) fn capture_time(values: &[String]) -> Option<String> {
+    values.iter().find_map(|raw| {
+        let date = super::privacy::packets::shift_xml(raw, 0).ok()?;
+        Some(date[..19].replace('T', " "))
+    })
+}
+
+pub(super) fn read_document(document: &Document<'_>) -> Result<EditableMetadata, String> {
+    let (_, descriptions) = descriptions(root(document)?);
     let [title, description, author, copyright, keywords] =
         FIELDS.map(|(property, kind)| value(descriptions.clone(), property, kind));
     Ok(EditableMetadata {

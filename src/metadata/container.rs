@@ -10,7 +10,7 @@ pub(super) const JPEG_XMP: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 pub(super) const JPEG_EXTENDED_XMP: &[u8] = b"http://ns.adobe.com/xmp/extension/\0";
 const PNG_HEADER: &[u8] = b"\x89PNG\r\n\x1a\n";
 pub(super) const PNG_XMP: &[u8] = b"XML:com.adobe.xmp\0";
-const MAX_XMP_BYTES: usize = 1024 * 1024;
+pub(super) const MAX_XMP_BYTES: usize = 1024 * 1024;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Format {
@@ -227,6 +227,30 @@ fn jpeg(data: &[u8]) -> Result<Layout, String> {
     }
 }
 
+pub(super) fn png_packet(text: &[u8]) -> Result<Vec<u8>, String> {
+    let mut fields = text.get(2..).ok_or_else(malformed)?;
+    for _ in 0..2 {
+        let end = fields.iter().position(|n| *n == 0).ok_or_else(malformed)?;
+        fields = &fields[end + 1..];
+    }
+    let packet = match text.get(..2) {
+        Some([0, 0]) if fields.len() <= MAX_XMP_BYTES => fields.to_vec(),
+        Some([1, 0]) => {
+            let mut decoded = Vec::new();
+            flate2::read::ZlibDecoder::new(fields)
+                .take((MAX_XMP_BYTES + 1) as u64)
+                .read_to_end(&mut decoded)
+                .map_err(io_error)?;
+            decoded
+        }
+        _ => return Err("This PNG has unsupported XMP text encoding.".into()),
+    };
+    if packet.len() > MAX_XMP_BYTES {
+        return Err("This file's XMP packet is too large to edit.".into());
+    }
+    Ok(packet)
+}
+
 fn png(data: &[u8]) -> Result<Layout, String> {
     let mut cursor = PNG_HEADER.len();
     let mut layout = Layout::new(cursor);
@@ -253,23 +277,7 @@ fn png(data: &[u8]) -> Result<Layout, String> {
                     if checksum != crc.to_be_bytes() {
                         return Err("The PNG metadata checksum is invalid.".into());
                     }
-                    let mut fields = text.get(2..).ok_or_else(malformed)?;
-                    for _ in 0..2 {
-                        let end = fields.iter().position(|n| *n == 0).ok_or_else(malformed)?;
-                        fields = &fields[end + 1..];
-                    }
-                    let packet = match text.get(..2) {
-                        Some([0, 0]) if fields.len() <= MAX_XMP_BYTES => fields.to_vec(),
-                        Some([1, 0]) => {
-                            let mut decoded = Vec::new();
-                            flate2::read::ZlibDecoder::new(fields)
-                                .take((MAX_XMP_BYTES + 1) as u64)
-                                .read_to_end(&mut decoded)
-                                .map_err(io_error)?;
-                            decoded
-                        }
-                        _ => return Err("This PNG has unsupported XMP text encoding.".into()),
-                    };
+                    let packet = png_packet(text)?;
                     layout.found(cursor..end, packet)?;
                 }
             }

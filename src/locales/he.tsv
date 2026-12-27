@@ -894,3 +894,44 @@ Seyir reuses open photos for thumbnails and skips online-only files when prepari
 Cloud drives	כונני ענן
 Online only	זמין באינטרנט בלבד
 Online only · Open to download	זמין באינטרנט בלבד · פתחו את התמונה להורדה
+Shift capture time	הזזת שעת הצילום
+Move each photo’s date and time by the same amount. Photos without a capture time are skipped.	התאריך והשעה של כל תמונה יוזזו באותו פרק זמן. תמונות ללא שעת צילום ידולגו.
+Earlier	מוקדם יותר
+Later	מאוחר יותר
+Days	ימים
+Hours	שעות
+Minutes	דקות
+Seconds	שניות
+Invalid or out-of-range capture time.	שעת הצילום אינה תקינה או מחוץ לטווח.
+No capture time	ללא שעת צילום
+Before	לפני
+After	אחרי
+Removed	הוסר
+Embedded	מוטמע
+Orientation	כיוון
+Changes only	שינויים בלבד
+Perspective	פרספקטיבה
+Perspective…	פרספקטיבה…
+Drag the four corners to straighten a document or photo.	גררו את ארבע הפינות כדי ליישר מסמך או תמונה.
+Edit History	היסטוריית עריכה
+Choose a step to return to it.	בחרו את השלב שאליו תרצו לחזור.
+Current	נוכחי
+Earlier edits	עריכות קודמות
+Zoom to Selection	התקרבות לבחירה
+Restore View	שחזור התצוגה
+Show clipping	הצגת אזורים שרופים או אטומים
+Click or drag on the photo to inspect details.	לחצו או גררו על התמונה כדי לבחון פרטים.
+Double-click to reset.	לחצו פעמיים לאיפוס.
+Search embedded keywords…	חיפוש במילות מפתח מוטמעות…
+Available offline only	זמינות במצב לא מקוון בלבד
+Photos with GPS data	תמונות עם נתוני GPS
+Downloading…	מתבצעת הורדה…
+Not enough offline photos	אין מספיק תמונות זמינות במצב לא מקוון
+Undecided	טרם הוחלט
+Review remaining	סקירת התמונות שנותרו
+Compare remaining	השוואת התמונות שנותרו
+Blurred photo	תמונה מטושטשת
+Gentle pan and zoom	תנועה וזום עדינים
+Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	הציגו את המטא־נתונים הישנים והחדשים זה לצד זה. תקנו את שעת המצלמה לקבוצת תמונות שלמה או מצאו תמונות עם נתוני GPS.
+Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	לחצו פעמיים על בחירה כדי להגדיל אותה. ישרו מסמך בעזרת ארבע הפינות שלו וחזרו לשלבים קודמים בהיסטוריית העריכה.
+Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	השוו בין תמונות שטרם החלטתם לגביהן והציגו את התמונות שבחרתם עם כיתובים, רקע מטושטש או תנועה עדינה.

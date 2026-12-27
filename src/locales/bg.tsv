@@ -894,3 +894,44 @@ Seyir reuses open photos for thumbnails and skips online-only files when prepari
 Cloud drives	Облачни дискове
 Online only	Само онлайн
 Online only · Open to download	Само онлайн · Отворете за изтегляне
+Shift capture time	Изместване на часа на заснемане
+Move each photo’s date and time by the same amount. Photos without a capture time are skipped.	Изместете датата и часа на всяка снимка с един и същ интервал. Снимките без час на заснемане се пропускат.
+Earlier	По-рано
+Later	По-късно
+Days	Дни
+Hours	Часове
+Minutes	Минути
+Seconds	Секунди
+Invalid or out-of-range capture time.	Часът на заснемане е невалиден или извън допустимия диапазон.
+No capture time	Няма час на заснемане
+Before	Преди
+After	След
+Removed	Премахнато
+Embedded	Вградено
+Orientation	Ориентация
+Changes only	Само промените
+Perspective	Перспектива
+Perspective…	Перспектива…
+Drag the four corners to straighten a document or photo.	Плъзнете четирите ъгъла, за да изправите документ или снимка.
+Edit History	История на редакциите
+Choose a step to return to it.	Изберете стъпка, за да се върнете към нея.
+Current	Текуща
+Earlier edits	По-ранни редакции
+Zoom to Selection	Увеличаване на селекцията
+Restore View	Възстановяване на изгледа
+Show clipping	Показване на загубата на детайли в сенките и светлите части
+Click or drag on the photo to inspect details.	Щракнете или плъзнете върху снимката, за да разгледате детайлите.
+Double-click to reset.	Щракнете двукратно за нулиране.
+Search embedded keywords…	Търсене по вградени ключови думи…
+Available offline only	Само наличните офлайн
+Photos with GPS data	Снимки с GPS данни
+Downloading…	Изтегляне…
+Not enough offline photos	Няма достатъчно снимки офлайн
+Undecided	Без решение
+Review remaining	Преглед на останалите
+Compare remaining	Сравняване на останалите
+Blurred photo	Замъглена снимка
+Gentle pan and zoom	Плавно движение и мащабиране
+Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	Прегледайте старите и новите метаданни едни до други. Коригирайте часа на фотоапарата за цяла група снимки или намерете снимки с GPS данни.
+Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	Щракнете двукратно върху избрана област, за да я увеличите. Изправете документ чрез четирите му ъгъла и се върнете към по-ранни стъпки в „История на редакциите“.
+Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	Сравнете снимките, за които още се колебаете, и покажете избраните с надписи, размазан фон или плавно движение.

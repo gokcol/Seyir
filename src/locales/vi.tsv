@@ -894,3 +894,44 @@ Seyir reuses open photos for thumbnails and skips online-only files when prepari
 Cloud drives	Ổ đĩa đám mây
 Online only	Chỉ trực tuyến
 Online only · Open to download	Chỉ trực tuyến · Mở ảnh để tải xuống
+Shift capture time	Dịch thời gian chụp
+Move each photo’s date and time by the same amount. Photos without a capture time are skipped.	Điều chỉnh ngày và giờ của từng ảnh cùng một khoảng thời gian. Ảnh không có thời gian chụp sẽ được bỏ qua.
+Earlier	Sớm hơn
+Later	Muộn hơn
+Days	Ngày
+Hours	Giờ
+Minutes	Phút
+Seconds	Giây
+Invalid or out-of-range capture time.	Thời gian chụp không hợp lệ hoặc nằm ngoài phạm vi.
+No capture time	Không có thời gian chụp
+Before	Trước
+After	Sau
+Removed	Đã xóa
+Embedded	Đã nhúng
+Orientation	Hướng
+Changes only	Chỉ thay đổi
+Perspective	Phối cảnh
+Perspective…	Phối cảnh…
+Drag the four corners to straighten a document or photo.	Kéo bốn góc để chỉnh thẳng tài liệu hoặc ảnh.
+Edit History	Lịch sử chỉnh sửa
+Choose a step to return to it.	Chọn bước bạn muốn quay lại.
+Current	Hiện tại
+Earlier edits	Các chỉnh sửa trước
+Zoom to Selection	Phóng to vùng chọn
+Restore View	Khôi phục chế độ xem
+Show clipping	Hiển thị vùng cháy sáng và mất chi tiết vùng tối
+Click or drag on the photo to inspect details.	Nhấp hoặc kéo trên ảnh để xem chi tiết.
+Double-click to reset.	Nhấp đúp để đặt lại.
+Search embedded keywords…	Tìm từ khóa được nhúng…
+Available offline only	Chỉ ảnh có sẵn ngoại tuyến
+Photos with GPS data	Ảnh có dữ liệu GPS
+Downloading…	Đang tải xuống…
+Not enough offline photos	Không đủ ảnh ngoại tuyến
+Undecided	Chưa quyết định
+Review remaining	Xem lại ảnh còn lại
+Compare remaining	So sánh ảnh còn lại
+Blurred photo	Ảnh làm mờ
+Gentle pan and zoom	Di chuyển và thu phóng nhẹ
+Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	Xem siêu dữ liệu cũ và mới cạnh nhau. Chỉnh giờ máy ảnh cho cả loạt ảnh hoặc tìm ảnh có dữ liệu GPS.
+Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	Nhấp đúp vào vùng chọn để phóng to. Chỉnh thẳng tài liệu bằng bốn góc và quay lại các bước trước trong Lịch sử chỉnh sửa.
+Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	So sánh những ảnh bạn còn phân vân, rồi trình chiếu ảnh đã chọn kèm chú thích, nền mờ hoặc chuyển động nhẹ nhàng.

@@ -894,3 +894,44 @@ Seyir reuses open photos for thumbnails and skips online-only files when prepari
 Cloud drives	Cloud drives
 Online only	Online only
 Online only · Open to download	Online only · Open to download
+Shift capture time	Shift capture time
+Move each photo’s date and time by the same amount. Photos without a capture time are skipped.	Move each photo’s date and time by the same amount. Photos without a capture time are skipped.
+Earlier	Earlier
+Later	Later
+Days	Days
+Hours	Hours
+Minutes	Minutes
+Seconds	Seconds
+Invalid or out-of-range capture time.	Invalid or out-of-range capture time.
+No capture time	No capture time
+Before	Before
+After	After
+Removed	Removed
+Embedded	Embedded
+Orientation	Orientation
+Changes only	Changes only
+Perspective	Perspective
+Perspective…	Perspective…
+Drag the four corners to straighten a document or photo.	Drag the four corners to straighten a document or photo.
+Edit History	Edit History
+Choose a step to return to it.	Choose a step to return to it.
+Current	Current
+Earlier edits	Earlier edits
+Zoom to Selection	Zoom to Selection
+Restore View	Restore View
+Show clipping	Show clipping
+Click or drag on the photo to inspect details.	Click or drag on the photo to inspect details.
+Double-click to reset.	Double-click to reset.
+Search embedded keywords…	Search embedded keywords…
+Available offline only	Available offline only
+Photos with GPS data	Photos with GPS data
+Downloading…	Downloading…
+Not enough offline photos	Not enough offline photos
+Undecided	Undecided
+Review remaining	Review remaining
+Compare remaining	Compare remaining
+Blurred photo	Blurred photo
+Gentle pan and zoom	Gentle pan and zoom
+Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.
+Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.
+Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.

@@ -13,6 +13,7 @@ pub(super) struct Review {
     picked_count: usize,
     history: Vec<(PathBuf, bool, bool)>,
     pub done: bool,
+    remaining_only: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -72,6 +73,7 @@ impl Viewer {
         r.active = false;
         r.history.clear();
         r.done = false;
+        r.remaining_only = false;
         if refilter {
             if !self.picked() {
                 self.browse.scope.filter.picks = false;
@@ -137,12 +139,67 @@ impl Viewer {
     }
     fn review_neighbor(&self, forward: bool) -> Option<PathBuf> {
         let i = self.current_index()?;
-        let j = if forward { i + 1 } else { i.checked_sub(1)? };
-        self.entries
-            .get(j)
-            .filter(|e| !e.directory)
-            .map(|e| e.path.clone())
+        let eligible = |e: &&crate::work::Entry| {
+            !e.directory && (!self.tools.review.remaining_only || self.undecided(&e.path))
+        };
+        let entry = if forward {
+            self.entries[i + 1..].iter().find(eligible)
+        } else {
+            self.entries[..i].iter().rfind(eligible)
+        }?;
+        Some(entry.path.clone())
     }
+
+    fn undecided(&self, path: &std::path::Path) -> bool {
+        !self.browse.picks.contains(path) && !self.tools.review.rejects.contains(path)
+    }
+
+    fn candidates(&self) -> impl Iterator<Item = &PathBuf> {
+        self.entries
+            .iter()
+            .filter(|e| !e.directory && self.undecided(&e.path))
+            .map(|e| &e.path)
+    }
+
+    fn review_remaining(&mut self) {
+        let Some(first) = self.candidates().next().cloned() else {
+            return;
+        };
+        if self.file.as_ref() != Some(&first)
+            && self.guard_edits(Destination::Remaining(first.clone()))
+        {
+            return;
+        }
+        self.start_remaining(first);
+    }
+
+    pub(super) fn start_remaining(&mut self, first: PathBuf) {
+        self.tools.review.remaining_only = true;
+        self.tools.review.done = false;
+        if self.file.as_ref() != Some(&first) {
+            self.load_file(first, TransitionStyle::Instant, true);
+        }
+    }
+
+    fn compare_remaining(&mut self, ctx: &egui::Context) {
+        let candidates: Vec<_> = self.candidates().cloned().collect();
+        if candidates.len() >= 2 {
+            self.tools.board = Some(super::compare_grid::Board::new(ctx, candidates));
+        }
+    }
+    pub(super) fn keep_review_candidate(&mut self, path: &std::path::Path) -> bool {
+        let record = self.tools.review.active && self.tools.review.done && self.undecided(path);
+        self.mark_photos(&[path.to_owned()], true);
+        let kept = self.browse.picks.contains(path);
+        if record && kept {
+            self.tools
+                .review
+                .history
+                .push((path.to_owned(), false, false));
+        }
+        kept
+    }
+
     pub(super) fn review_move(&mut self, forward: bool) {
         if let Some(path) = self.review_neighbor(forward) {
             self.navigate_to(path, forward)
@@ -151,7 +208,10 @@ impl Viewer {
         }
     }
     pub(super) fn review_decide(&mut self, decision: Decision) {
-        if !self.tools.review.active || self.loading {
+        if !self.tools.review.active
+            || self.loading
+            || (self.tools.review.done && !matches!(decision, Decision::Undo))
+        {
             return;
         }
         let next = match decision {
@@ -228,15 +288,26 @@ impl Viewer {
         let mut movement = None;
         let mut end = false;
         let mut show = false;
+        let mut remaining = false;
+        let mut compare = false;
+        let undecided = total.saturating_sub(r.picked_count + r.rejected_count);
         ui.vertical_centered(|ui| {
             ui.spacing_mut().interact_size.y = 30.;
             ui.horizontal_wrapped(|ui| {
                 ui.strong(tr(if r.done {
                     "Review complete"
+                } else if r.remaining_only {
+                    "Review remaining"
                 } else {
                     "Smart Review"
                 }));
-                ui.label(format!("{n} / {total}"));
+                if !r.done {
+                    if r.remaining_only {
+                        ui.label(format!("{}  {}", undecided, tr("Undecided")));
+                    } else {
+                        ui.label(format!("{n} / {total}"));
+                    }
+                }
                 let picked = if ui.visuals().dark_mode {
                     egui::Color32::from_rgb(102, 224, 185)
                 } else {
@@ -248,8 +319,12 @@ impl Viewer {
                     .circle_filled(badge.center(), 9., picked.gamma_multiply(0.18));
                 super::panel_ui::glyph(ui, badge.shrink(2.), Glyph::Check, picked);
                 mark.on_hover_text(tr("Picks"));
-                ui.colored_label(picked, r.picked_count.to_string())
-                    .on_hover_text(tr("Picks"));
+                let count = if r.done {
+                    format!("{}  {}", r.picked_count, tr("Picks"))
+                } else {
+                    r.picked_count.to_string()
+                };
+                ui.colored_label(picked, count).on_hover_text(tr("Picks"));
                 show = ui
                     .add_enabled(
                         r.rejected_count > 0,
@@ -260,37 +335,51 @@ impl Viewer {
                     )
                     .on_hover_text(tr("Show Rejected"))
                     .clicked();
-                if ui
-                    .add(ActionButton::new(Glyph::Previous, "Previous image").compact(true))
-                    .clicked()
-                {
-                    movement = Some(false);
-                }
-                if ui
-                    .add(
-                        ActionButton::new(Glyph::Check, "Pick")
-                            .active(true)
-                            .key(self.bindings.label("P")),
-                    )
-                    .clicked()
-                {
-                    command = Some(Decision::Pick);
-                }
-                if ui
-                    .add(
-                        ActionButton::new(Glyph::Reject, "Reject")
-                            .active(true)
-                            .key("X"),
-                    )
-                    .clicked()
-                {
-                    command = Some(Decision::Reject);
-                }
-                if ui
-                    .add(ActionButton::new(Glyph::Next, "Next image").compact(true))
-                    .clicked()
-                {
-                    movement = Some(true);
+                if r.done {
+                    ui.strong(format!("{undecided}  {}", tr("Undecided")));
+                    if undecided > 0 {
+                        remaining = ui
+                            .add(ActionButton::new(Glyph::Refresh, "Review remaining").active(true))
+                            .clicked();
+                    }
+                    if undecided >= 2 {
+                        compare = ui
+                            .add(ActionButton::new(Glyph::Grid, "Compare remaining"))
+                            .clicked();
+                    }
+                } else {
+                    if ui
+                        .add(ActionButton::new(Glyph::Previous, "Previous image").compact(true))
+                        .clicked()
+                    {
+                        movement = Some(false);
+                    }
+                    if ui
+                        .add(
+                            ActionButton::new(Glyph::Check, "Pick")
+                                .active(true)
+                                .key(self.bindings.label("P")),
+                        )
+                        .clicked()
+                    {
+                        command = Some(Decision::Pick);
+                    }
+                    if ui
+                        .add(
+                            ActionButton::new(Glyph::Reject, "Reject")
+                                .active(true)
+                                .key("X"),
+                        )
+                        .clicked()
+                    {
+                        command = Some(Decision::Reject);
+                    }
+                    if ui
+                        .add(ActionButton::new(Glyph::Next, "Next image").compact(true))
+                        .clicked()
+                    {
+                        movement = Some(true);
+                    }
                 }
                 if ui
                     .add_enabled(
@@ -307,11 +396,23 @@ impl Viewer {
             });
             ui.add_space(5.);
             ui.add(
-                egui::ProgressBar::new(n as f32 / total.max(1) as f32)
-                    .desired_height(3.)
-                    .fill(picked_color(ui)),
+                egui::ProgressBar::new(if r.done {
+                    1.
+                } else if r.remaining_only {
+                    1. - undecided as f32 / total.max(1) as f32
+                } else {
+                    n as f32 / total.max(1) as f32
+                })
+                .desired_height(3.)
+                .fill(picked_color(ui)),
             );
         });
+        if remaining {
+            self.review_remaining()
+        }
+        if compare {
+            self.compare_remaining(ui.ctx())
+        }
         if let Some(d) = command {
             self.review_decide(d)
         }
@@ -336,6 +437,8 @@ pub(super) struct Bookmark {
     order: Vec<PathBuf>,
     current: PathBuf,
     rejects: HashSet<PathBuf>,
+    #[serde(default)]
+    remaining_only: bool,
 }
 impl Viewer {
     pub(super) fn bookmark(&self) -> Option<Bookmark> {
@@ -361,6 +464,7 @@ impl Viewer {
             order,
             current,
             rejects,
+            remaining_only: self.tools.review.remaining_only,
         })
     }
     pub(super) fn save_review(&self) {
@@ -405,9 +509,15 @@ impl Viewer {
             selection: Some(Arc::new(bookmark.order.clone())),
             ..Default::default()
         };
+        let remaining_only = bookmark.remaining_only;
         let rejects = bookmark.rejects.clone();
         self.apply_scope(scope, Some(first));
-        self.tools.review.rejects.extend(rejects);
+        self.tools.review.rejects.extend(
+            rejects
+                .into_iter()
+                .filter(|p| !self.browse.picks.contains(p)),
+        );
+        self.tools.review.remaining_only = remaining_only;
         self.tools.review.active = true;
         self.review_counts();
         self.forget_review();
@@ -436,4 +546,80 @@ fn saved_review_keeps_only_current_set_and_skips_private_browsing() {
     v.browse.private = false;
     v.tools.review.done = true;
     assert!(v.bookmark().is_none());
+}
+
+#[test]
+fn remaining_pass_keeps_order_excludes_decisions_and_supports_undo_and_compare() {
+    let ctx = egui::Context::default();
+    let mut v = Viewer::new(
+        &eframe::CreationContext::_new_kittest(ctx.clone()),
+        Default::default(),
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let files = ["0.png", "1.png", "2.png", "3.png", "4.png"].map(|name| {
+        let path = dir.path().join(name);
+        image::RgbaImage::new(8, 6).save(&path).unwrap();
+        path
+    });
+    v.browse = Default::default();
+    v.open_paths(files.to_vec());
+    let wait = |v: &mut Viewer| {
+        let start = std::time::Instant::now();
+        while v.loading {
+            v.receive(&ctx);
+            assert!(start.elapsed().as_secs() < 5);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        assert!(!v.error, "{}", v.status);
+    };
+    wait(&mut v);
+    v.toggle_review();
+    v.review_decide(Decision::Pick);
+    wait(&mut v);
+    v.review_move(true); // skip 1
+    wait(&mut v);
+    v.review_decide(Decision::Reject);
+    wait(&mut v);
+    v.review_move(true); // skip 3
+    wait(&mut v);
+    v.review_decide(Decision::Pick);
+    assert!(v.tools.review.done);
+    assert_eq!(v.tools.review.picked_count, 2);
+    assert_eq!(v.tools.review.rejected_count, 1);
+    assert_eq!(v.candidates().collect::<Vec<_>>(), [&files[1], &files[3]]);
+    v.compare_remaining(&ctx);
+    assert!(v.tools.board.take().is_some());
+    assert!(v.keep_review_candidate(&files[1]));
+    assert_eq!(v.candidates().count(), 1);
+    v.review_decide(Decision::Undo);
+    wait(&mut v);
+    assert_eq!(v.file.as_ref(), Some(&files[1]));
+    assert_eq!(v.candidates().count(), 2);
+    v.review_move(true);
+    wait(&mut v);
+    v.tools.review.done = true;
+    v.canvas.angle = 90.;
+    v.review_remaining();
+    assert!(v.pending_leave.is_some());
+    v.cancel_leaving();
+    assert!(v.tools.review.done);
+    v.canvas.angle = 0.;
+    v.review_remaining();
+    wait(&mut v);
+    assert!(v.bookmark().unwrap().remaining_only);
+    assert_eq!(v.file.as_ref(), Some(&files[1]));
+    assert!(v.review_neighbor(false).is_none());
+    assert_eq!(v.review_neighbor(true).as_ref(), Some(&files[3]));
+    v.review_decide(Decision::Pick);
+    wait(&mut v);
+    assert_eq!(v.file.as_ref(), Some(&files[3]));
+    v.review_decide(Decision::Reject);
+    assert!(v.tools.review.done);
+    assert_eq!(v.candidates().count(), 0);
+    v.review_decide(Decision::Undo);
+    assert_eq!(v.candidates().count(), 1);
+    assert!(!v.tools.review.done);
+    v.end_review();
+    assert!(!v.tools.review.remaining_only);
+    assert_eq!(v.entries.len(), 5);
 }

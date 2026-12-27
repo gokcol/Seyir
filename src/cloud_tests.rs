@@ -102,3 +102,69 @@ fn online_only_badges_and_screen_reader_labels_follow_the_photo_in_all_layouts()
         assert!(labels.contains(&"broken.png"));
     }
 }
+
+#[test]
+fn navigation_skips_runs_of_placeholders_and_bounds_wraparound() {
+    let ctx = egui::Context::default();
+    let mut v = Viewer::new(
+        &eframe::CreationContext::_new_kittest(ctx.clone()),
+        Default::default(),
+    );
+    v.entries = (0..1000)
+        .map(|i| {
+            let mut e = Entry::selected(PathBuf::from(format!("{i}.png")));
+            e.online_only = i != 0 && i != 996;
+            e
+        })
+        .collect();
+    v.file = Some(v.entries[0].path.clone());
+    v.loop_browsing = true;
+    for forward in [true, false] {
+        assert_eq!(v.neighbor(forward), Some(v.entries[996].path.clone()));
+    }
+    v.loop_browsing = false;
+    assert_eq!(v.neighbor(false), None);
+    assert_eq!(v.edge_path(true), Some(v.entries[996].path.clone()));
+    v.loop_browsing = true;
+    v.entries[996].online_only = true;
+    assert_eq!(v.neighbor(true), None);
+    assert_eq!(v.neighbor(false), None);
+    let selected = v.entries.iter().map(|e| e.path.clone()).collect::<Vec<_>>();
+    v.play_selection(&ctx, selected.clone());
+    assert!(v.slideshow.is_none() && !v.loading);
+    v.entries[996].online_only = false;
+    v.slideshow_defaults.shuffle = false;
+    v.play_selection(&ctx, selected.clone());
+    assert_eq!(
+        v.slideshow.as_ref().unwrap().selection,
+        [selected[0].clone(), selected[996].clone()]
+    );
+    assert_eq!(v.neighbor(true), Some(selected[996].clone()));
+    v.stop_slideshow(&ctx);
+    v.open_file(selected[1].clone());
+    assert_eq!(v.file.as_ref(), Some(&selected[1]));
+}
+
+#[test]
+fn a_late_cloud_update_cannot_replace_a_newer_image_status() {
+    let ctx = egui::Context::default();
+    let mut v = Viewer::new(
+        &eframe::CreationContext::_new_kittest(ctx.clone()),
+        Default::default(),
+    );
+    v.loading = true;
+    let token = v.image_request;
+    let post = |v: &mut Viewer, token, p| {
+        v.sender
+            .send(Reply::Downloading(token, cloud_open::Progress::Percent(p)))
+            .unwrap();
+        v.receive(&ctx);
+    };
+    post(&mut v, token, 47);
+    assert!(v.status.contains("47%"));
+    post(&mut v, token.wrapping_add(1), 55);
+    assert!(v.status.contains("47%"));
+    v.loading = false;
+    post(&mut v, token, 78);
+    assert!(!v.status.contains("78%"));
+}

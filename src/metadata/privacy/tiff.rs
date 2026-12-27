@@ -435,6 +435,29 @@ pub(super) fn apply(
                 }
                 b
             }
+            Change::Shift(seconds) => {
+                let mut dirs = vec![root];
+                let sub = dirs[0].pointer(data, o, EXIF)?;
+                if sub != 0 {
+                    dirs.push(table(data, o, sub)?);
+                }
+                check_ranges(&dirs)?;
+                let mut b = data.to_vec();
+                for field in dirs.iter().filter_map(|dir| dir.find(TAKEN)) {
+                    if o.short(&data[field.at + 2..]) != 2 || field.value.len() != 20 {
+                        return Err(super::INVALID_SHIFT.into());
+                    }
+                    let text = data[field.value.clone()]
+                        .strip_suffix(&[0])
+                        .and_then(|s| std::str::from_utf8(s).ok())
+                        .ok_or(super::INVALID_SHIFT)?;
+                    let shifted = super::shifted(text, "%Y:%m:%d %H:%M:%S", *seconds)?;
+                    // Keep the existing offset, subsecond precision and all pointers.
+                    b[field.value.clone()][..19].copy_from_slice(shifted.as_bytes());
+                    summary.mark("Date taken");
+                }
+                b
+            }
             Change::Edit(_) => {
                 let mut b = data.to_vec();
                 set_date(&mut b, o, root, change.date().unwrap())?;
@@ -524,4 +547,43 @@ fn location_rejects_aliases_and_directory_loops() {
     data[main.end() - 4..main.end()].copy_from_slice(&o.l(main.at));
     data[pointer..pointer + 4].fill(0);
     assert!(apply(&data, &Change::Location, &mut Summary::default()).is_err());
+}
+
+#[test]
+fn shift_preserves_offset_subseconds_and_camera_modification_time() {
+    for little in [false, true] {
+        let bytes = pack(
+            Endian(little),
+            vec![(0x132, 2, date_bytes("2020-06-01 23:30:00"))],
+            vec![
+                (TAKEN, 2, date_bytes("2020-06-01 23:30:00")),
+                (0x9011, 2, b"+05:45\0".to_vec()),
+                (0x9291, 2, b"34567\0".to_vec()),
+            ],
+        );
+        let next = apply(&bytes, &Change::Shift(3600), &mut Summary::default()).unwrap();
+        let (o, root) = header(&next).unwrap();
+        let sub = table(&next, o, root.pointer(&next, o, EXIF).unwrap()).unwrap();
+        assert_eq!(
+            &next[sub.find(TAKEN).unwrap().value.clone()],
+            b"2020:06:02 00:30:00\0"
+        );
+        assert_eq!(
+            &next[root.find(0x132).unwrap().value.clone()],
+            b"2020:06:01 23:30:00\0"
+        );
+        assert_eq!(
+            apply(&next, &Change::Shift(-3600), &mut Summary::default()).unwrap(),
+            bytes
+        );
+        assert_eq!(
+            apply(
+                &new_date("2020-02-30 12:00:00"),
+                &Change::Shift(1),
+                &mut Summary::default()
+            )
+            .unwrap_err(),
+            super::INVALID_SHIFT
+        );
+    }
 }

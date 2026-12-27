@@ -13,6 +13,8 @@ mod filters;
 #[path = "light_color_histogram.rs"]
 mod histogram;
 use histogram::Histogram;
+#[path = "light_color_inspect.rs"]
+mod inspect;
 #[path = "adjustment_presets.rs"]
 mod presets;
 #[path = "light_color_tone.rs"]
@@ -288,7 +290,27 @@ impl Adjustments {
     // A collage may render just one crop. Keep lens effects centred on the
     // original photograph, as they are in the interactive template previews.
     pub(super) fn render_region(self, source: &RgbaImage, region: egui::Rect) -> RgbaImage {
-        let mut output = source.clone();
+        self.render_patch(
+            source,
+            region,
+            [0, 0, source.width(), source.height()],
+            &mut Default::default(),
+        )
+    }
+
+    // Render the loupe with the same pixel coordinates and neighbourhoods as Apply.
+    fn render_patch(
+        self,
+        source: &RgbaImage,
+        region: egui::Rect,
+        [x0, y0, w, h]: [u32; 4],
+        maps: &mut inspect::Maps,
+    ) -> RgbaImage {
+        let mut output = if source.dimensions() == (w, h) {
+            source.clone()
+        } else {
+            image::imageops::crop_imm(source, x0, y0, w, h).to_image()
+        };
         if self == Self::default() {
             return output;
         }
@@ -312,11 +334,16 @@ impl Adjustments {
                 value + weight * (tint - warmth),
             ]
         });
-        let glow = (self.glow > 0).then(|| filters::highlight_mask(source));
-        let mut local = (self.clarity != 0).then(|| tone::LocalMean::new(source));
-        let haze = (self.dehaze != 0).then(|| tone::Haze::new(source));
-        for (x, y, pixel) in output.enumerate_pixels_mut() {
-            if x == 0
+        let glow = (self.glow > 0).then(|| {
+            maps.glow
+                .get_or_insert_with(|| filters::highlight_mask(source))
+        });
+        let mut local = (self.clarity != 0).then(|| tone::LocalMean::new(source, x0, y0, w));
+        let haze =
+            (self.dehaze != 0).then(|| maps.haze.get_or_insert_with(|| tone::Haze::new(source)));
+        for (dx, dy, pixel) in output.enumerate_pixels_mut() {
+            let (x, y) = (x0 + dx, y0 + dy);
+            if dx == 0
                 && let Some(local) = &mut local
             {
                 local.next_row(source, y as usize);
@@ -375,7 +402,7 @@ impl Adjustments {
             });
             pixel.0 = [r, g, b, a];
             if self.grain != 0 || self.split_tone != 0 || glow.is_some() {
-                self.finish_look(pixel, x, y, tone, glow.as_ref());
+                self.finish_look(pixel, x, y, tone, glow.as_deref());
             }
         }
         output
@@ -387,6 +414,7 @@ struct PreviewRequest {
     values: Adjustments,
     render: bool,
     histogram: bool,
+    clipping: bool,
 }
 
 enum Preview {
@@ -396,6 +424,7 @@ enum Preview {
         enhance: Adjustments,
     },
     SourceHistogram(Box<Histogram>),
+    Clipping(Adjustments, ColorImage),
     Adjusted {
         values: Adjustments,
         image: Option<ColorImage>,
@@ -410,6 +439,10 @@ pub(super) struct Session {
     recipe: Option<Adjustments>,
     strength: i32,
     histogram_open: bool,
+    clipping: bool,
+    clip_mask: Option<(Adjustments, TextureHandle)>,
+    loupe: Option<inspect::Loupe>,
+    source: Arc<Decoded>,
     source_histogram: Option<Box<Histogram>>,
     histogram: Option<Box<Histogram>>,
     split: Option<f32>,
@@ -433,6 +466,7 @@ impl Session {
     }
 
     fn new(ctx: &egui::Context, source: Arc<Decoded>, angle: f32) -> Self {
+        let original = source.clone();
         let (send, previews) = mpsc::channel();
         let repaint = ctx.clone();
         let mut base = None;
@@ -483,6 +517,9 @@ impl Session {
             }
             if values == Adjustments::default() {
                 rendered = None;
+                if request.clipping {
+                    publish(Preview::Clipping(values, inspect::warnings(pixels)));
+                }
                 return;
             }
             // A request to open the graph may supersede a queued slider change.
@@ -498,6 +535,9 @@ impl Session {
                     .histogram
                     .then(|| Box::new(Histogram::new(adjusted))),
             });
+            if request.clipping {
+                publish(Preview::Clipping(values, inspect::warnings(adjusted)));
+            }
         });
         worker.submit(PreviewRequest::default());
         Self {
@@ -511,6 +551,10 @@ impl Session {
             recipe: None,
             strength: 100,
             histogram_open: false,
+            clipping: false,
+            clip_mask: None,
+            loupe: None,
+            source: original,
             source_histogram: None,
             histogram: None,
             split: None,
@@ -539,6 +583,7 @@ impl Session {
             values: self.values,
             render: changed || self.adjusted.is_none(),
             histogram: self.histogram_open,
+            clipping: self.clipping,
         });
     }
 
@@ -560,6 +605,23 @@ impl Session {
                     self.levels = Some(levels);
                 }
                 Preview::SourceHistogram(histogram) => self.source_histogram = Some(histogram),
+                Preview::Clipping(values, image) => {
+                    if self.clipping && self.values == values {
+                        if let Some((last, texture)) = &mut self.clip_mask {
+                            *last = values;
+                            texture.set(image, TextureOptions::NEAREST);
+                        } else {
+                            self.clip_mask = Some((
+                                values,
+                                ctx.load_texture(
+                                    "Exposure warning",
+                                    image,
+                                    TextureOptions::NEAREST,
+                                ),
+                            ));
+                        }
+                    }
+                }
                 Preview::Adjusted {
                     values,
                     image,
@@ -626,6 +688,18 @@ impl Session {
                 });
                 ui.ctx().request_repaint();
             }
+        }
+        if self.clipping
+            && !self.applying
+            && let Some((values, mask)) = &self.clip_mask
+            && *values == self.values
+        {
+            canvas.paint_region(ui, mask.id(), size, view, view);
+        }
+        if let Some(loupe) = &mut self.loupe
+            && !self.applying
+        {
+            loupe.paint(ui, canvas, view, self.panel, self.values);
         }
         let Some(fraction) = &mut self.split else {
             return;

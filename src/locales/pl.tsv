@@ -894,3 +894,44 @@ Seyir reuses open photos for thumbnails and skips online-only files when prepari
 Cloud drives	Dyski w chmurze
 Online only	Tylko online
 Online only · Open to download	Tylko online · Otwórz zdjęcie, aby je pobrać
+Shift capture time	Przesuń czas wykonania zdjęcia
+Move each photo’s date and time by the same amount. Photos without a capture time are skipped.	Przesuń datę i godzinę każdego zdjęcia o ten sam czas. Zdjęcia bez czasu wykonania zostaną pominięte.
+Earlier	Wcześniej
+Later	Później
+Days	Dni
+Hours	Godziny
+Minutes	Minuty
+Seconds	Sekundy
+Invalid or out-of-range capture time.	Czas wykonania zdjęcia jest nieprawidłowy lub poza zakresem.
+No capture time	Brak czasu wykonania zdjęcia
+Before	Przed
+After	Po
+Removed	Usunięto
+Embedded	Osadzone
+Orientation	Orientacja
+Changes only	Tylko zmiany
+Perspective	Perspektywa
+Perspective…	Perspektywa…
+Drag the four corners to straighten a document or photo.	Przeciągnij cztery rogi, aby wyprostować dokument lub zdjęcie.
+Edit History	Historia edycji
+Choose a step to return to it.	Wybierz krok, do którego chcesz wrócić.
+Current	Bieżący
+Earlier edits	Wcześniejsze zmiany
+Zoom to Selection	Powiększ zaznaczenie
+Restore View	Przywróć widok
+Show clipping	Pokaż prześwietlenia i niedoświetlenia
+Click or drag on the photo to inspect details.	Kliknij lub przeciągnij na zdjęciu, by obejrzeć szczegóły.
+Double-click to reset.	Kliknij dwukrotnie, aby zresetować.
+Search embedded keywords…	Szukaj osadzonych słów kluczowych…
+Available offline only	Tylko dostępne offline
+Photos with GPS data	Zdjęcia z danymi GPS
+Downloading…	Pobieranie…
+Not enough offline photos	Za mało zdjęć offline
+Undecided	Bez decyzji
+Review remaining	Przejrzyj pozostałe
+Compare remaining	Porównaj pozostałe
+Blurred photo	Rozmyte zdjęcie
+Gentle pan and zoom	Łagodne przesuwanie i powiększanie
+Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	Porównaj stare i nowe metadane obok siebie. Skoryguj czas aparatu dla całej serii lub znajdź zdjęcia z danymi GPS.
+Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	Kliknij dwukrotnie zaznaczenie, aby je powiększyć. Wyprostuj dokument, dopasowując cztery rogi, i wróć do wcześniejszych kroków w historii edycji.
+Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	Porównaj zdjęcia, nad którymi jeszcze się zastanawiasz, a następnie wyświetl wybrane zdjęcia z podpisami, rozmytym tłem lub delikatnym ruchem.

@@ -894,3 +894,44 @@ Seyir reuses open photos for thumbnails and skips online-only files when prepari
 Cloud drives	وحدات التخزين السحابي
 Online only	متاح عبر الإنترنت فقط
 Online only · Open to download	متاح عبر الإنترنت فقط · افتح الملف لتنزيله
+Shift capture time	تعديل وقت الالتقاط
+Move each photo’s date and time by the same amount. Photos without a capture time are skipped.	غيّر تاريخ كل صورة ووقتها بالمقدار نفسه. تُتخطى الصور التي لا تتضمن وقت الالتقاط.
+Earlier	أبكر
+Later	لاحقًا
+Days	أيام
+Hours	ساعات
+Minutes	دقائق
+Seconds	ثوانٍ
+Invalid or out-of-range capture time.	وقت الالتقاط غير صالح أو خارج النطاق.
+No capture time	لا يوجد وقت التقاط
+Before	قبل
+After	بعد
+Removed	تمت الإزالة
+Embedded	مضمّن
+Orientation	الاتجاه
+Changes only	التغييرات فقط
+Perspective	المنظور
+Perspective…	المنظور…
+Drag the four corners to straighten a document or photo.	اسحب الزوايا الأربع لتقويم مستند أو صورة.
+Edit History	سجل التعديلات
+Choose a step to return to it.	اختر خطوة للعودة إليها.
+Current	الحالية
+Earlier edits	تعديلات سابقة
+Zoom to Selection	تكبير التحديد
+Restore View	استعادة العرض
+Show clipping	إظهار مناطق فقدان التفاصيل في الظلال والإضاءات
+Click or drag on the photo to inspect details.	انقر أو اسحب على الصورة لفحص التفاصيل.
+Double-click to reset.	انقر مرتين لإعادة الضبط.
+Search embedded keywords…	البحث في الكلمات المفتاحية المضمّنة…
+Available offline only	المتاحة دون اتصال فقط
+Photos with GPS data	صور تحتوي على بيانات GPS
+Downloading…	جارٍ التنزيل…
+Not enough offline photos	لا توجد صور كافية متاحة دون اتصال
+Undecided	لم يُحسم بعد
+Review remaining	مراجعة المتبقي
+Compare remaining	مقارنة المتبقي
+Blurred photo	صورة مموّهة
+Gentle pan and zoom	تحريك وتكبير لطيفان
+Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	عاين البيانات الوصفية القديمة والجديدة جنبًا إلى جنب. صحّح توقيت الكاميرا لدفعة صور كاملة أو ابحث عن الصور التي تحتوي على بيانات GPS.
+Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	انقر مرتين على التحديد لتكبيره. قوّم مستندًا بضبط زواياه الأربع وارجع إلى خطوات سابقة من سجل التعديلات.
+Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	قارن الصور التي لم تحسم اختيارها بعد، ثم اعرض صورك المختارة مع تعليقات توضيحية أو خلفية ضبابية أو حركة هادئة.

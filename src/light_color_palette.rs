@@ -105,6 +105,7 @@ impl Session {
         self.receive_preview(ctx);
         let before = self.values;
         let histogram_was_open = self.histogram_open;
+        let clipping_was_on = self.clipping;
         let bounds = ctx.content_rect().shrink(8.);
         let compact = bounds.height() < 650.;
         let width = 338_f32.min(bounds.width() - 26.);
@@ -138,7 +139,9 @@ impl Session {
             && !crate::viewer::native_menu::text_focused(ctx)
             && !self.applying
         {
-            if escape && self.split.take().is_some() {
+            if escape && (self.loupe.take().is_some() || std::mem::take(&mut self.clipping)) {
+                cancel = false;
+            } else if escape && self.split.take().is_some() {
                 cancel = false;
                 self.dragging_split = false;
             } else if ctx.input_mut(|i| i.consume_key(egui::Modifiers::SHIFT, egui::Key::O)) {
@@ -225,12 +228,16 @@ impl Session {
                 self.fade_next = false;
             }
             self.request_preview(true);
-        } else if self.histogram_open
-            && !histogram_was_open
-            && (self.source_histogram.is_none()
-                || (self.values != Adjustments::default() && self.histogram.is_none()))
+        } else if self.clipping && !clipping_was_on
+            || self.histogram_open
+                && !histogram_was_open
+                && (self.source_histogram.is_none()
+                    || (self.values != Adjustments::default() && self.histogram.is_none()))
         {
             self.request_preview(false);
+        }
+        if !self.clipping {
+            self.clip_mask = None;
         }
         if self.applying { None } else { action }
     }
@@ -330,10 +337,17 @@ impl Session {
                     Stroke::new(1.4_f32, accent),
                 );
             }
-            let title = ui.add(
-                egui::Label::new(RichText::new(tr("Light & Color")).strong().size(15.))
-                    .selectable(false)
-                    .sense(Sense::hover()),
+            let name = tr("Light & Color");
+            let title = ui.add_sized(
+                vec2(94., 26.),
+                egui::Label::new(
+                    RichText::new(name)
+                        .strong()
+                        .size(theme::caption_size(ui, name, 15., 94.)),
+                )
+                .truncate()
+                .selectable(false)
+                .sense(Sense::hover()),
             );
             panel_ui::drag_cursor(ui, grip.union(title.rect));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -392,11 +406,65 @@ impl Session {
                 .response
                 .on_hover_text(tr("My presets"));
                 self.more_filters(ui);
+                self.inspection_tools(ui);
                 close
             })
             .inner
         })
         .inner
+    }
+
+    fn inspection_tools(&mut self, ui: &mut Ui) {
+        use super::inspect::{LIGHT, Loupe, SHADOW};
+        let button = |text: &str, active| {
+            egui::Button::new(RichText::new(text).strong().size(12.))
+                .min_size(vec2(28., 26.))
+                .corner_radius(7)
+                .selected(active)
+        };
+        let warning = ui.add(button(" ", self.clipping));
+        let label = tr("Show clipping");
+        warning.widget_info(|| {
+            egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, self.clipping, label)
+        });
+        for (offset, color) in [(-4., SHADOW), (4., LIGHT)] {
+            ui.painter()
+                .circle_filled(warning.rect.center() + vec2(offset, 0.), 4., color);
+        }
+        if warning
+            .on_hover_ui(|ui| {
+                ui.strong(label);
+                for (color, name) in [(SHADOW, "Shadows"), (LIGHT, "Highlights")] {
+                    ui.horizontal(|ui| {
+                        ui.colored_label(color, "●");
+                        ui.label(tr(name));
+                    });
+                }
+            })
+            .clicked()
+        {
+            self.clipping = !self.clipping;
+        }
+        let lens = ui.add(button("1:1", self.loupe.is_some()));
+        let name = tr("Actual Pixels");
+        lens.widget_info(|| {
+            egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, self.loupe.is_some(), name)
+        });
+        if lens
+            .on_hover_text(format!(
+                "{name}\n{}",
+                tr("Click or drag on the photo to inspect details.")
+            ))
+            .clicked()
+        {
+            if self.loupe.is_some() {
+                self.loupe = None;
+            } else {
+                self.split = None;
+                self.dragging_split = false;
+                self.loupe = Some(Loupe::new(ui.ctx(), self.source.clone()));
+            }
+        }
     }
 
     fn auto_buttons(&mut self, ui: &mut Ui) {
@@ -710,6 +778,7 @@ impl Session {
     }
 
     fn toggle_split(&mut self) {
+        self.loupe = None;
         self.dragging_split = false;
         self.split = if self.split.is_some() {
             None
@@ -861,6 +930,13 @@ fn control(ui: &mut Ui, name: &str, value: &mut i32, min: i32, colors: Spectrum,
             if repeat_click(ui, &label) {
                 *value = reset;
             }
+            let label = if *value != reset {
+                label
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text(tr("Double-click to reset."))
+            } else {
+                label
+            };
             if inline {
                 ui.add_space((104. - label.rect.width()).max(0.));
                 let width = (ui.available_width() - 62.).max(44.);

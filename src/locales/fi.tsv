@@ -894,3 +894,44 @@ Seyir reuses open photos for thumbnails and skips online-only files when prepari
 Cloud drives	Pilviasemat
 Online only	Vain verkossa
 Online only · Open to download	Vain verkossa · Lataa avaamalla kuva
+Shift capture time	Siirrä kuvausaikaa
+Move each photo’s date and time by the same amount. Photos without a capture time are skipped.	Siirrä jokaisen kuvan päivämäärää ja kellonaikaa saman verran. Kuvat, joissa ei ole kuvausaikaa, ohitetaan.
+Earlier	Aiemmin
+Later	Myöhemmin
+Days	Päiviä
+Hours	Tunteja
+Minutes	Minuutteja
+Seconds	Sekunteja
+Invalid or out-of-range capture time.	Kuvausaika on virheellinen tai sallitun aikavälin ulkopuolella.
+No capture time	Ei kuvausaikaa
+Before	Ennen
+After	Jälkeen
+Removed	Poistettu
+Embedded	Upotettu
+Orientation	Suunta
+Changes only	Vain muutokset
+Perspective	Perspektiivi
+Perspective…	Perspektiivi…
+Drag the four corners to straighten a document or photo.	Suorista asiakirja tai kuva vetämällä sen neljää kulmaa.
+Edit History	Muokkaushistoria
+Choose a step to return to it.	Valitse vaihe, johon haluat palata.
+Current	Nykyinen
+Earlier edits	Aiemmat muokkaukset
+Zoom to Selection	Zoomaa valintaan
+Restore View	Palauta näkymä
+Show clipping	Näytä sävyjen leikkautuminen
+Click or drag on the photo to inspect details.	Tarkastele yksityiskohtia napsauttamalla tai vetämällä kuvan päällä.
+Double-click to reset.	Palauta kaksoisnapsauttamalla.
+Search embedded keywords…	Hae upotettuja avainsanoja…
+Available offline only	Vain offline-tilassa käytettävissä olevat
+Photos with GPS data	Kuvat, joissa on GPS-tiedot
+Downloading…	Ladataan…
+Not enough offline photos	Ei tarpeeksi kuvia offline-tilassa
+Undecided	Päättämättä
+Review remaining	Tarkista jäljellä olevat
+Compare remaining	Vertaa jäljellä olevia
+Blurred photo	Sumennettu kuva
+Gentle pan and zoom	Pehmeä panorointi ja zoomaus
+Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	Vertaa vanhoja ja uusia metatietoja rinnakkain. Korjaa kameran kellonaika koko kuvaerälle tai etsi GPS-tietoja sisältäviä kuvia.
+Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	Suurenna valintaa kaksoisnapsauttamalla. Suorista asiakirja sen neljän kulman avulla ja palaa aiempiin vaiheisiin muokkaushistoriassa.
+Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	Vertaa kuvia, joiden valintaa vielä harkitset. Toista sitten valitsemasi kuvat kuvateksteillä, sumennetulla taustalla tai pehmeällä liikkeellä.

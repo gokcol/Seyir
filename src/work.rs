@@ -217,6 +217,7 @@ pub struct Entry {
     pub directory: bool,
     pub(crate) edited: bool,
     pub(crate) archive_member: bool,
+    pub(crate) online_only: bool,
     pub(crate) taken: Option<chrono::NaiveDateTime>,
     pub(crate) modified: Option<SystemTime>,
 }
@@ -229,6 +230,7 @@ impl Entry {
             directory: false,
             edited: false,
             archive_member: false,
+            online_only: false,
             taken: None,
             modified: None,
         }
@@ -332,6 +334,15 @@ pub(crate) fn scan_directory(
         if !directory && !(decode::recognized_path(&path) && (kind.is_file() || path.is_file())) {
             continue;
         }
+        // Resolve placeholder flags and the optional sort date together on
+        // the scan worker. Windows caches this information on the DirEntry.
+        let metadata = if directory && order != Sort::Modified {
+            None
+        } else if kind.is_symlink() {
+            path.metadata().ok()
+        } else {
+            entry.metadata().ok()
+        };
         entries.push(Entry {
             path,
             name: display_name(&entry.file_name()),
@@ -339,8 +350,9 @@ pub(crate) fn scan_directory(
             directory,
             edited: false,
             archive_member: false,
+            online_only: metadata.as_ref().is_some_and(decode::online_metadata),
             modified: if order == Sort::Modified {
-                entry.metadata().ok().and_then(|info| info.modified().ok())
+                metadata.and_then(|info| info.modified().ok())
             } else {
                 None
             },
@@ -378,7 +390,7 @@ pub(crate) fn read_dates(entries: &mut [Entry], cancelled: impl Fn() -> bool) {
         if cancelled() {
             return;
         }
-        if !decode::online_only(&entry.path) {
+        if !entry.online_only {
             entry.taken = crate::metadata::date_taken(&entry.path);
         }
     }

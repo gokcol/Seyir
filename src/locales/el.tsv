@@ -894,3 +894,44 @@ Seyir reuses open photos for thumbnails and skips online-only files when prepari
 Cloud drives	Μονάδες cloud
 Online only	Μόνο στο διαδίκτυο
 Online only · Open to download	Μόνο στο διαδίκτυο · Ανοίξτε για λήψη
+Shift capture time	Μετατόπιση ώρας λήψης
+Move each photo’s date and time by the same amount. Photos without a capture time are skipped.	Μετακινήστε την ημερομηνία και την ώρα κάθε φωτογραφίας κατά το ίδιο διάστημα. Οι φωτογραφίες χωρίς ώρα λήψης παραλείπονται.
+Earlier	Νωρίτερα
+Later	Αργότερα
+Days	Ημέρες
+Hours	Ώρες
+Minutes	Λεπτά
+Seconds	Δευτερόλεπτα
+Invalid or out-of-range capture time.	Η ώρα λήψης δεν είναι έγκυρη ή είναι εκτός ορίων.
+No capture time	Χωρίς ώρα λήψης
+Before	Πριν
+After	Μετά
+Removed	Αφαιρέθηκε
+Embedded	Ενσωματωμένο
+Orientation	Προσανατολισμός
+Changes only	Μόνο αλλαγές
+Perspective	Προοπτική
+Perspective…	Προοπτική…
+Drag the four corners to straighten a document or photo.	Σύρετε τις τέσσερις γωνίες για να ισιώσετε ένα έγγραφο ή μια φωτογραφία.
+Edit History	Ιστορικό επεξεργασίας
+Choose a step to return to it.	Επιλέξτε το βήμα στο οποίο θέλετε να επιστρέψετε.
+Current	Τρέχον
+Earlier edits	Προηγούμενες αλλαγές
+Zoom to Selection	Μεγέθυνση επιλογής
+Restore View	Επαναφορά προβολής
+Show clipping	Εμφάνιση αποκοπής τόνων
+Click or drag on the photo to inspect details.	Κάντε κλικ ή σύρετε πάνω στη φωτογραφία για να δείτε τις λεπτομέρειες.
+Double-click to reset.	Κάντε διπλό κλικ για επαναφορά.
+Search embedded keywords…	Αναζήτηση ενσωματωμένων λέξεων-κλειδιών…
+Available offline only	Μόνο διαθέσιμες εκτός σύνδεσης
+Photos with GPS data	Φωτογραφίες με δεδομένα GPS
+Downloading…	Λήψη…
+Not enough offline photos	Δεν υπάρχουν αρκετές φωτογραφίες εκτός σύνδεσης
+Undecided	Σε εκκρεμότητα
+Review remaining	Έλεγχος υπολοίπων
+Compare remaining	Σύγκριση υπολοίπων
+Blurred photo	Θολή φωτογραφία
+Gentle pan and zoom	Απαλή μετατόπιση και μεγέθυνση
+Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	Δείτε τα παλιά και τα νέα μεταδεδομένα δίπλα δίπλα. Διορθώστε την ώρα της κάμερας για μια ολόκληρη ομάδα φωτογραφιών ή βρείτε φωτογραφίες με δεδομένα GPS.
+Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	Κάντε διπλό κλικ σε μια επιλογή για μεγέθυνση. Ισιώστε ένα έγγραφο ρυθμίζοντας τις τέσσερις γωνίες του και επιστρέψτε σε προηγούμενα βήματα από το Ιστορικό επεξεργασίας.
+Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	Συγκρίνετε τις φωτογραφίες για τις οποίες δεν έχετε αποφασίσει και προβάλετε τις επιλογές σας με λεζάντες, θολό φόντο ή απαλή κίνηση.

@@ -19,19 +19,19 @@ pub(super) const WELCOME_WIDTH: f32 = 536.;
 // Keep the heading identical to the command, then show how it helps on a real photo.
 const HIGHLIGHTS: [(Glyph, &str, &str); 3] = [
     (
-        Glyph::Undo,
-        "Recover edits",
-        "After an interruption, reopen the same photo to recover your last draft. Private browsing keeps drafts off disk.",
+        Glyph::Info,
+        "Metadata & Privacy",
+        "Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.",
     ),
     (
         Glyph::IntersectSelection,
         "Edit Area",
-        "Hover over a selection tool to see how the shapes combine. Large color adjustments now use less memory.",
+        "Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.",
     ),
     (
-        Glyph::Folder,
-        "Browse",
-        "Seyir reuses open photos for thumbnails and skips online-only files when preparing previews.",
+        Glyph::Picks,
+        "Smart Review",
+        "Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.",
     ),
 ];
 

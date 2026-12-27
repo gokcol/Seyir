@@ -13,6 +13,7 @@ pub(super) enum Destination {
     Grid(PathBuf, egui::Rect),
     Pair(PathBuf, PathBuf),
     Slideshow(Vec<PathBuf>),
+    Remaining(PathBuf),
     Decision(super::culling::Decision, Option<PathBuf>),
     Unpick(PathBuf),
     Winner(PathBuf),
@@ -77,6 +78,7 @@ impl Viewer {
     pub(super) fn has_preview_editor(&self) -> bool {
         self.light_color.is_some()
             || self.crop.is_some()
+            || self.perspective.is_some()
             || self.collage.is_some()
             || self
                 .export
@@ -116,6 +118,7 @@ impl Viewer {
         }
         self.light_color = None;
         self.crop = None;
+        self.perspective = None;
         self.export = None;
         if let Some(editor) = &mut self.collage {
             editor.discard_draft();
@@ -229,6 +232,7 @@ impl Viewer {
                 }
                 self.apply_scope(scope, first);
             }
+            Some(Destination::Remaining(first)) => self.start_remaining(first),
             Some(Destination::Decision(action, next)) => self.finish_decision(action, next),
             Some(Destination::Pair(a, b)) => self.compare_pair(a, b),
             Some(Destination::Slideshow(paths)) => self.play_selection(ctx, paths),

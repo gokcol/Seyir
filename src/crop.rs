@@ -21,6 +21,8 @@ mod area_stamp_ui;
 mod area_toolbar;
 #[path = "area_transfer.rs"]
 mod area_transfer;
+#[path = "area_zoom.rs"]
+mod area_zoom;
 #[path = "editable_version.rs"]
 pub(crate) mod editable;
 use crate::{
@@ -165,6 +167,7 @@ pub(crate) struct CropSelection {
     wand_tolerance: u8,
     toolbar: area_toolbar::Toolbar,
     menu: area_menu::SelectionMenu,
+    view: area_zoom::View,
     last_polygon_click: Option<(Pos2, f64)>,
     ink: Option<area_draw::Ink>,
     vertex: Option<usize>,
@@ -248,6 +251,7 @@ impl CropSelection {
             wand_tolerance: 15,
             toolbar: Default::default(),
             menu: Default::default(),
+            view: Default::default(),
             last_polygon_click: None,
             ink: None,
             vertex: None,
@@ -296,7 +300,16 @@ impl CropSelection {
         }
     }
 
+    pub(crate) fn history_bytes(&self) -> usize {
+        let mut seen = std::collections::HashSet::new();
+        self.areas
+            .iter()
+            .map(|a| a.effect.history_bytes(&mut seen))
+            .sum()
+    }
+
     pub(crate) fn set_effect(&mut self, effect: RegionEffect) {
+        self.view = Default::default();
         self.history = Default::default();
         self.modify = Default::default();
         self.effects = None;
@@ -1300,11 +1313,15 @@ impl CropSelection {
         let (stage, response) = ui.allocate_exact_size(view, egui::Sense::hover());
         let oriented = vec2(frame.size[0] as f32, frame.size[1] as f32);
         let scale = ((stage.size() - Vec2::splat(16.)).max(Vec2::splat(1.)) / oriented).min_elem();
-        let image = Rect::from_center_size(stage.center(), oriented * scale);
+        let fit = Rect::from_center_size(stage.center(), oriented * scale);
+        if self.is_area_editor() {
+            ui.set_clip_rect(ui.clip_rect().intersect(stage));
+        }
+        let image = self.view.photo(stage, fit);
         self.nudge(ui, frame);
         let mut selection = self.current_selection(frame);
         let interaction = ui.interact(
-            image,
+            image.intersect(stage),
             response.id.with("image"),
             egui::Sense::click_and_drag(),
         );
@@ -1347,15 +1364,26 @@ impl CropSelection {
                 .areas
                 .get(self.active)
                 .is_some_and(|a| a.visible && a.effect.stamping());
-        let (menu_open, mut action) = self.selection_menu(ui, &interaction, image, frame.size);
+        let (menu_open, mut action) = self.selection_menu(ui, &interaction, image, fit, frame.size);
+        let navigating = self.is_area_editor()
+            && !menu_open
+            && !self.clean
+            && !self.compare
+            && self.trim_editor.is_none()
+            && self.drag.is_none()
+            && self.vertex.is_none()
+            && !self.modify.dragging()
+            && !self.stamp_drag
+            && self.view.navigate(ui, &interaction, stage, fit);
         let mut stamp_pointer = None;
         if !stamping || menu_open {
             self.stamp_drag = false;
             self.stamp_release = None;
             self.stamp_preview = None;
         }
-        if self.modify.enabled
-            && !menu_open
+        if menu_open || navigating {
+            // The menu or view owns the complete gesture, including finger-up.
+        } else if self.modify.enabled
             && !self.clean
             && !self.compare
             && self.ink.is_none()
@@ -1366,8 +1394,6 @@ impl CropSelection {
             } else {
                 self.modify_input(ui, &interaction, image, frame.size);
             }
-        } else if menu_open {
-            // The menu owns its opening gesture, including the finger-up event.
         } else if let Some(ink) = self.ink.as_mut() {
             ink.input(ui, &interaction, image);
         } else if stamping {
@@ -1440,8 +1466,16 @@ impl CropSelection {
                     || self.areas[self.active].locked
                     || !self.areas[self.active].contains(frame.size, to_image(image, pos)))
             {
-                self.activate(idx);
+                if self.active != idx {
+                    self.activate(idx);
+                }
                 selection = Some(self.areas[idx].fitted(frame.size));
+            }
+            if self.is_area_editor()
+                && interaction.clicked()
+                && let Some(pos) = interaction.interact_pointer_pos()
+            {
+                self.zoom_click(ui, stage, fit, image, frame.size, pos);
             }
             if interaction.drag_started_by(egui::PointerButton::Primary)
                 && !self.areas.get(self.active).is_some_and(|a| a.locked)
@@ -1554,8 +1588,9 @@ impl CropSelection {
             }
         }
         let painter = ui.painter();
+        let image = self.view.photo(stage, fit);
         painter.rect_filled(stage, 8, theme::canvas(ui.ctx()));
-        let source_size = vec2(size[0] as f32, size[1] as f32) * scale;
+        let source_size = vec2(size[0] as f32, size[1] as f32) * (scale * self.view.zoom());
         egui::Image::new((texture, source_size))
             .rotate(self.angle().to_radians(), vec2(0.5, 0.5))
             .paint_at(ui, Rect::from_center_size(image.center(), source_size));

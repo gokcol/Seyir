@@ -13,6 +13,7 @@ pub struct Canvas {
     axis: Option<usize>,
     detail: tiles::Tiles,
     pub(crate) smooth: bool,
+    pub(crate) slide_motion: Option<f32>,
     last: Option<(Quad, Rect, egui::TextureId)>,
     focus: Option<Vec2>,
     restore: bool,
@@ -33,6 +34,7 @@ impl Clone for Canvas {
             axis: self.axis,
             detail: Default::default(),
             smooth: self.smooth,
+            slide_motion: self.slide_motion,
             last: None,
             focus: self.focus,
             restore: self.restore,
@@ -225,10 +227,19 @@ impl ImageView {
     }
 
     fn quad(&self, canvas: &Canvas, layer: Layer) -> Quad {
-        let zoom = canvas.zoom.unwrap_or_else(|| self.fit_zoom());
+        let mut zoom = canvas.zoom.unwrap_or_else(|| self.fit_zoom());
+        let mut offset = canvas.offset;
+        // Only change the rendered quad. Manual zoom and pan always take over.
+        if canvas.zoom.is_none()
+            && let Some(t) = canvas.slide_motion
+        {
+            zoom *= 1. + 0.10 * t;
+            let drift = self.pan_limit(zoom) * (2. * t - 1.);
+            offset = egui::vec2(drift.x, -drift.y) * 0.65;
+        }
         let limit = self.pan_limit(zoom);
         Quad {
-            center: self.view.center() + canvas.offset.clamp(-limit, limit) + layer.offset,
+            center: self.view.center() + offset.clamp(-limit, limit) + layer.offset,
             half: self.image * (zoom * 0.5 * layer.scale),
             sin: self.sin,
             cos: self.cos,

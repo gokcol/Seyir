@@ -27,8 +27,8 @@ impl Places {
         let remembered = self.paths.iter().find(|p| p.parent() == folder);
         entries
             .iter()
-            .find(|e| !e.directory && Some(&e.path) == remembered)
-            .or_else(|| entries.iter().find(|e| !e.directory))
+            .find(|e| !e.directory && !e.online_only && Some(&e.path) == remembered)
+            .or_else(|| entries.iter().find(|e| !e.directory && !e.online_only))
             .map(|e| e.path.clone())
     }
 

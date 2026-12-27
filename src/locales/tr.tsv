@@ -894,3 +894,44 @@ Seyir reuses open photos for thumbnails and skips online-only files when prepari
 Cloud drives	Bulut sürücüleri
 Online only	Yalnızca çevrimiçi
 Online only · Open to download	Yalnızca çevrimiçi · İndirmek için açın
+Shift capture time	Çekim zamanını kaydır
+Move each photo’s date and time by the same amount. Photos without a capture time are skipped.	Her fotoğrafın tarih ve saatini aynı süre kadar kaydırın. Çekim zamanı olmayan fotoğraflar atlanır.
+Earlier	Daha erken
+Later	Daha geç
+Days	Gün
+Hours	Saat
+Minutes	Dakika
+Seconds	Saniye
+Invalid or out-of-range capture time.	Çekim zamanı geçersiz veya aralık dışında.
+No capture time	Çekim zamanı yok
+Before	Önce
+After	Sonra
+Removed	Kaldırıldı
+Embedded	Gömülü
+Orientation	Yön
+Changes only	Yalnızca değişiklikler
+Perspective	Perspektif
+Perspective…	Perspektif…
+Drag the four corners to straighten a document or photo.	Belgeyi veya fotoğrafı düzeltmek için dört köşeyi sürükleyin.
+Edit History	Düzenleme Geçmişi
+Choose a step to return to it.	Geri dönmek istediğiniz adımı seçin.
+Current	Geçerli
+Earlier edits	Önceki düzenlemeler
+Zoom to Selection	Seçime yakınlaştır
+Restore View	Önceki görünüme dön
+Show clipping	Ton kırpılmasını göster
+Click or drag on the photo to inspect details.	Ayrıntıları incelemek için fotoğrafın üzerine tıklayın veya sürükleyin.
+Double-click to reset.	Sıfırlamak için çift tıklayın.
+Search embedded keywords…	Gömülü anahtar sözcükleri ara…
+Available offline only	Yalnızca çevrimdışı kullanılabilenler
+Photos with GPS data	GPS verisi olan fotoğraflar
+Downloading…	İndiriliyor…
+Not enough offline photos	Yeterli çevrimdışı fotoğraf yok
+Undecided	Karar verilmedi
+Review remaining	Kalanları incele
+Compare remaining	Kalanları karşılaştır
+Blurred photo	Bulanık fotoğraf
+Gentle pan and zoom	Yumuşak kaydırma ve yakınlaştırma
+Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	Eski ve yeni üst verileri yan yana inceleyin. Bir grup fotoğrafın tamamında kamera saatini düzeltin veya GPS verisi içeren fotoğrafları bulun.
+Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	Seçili alanı büyütmek için çift tıklayın. Dört köşeyi ayarlayarak belgeyi düzeltin ve Düzenleme Geçmişi ile önceki adımlara dönün.
+Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	Henüz karar vermediğiniz fotoğrafları karşılaştırın, ardından seçtiklerinizi açıklamalar, bulanık arka plan veya hafif hareket eşliğinde oynatın.

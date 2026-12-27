@@ -118,24 +118,31 @@ pub(super) struct LocalMean {
     columns: Vec<[f64; 2]>,
     row: Vec<f32>,
     radius: usize,
+    left: usize,
+    start: usize,
 }
 impl LocalMean {
-    pub(super) fn new(photo: &RgbaImage) -> Self {
-        let w = photo.width() as usize;
+    pub(super) fn new(photo: &RgbaImage, x: u32, y: u32, width: u32) -> Self {
         let radius = (photo.width().max(photo.height()) as usize / 100).clamp(2, 128);
+        // Include the full neighbourhood at each edge of a 1:1 preview tile.
+        let start = y as usize;
+        let left = (x as usize).saturating_sub(radius);
+        let w = ((x + width) as usize + radius).min(photo.width() as usize) - left;
         let mut mean = Self {
             columns: vec![[0.; 2]; w],
             row: vec![0.; w],
             radius,
+            left,
+            start,
         };
-        for y in 0..radius.min(photo.height() as usize) {
+        for y in start.saturating_sub(radius)..(start + radius).min(photo.height() as usize) {
             mean.accumulate(photo, y, 1.);
         }
         mean
     }
     fn accumulate(&mut self, photo: &RgbaImage, y: usize, sign: f64) {
         for (x, col) in self.columns.iter_mut().enumerate() {
-            let [r, g, b, a] = photo[(x as u32, y as u32)].0;
+            let [r, g, b, a] = photo[((x + self.left) as u32, y as u32)].0;
             let weight = sign * f64::from(a);
             col[0] += f64::from(luminance([r, g, b].map(f32::from))) * weight;
             col[1] += weight;
@@ -143,7 +150,7 @@ impl LocalMean {
     }
     pub(super) fn next_row(&mut self, photo: &RgbaImage, y: usize) {
         let r = self.radius;
-        if y > r {
+        if y > r && y > self.start {
             self.accumulate(photo, y - r - 1, -1.);
         }
         if y + r < photo.height() as usize {
@@ -168,7 +175,7 @@ impl LocalMean {
         }
     }
     pub(super) fn contrast(&self, x: u32, luma: f32) -> f32 {
-        (luma - self.row[x as usize]).clamp(-48., 48.)
+        (luma - self.row[x as usize - self.left]).clamp(-48., 48.)
     }
 }
 

@@ -140,11 +140,13 @@ fn decode_reader(path: &Path, mut reader: impl std::io::BufRead + Seek) -> Resul
 fn placeholder(attributes: u32) -> bool {
     attributes & (0x1000 | 0x40000 | 0x400000) != 0
 }
-#[cfg(windows)]
 pub(crate) fn online_only(path: &Path) -> bool {
+    path.metadata().as_ref().is_ok_and(online_metadata)
+}
+#[cfg(windows)]
+pub(crate) fn online_metadata(m: &fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
-    path.metadata()
-        .is_ok_and(|m| placeholder(m.file_attributes()))
+    placeholder(m.file_attributes())
 }
 // SF_DATALESS in <sys/stat.h>. Observe the inode only. Opening the file
 // just to test it could ask a File Provider to download the entire photo.
@@ -153,9 +155,9 @@ fn dataless(flags: u32) -> bool {
     flags & 0x4000_0000 != 0
 }
 #[cfg(target_os = "macos")]
-pub(crate) fn online_only(path: &Path) -> bool {
+pub(crate) fn online_metadata(m: &fs::Metadata) -> bool {
     use std::os::macos::fs::MetadataExt;
-    path.metadata().is_ok_and(|m| dataless(m.st_flags()))
+    dataless(m.st_flags())
 }
 #[test]
 fn mac_background_reads_skip_only_dataless_items() {
@@ -165,7 +167,7 @@ fn mac_background_reads_skip_only_dataless_items() {
     assert!(!dataless(0));
 }
 #[cfg(not(any(windows, target_os = "macos")))]
-pub(crate) fn online_only(_: &Path) -> bool {
+pub(crate) fn online_metadata(_: &fs::Metadata) -> bool {
     false
 }
 #[test]

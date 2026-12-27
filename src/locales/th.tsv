@@ -894,3 +894,44 @@ Seyir reuses open photos for thumbnails and skips online-only files when prepari
 Cloud drives	ไดรฟ์บนคลาวด์
 Online only	ออนไลน์เท่านั้น
 Online only · Open to download	ออนไลน์เท่านั้น · เปิดเพื่อดาวน์โหลด
+Shift capture time	เลื่อนเวลาถ่ายภาพ
+Move each photo’s date and time by the same amount. Photos without a capture time are skipped.	เลื่อนวันที่และเวลาของภาพแต่ละภาพเท่ากัน ข้ามภาพที่ไม่มีเวลาถ่ายภาพ
+Earlier	เร็วขึ้น
+Later	ช้าลง
+Days	วัน
+Hours	ชั่วโมง
+Minutes	นาที
+Seconds	วินาที
+Invalid or out-of-range capture time.	เวลาถ่ายภาพไม่ถูกต้องหรืออยู่นอกช่วงที่กำหนด
+No capture time	ไม่มีเวลาถ่ายภาพ
+Before	ก่อน
+After	หลัง
+Removed	ลบแล้ว
+Embedded	ฝังไว้
+Orientation	การวางแนว
+Changes only	เฉพาะการเปลี่ยนแปลง
+Perspective	แก้ไขมุมมอง
+Perspective…	แก้ไขมุมมอง…
+Drag the four corners to straighten a document or photo.	ลากมุมทั้งสี่เพื่อปรับเอกสารหรือรูปภาพให้ตรง
+Edit History	ประวัติการแก้ไข
+Choose a step to return to it.	เลือกขั้นตอนที่ต้องการย้อนกลับไป
+Current	ปัจจุบัน
+Earlier edits	การแก้ไขก่อนหน้า
+Zoom to Selection	ซูมไปยังส่วนที่เลือก
+Restore View	คืนค่ามุมมอง
+Show clipping	แสดงส่วนที่สว่างหรือมืดจนเสียรายละเอียด
+Click or drag on the photo to inspect details.	คลิกหรือลากบนภาพเพื่อดูรายละเอียด
+Double-click to reset.	ดับเบิลคลิกเพื่อรีเซ็ต
+Search embedded keywords…	ค้นหาคำสำคัญที่ฝังไว้…
+Available offline only	เฉพาะที่ใช้งานแบบออฟไลน์ได้
+Photos with GPS data	รูปภาพที่มีข้อมูล GPS
+Downloading…	กำลังดาวน์โหลด…
+Not enough offline photos	รูปภาพออฟไลน์ไม่เพียงพอ
+Undecided	ยังไม่ตัดสินใจ
+Review remaining	ตรวจดูรูปที่เหลือ
+Compare remaining	เปรียบเทียบรูปที่เหลือ
+Blurred photo	รูปภาพเบลอ
+Gentle pan and zoom	เลื่อนและซูมอย่างนุ่มนวล
+Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	เปรียบเทียบข้อมูลเมตาเดิมและใหม่แบบเคียงข้างกัน แก้เวลาของกล้องให้รูปภาพทั้งชุดหรือค้นหารูปภาพที่มีข้อมูล GPS
+Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	ดับเบิลคลิกพื้นที่ที่เลือกเพื่อขยาย ปรับมุมทั้งสี่เพื่อจัดเอกสารให้ตรงและย้อนกลับไปยังขั้นตอนก่อนหน้าในประวัติการแก้ไข
+Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	เปรียบเทียบรูปภาพที่ยังตัดสินใจไม่ได้ แล้วเล่นสไลด์โชว์รูปที่เลือกพร้อมคำบรรยาย พื้นหลังเบลอ หรือการเคลื่อนไหวอย่างนุ่มนวล

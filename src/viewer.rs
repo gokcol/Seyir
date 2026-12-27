@@ -29,6 +29,8 @@ use std::{
 mod animation;
 #[path = "browser_rows.rs"]
 mod browser_rows;
+#[path = "cloud_open.rs"]
+mod cloud_open;
 #[path = "collections.rs"]
 mod collections;
 #[path = "favourites.rs"]
@@ -62,6 +64,8 @@ mod navigation;
 mod panel_memory;
 #[path = "viewer_panels.rs"]
 pub(crate) mod panel_ui;
+#[path = "perspective.rs"]
+mod perspective;
 #[path = "recents.rs"]
 mod recents;
 #[path = "edit_recovery.rs"]
@@ -131,6 +135,8 @@ mod dialog_tests;
 mod privacy_panel;
 #[path = "sharing.rs"]
 mod sharing;
+#[path = "slideshow.rs"]
+mod slideshow;
 enum Reply {
     Menu(muda::MenuId),
     Local(u64, Result<local_edits::Update, String>),
@@ -139,6 +145,7 @@ enum Reply {
     EditableAvailable(u64, Option<local_edits::Version>),
     LocalAvailable(u64, Option<local_edits::Version>),
     FolderPreview(u64, Option<PathBuf>),
+    Downloading(u64, cloud_open::Progress),
     Preview(u64, ([u32; 2], RgbaImage)),
     Image(u64, Result<Loaded, String>),
     Folder(u64, Result<Vec<Entry>, String>),
@@ -302,6 +309,7 @@ struct ExportOptions {
 }
 
 struct Slideshow {
+    slide: slideshow::Slide,
     current: SlideshowDefaults,
     paused: bool,
     advance_at: Option<f64>,
@@ -546,6 +554,7 @@ pub struct Viewer {
     edit_history: image_edit::EditHistory,
     editing_image: bool,
     crop: Option<image_edit::CropSession>,
+    perspective: Option<perspective::Session>,
     light_color: Option<light_color::Session>,
     max_texture_side: u32,
     textures: VecDeque<(std::sync::Weak<Decoded>, egui::TextureHandle)>,
@@ -636,9 +645,14 @@ impl Viewer {
                     ImageRequest::Open(token, path) => (token, path),
                 };
                 let mut bytes = None;
+                let mut monitor = None;
                 let result = ImageCache::load_with(&cache, &path, |len, miss| {
                     if crate::archive::parent(&path).is_none() {
                         bytes = Some(len);
+                        if miss && !cancelled() && decode::online_only(&path) {
+                            monitor = Some(cloud_open::watch(&path, token, post.clone()));
+                            return;
+                        }
                         if miss
                             && !cancelled()
                             && let Some(preview) = decode::progressive(&path, len)
@@ -790,6 +804,7 @@ impl Viewer {
             edit_history: Default::default(),
             editing_image: false,
             crop: None,
+            perspective: None,
             light_color: None,
             max_texture_side: max_side,
             textures: VecDeque::new(),
@@ -851,6 +866,12 @@ impl Viewer {
     fn receive(&mut self, ctx: &egui::Context) {
         while let Ok(reply) = self.replies.try_recv() {
             match reply {
+                Reply::Downloading(token, progress)
+                    if token == self.image_request && self.loading =>
+                {
+                    self.browse.download = Some(progress);
+                    self.status = progress.label();
+                }
                 Reply::Preview(token, (size, preview))
                     if token == self.image_request && self.loading && self.picture.is_none() =>
                 {
@@ -866,6 +887,7 @@ impl Viewer {
                     });
                 }
                 Reply::Image(token, result) if token == self.image_request => {
+                    self.browse.download = None;
                     self.loading = false;
                     match result {
                         Ok(loaded) => {
@@ -903,6 +925,9 @@ impl Viewer {
                             self.clear_status();
                             if let Some(path) = self.file.clone() {
                                 self.thumbnails.opened(&path);
+                                if let Some(i) = self.current_index() {
+                                    self.entries[i].online_only = false;
+                                }
                                 self.record_history(&path);
                             }
                             if let Some((request, second)) = self.compare_next.take()
@@ -1023,8 +1048,12 @@ impl Viewer {
                             && let Some(e) = self
                                 .entries
                                 .get(old_index.unwrap_or_default())
-                                .filter(|e| !e.directory)
-                                .or_else(|| self.entries.iter().find(|e| !e.directory))
+                                .filter(|e| !e.directory && !self.cloud_only(e))
+                                .or_else(|| {
+                                    self.entries
+                                        .iter()
+                                        .find(|e| !e.directory && !self.cloud_only(e))
+                                })
                         {
                             self.open_file(e.path.clone());
                         }
@@ -1516,6 +1545,7 @@ impl Viewer {
         self.store.access.restore(crate::archive::source(&path));
         if let Some(show) = &mut self.slideshow {
             show.advance_at = None;
+            show.slide = Default::default();
         }
         self.hold_picture(style, forward);
         if self.browse.scope.active() && !self.scope_has(&path) {
@@ -1538,6 +1568,7 @@ impl Viewer {
         self.clear_image_edits();
         self.loading = true;
         self.browse.loading_since = Some(Instant::now());
+        self.browse.download = None;
         self.focus_folder_file = true;
         self.focus_strip = true;
         self.status = tr("Opening image…").into();
@@ -1558,6 +1589,8 @@ impl Viewer {
             .submit(ImageRequest::Open(self.image_request, path));
         if self.info.visible || self.tools.info {
             self.read_info();
+        } else {
+            self.request_slide_date();
         }
     }
 
@@ -1925,7 +1958,7 @@ impl Viewer {
                 show.order.extend(
                     self.entries
                         .iter()
-                        .filter(|entry| !entry.directory)
+                        .filter(|entry| !entry.directory && !entry.online_only)
                         .map(|entry| entry.path.clone()),
                 );
             } else {
@@ -1952,12 +1985,29 @@ impl Viewer {
             .slideshow
             .as_ref()
             .map_or(self.loop_browsing, |show| show.current.repeat);
-        let next = neighbor_index(position - 1, count, forward, repeat)?;
-        if let Some(order) = self.slideshow.as_ref().and_then(Slideshow::playlist) {
-            return Some(order[next].clone());
+        let playlist = self.slideshow.as_ref().and_then(Slideshow::playlist);
+        let mut next = position - 1;
+        // Directional browsing must not trigger downloads. A direct click or
+        // Open still loads the requested photo, including a placeholder.
+        for _ in 1..count {
+            next = neighbor_index(next, count, forward, repeat)?;
+            if let Some(order) = playlist {
+                if !self.thumbnails.online_only(&order[next]) {
+                    return Some(order[next].clone());
+                }
+            } else {
+                let entry = &self.entries[self.entries.len() - count + next];
+                if !self.cloud_only(entry) {
+                    return Some(entry.path.clone());
+                }
+            }
         }
-        let first = self.entries.len() - count;
-        Some(self.entries[first + next].path.clone())
+        None
+    }
+
+    fn cloud_only(&self, entry: &Entry) -> bool {
+        self.thumbnails.online_only(&entry.path)
+            || (entry.online_only && self.thumbnails.texture(&entry.path).is_none())
     }
 
     fn can_navigate(&self, forward: bool) -> bool {
@@ -2080,11 +2130,38 @@ impl Viewer {
         if self.slideshow.is_some() || !self.has_slideshow_images() {
             return;
         }
-        self.begin_slideshow(ctx, Vec::new());
+        let selection = if self
+            .entries
+            .iter()
+            .any(|e| !e.directory && self.cloud_only(e))
+        {
+            let local: Vec<_> = self
+                .entries
+                .iter()
+                .filter(|e| !e.directory && !self.cloud_only(e))
+                .map(|e| e.path.clone())
+                .collect();
+            if local.len() < 2 {
+                self.flash_caption("Not enough offline photos");
+                return;
+            }
+            local
+        } else {
+            Vec::new()
+        };
+        self.begin_slideshow(ctx, selection);
     }
 
-    fn play_selection(&mut self, ctx: &egui::Context, paths: Vec<PathBuf>) {
+    fn play_selection(&mut self, ctx: &egui::Context, mut paths: Vec<PathBuf>) {
+        let cloud: std::collections::HashSet<_> = self
+            .entries
+            .iter()
+            .filter(|e| self.cloud_only(e))
+            .map(|e| &e.path)
+            .collect();
+        paths.retain(|p| !cloud.contains(p) && !self.thumbnails.online_only(p));
         if paths.len() < 2 {
+            self.flash_caption("Not enough offline photos");
             return;
         }
         self.tools.grid = None;
@@ -2099,6 +2176,7 @@ impl Viewer {
         let restore_window = ctx.input(|input| input.viewport().fullscreen != Some(true));
         self.reference = None;
         self.slideshow = Some(Slideshow {
+            slide: Default::default(),
             current: self.slideshow_defaults,
             paused: false,
             advance_at: None,
@@ -2107,6 +2185,7 @@ impl Viewer {
             order: Vec::new(),
         });
         self.reset_shuffle();
+        self.request_slide_date();
         self.transition = None;
         self.canvas.fit();
         if restore_window {
@@ -2117,6 +2196,7 @@ impl Viewer {
 
     fn stop_slideshow(&mut self, ctx: &egui::Context) {
         if let Some(show) = self.slideshow.take() {
+            self.canvas.slide_motion = None;
             self.transition = None;
             if show.restore_window {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
@@ -2173,6 +2253,7 @@ impl Viewer {
             return;
         };
         let shuffle = show.current.shuffle;
+        let date = show.current.presentation.date;
         let mut direction = None;
         let mut stop = false;
         let mut toggle_play = false;
@@ -2216,8 +2297,12 @@ impl Viewer {
                 .on_hover_text("Esc")
                 .clicked();
         });
+        let enable_date = !date && show.current.presentation.date;
         if shuffle != show.current.shuffle {
             self.reset_shuffle();
+        }
+        if enable_date {
+            self.request_slide_date();
         }
         if let Some(forward) = direction {
             self.navigate(forward);
@@ -2606,6 +2691,8 @@ impl Viewer {
             || self.export.is_some()
             || self.save_confirmation.is_some()
             || self.crop.is_some()
+            || self.perspective.is_some()
+            || self.history_open()
             || self.applying_areas()
             || self.light_color.is_some()
     }
@@ -2914,7 +3001,10 @@ impl Viewer {
         if let Some(order) = self.slideshow.as_ref().and_then(Slideshow::playlist) {
             return if last { order.last() } else { order.first() }.cloned();
         }
-        let mut images = self.entries.iter().filter(|e| !e.directory);
+        let mut images = self
+            .entries
+            .iter()
+            .filter(|e| !e.directory && !self.cloud_only(e));
         let entry = if last {
             images.next_back()
         } else {
@@ -3162,6 +3252,7 @@ impl Viewer {
                             });
                             setting_switch(ui, Glyph::Refresh, "Loop", &mut slideshow.repeat);
                             setting_switch(ui, Glyph::Play, "Shuffle", &mut slideshow.shuffle);
+                            slideshow::options(ui, &mut slideshow.presentation);
                             return None;
                         }
                         #[cfg(windows)]
@@ -4148,6 +4239,10 @@ impl eframe::App for Viewer {
             self.export_options(ctx);
         } else if self.save_confirmation.is_some() {
             self.save_original_prompt(ctx);
+        } else if self.perspective.is_some() {
+            self.show_perspective(ctx);
+        } else if self.history_open() {
+            self.show_history(ctx);
         } else if self.crop.is_some() && !self.region_editor_open() {
             self.show_crop(ctx);
         }
@@ -5132,6 +5227,10 @@ impl Viewer {
             return;
         }
         if let Some((image, texture)) = &self.picture {
+            if let Some(show) = &mut self.slideshow {
+                show.paint_backdrop(ui, &image.pixels);
+                self.canvas.slide_motion = show.motion(ui);
+            }
             let progress = self.transition.as_ref().and_then(|transition| {
                 transition.started.map(|start| {
                     if ui.style().animation_time == 0. {
@@ -5230,7 +5329,11 @@ impl Viewer {
             self.paint_split(ui, canvas.rect, canvas_input_allowed);
             let has_status_bar =
                 self.slideshow.is_none() && !quiet && self.layout != Layout::FloatingControls;
-            self.image_caption(ui, canvas.rect, has_status_bar && !self.tools.review.active);
+            if self.slideshow.is_some() {
+                self.slide_caption(ui, canvas.rect);
+            } else {
+                self.image_caption(ui, canvas.rect, has_status_bar && !self.tools.review.active);
+            }
             self.paint_hud(ui, canvas.rect);
             if canvas_input_allowed
                 && !picking
@@ -5319,6 +5422,18 @@ impl Viewer {
                     ui.ctx().request_repaint_after(delay);
                 } else {
                     let center = view.center_top() + egui::vec2(0., 30.);
+                    if let Some(progress) = self.browse.download {
+                        let galley = ui.painter().layout_no_wrap(
+                            progress.label(),
+                            egui::FontId::proportional(14.),
+                            ui.visuals().text_color(),
+                        );
+                        let pos = center + egui::vec2(19., -galley.size().y / 2.);
+                        let pill = egui::Rect::from_min_size(pos, galley.size())
+                            .expand2(egui::vec2(10., 7.));
+                        ui.painter().rect_filled(pill, 10, ui.visuals().window_fill);
+                        ui.painter().galley(pos, galley, ui.visuals().text_color());
+                    }
                     ui.painter()
                         .circle_filled(center, 16., ui.visuals().window_fill);
                     egui::Spinner::new()
@@ -5382,7 +5497,11 @@ impl Viewer {
                 ui.vertical_centered(|ui| {
                     if self.loading {
                         ui.add(egui::Spinner::new().size(24.));
-                        ui.strong(tr("Opening image…"));
+                        if let Some(progress) = self.browse.download {
+                            ui.strong(progress.label());
+                        } else {
+                            ui.strong(tr("Opening image…"));
+                        }
                         if let Some(path) = &self.file {
                             ui.add(
                                 egui::Label::new(egui::RichText::new(path_name(path)).weak())
@@ -5456,6 +5575,8 @@ impl Viewer {
         match action {
             EditAction::LightColor => self.start_light_color(ctx),
             EditAction::Crop => self.start_crop(ctx),
+            EditAction::Perspective => self.start_perspective(ctx),
+            EditAction::History => self.open_history(ctx),
             EditAction::EditArea => self.start_region_effect(ctx, region_effect::Mode::Select),
             EditAction::Reedit => self.reedit(ctx),
             EditAction::CopyEdits => self.copy_edits(),
@@ -5766,7 +5887,7 @@ fn image_details(
     }
 }
 
-fn post(tx: mpsc::Sender<Reply>, ctx: egui::Context) -> impl Fn(Reply) {
+fn post(tx: mpsc::Sender<Reply>, ctx: egui::Context) -> impl Fn(Reply) + Clone {
     move |reply| {
         if tx.send(reply).is_ok() {
             ctx.request_repaint();
@@ -5807,6 +5928,10 @@ fn slideshow_controls(ui: &mut egui::Ui, settings: &mut SlideshowDefaults, id: &
     ui.checkbox(&mut settings.shuffle, tr("Shuffle"));
     ui.label(tr("Transition"));
     transition_picker(ui, id, &mut settings.transition);
+    ui.menu_button(tr("Appearance"), |ui| {
+        ui.set_max_width(300.);
+        slideshow::options(ui, &mut settings.presentation);
+    });
     *settings != before
 }
 
@@ -6328,6 +6453,7 @@ mod tests {
         viewer.entries = work::folder(folder.path()).unwrap();
         viewer.file = Some(photos[3].clone());
         viewer.slideshow = Some(Slideshow {
+            slide: Default::default(),
             current: SlideshowDefaults {
                 shuffle: true,
                 repeat: false,
@@ -6393,6 +6519,7 @@ mod tests {
         assert_eq!(viewer.file.as_ref(), Some(&last));
 
         viewer.slideshow = Some(Slideshow {
+            slide: Default::default(),
             current: SlideshowDefaults {
                 repeat: false,
                 ..SlideshowDefaults::default()

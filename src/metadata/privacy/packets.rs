@@ -2,7 +2,7 @@
 //! irrespective of the namespace prefix used by a particular photo editor.
 use super::{Change, Summary, UNSAFE, malformed};
 
-pub(super) fn location(name: &str) -> bool {
+pub(in crate::metadata) fn location(name: &str) -> bool {
     let key = name
         .chars()
         .filter(char::is_ascii_alphanumeric)
@@ -35,8 +35,27 @@ pub(super) fn location(name: &str) -> bool {
                 | "regionname"
         )
 }
-fn date(name: &str) -> bool {
-    matches!(name, "DateTimeOriginal" | "CreateDate" | "DateCreated")
+pub(in crate::metadata) fn shift_xml(value: &str, seconds: i64) -> Result<String, String> {
+    // Shift the local clock and copy the original precision and UTC offset
+    // verbatim. Never interpret a camera time using the computer's time zone.
+    let (clock, suffix) = value.split_at_checked(19).ok_or(super::INVALID_SHIFT)?;
+    let shifted = super::shifted(clock, "%Y-%m-%dT%H:%M:%S", seconds)?;
+    let mut zone = suffix;
+    if let Some(fraction) = zone.strip_prefix('.') {
+        zone = fraction.trim_start_matches(|c: char| c.is_ascii_digit());
+        if zone.len() == fraction.len() {
+            return Err(super::INVALID_SHIFT.into());
+        }
+    }
+    if !matches!(zone, "" | "Z")
+        && (!matches!(zone.len(), 5 | 6)
+            || !zone.starts_with(['-', '+'])
+            || chrono::DateTime::parse_from_str(&format!("{clock}{zone}"), "%Y-%m-%dT%H:%M:%S%z")
+                .is_err())
+    {
+        return Err(super::INVALID_SHIFT.into());
+    }
+    Ok(shifted + suffix)
 }
 pub(super) fn xml(
     packet: &[u8],
@@ -66,39 +85,34 @@ pub(super) fn xml(
         .map_err(|_| UNSAFE)?
         .trim_end_matches('\0');
     let doc = roxmltree::Document::parse(s).map_err(|_| UNSAFE)?;
-    let capture = change.date().map(|d| d.replace(' ', "T"));
-    let matches = |name: &str| {
-        if capture.is_some() {
-            date(name)
-        } else {
-            location(name)
-        }
-    };
-    let set = capture.as_deref().filter(|s| !s.is_empty());
+    let capture = matches!(change, Change::Shift(_)) || change.date().is_some();
     let mut edits = Vec::new();
-    let mut skip = 0;
-    for node in doc.descendants().filter(|n| n.is_element()) {
-        if node.range().start < skip {
-            continue;
-        }
-        if matches(node.tag_name().name()) {
-            skip = node.range().end;
-            if let Some(value) = set {
-                let n = node
-                    .first_child()
-                    .filter(|n| n.is_text() && n.next_sibling().is_none())
-                    .ok_or(UNSAFE)?;
-                edits.push((n.range(), value));
-            } else {
-                edits.push((node.range(), ""));
+    if capture {
+        for field in super::xmp::capture_fields(&doc)? {
+            match change {
+                Change::Shift(seconds) => {
+                    edits.push((field.content, shift_xml(&field.value, *seconds)?))
+                }
+                _ if change.date() == Some("") => edits.push((field.field, String::new())),
+                _ => edits.push((field.content, change.date().unwrap().replace(' ', "T"))),
             }
-            continue;
         }
-        for attr in node.attributes().filter(|a| matches(a.name())) {
-            if let Some(value) = set {
-                edits.push((attr.range_value(), value));
-            } else {
-                edits.push((attr.range(), ""));
+        // Capture fields are in priority order, not necessarily file order.
+        edits.sort_unstable_by_key(|(range, _)| range.start);
+    } else {
+        // A location scrub must also remove fields in secondary subjects.
+        let mut skip = 0;
+        for node in doc.descendants().filter(|n| n.is_element()) {
+            if node.range().start < skip {
+                continue;
+            }
+            if location(node.tag_name().name()) {
+                skip = node.range().end;
+                edits.push((node.range(), String::new()));
+                continue;
+            }
+            for attr in node.attributes().filter(|a| location(a.name())) {
+                edits.push((attr.range(), String::new()));
             }
         }
     }
@@ -107,15 +121,11 @@ pub(super) fn xml(
     }
     let mut out = s.to_owned();
     for (range, value) in edits.into_iter().rev() {
-        out.replace_range(range, value);
+        out.replace_range(range, &value);
     }
     roxmltree::Document::parse(&out).map_err(|_| UNSAFE)?;
     if out != s {
-        summary.mark(if capture.is_some() {
-            "Date taken"
-        } else {
-            "Location"
-        });
+        summary.mark(if capture { "Date taken" } else { "Location" });
     }
     Ok(out.into_bytes())
 }

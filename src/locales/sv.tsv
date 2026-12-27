@@ -894,3 +894,44 @@ Seyir reuses open photos for thumbnails and skips online-only files when prepari
 Cloud drives	Molnenheter
 Online only	Endast online
 Online only · Open to download	Endast online · Öppna bilden för att ladda ner den
+Shift capture time	Förskjut fotograferingstid
+Move each photo’s date and time by the same amount. Photos without a capture time are skipped.	Flytta datum och tid för varje foto med samma tidsintervall. Foton utan fotograferingstid hoppas över.
+Earlier	Tidigare
+Later	Senare
+Days	Dagar
+Hours	Timmar
+Minutes	Minuter
+Seconds	Sekunder
+Invalid or out-of-range capture time.	Fotograferingstiden är ogiltig eller utanför intervallet.
+No capture time	Fotograferingstid saknas
+Before	Före
+After	Efter
+Removed	Borttaget
+Embedded	Inbäddat
+Orientation	Orientering
+Changes only	Endast ändringar
+Perspective	Perspektiv
+Perspective…	Perspektiv…
+Drag the four corners to straighten a document or photo.	Dra i de fyra hörnen för att räta upp ett dokument eller foto.
+Edit History	Redigeringshistorik
+Choose a step to return to it.	Välj steget du vill gå tillbaka till.
+Current	Aktuellt
+Earlier edits	Tidigare ändringar
+Zoom to Selection	Zooma in på markering
+Restore View	Återställ vy
+Show clipping	Visa klippning
+Click or drag on the photo to inspect details.	Klicka eller dra på fotot för att granska detaljer.
+Double-click to reset.	Dubbelklicka för att återställa.
+Search embedded keywords…	Sök bland inbäddade nyckelord…
+Available offline only	Endast tillgängliga offline
+Photos with GPS data	Foton med GPS-data
+Downloading…	Hämtar…
+Not enough offline photos	För få foton tillgängliga offline
+Undecided	Obestämda
+Review remaining	Granska återstående
+Compare remaining	Jämför återstående
+Blurred photo	Suddigt foto
+Gentle pan and zoom	Mjuk panorering och zoom
+Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	Jämför gamla och nya metadata sida vid sida. Korrigera kameratiden för en hel bildserie eller hitta foton med GPS-data.
+Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	Dubbelklicka på en markering för att zooma in. Räta upp ett dokument med hjälp av de fyra hörnen och gå tillbaka till tidigare steg i redigeringshistoriken.
+Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	Jämför bilder som du fortfarande överväger och spela sedan upp de valda bilderna med bildtexter, suddig bakgrund eller mjuka rörelser.

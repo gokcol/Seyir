@@ -894,3 +894,44 @@ Seyir reuses open photos for thumbnails and skips online-only files when prepari
 Cloud drives	클라우드 드라이브
 Online only	온라인 전용
 Online only · Open to download	온라인 전용 · 열면 다운로드됩니다
+Shift capture time	촬영 시간 조정
+Move each photo’s date and time by the same amount. Photos without a capture time are skipped.	각 사진의 촬영 날짜와 시간을 같은 간격으로 조정합니다. 촬영 시간이 없는 사진은 건너뜁니다.
+Earlier	앞으로 당기기
+Later	뒤로 미루기
+Days	일
+Hours	시간
+Minutes	분
+Seconds	초
+Invalid or out-of-range capture time.	촬영 시간이 잘못되었거나 범위를 벗어났습니다.
+No capture time	촬영 시간 없음
+Before	변경 전
+After	변경 후
+Removed	삭제됨
+Embedded	포함됨
+Orientation	방향
+Changes only	변경 사항만
+Perspective	원근 보정
+Perspective…	원근 보정…
+Drag the four corners to straighten a document or photo.	네 모서리를 드래그해 문서나 사진의 기울기를 바로잡으세요.
+Edit History	편집 기록
+Choose a step to return to it.	돌아갈 단계를 선택하세요.
+Current	현재
+Earlier edits	이전 편집 내용
+Zoom to Selection	선택 영역 확대
+Restore View	이전 보기 복원
+Show clipping	클리핑 표시
+Click or drag on the photo to inspect details.	사진을 클릭하거나 드래그해 세부 사항을 확인하세요.
+Double-click to reset.	두 번 클릭하여 초기화합니다.
+Search embedded keywords…	포함된 키워드 검색…
+Available offline only	오프라인에서 사용 가능한 사진만
+Photos with GPS data	GPS 데이터가 있는 사진
+Downloading…	다운로드 중…
+Not enough offline photos	오프라인 사진이 부족합니다
+Undecided	미결정
+Review remaining	나머지 검토
+Compare remaining	나머지 비교
+Blurred photo	흐린 사진
+Gentle pan and zoom	부드러운 이동 및 확대
+Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	변경 전후의 메타데이터를 나란히 확인하세요. 여러 사진의 카메라 시간을 한 번에 바로잡거나 GPS 데이터가 있는 사진을 찾을 수 있습니다.
+Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	선택 영역을 두 번 클릭해 확대하세요. 네 모서리를 조절해 문서를 반듯하게 만들고 편집 기록에서 이전 단계로 돌아갈 수 있습니다.
+Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	아직 고르지 못한 사진을 비교한 다음 선택한 사진에 설명, 흐린 배경 또는 부드러운 움직임을 더해 재생하세요.

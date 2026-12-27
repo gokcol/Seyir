@@ -894,3 +894,44 @@ Seyir reuses open photos for thumbnails and skips online-only files when prepari
 Cloud drives	Cloudstations
 Online only	Alleen online
 Online only · Open to download	Alleen online · Open de foto om te downloaden
+Shift capture time	Opnametijd verschuiven
+Move each photo’s date and time by the same amount. Photos without a capture time are skipped.	Verschuif de datum en tijd van elke foto met hetzelfde interval. Foto’s zonder opnametijd worden overgeslagen.
+Earlier	Eerder
+Later	Later
+Days	Dagen
+Hours	Uren
+Minutes	Minuten
+Seconds	Seconden
+Invalid or out-of-range capture time.	De opnametijd is ongeldig of valt buiten het bereik.
+No capture time	Geen opnametijd
+Before	Voor
+After	Na
+Removed	Verwijderd
+Embedded	Ingesloten
+Orientation	Oriëntatie
+Changes only	Alleen wijzigingen
+Perspective	Perspectief
+Perspective…	Perspectief…
+Drag the four corners to straighten a document or photo.	Sleep de vier hoeken om een document of foto recht te zetten.
+Edit History	Bewerkingsgeschiedenis
+Choose a step to return to it.	Kies de stap waarnaar je wilt terugkeren.
+Current	Huidig
+Earlier edits	Eerdere bewerkingen
+Zoom to Selection	Inzoomen op selectie
+Restore View	Weergave herstellen
+Show clipping	Clipping tonen
+Click or drag on the photo to inspect details.	Klik of sleep op de foto om details te bekijken.
+Double-click to reset.	Dubbelklik om terug te zetten.
+Search embedded keywords…	Ingesloten trefwoorden zoeken…
+Available offline only	Alleen offline beschikbaar
+Photos with GPS data	Foto’s met gps-gegevens
+Downloading…	Downloaden…
+Not enough offline photos	Onvoldoende offline foto’s
+Undecided	Onbeslist
+Review remaining	Rest beoordelen
+Compare remaining	Rest vergelijken
+Blurred photo	Vervaagde foto
+Gentle pan and zoom	Rustig verschuiven en zoomen
+Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	Vergelijk de oude en nieuwe metagegevens naast elkaar. Corrigeer de cameratijd voor een hele reeks of zoek foto’s met gps-gegevens.
+Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	Dubbelklik op een selectie om in te zoomen. Zet een document recht met de vier hoeken en ga via de bewerkingsgeschiedenis terug naar eerdere stappen.
+Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	Vergelijk de foto’s waarover je nog twijfelt en speel je selectie daarna af met bijschriften, een vervaagde achtergrond of subtiele beweging.

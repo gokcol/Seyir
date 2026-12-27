@@ -42,6 +42,8 @@ enum Command {
     CopySharing,
     CopyResized,
     Crop,
+    Perspective,
+    History,
     Reedit,
     CopyEdits,
     PasteEdits,
@@ -143,6 +145,8 @@ impl Command {
             Self::PasteEdits => "Paste edits",
             Self::EditArea => "Edit Area…",
             Self::Crop => "Crop…",
+            Self::Perspective => "Perspective…",
+            Self::History => "Edit History",
             Self::Resize => "Resize Image…",
             Self::LightColor => "Light && Color…",
             Self::Rotate(angle) if angle < 0. => "Rotate Left 90°",
@@ -272,6 +276,8 @@ impl Command {
             Self::PasteEdits => v.can_transform_image() && !v.copied_edits.is_empty(),
             Self::EditArea
             | Self::Crop
+            | Self::Perspective
+            | Self::History
             | Self::Resize
             | Self::LightColor
             | Self::Rotate(_)
@@ -324,6 +330,8 @@ impl Command {
             Self::CopySharing => v.copy_for_sharing(ctx),
             Self::CopyResized => v.open_export(ExportKind::Copy),
             Self::Crop => v.apply_image_edit(ctx, EditAction::Crop),
+            Self::Perspective => v.apply_image_edit(ctx, EditAction::Perspective),
+            Self::History => v.apply_image_edit(ctx, EditAction::History),
             Self::Reedit => v.reedit(ctx),
             Self::CopyEdits => v.copy_edits(),
             Self::PasteEdits => v.paste_edits(ctx),
@@ -538,7 +546,12 @@ impl MenuBar {
             ctx,
         )?;
         edit.append(&separator())?;
-        self.add(&edit, &[Crop, EditArea, Reedit], v, ctx)?;
+        self.add(
+            &edit,
+            &[Crop, Perspective, EditArea, Reedit, History],
+            v,
+            ctx,
+        )?;
         self.add(
             &edit,
             &[

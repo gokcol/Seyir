@@ -45,6 +45,20 @@ fn cases() -> Vec<Case> {
     };
     vec![
         case(
+            "Perspective",
+            "Cancel",
+            &["Reset", "Apply"],
+            Viewer::start_perspective,
+            Viewer::show_perspective,
+        ),
+        case(
+            "Edit History",
+            "Close",
+            &[],
+            Viewer::open_history,
+            Viewer::show_history,
+        ),
+        case(
             "Quick Grid",
             "Close",
             &[],

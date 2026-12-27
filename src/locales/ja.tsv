@@ -894,3 +894,44 @@ Seyir reuses open photos for thumbnails and skips online-only files when prepari
 Cloud drives	クラウドドライブ
 Online only	オンラインのみ
 Online only · Open to download	オンラインのみ · 開くとダウンロードされます
+Shift capture time	撮影日時をずらす
+Move each photo’s date and time by the same amount. Photos without a capture time are skipped.	各写真の撮影日時を同じ時間だけずらします。撮影日時がない写真はスキップされます。
+Earlier	早める
+Later	遅らせる
+Days	日
+Hours	時間
+Minutes	分
+Seconds	秒
+Invalid or out-of-range capture time.	撮影日時が無効か範囲外です。
+No capture time	撮影日時なし
+Before	変更前
+After	変更後
+Removed	削除済み
+Embedded	埋め込み済み
+Orientation	向き
+Changes only	変更項目のみ
+Perspective	遠近補正
+Perspective…	遠近補正…
+Drag the four corners to straighten a document or photo.	四隅をドラッグして書類や写真のゆがみを補正します。
+Edit History	編集履歴
+Choose a step to return to it.	戻りたい手順を選んでください。
+Current	現在
+Earlier edits	以前の編集
+Zoom to Selection	選択範囲を拡大
+Restore View	表示を元に戻す
+Show clipping	白飛びと黒つぶれを表示
+Click or drag on the photo to inspect details.	写真上をクリックまたはドラッグして細部を確認します。
+Double-click to reset.	ダブルクリックでリセットします。
+Search embedded keywords…	埋め込みキーワードを検索…
+Available offline only	オフラインで利用可能な写真のみ
+Photos with GPS data	GPS 情報のある写真
+Downloading…	ダウンロード中…
+Not enough offline photos	オフラインで利用できる写真が足りません
+Undecided	未決定
+Review remaining	残りを確認
+Compare remaining	残りを比較
+Blurred photo	ぼかした写真
+Gentle pan and zoom	ゆっくりパンとズーム
+Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.	変更前と変更後のメタデータを並べて確認できます。カメラの時刻のずれをまとめて補正したり、GPS データを含む写真を探したりできます。
+Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.	選択範囲をダブルクリックすると拡大できます。四隅を調整して書類のゆがみを補正したり、編集履歴から以前の手順に戻ったりできます。
+Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.	選択に迷っている写真を比較し、選んだ写真をキャプション、背景のぼかし、ゆるやかな動きとともに再生できます。

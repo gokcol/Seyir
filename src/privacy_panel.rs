@@ -20,15 +20,23 @@ const TITLE: &str = "Metadata & Privacy";
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {
     Edit,
+    Shift,
     Location,
     Personal,
     All,
 }
 impl Mode {
-    const LIST: [Self; 4] = [Self::Edit, Self::Location, Self::Personal, Self::All];
+    const LIST: [Self; 5] = [
+        Self::Edit,
+        Self::Shift,
+        Self::Location,
+        Self::Personal,
+        Self::All,
+    ];
     fn name(self) -> &'static str {
         match self {
             Self::Edit => "Edit Metadata",
+            Self::Shift => "Shift capture time",
             Self::Location => "Remove Location",
             Self::Personal => "Remove Personal Information",
             Self::All => "Remove All Metadata",
@@ -37,6 +45,7 @@ impl Mode {
     fn icon(self) -> Glyph {
         match self {
             Self::Edit => Glyph::Rename,
+            Self::Shift => Glyph::Swap,
             Self::Location => Glyph::Pin,
             Self::Personal => Glyph::Lock(true),
             Self::All => Glyph::Trash,
@@ -45,6 +54,9 @@ impl Mode {
     fn help(self) -> &'static str {
         match self {
             Self::Edit => "Select fields to change. Leave a selected field blank to clear it.",
+            Self::Shift => {
+                "Move each photo’s date and time by the same amount. Photos without a capture time are skipped."
+            }
             Self::Location => {
                 "Removes GPS and location tags. Places mentioned in captions or shown in the photo remain."
             }
@@ -111,6 +123,41 @@ struct Item {
     result: Result<Preview, String>,
     saved: Option<PathBuf>,
 }
+#[derive(Default)]
+struct Shift {
+    earlier: bool,
+    parts: [u32; 4],
+}
+impl Shift {
+    fn seconds(&self) -> i64 {
+        let [days, hours, minutes, seconds] = self.parts.map(i64::from);
+        let delta = ((days * 24 + hours) * 60 + minutes) * 60 + seconds;
+        if self.earlier { -delta } else { delta }
+    }
+    fn controls(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(5.);
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(&mut self.earlier, true, format!("−  {}", tr("Earlier")));
+            ui.selectable_value(&mut self.earlier, false, format!("+  {}", tr("Later")));
+        });
+        ui.add_space(6.);
+        ui.columns(4, |cols| {
+            for ((ui, value), (unit, max)) in cols.iter_mut().zip(&mut self.parts).zip([
+                ("Days", 9999),
+                ("Hours", 23),
+                ("Minutes", 59),
+                ("Seconds", 59),
+            ]) {
+                let label = ui.add(egui::Label::new(egui::RichText::new(tr(unit)).small()).wrap());
+                ui.add_sized(
+                    [ui.available_width(), 28.],
+                    egui::DragValue::new(value).range(0..=max),
+                )
+                .labelled_by(label.id);
+            }
+        });
+    }
+}
 struct Task {
     rx: mpsc::Receiver<Vec<Item>>,
     cancel: Arc<AtomicBool>,
@@ -128,6 +175,9 @@ pub(super) struct Dialog {
     draft: EditableMetadata,
     selected: [bool; 6],
     mode: Mode,
+    shift: Shift,
+    photo: usize,
+    changes_only: bool,
     orientation: bool,
     profile: bool,
     page: Page,
@@ -150,6 +200,9 @@ impl Dialog {
             draft,
             selected: [false; 6],
             mode,
+            shift: Shift::default(),
+            photo: 0,
+            changes_only: false,
             orientation: true,
             profile: true,
             page: Page::Options,
@@ -172,6 +225,7 @@ impl Dialog {
     fn change(&self) -> Change {
         match self.mode {
             Mode::Edit => Change::Edit(self.edit()),
+            Mode::Shift => Change::Shift(self.shift.seconds()),
             Mode::Location => Change::Location,
             Mode::Personal => Change::Personal,
             Mode::All => Change::All {
@@ -252,6 +306,11 @@ impl Dialog {
                     self.rows.clear();
                     Page::Options
                 } else {
+                    self.photo = self
+                        .rows
+                        .iter()
+                        .position(|r| r.result.as_ref().is_ok_and(|p| p.summary.changed()))
+                        .unwrap_or(0);
                     Page::Review
                 };
             }
@@ -283,6 +342,9 @@ impl Dialog {
         if self.mode == Mode::All {
             ui.checkbox(&mut self.orientation, tr("Keep orientation"));
             ui.checkbox(&mut self.profile, tr("Keep color profile"));
+        }
+        if self.mode == Mode::Shift {
+            self.shift.controls(ui);
         }
         if self.mode == Mode::Edit {
             ui.add_space(5.);
@@ -375,7 +437,178 @@ impl Dialog {
             .filter_map(|r| r.result.as_ref().ok())
             .filter(|p| p.summary.changed())
     }
-    fn summary(&self, ui: &mut egui::Ui) {
+    fn status(&self, item: &Item) -> &'static str {
+        match &item.result {
+            Err(_) => "Failed",
+            Ok(p) if p.summary.changed() => "Changes",
+            Ok(_) if self.mode == Mode::Shift => "No capture time",
+            Ok(_) => "No changes",
+        }
+    }
+    fn review(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(tr(self.mode.name()));
+            if self.mode == Mode::All {
+                if self.orientation {
+                    ui.small(format!("✓ {}", tr("Keep orientation")));
+                }
+                if self.profile {
+                    ui.small(format!("✓ {}", tr("Keep color profile")));
+                }
+            }
+        });
+        if self.rows.len() > 1 {
+            ui.add_space(4.);
+            ui.horizontal(|ui| {
+                let prev = ActionButton::new(Glyph::Previous, "Previous image").compact(true);
+                let next = ActionButton::new(Glyph::Next, "Next image").compact(true);
+                if ui.add_enabled(self.photo > 0, prev).clicked() {
+                    self.photo -= 1;
+                }
+                let width = ui.available_width() - next.width(ui) - ui.spacing().item_spacing.x;
+                let row = &self.rows[self.photo];
+                let selected = format!(
+                    "{} / {}   ·   {}",
+                    self.photo + 1,
+                    self.rows.len(),
+                    path_name(&row.path)
+                );
+                egui::ComboBox::from_id_salt("privacy-photo")
+                    .width(width)
+                    .truncate()
+                    .selected_text(selected)
+                    .show_ui(ui, |ui| {
+                        let height = ui.spacing().interact_size.y;
+                        egui::ScrollArea::vertical().max_height(180.).show_rows(
+                            ui,
+                            height,
+                            self.rows.len(),
+                            |ui, range| {
+                                for i in range {
+                                    let row = &self.rows[i];
+                                    let name = format!(
+                                        "{}   ·   {}",
+                                        tr(self.status(row)),
+                                        path_name(&row.path)
+                                    );
+                                    if ui
+                                        .add_sized(
+                                            [width - 15., height],
+                                            egui::Button::selectable(i == self.photo, name)
+                                                .truncate(),
+                                        )
+                                        .on_hover_text(row.path.display().to_string())
+                                        .clicked()
+                                    {
+                                        self.photo = i;
+                                        ui.close();
+                                    }
+                                }
+                            },
+                        );
+                    })
+                    .response
+                    .on_hover_text(self.rows[self.photo].path.display().to_string());
+                if ui
+                    .add_enabled(self.photo + 1 < self.rows.len(), next)
+                    .clicked()
+                {
+                    self.photo += 1;
+                }
+            });
+        }
+        let Some(row) = self.rows.get(self.photo) else {
+            return;
+        };
+        ui.add_space(4.);
+        let p = match &row.result {
+            Ok(p) => p,
+            Err(e) => {
+                ui.colored_label(ui.visuals().error_fg_color, tr(e));
+                return;
+            }
+        };
+        let fields = p.fields.as_deref().unwrap_or_default();
+        let changed = fields.iter().any(privacy::Field::changed);
+        let status = self.status(row);
+        ui.horizontal_wrapped(|ui| {
+            if !p.summary.changed() {
+                ui.weak(tr(status));
+            } else {
+                ui.small(
+                    p.summary
+                        .labels()
+                        .iter()
+                        .map(|s| tr(s))
+                        .collect::<Vec<_>>()
+                        .join(" · "),
+                );
+            }
+            if changed && fields.iter().any(|f| !f.changed()) {
+                ui.checkbox(&mut self.changes_only, tr("Changes only"));
+            }
+        });
+        if p.fields.is_none() {
+            ui.weak(tr("Preview unavailable"));
+        }
+        if fields.is_empty() {
+            return;
+        }
+        ui.add_space(6.);
+        ui.columns(2, |cols| {
+            for (col, label) in cols.iter_mut().zip(["Before", "After"]) {
+                let v = col.visuals();
+                let (fill, ink) = if label == "After" {
+                    theme::selected_tool_colors(
+                        v.panel_fill,
+                        v.selection.stroke.color,
+                        v.text_color(),
+                    )
+                } else {
+                    (v.faint_bg_color, v.text_color())
+                };
+                egui::Frame::new()
+                    .fill(fill)
+                    .corner_radius(7)
+                    .inner_margin(7)
+                    .show(col, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        ui.colored_label(ink, egui::RichText::new(tr(label)).strong());
+                    });
+            }
+        });
+        for f in fields {
+            if self.changes_only && changed && !f.changed() {
+                continue;
+            }
+            let mut label = tr(&f.label).to_owned();
+            if !f.source.is_empty() {
+                label += " · ";
+                label += f.source;
+            }
+            ui.add_space(4.);
+            ui.label(egui::RichText::new(label).small().weak());
+            ui.columns(2, |cols| {
+                for (i, value) in [&f.before, &f.after].into_iter().enumerate() {
+                    let col = &mut cols[i];
+                    let text = match value {
+                        Some(privacy::Value::Text(s)) => egui::RichText::new(s),
+                        Some(privacy::Value::Embedded) => egui::RichText::new(tr("Embedded")),
+                        None if i == 1 => egui::RichText::new(tr("Removed")).italics(),
+                        None => egui::RichText::new("—").weak(),
+                    };
+                    let text = if f.changed() && i == 1 {
+                        text.strong().color(col.visuals().selection.stroke.color)
+                    } else {
+                        text
+                    };
+                    col.add(egui::Label::new(text).wrap().selectable(true));
+                }
+            });
+            ui.separator();
+        }
+    }
+    fn summary(&mut self, ui: &mut egui::Ui) {
         let done = self.page == Page::Done;
         let n = self.rows.iter().filter(|r| r.saved.is_some()).count();
         let errors = self.rows.iter().filter(|r| r.result.is_err()).count();
@@ -393,32 +626,8 @@ impl Dialog {
             }
         });
         if !done {
-            ui.strong(tr(self.mode.name()));
-            if self.mode == Mode::Edit {
-                for (key, value) in LABELS.iter().zip(self.edit()) {
-                    if let Some(value) = value {
-                        panel_ui::detail(
-                            ui,
-                            key,
-                            if value.is_empty() {
-                                tr("Remove")
-                            } else {
-                                &value
-                            },
-                        );
-                    }
-                }
-            } else {
-                crate::i18n::paragraph(ui, self.mode.help(), true);
-                if self.mode == Mode::All {
-                    if self.orientation {
-                        ui.label(format!("✓ {}", tr("Keep orientation")));
-                    }
-                    if self.profile {
-                        ui.label(format!("✓ {}", tr("Keep color profile")));
-                    }
-                }
-            }
+            self.review(ui);
+            return;
         }
         if self.cancelled {
             ui.weak(tr("Cancelled"));
@@ -437,25 +646,13 @@ impl Dialog {
                         .on_hover_text(p.display().to_string());
                     let (text, ink) = match &row.result {
                         Err(e) => (tr(e).to_string(), ui.visuals().error_fg_color),
-                        _ if done => (
+                        Ok(_) => (
                             tr(if row.saved.is_some() {
                                 "Saved"
                             } else {
                                 "Skipped"
                             })
                             .into(),
-                            ui.visuals().text_color(),
-                        ),
-                        Ok(p) if !p.summary.changed() => {
-                            (tr("No changes").into(), ui.visuals().weak_text_color())
-                        }
-                        Ok(p) => (
-                            p.summary
-                                .labels()
-                                .iter()
-                                .map(|s| tr(s))
-                                .collect::<Vec<_>>()
-                                .join(" · "),
                             ui.visuals().text_color(),
                         ),
                     };
@@ -530,7 +727,12 @@ impl Viewer {
                 if waiting {
                     ui.disable();
                 }
-                ui.set_width((ctx.content_rect().width() - 58.).clamp(235., 432.));
+                let width = if dialog.page == Page::Review {
+                    564.
+                } else {
+                    432.
+                };
+                ui.set_width((ctx.content_rect().width() - 58.).clamp(235., width));
                 let subtitle = if dialog.paths.len() == 1 {
                     path_name(&dialog.paths[0])
                 } else {
@@ -566,9 +768,9 @@ impl Viewer {
                 ui.separator();
                 ui.horizontal_wrapped(|ui| match page {
                     Page::Options => {
-                        let valid = dialog.mode != Mode::Edit
-                            || (dialog.edit().iter().any(Option::is_some)
-                                && dialog.change().validate().is_ok());
+                        let valid = (dialog.mode != Mode::Edit
+                            || dialog.edit().iter().any(Option::is_some))
+                            && dialog.change().validate().is_ok();
                         if ui
                             .add_enabled(
                                 valid,
@@ -651,7 +853,10 @@ impl Viewer {
                 match dialog.page {
                     Page::Discard => dialog.page = Page::Options,
                     Page::Confirm => dialog.page = Page::Review,
-                    Page::Options | Page::Review if dialog.edit().iter().any(Option::is_some) => {
+                    Page::Options | Page::Review
+                        if dialog.edit().iter().any(Option::is_some)
+                            || dialog.shift.seconds() != 0 =>
+                    {
                         dialog.quit_on_discard = quit;
                         dialog.page = Page::Discard;
                     }
@@ -691,6 +896,162 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         assert!(d.page == expected, "{:?}", d.error);
+    }
+
+    #[test]
+    fn long_text_in_review_wraps_in_separate_columns_and_keeps_actions_visible() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("long.jpg");
+        image::RgbImage::new(20, 13).save(&path).unwrap();
+        let info = metadata::read(&path).unwrap();
+        let before = "Tree & sky, 夏 ".repeat(100);
+        let after = "Unbroken".repeat(150);
+        let info = metadata::write(
+            &path,
+            &info,
+            &EditableMetadata {
+                description: before.clone(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let ctx = egui::Context::default();
+        let mut viewer = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        viewer.open_privacy(&ctx, vec![path], Some(info), Mode::Edit);
+        let d = viewer.privacy.as_mut().unwrap();
+        d.draft.description = after.clone();
+        d.start(&ctx, false, None);
+        finish(d, Page::Review);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(520., 500.));
+        let mut frame = || {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ctx| viewer.show_privacy(ctx),
+            )
+        };
+        for visuals in [egui::Visuals::dark(), egui::Visuals::light()] {
+            ctx.set_visuals(visuals);
+            for _ in 0..3 {
+                frame();
+            }
+            let out = frame();
+            let bounds = |label: &str| {
+                out.shapes
+                    .iter()
+                    .find_map(|s| match &s.shape {
+                        egui::Shape::Text(t) if t.galley.text() == label => {
+                            Some(egui::Rect::from_min_size(t.pos, t.galley.size()))
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| panic!("missing {label}"))
+            };
+            assert!(bounds(&before).right() <= bounds(&after).left());
+            assert!(bounds(&after).right() < screen.right());
+            for label in ["Save as Copy", "Update Original", "Back"] {
+                assert!(screen.contains_rect(bounds(label)));
+            }
+        }
+    }
+
+    #[test]
+    fn mixed_shift_batch_compares_each_photo_and_skips_missing_dates() {
+        let ctx = egui::Context::default();
+        let dir = tempfile::tempdir().unwrap();
+        let paths = ["snap.jpg", "one.png", "two.png"].map(|name| dir.path().join(name));
+        for (path, date) in paths
+            .iter()
+            .zip(["", "2024-03-01 00:01:00", "2025-01-01 00:00:01"])
+        {
+            image::RgbImage::new(20, 13).save(path).unwrap();
+            if !date.is_empty() {
+                let info = metadata::read(path).unwrap();
+                metadata::write(
+                    path,
+                    &info,
+                    &EditableMetadata {
+                        taken: date.into(),
+                        title: "Holiday".into(),
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            }
+        }
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        v.open_privacy(&ctx, paths.to_vec(), None, Mode::Shift);
+        let click = |v: &mut Viewer, label| {
+            crate::viewer::image_edit::click_dialog(v, &ctx, Viewer::show_privacy, label);
+        };
+        click(&mut v, "Preview changes");
+        let d = v.privacy.as_mut().unwrap();
+        assert!(d.task.is_none());
+        d.shift.parts = [0, 0, 1, 1];
+        d.shift.earlier = true;
+        assert_eq!(d.shift.seconds(), -61);
+        click(&mut v, "Preview changes");
+        let d = v.privacy.as_mut().unwrap();
+        finish(d, Page::Review);
+        assert_eq!(d.photo, 1);
+        assert_eq!(d.changed().count(), 2);
+        assert_eq!(d.status(&d.rows[0]), "No capture time");
+        let expected = ["2024-02-29 23:59:59", "2024-12-31 23:59:00"];
+        for (photo, after) in expected.iter().enumerate() {
+            let frame = |v: &mut Viewer| {
+                ctx.run(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(810., 650.),
+                        )),
+                        ..Default::default()
+                    },
+                    |ctx| v.show_privacy(ctx),
+                )
+            };
+            for _ in 0..3 {
+                frame(&mut v);
+            }
+            let out = frame(&mut v);
+            for key in ["Before", "After", after, "Holiday"] {
+                assert!(
+                    out.shapes.iter().any(
+                        |s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == key)
+                    ),
+                    "{key}"
+                );
+            }
+            if photo == 0 {
+                click(&mut v, "Next image");
+            }
+        }
+        let d = v.privacy.as_mut().unwrap();
+        d.save_copies(&ctx, dir.path().into());
+        finish(d, Page::Done);
+        assert!(d.rows[0].saved.is_none());
+        for (row, after) in d.rows[1..].iter().zip(expected) {
+            assert_eq!(
+                metadata::read(row.saved.as_ref().unwrap())
+                    .unwrap()
+                    .editable
+                    .unwrap()
+                    .taken,
+                after
+            );
+            assert_ne!(
+                metadata::read(&row.path).unwrap().editable.unwrap().taken,
+                after
+            );
+        }
     }
 
     #[test]
