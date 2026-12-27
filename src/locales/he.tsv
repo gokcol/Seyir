@@ -955,3 +955,28 @@ Scans and shared images may lack camera details.	ייתכן שבסריקות ו�
 Camera & lens	מצלמה ועדשה
 Capture settings	הגדרות צילום
 IPTC keywords	מילות מפתח של IPTC
+Simple	פשוט
+Basic	בסיסי
+Advanced	מתקדם
+Rating	דירוג
+City	עיר
+Country	מדינה
+Artist	אמן
+Latitude	קו רוחב
+Longitude	קו אורך
+Altitude	גובה
+Photographer	צלם
+Caption	כיתוב
+Changed fields	שדות ששונו
+Sync	סנכרון
+Clear field	ניקוי השדה
+Check the value and units.	יש לבדוק את הערך ואת יחידות המידה.
+Text is too long or contains unsupported characters.	הטקסט ארוך מדי או מכיל תווים שאינם נתמכים.
+Enter or clear latitude and longitude together.	יש להזין או למחוק את קו הרוחב ואת קו האורך יחד.
+Coordinates are in decimal degrees.	הקואורדינטות מוצגות במעלות עשרוניות.
+Leave a field blank to clear it.	כדי למחוק את הערך בשדה, יש להשאירו ריק.
+Editing orientation changes how the photo is displayed.	שינוי הכיוון משפיע על אופן הצגת התמונה.
+Transpose	שיקוף באלכסון הראשי
+Transverse	שיקוף באלכסון המשני
+Apply this value to matching fields	החלת ערך זה על השדות המתאימים
+Some fields differ across metadata formats.	בחלק מהשדות יש ערכים שונים בפורמטים השונים של המטא־נתונים.

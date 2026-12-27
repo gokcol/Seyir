@@ -955,3 +955,28 @@ Scans and shared images may lack camera details.	Ảnh quét và ảnh được 
 Camera & lens	Máy ảnh và ống kính
 Capture settings	Cài đặt chụp ảnh
 IPTC keywords	Từ khóa IPTC
+Simple	Đơn giản
+Basic	Cơ bản
+Advanced	Nâng cao
+Rating	Xếp hạng
+City	Thành phố
+Country	Quốc gia
+Artist	Nghệ sĩ
+Latitude	Vĩ độ
+Longitude	Kinh độ
+Altitude	Độ cao
+Photographer	Nhiếp ảnh gia
+Caption	Chú thích
+Changed fields	Các trường đã thay đổi
+Sync	Đồng bộ
+Clear field	Xóa nội dung trường
+Check the value and units.	Kiểm tra giá trị và đơn vị.
+Text is too long or contains unsupported characters.	Văn bản quá dài hoặc chứa ký tự không được hỗ trợ.
+Enter or clear latitude and longitude together.	Nhập hoặc xóa cả vĩ độ và kinh độ cùng lúc.
+Coordinates are in decimal degrees.	Tọa độ tính bằng độ thập phân.
+Leave a field blank to clear it.	Để trống một trường để xóa giá trị của trường đó.
+Editing orientation changes how the photo is displayed.	Thay đổi hướng ảnh sẽ thay đổi cách hiển thị ảnh.
+Transpose	Lật qua đường chéo chính
+Transverse	Lật qua đường chéo phụ
+Apply this value to matching fields	Áp dụng giá trị này cho các trường tương ứng
+Some fields differ across metadata formats.	Một số trường có giá trị khác nhau tùy theo định dạng siêu dữ liệu.

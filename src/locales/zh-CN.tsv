@@ -955,3 +955,28 @@ Scans and shared images may lack camera details.	扫描件和分享的图片可�
 Camera & lens	相机和镜头
 Capture settings	拍摄设置
 IPTC keywords	IPTC 关键词
+Simple	简洁
+Basic	基础
+Advanced	高级
+Rating	评分
+City	城市
+Country	国家
+Artist	艺术家
+Latitude	纬度
+Longitude	经度
+Altitude	海拔
+Photographer	摄影师
+Caption	图片说明
+Changed fields	已更改的字段
+Sync	同步
+Clear field	清空字段
+Check the value and units.	请检查数值和单位。
+Text is too long or contains unsupported characters.	文本过长或包含不支持的字符。
+Enter or clear latitude and longitude together.	请同时输入或清除纬度和经度。
+Coordinates are in decimal degrees.	坐标以十进制度为单位。
+Leave a field blank to clear it.	将字段留空即可清除其内容。
+Editing orientation changes how the photo is displayed.	更改方向会影响照片的显示方式。
+Transpose	沿主对角线翻转
+Transverse	沿副对角线翻转
+Apply this value to matching fields	将此值应用到对应字段
+Some fields differ across metadata formats.	不同元数据格式中的某些字段值不一致。

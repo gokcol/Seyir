@@ -75,7 +75,11 @@ pub(super) fn xml(
         }
         return Ok(vec![]);
     }
-    if matches!(change, Change::Edit(_)) && change.date().is_none() {
+    // The synchronized editor updates (or adds) the entire standard packet
+    // in one pass after the container metadata has been rewritten.
+    if matches!(change, Change::Sync(_))
+        || (matches!(change, Change::Edit(_)) && change.date().is_none())
+    {
         return Ok(packet.to_vec());
     }
     if packet.len() > 1024 * 1024 {

@@ -1,10 +1,13 @@
 //! A single review flow for the inspector, filmstrip, browser and Quick Grid.
 use super::{
-    ActionButton, EditableMetadata, Glyph, ImageMetadata, PickKind, TransitionStyle, Viewer, egui,
-    panel_ui, path_name, tr,
+    ActionButton, Glyph, ImageMetadata, PickKind, TransitionStyle, Viewer, egui, panel_ui,
+    path_name, tr,
 };
 use crate::{
-    metadata::privacy::{self, Change, LABELS, Preview},
+    metadata::{
+        fields::Key,
+        privacy::{self, Change, Preview},
+    },
     theme,
 };
 use std::{
@@ -15,6 +18,12 @@ use std::{
         mpsc,
     },
 };
+
+#[path = "metadata_form.rs"]
+mod form;
+#[cfg(test)]
+#[path = "metadata_form_tests.rs"]
+mod form_tests;
 
 const TITLE: &str = "Metadata & Privacy";
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -88,12 +97,16 @@ pub(super) fn properties(ui: &mut egui::Ui, info: &ImageMetadata, enabled: bool)
     }
     ui.add_enabled_ui(enabled, |ui| {
         for mode in Mode::LIST {
-            if mode == Mode::Edit && info.editable.is_none() {
+            if mode == Mode::Edit && !info.can_sync() {
                 continue;
             }
             if ui
                 .add(ActionButton::row(mode.icon(), tr(mode.name())))
-                .on_hover_text(tr(mode.help()))
+                .on_hover_text(tr(if mode == Mode::Edit {
+                    "Leave a field blank to clear it."
+                } else {
+                    mode.help()
+                }))
                 .clicked()
             {
                 open = Some(mode);
@@ -165,8 +178,7 @@ impl Drop for Task {
 pub(super) struct Dialog {
     paths: Vec<PathBuf>,
     viewed: Option<ImageMetadata>,
-    draft: EditableMetadata,
-    selected: [bool; 6],
+    form: form::Form,
     mode: Mode,
     shift: Shift,
     photo: usize,
@@ -183,15 +195,11 @@ pub(super) struct Dialog {
 }
 impl Dialog {
     fn new(paths: Vec<PathBuf>, viewed: Option<ImageMetadata>, mode: Mode) -> Self {
-        let draft = viewed
-            .as_ref()
-            .and_then(|info| info.editable.clone())
-            .unwrap_or_default();
+        let form = form::Form::new(viewed.as_ref());
         Self {
             paths,
             viewed,
-            draft,
-            selected: [false; 6],
+            form,
             mode,
             shift: Shift::default(),
             photo: 0,
@@ -207,17 +215,9 @@ impl Dialog {
             quit_on_discard: false,
         }
     }
-    fn edit(&self) -> privacy::Fields {
-        if let Some(original) = self.viewed.as_ref().and_then(|info| info.editable.as_ref()) {
-            self.draft.changes(original)
-        } else {
-            let fields = self.draft.values();
-            std::array::from_fn(|i| self.selected[i].then(|| fields[i].to_owned()))
-        }
-    }
     fn change(&self) -> Change {
         match self.mode {
-            Mode::Edit => Change::Edit(self.edit()),
+            Mode::Edit => Change::Sync(self.form.edits()),
             Mode::Shift => Change::Shift(self.shift.seconds()),
             Mode::Location => Change::Location,
             Mode::Personal => Change::Personal,
@@ -316,8 +316,8 @@ impl Dialog {
         self.task = None;
         writing
     }
-    fn options(&mut self, ui: &mut egui::Ui) {
-        let can_edit = self.viewed.as_ref().is_none_or(|v| v.editable.is_some());
+    fn controls(&mut self, ui: &mut egui::Ui) {
+        let can_edit = self.viewed.as_ref().is_none_or(ImageMetadata::can_sync);
         egui::ComboBox::from_id_salt("privacy-action")
             .width(ui.available_width())
             .selected_text(tr(self.mode.name()))
@@ -329,7 +329,13 @@ impl Dialog {
                 }
             });
         ui.add_space(5.);
-        if self.mode != Mode::Edit || self.viewed.is_none() {
+        if self.mode == Mode::Edit {
+            self.form.tabs(ui);
+            self.form.status(ui);
+        }
+    }
+    fn options(&mut self, ui: &mut egui::Ui) {
+        if self.mode != Mode::Edit {
             crate::i18n::paragraph(ui, self.mode.help(), true);
         }
         if self.mode == Mode::All {
@@ -341,39 +347,7 @@ impl Dialog {
         }
         if self.mode == Mode::Edit {
             ui.add_space(5.);
-            ui.weak("XMP");
-            for (i, (label, field)) in LABELS.into_iter().zip(self.draft.inputs()).enumerate() {
-                if i == 5 {
-                    ui.separator();
-                    ui.weak(format!("EXIF · {}", privacy::FORMAT_HINT));
-                }
-                ui.push_id(i, |ui| {
-                    if self.viewed.is_some() && i < 5 {
-                        panel_ui::field(ui, label, field, i == 1);
-                        return;
-                    }
-                    let title = if self.viewed.is_some() {
-                        ui.label(tr(label))
-                    } else {
-                        ui.checkbox(&mut self.selected[i], tr(label))
-                    };
-                    if self.viewed.is_some() || self.selected[i] {
-                        let mut edit = if i == 1 {
-                            egui::TextEdit::multiline(field).desired_rows(2)
-                        } else {
-                            egui::TextEdit::singleline(field)
-                        };
-                        if i == 5 {
-                            edit = edit.hint_text(privacy::FORMAT_HINT).char_limit(19);
-                        }
-                        ui.add(
-                            edit.desired_width(f32::INFINITY)
-                                .margin(egui::Margin::symmetric(7, 5)),
-                        )
-                        .labelled_by(title.id);
-                    }
-                });
-            }
+            self.form.body(ui);
         }
     }
     fn update_label(&self) -> &'static str {
@@ -386,11 +360,17 @@ impl Dialog {
     fn contents(&mut self, ui: &mut egui::Ui) {
         let page = self.page;
         let update = self.update_label();
+        let top = ui.cursor().min.y;
+        if self.page == Page::Options {
+            self.controls(ui);
+        }
+        let controls = ui.cursor().min.y - top;
         let max = (ui.ctx().content_rect().height()
+            - controls
             - if page == Page::Review { 225. } else { 188. })
-        .max(85.);
+        .max(45.);
         egui::ScrollArea::vertical()
-            .id_salt(("metadata-options", page as u8))
+            .id_salt(("metadata-options", page as u8,self.mode as u8,self.form.scroll_id()))
             .auto_shrink([false, true])
             .max_height(max)
             .min_scrolled_height(max)
@@ -404,9 +384,7 @@ impl Dialog {
                             "Uses the file on disk. Image pixels are not re-encoded.",
                             true,
                         );
-                        if self.mode == Mode::Edit && self.change().validate().is_err() {
-                            ui.colored_label(ui.visuals().error_fg_color,tr(privacy::INVALID_DATE));
-                        }
+
                     }
                     Page::Review | Page::Done => self.summary(ui),
                     Page::Confirm => {
@@ -585,9 +563,16 @@ impl Dialog {
                 for (i, value) in [&f.before, &f.after].into_iter().enumerate() {
                     let col = &mut cols[i];
                     let text = match value {
-                        Some(privacy::Value::Text(s)) => egui::RichText::new(
-                            super::photo_fields::display_value(&f.label, s).as_ref(),
-                        ),
+                        Some(privacy::Value::Text(s)) => {
+                            let display = [Key::Orientation, Key::Flash, Key::Balance, Key::Rating]
+                                .into_iter()
+                                .find(|key| key.label() == f.label)
+                                .map(|key| form::choice(key, s))
+                                .unwrap_or_else(|| {
+                                    super::photo_fields::display_value(&f.label, s).into_owned()
+                                });
+                            egui::RichText::new(display)
+                        }
                         Some(privacy::Value::Embedded) => egui::RichText::new(tr("Embedded")),
                         None if i == 1 => egui::RichText::new(tr("Removed")).italics(),
                         None => egui::RichText::new("—").weak(),
@@ -688,8 +673,9 @@ impl Viewer {
             }
         }
         if reload {
-            if dialog.mode == Mode::All
-                && (!dialog.orientation || !dialog.profile)
+            if ((dialog.mode == Mode::All && (!dialog.orientation || !dialog.profile))
+                || (dialog.mode == Mode::Edit
+                    && dialog.form.edits().contains_key(&Key::Orientation)))
                 && !self.image_changed()
             {
                 self.load_file(self.file.clone().unwrap(), TransitionStyle::Instant, true);
@@ -763,9 +749,11 @@ impl Viewer {
                 ui.separator();
                 ui.horizontal_wrapped(|ui| match page {
                     Page::Options => {
-                        let valid = (dialog.mode != Mode::Edit
-                            || dialog.edit().iter().any(Option::is_some))
-                            && dialog.change().validate().is_ok();
+                        let valid = if dialog.mode == Mode::Edit {
+                            dialog.form.ready()
+                        } else {
+                            dialog.change().validate().is_ok()
+                        };
                         if ui
                             .add_enabled(
                                 valid,
@@ -849,8 +837,7 @@ impl Viewer {
                     Page::Discard => dialog.page = Page::Options,
                     Page::Confirm => dialog.page = Page::Review,
                     Page::Options | Page::Review
-                        if dialog.edit().iter().any(Option::is_some)
-                            || dialog.shift.seconds() != 0 =>
+                        if !dialog.form.edits().is_empty() || dialog.shift.seconds() != 0 =>
                     {
                         dialog.quit_on_discard = quit;
                         dialog.page = Page::Discard;
@@ -877,7 +864,7 @@ impl Viewer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::metadata;
+    use crate::metadata::{self, EditableMetadata};
     use std::{
         fs,
         time::{Duration, Instant},
@@ -917,7 +904,7 @@ mod tests {
         );
         viewer.open_privacy(&ctx, vec![path], Some(info), Mode::Edit);
         let d = viewer.privacy.as_mut().unwrap();
-        d.draft.description = after.clone();
+        d.form.draft.insert(Key::Description, after.clone());
         d.start(&ctx, false, None);
         finish(d, Page::Review);
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(520., 500.));
@@ -1087,8 +1074,8 @@ mod tests {
         assert!(d.rows[12].result.is_err());
         d.page = Page::Options;
         d.mode = Mode::Edit;
-        d.selected[2] = true;
-        d.draft.title = "must not change".into();
+        d.form.selected.insert(Key::Author);
+        d.form.draft.insert(Key::Title, "must not change".into());
         d.start(&ctx, false, None);
         finish(&mut d, Page::Review);
         assert_eq!(d.rows.len(), paths.len());
@@ -1135,7 +1122,12 @@ mod tests {
             Default::default(),
         );
         v.open_privacy(&ctx, vec![path.clone()], Some(info), Mode::Edit);
-        v.privacy.as_mut().unwrap().draft.title = "Keep this".into();
+        v.privacy
+            .as_mut()
+            .unwrap()
+            .form
+            .draft
+            .insert(Key::Title, "Keep this".into());
         let frame = |v: &mut Viewer, input| {
             ctx.run(input, |ctx| {
                 v.check_close(ctx);
@@ -1157,7 +1149,7 @@ mod tests {
                 .contains(&egui::ViewportCommand::CancelClose)
         );
         let d = v.privacy.as_ref().unwrap();
-        assert_eq!(d.draft.title, "Keep this");
+        assert_eq!(d.form.draft[&Key::Title], "Keep this");
         assert!(!v.closing && d.task.is_none());
         assert!(d.page == Page::Discard && d.quit_on_discard);
         // Esc at the confirmation is Keep editing, never Discard.
@@ -1179,7 +1171,10 @@ mod tests {
         crate::viewer::image_edit::click_dialog(&mut v, &ctx, Viewer::show_privacy, "Close");
         assert!(v.privacy.as_ref().unwrap().page == Page::Discard);
         crate::viewer::image_edit::click_dialog(&mut v, &ctx, Viewer::show_privacy, "Keep editing");
-        assert_eq!(v.privacy.as_ref().unwrap().draft.title, "Keep this");
+        assert_eq!(
+            v.privacy.as_ref().unwrap().form.draft[&Key::Title],
+            "Keep this"
+        );
         assert_eq!(fs::read(path).unwrap(), original);
     }
 
@@ -1202,7 +1197,7 @@ mod tests {
         click(&mut v, "Preview changes");
         let d = v.privacy.as_mut().unwrap();
         assert!(d.task.is_none() && d.page == Page::Options);
-        d.draft.title = "Beach".into();
+        d.form.draft.insert(Key::Title, "Beach".into());
         click(&mut v, "Preview changes");
         finish(v.privacy.as_mut().unwrap(), Page::Review);
         click(&mut v, "Update Original");
@@ -1213,7 +1208,7 @@ mod tests {
         click(&mut v, "Cancel");
         assert!(v.privacy.as_ref().unwrap().page == Page::Discard);
         click(&mut v, "Keep editing");
-        assert_eq!(v.privacy.as_ref().unwrap().draft.title, "Beach");
+        assert_eq!(v.privacy.as_ref().unwrap().form.draft[&Key::Title], "Beach");
         assert_eq!(fs::read(&path).unwrap(), original);
         click(&mut v, "Preview changes");
         finish(v.privacy.as_mut().unwrap(), Page::Review);
@@ -1245,12 +1240,17 @@ mod tests {
         )
         .unwrap();
         let mut d = Dialog::new(vec![path], Some(info), Mode::Edit);
-        assert_eq!(d.draft.author, "Jo");
-        assert!(d.edit().iter().all(Option::is_none));
-        d.draft.taken = "2025-12-01 12:20:11".into();
-        assert_eq!(d.edit().iter().filter(|v| v.is_some()).count(), 1);
-        d.draft.author.clear();
-        assert_eq!(d.edit()[2].as_deref(), Some(""));
+        assert_eq!(d.form.draft[&Key::Author], "Jo");
+        assert!(d.form.edits().is_empty());
+        d.form
+            .draft
+            .insert(Key::Taken, "2025-12-01 12:20:11".into());
+        assert_eq!(d.form.edits().len(), 1);
+        d.form.draft.insert(Key::Author, String::new());
+        assert_eq!(
+            d.form.edits().get(&Key::Author).map(String::as_str),
+            Some("")
+        );
     }
 }
 
@@ -1275,7 +1275,7 @@ fn small_window_keeps_actions_visible_in_each_theme_and_language() {
             });
             let mut dialog =
                 Dialog::new(vec!["one.jpg".into(), "two.jpg".into()], None, Mode::Edit);
-            dialog.selected.fill(true);
+            dialog.form.selected.extend(Key::ALL);
             viewer.privacy = Some(Box::new(dialog));
             for (page, labels) in [
                 (Page::Options, &["Preview changes", "Cancel"][..]),

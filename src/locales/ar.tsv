@@ -955,3 +955,28 @@ Scans and shared images may lack camera details.	قد تفتقر الصور ال
 Camera & lens	الكاميرا والعدسة
 Capture settings	إعدادات التصوير
 IPTC keywords	الكلمات المفتاحية في IPTC
+Simple	بسيط
+Basic	أساسي
+Advanced	متقدم
+Rating	التقييم
+City	المدينة
+Country	البلد
+Artist	الفنان
+Latitude	خط العرض
+Longitude	خط الطول
+Altitude	الارتفاع
+Photographer	المصور
+Caption	التعليق التوضيحي
+Changed fields	الحقول المعدّلة
+Sync	مزامنة
+Clear field	مسح الحقل
+Check the value and units.	تحقّق من القيمة والوحدات.
+Text is too long or contains unsupported characters.	النص طويل جدًا أو يحتوي على أحرف غير مدعومة.
+Enter or clear latitude and longitude together.	أدخل خط العرض وخط الطول معًا أو امسحهما معًا.
+Coordinates are in decimal degrees.	الإحداثيات بالدرجات العشرية.
+Leave a field blank to clear it.	اترك الحقل فارغًا لمسح قيمته.
+Editing orientation changes how the photo is displayed.	يؤدي تعديل الاتجاه إلى تغيير طريقة عرض الصورة.
+Transpose	انعكاس قطري رئيسي
+Transverse	انعكاس قطري معاكس
+Apply this value to matching fields	تطبيق هذه القيمة على الحقول المقابلة
+Some fields differ across metadata formats.	تختلف قيم بعض الحقول بين تنسيقات البيانات الوصفية.

@@ -1,5 +1,5 @@
-//! Compare fields read back from the actual two file representations. No
-//! coordinates, embedded previews, opaque tags or image buffers enter the UI.
+//! Privacy and time-shift reports exclude coordinates, embedded previews,
+//! opaque tags and image buffers. Explicit edits use the editor's comparison.
 use super::Summary;
 use crate::metadata::headers;
 use std::io::Cursor;
@@ -61,6 +61,9 @@ fn values(bytes: &[u8]) -> Option<Values> {
             "XMP",
             Value::Text(time.replacen('T', " ", 1)),
         ));
+    }
+    if let Some(taken) = info.iptc_taken {
+        values.push(("Date taken".into(), "IPTC", Value::Text(taken)));
     }
     if info.xmp {
         values.push(("XMP".into(), "", Value::Embedded));

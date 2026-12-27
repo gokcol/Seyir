@@ -1,4 +1,5 @@
 //! Adobe XMP Dublin Core properties stored as RDF/XML.
+pub(super) mod sync;
 use super::EditableMetadata;
 use roxmltree::{Document, Node};
 use std::ops::Range;
@@ -128,7 +129,7 @@ pub(super) fn properties(
     if let Ok(values) = capture_values(&document)
         && let Some(taken) = capture_time(&values)
     {
-        super::use_xmp_time(details, &taken);
+        super::use_capture_time(details, &taken);
     }
     let (gps, location) = location_flags(&document);
     if (gps || location) && !details.iter().any(|(label, _)| label == "Location") {
@@ -167,7 +168,14 @@ pub(super) struct CaptureField {
 pub(super) fn capture_fields(doc: &Document<'_>) -> Result<Vec<CaptureField>, String> {
     const KEYS: [&str; 3] = ["DateTimeOriginal", "DateCreated", "CreateDate"];
     const AMBIGUOUS: &str = "This metadata layout cannot be changed safely.";
-    let index = |name: &str| KEYS.iter().position(|key| *key == name);
+    // XMP Basic's CreateDate is the date the digital resource was created.
+    // A digitized print can have this date but no known capture date.
+    let index = |namespace: Option<&str>, name: &str| {
+        if namespace == Some(sync::XMP) && name == "CreateDate" {
+            return None;
+        }
+        KEYS.iter().position(|key| *key == name)
+    };
     let mut roots = doc.descendants().filter(|n| n.has_tag_name((RDF, "RDF")));
     let subjects = if let Some(rdf) = roots.next() {
         let (subject, group) = descriptions(rdf);
@@ -198,12 +206,12 @@ pub(super) fn capture_fields(doc: &Document<'_>) -> Result<Vec<CaptureField>, St
     };
     for desc in subjects {
         for attr in desc.attributes() {
-            if let Some(i) = index(attr.name()) {
+            if let Some(i) = index(attr.namespace(), attr.name()) {
                 add(i, attr.value(), attr.range(), attr.range_value())?;
             }
         }
         for node in desc.children().filter(|n| n.is_element()) {
-            if let Some(i) = index(node.tag_name().name()) {
+            if let Some(i) = index(node.tag_name().namespace(), node.tag_name().name()) {
                 let text = node
                     .first_child()
                     .filter(|n| n.is_text() && n.next_sibling().is_none())

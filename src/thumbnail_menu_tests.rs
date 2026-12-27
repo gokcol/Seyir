@@ -474,6 +474,8 @@ fn privacy_opens_for_selected_files_or_one_photo_without_changing_current() {
         b.menu(1);
         b.command("Metadata & Privacy");
         let out = b.draw();
+        assert!(text(&out, "Simple").is_some(), "{surface:?}");
+        assert!(text(&out, "Title").is_some(), "{surface:?}");
         assert!(text(&out, "Preview changes").is_some(), "{surface:?}");
         assert_eq!(b.v.file.as_ref(), Some(&b.paths[0]));
         b.command("Cancel");

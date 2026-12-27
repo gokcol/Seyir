@@ -1,10 +1,12 @@
 //! Preview and commit use the same deterministic, pixel-preserving transform.
 //! Retain revisions and display fields, never image buffers, between passes.
 mod comparison;
+mod editor;
+pub(crate) use editor::PAIR;
 pub(super) mod packets;
 pub(crate) use comparison::{Field, Value};
-mod rewrite;
-mod tiff;
+pub(super) mod rewrite;
+pub(super) mod tiff;
 use super::{
     EditableMetadata, ImageMetadata, MAX_EDIT_FILE_BYTES, Revision,
     container::{self, Format, malformed},
@@ -64,6 +66,7 @@ impl EditableMetadata {
 
 #[derive(Clone, Debug)]
 pub(crate) enum Change {
+    Sync(super::fields::Values),
     Edit(Fields),
     /// Signed wall-clock seconds, applied independently to each capture tag.
     Shift(i64),
@@ -74,8 +77,20 @@ pub(crate) enum Change {
         profile: bool,
     },
 }
+pub(super) fn valid_date(s: &str) -> bool {
+    s.len() == 19
+        && !s.starts_with("0000")
+        && !s.ends_with(":60")
+        && NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S")
+            .is_ok_and(|date| date.format("%Y-%m-%d %H:%M:%S").to_string() == s)
+}
 impl Change {
     pub(crate) fn validate(&self) -> Result<(), String> {
+        if let Self::Sync(values) = self {
+            for (key, value) in values {
+                key.valid(value)?;
+            }
+        }
         if let Self::Shift(seconds) = self
             && (*seconds == 0 || TimeDelta::try_seconds(*seconds).is_none())
         {
@@ -84,17 +99,9 @@ impl Change {
         if let Self::Edit(fields) = self
             && let Some(s) = &fields[5]
             && !s.is_empty()
+            && !valid_date(s)
         {
-            let Ok(date) = NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S") else {
-                return Err(INVALID_DATE.into());
-            };
-            if date.format("%Y-%m-%d %H:%M:%S").to_string() != *s
-                || s.len() != 19
-                || s.starts_with("0000")
-                || s.ends_with(":60")
-            {
-                return Err(INVALID_DATE.into());
-            }
+            return Err(INVALID_DATE.into());
         }
         Ok(())
     }
@@ -140,8 +147,22 @@ impl Summary {
     }
 }
 
+struct Prepared {
+    bytes: Vec<u8>,
+    summary: Summary,
+    fields: Option<Vec<Field>>,
+}
+
+#[cfg(test)]
 pub(super) fn transform(data: &[u8], change: &Change) -> Result<(Vec<u8>, Summary), String> {
+    prepare(data, change).map(|p| (p.bytes, p.summary))
+}
+
+fn prepare(data: &[u8], change: &Change) -> Result<Prepared, String> {
     change.validate()?;
+    if let Change::Sync(edits) = change {
+        return editor::apply(data, edits);
+    }
     let kind = Format::detect(data).ok_or(UNSUPPORTED)?;
     let mut summary = Summary::default();
     let mut result = rewrite::run(kind, data, change, &mut summary)?;
@@ -184,7 +205,15 @@ pub(super) fn transform(data: &[u8], change: &Change) -> Result<(Vec<u8>, Summar
         result.clear();
         result.extend_from_slice(data);
     }
-    Ok((result, summary))
+    let fields = comparison::compare(data, &result, &summary);
+    if matches!(change, Change::Shift(_)) && fields.is_none() {
+        return Err(UNSAFE.into());
+    }
+    Ok(Prepared {
+        bytes: result,
+        summary,
+        fields,
+    })
 }
 
 #[derive(Debug)]
@@ -223,11 +252,9 @@ pub(crate) fn preview(
     }
     let revision = Revision::from(&meta);
     let data = read_editable_bytes(path, &revision)?;
-    let (result, summary) = transform(&data, &change)?;
-    let fields = comparison::compare(&data, &result, &summary);
-    if matches!(*change, Change::Shift(_)) && fields.is_none() {
-        return Err(UNSAFE.into());
-    }
+    let Prepared {
+        summary, fields, ..
+    } = prepare(&data, &change)?;
     Ok(Preview {
         path: path.to_owned(),
         summary,
@@ -244,10 +271,14 @@ impl Preview {
         let meta = source(path)?;
         self.revision.check(&meta)?;
         let original = read_editable_bytes(path, &self.revision)?;
-        let (updated, report) = transform(&original, &self.change)?;
+        let Prepared {
+            bytes: updated,
+            summary: report,
+            fields,
+        } = prepare(&original, &self.change)?;
         if !self.summary.changed()
             || report.labels() != self.summary.labels()
-            || comparison::compare(&original, &updated, &report) != self.fields
+            || fields != self.fields
         {
             return Err(UNSAFE.into());
         }
@@ -290,3 +321,6 @@ mod tests;
 pub(crate) fn gps_fixture() -> Vec<u8> {
     tests::jpeg(true)
 }
+
+#[cfg(test)]
+mod editor_tests;

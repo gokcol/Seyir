@@ -1,5 +1,7 @@
-//! Read only repeatable IIM 2:25 keywords in JPEG Photoshop resources.
-//! Keep them separate from editable XMP subjects, which can differ.
+//! Read repeatable IIM 2:25 keywords without decoding other datasets for
+//! folder searches. The editor handles the full record in the sync module.
+pub(super) mod sync;
+
 use std::borrow::Cow;
 
 const LIMIT: usize = 32 * 1024;
@@ -119,6 +121,10 @@ mod tests {
             properties
                 .details
                 .contains(&("IPTC keywords".into(), info.iptc_keywords))
+        );
+        assert!(
+            !properties.can_sync(),
+            "ambiguous APP13 must stay read-only in the editor"
         );
         assert!(properties.editable.unwrap().keywords.is_empty());
     }

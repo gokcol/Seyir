@@ -1,6 +1,6 @@
-//! Missing fields are an optional view in Image Properties. They never
-//! enter the editable metadata, the privacy comparison or a saved photo.
+//! Show missing fields on request. The placeholders are display-only.
 use super::{ImageMetadata, egui, panel_ui, tr};
+use crate::metadata::fields::Key;
 use std::borrow::Cow;
 
 const CAMERA: &[&str] = &["Camera make", "Camera model", "Lens model"];
@@ -37,6 +37,8 @@ const GROUPS: &[(&str, &[&str])] = &[
         &[
             "Title",
             "Description",
+            "Rating",
+            "Comments",
             "Author",
             "Copyright",
             "Keywords",
@@ -60,14 +62,38 @@ fn value<'a>(info: &'a ImageMetadata, label: &str) -> Option<&'a str> {
             "Keywords" => Some(&data.keywords),
             _ => None,
         };
-        if let Some(s) = field {
-            return (!s.trim().is_empty()).then_some(s);
+        if let Some(s) = field.filter(|s| !s.trim().is_empty()) {
+            return Some(s);
         }
     }
     info.details
         .iter()
         .find(|(k, v)| k == label && !v.trim().is_empty())
         .map(|(_, s)| s.as_str())
+        .or_else(|| {
+            // Prefer the decoder's display units. Fill gaps in the common
+            // descriptive fields from the other namespaces, without exposing GPS.
+            let key = [
+                Key::Title,
+                Key::Description,
+                Key::Comment,
+                Key::Rating,
+                Key::Author,
+                Key::Copyright,
+                Key::Keywords,
+                Key::Taken,
+                Key::Make,
+                Key::Model,
+                Key::Lens,
+                Key::Software,
+                Key::Digitized,
+                Key::Modified,
+                Key::Iso,
+            ]
+            .into_iter()
+            .find(|k| k.label() == label)?;
+            info.sources.preferred(key)
+        })
 }
 
 pub(super) fn display_value<'a>(label: &str, text: &'a str) -> Cow<'a, str> {

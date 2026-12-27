@@ -955,3 +955,28 @@ Scans and shared images may lack camera details.	ภาพที่สแกน�
 Camera & lens	กล้องและเลนส์
 Capture settings	การตั้งค่าการถ่ายภาพ
 IPTC keywords	คำสำคัญ IPTC
+Simple	อย่างง่าย
+Basic	พื้นฐาน
+Advanced	ขั้นสูง
+Rating	คะแนน
+City	เมือง
+Country	ประเทศ
+Artist	ศิลปิน
+Latitude	ละติจูด
+Longitude	ลองจิจูด
+Altitude	ความสูงจากระดับน้ำทะเล
+Photographer	ช่างภาพ
+Caption	คำบรรยายภาพ
+Changed fields	ช่องที่แก้ไข
+Sync	ซิงค์
+Clear field	ล้างช่องนี้
+Check the value and units.	ตรวจสอบค่าและหน่วย
+Text is too long or contains unsupported characters.	ข้อความยาวเกินไปหรือมีอักขระที่ไม่รองรับ
+Enter or clear latitude and longitude together.	ป้อนหรือล้างค่าละติจูดและลองจิจูดพร้อมกัน
+Coordinates are in decimal degrees.	พิกัดใช้หน่วยองศาทศนิยม
+Leave a field blank to clear it.	เว้นช่องว่างไว้เพื่อลบค่าในช่องนั้น
+Editing orientation changes how the photo is displayed.	การแก้ไขการวางแนวจะเปลี่ยนวิธีแสดงรูปภาพ
+Transpose	สะท้อนตามแนวทแยงหลัก
+Transverse	สะท้อนตามแนวทแยงรอง
+Apply this value to matching fields	ใช้ค่านี้กับช่องที่ตรงกัน
+Some fields differ across metadata formats.	ค่าบางช่องแตกต่างกันตามรูปแบบข้อมูลเมตา

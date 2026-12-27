@@ -3,8 +3,10 @@
 //! than loading every image in a folder or stopping at the first pixel block.
 use super::{
     container::{self, Format, JPEG_XMP, MAX_XMP_BYTES, PNG_XMP},
-    exif_details, iptc,
-    privacy::packets,
+    exif_details,
+    fields::Sources,
+    iptc,
+    privacy::{packets, rewrite::density},
     xmp,
 };
 use image::ImageDecoder;
@@ -20,13 +22,24 @@ pub(super) struct Headers {
     pub location: bool,
     pub profile: bool,
     pub xmp_times: Vec<String>,
+    pub iptc_taken: Option<String>,
     pub xmp: bool,
     pub exif: bool,
+    // Full editable values (including coordinates) are never collected
+    // by a folder scan or the general metadata privacy report.
+    editor: Option<Sources>,
 }
 
 impl Headers {
     fn exif(&mut self, data: &[u8]) {
         self.exif = true;
+        if let Some(s) = &mut self.editor {
+            match super::privacy::tiff::sync::read(data) {
+                Ok(v) => s.exif = v,
+                Err(_) => self.inconsistent = true,
+            }
+            return;
+        }
         let tags = exif_details(data);
         self.gps |= tags.iter().any(|(name, _)| name == "Location");
         self.details.extend(tags);
@@ -34,6 +47,13 @@ impl Headers {
 
     fn xmp(&mut self, packet: &[u8]) {
         self.xmp = true;
+        if let Some(s) = &mut self.editor {
+            match xmp::sync::read(packet) {
+                Ok(v) => s.xmp = v,
+                Err(_) => self.inconsistent = true,
+            }
+            return;
+        }
         let Ok(text) = std::str::from_utf8(packet) else {
             self.inconsistent = true;
             return;
@@ -65,8 +85,23 @@ fn block(file: &mut impl Read, len: usize) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-pub(super) fn inspect(mut file: impl Read + Seek) -> Option<Headers> {
-    let mut info = Headers::default();
+pub(super) fn inspect(file: impl Read + Seek) -> Option<Headers> {
+    scan(file, None)
+}
+
+pub(super) fn sources(data: &[u8]) -> Result<Sources, String> {
+    scan(std::io::Cursor::new(data), Some(Sources::default()))
+        .filter(|info| !info.inconsistent)
+        .and_then(|info| info.editor)
+        .ok_or_else(|| "This metadata layout cannot be changed safely.".into())
+}
+
+fn scan(mut file: impl Read + Seek, editor: Option<Sources>) -> Option<Headers> {
+    let mut info = Headers {
+        editor,
+        ..Default::default()
+    };
+    let mut photoshop = false;
     let mut app13_budget = MAX_XMP_BYTES;
     let mut signature = [0; 12];
     file.read_exact(&mut signature).ok()?;
@@ -126,12 +161,32 @@ pub(super) fn inspect(mut file: impl Read + Seek) -> Option<Headers> {
                 let mut size = [0; 2];
                 file.read_exact(&mut size).ok()?;
                 let len = usize::from(u16::from_be_bytes(size)).checked_sub(2)?;
-                if marker[1] == 0xed {
+                if marker[1] == 0xe0
+                    && let Some(s) = &mut info.editor
+                {
+                    let bytes = block(&mut file, len)?;
+                    if let Some(value) = density::read_jfif(&bytes) {
+                        s.density = Some(("JFIF", value));
+                    }
+                } else if marker[1] == 0xed {
                     if len <= app13_budget {
                         app13_budget -= len;
                         let bytes = block(&mut file, len)?;
-                        if iptc::append(&bytes, &mut info.iptc_keywords).is_none() {
+                        if let Some(s) = &mut info.editor {
+                            if bytes.starts_with(b"Photoshop 3.0\0") {
+                                if photoshop {
+                                    return None;
+                                }
+                                photoshop = true;
+                                s.iptc = iptc::sync::read(&bytes).ok()?;
+                            }
+                        } else if iptc::append(&bytes, &mut info.iptc_keywords).is_none() {
                             info.inconsistent = true;
+                        } else if info.iptc_taken.is_none() {
+                            info.iptc_taken = iptc::sync::capture_time(&bytes)
+                                .ok()
+                                .flatten()
+                                .map(|t| t.to_string());
                         }
                     } else {
                         info.inconsistent = true;
@@ -163,7 +218,7 @@ pub(super) fn inspect(mut file: impl Read + Seek) -> Option<Headers> {
                 let tag = &header[4..];
                 match tag {
                     b"IEND" => return Some(info),
-                    b"eXIf" | b"iTXt" | b"tEXt" | b"zTXt" if len <= MAX_XMP_BYTES => {
+                    b"eXIf" | b"iTXt" | b"tEXt" | b"zTXt" | b"pHYs" if len <= MAX_XMP_BYTES => {
                         let bytes = block(&mut file, len)?;
                         let mut checksum = [0; 4];
                         file.read_exact(&mut checksum).ok()?;
@@ -173,7 +228,13 @@ pub(super) fn inspect(mut file: impl Read + Seek) -> Option<Headers> {
                         if hash.finalize().to_be_bytes() != checksum {
                             return None;
                         }
-                        if tag == b"eXIf" {
+                        if tag == b"pHYs" {
+                            if let Some(s) = &mut info.editor
+                                && let Some(value) = density::read_phys(&bytes)
+                            {
+                                s.density = Some(("pHYs", value));
+                            }
+                        } else if tag == b"eXIf" {
                             if info.exif {
                                 return None;
                             }

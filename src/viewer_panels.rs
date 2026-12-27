@@ -1183,19 +1183,3 @@ pub(super) fn detail(ui: &mut egui::Ui, label: &str, value: &str) {
         );
     });
 }
-
-pub(super) fn field(ui: &mut egui::Ui, label: &str, value: &mut String, multiline: bool) {
-    let label = crate::i18n::tr(label);
-    let title = ui.label(RichText::new(label).size(11.5).strong());
-    let edit = if multiline {
-        egui::TextEdit::multiline(value).desired_rows(3)
-    } else {
-        egui::TextEdit::singleline(value)
-    };
-    ui.add(
-        edit.desired_width(f32::INFINITY)
-            .margin(egui::Margin::symmetric(8, 6)),
-    )
-    .labelled_by(title.id);
-    ui.add_space(3.);
-}

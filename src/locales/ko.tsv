@@ -955,3 +955,28 @@ Scans and shared images may lack camera details.	스캔하거나 공유한 이�
 Camera & lens	카메라 및 렌즈
 Capture settings	촬영 설정
 IPTC keywords	IPTC 키워드
+Simple	간단히
+Basic	기본
+Advanced	고급
+Rating	별점
+City	도시
+Country	국가
+Artist	아티스트
+Latitude	위도
+Longitude	경도
+Altitude	고도
+Photographer	촬영자
+Caption	캡션
+Changed fields	변경된 항목
+Sync	동기화
+Clear field	항목 지우기
+Check the value and units.	값과 단위를 확인하세요.
+Text is too long or contains unsupported characters.	텍스트가 너무 길거나 지원되지 않는 문자가 포함되어 있습니다.
+Enter or clear latitude and longitude together.	위도와 경도를 함께 입력하거나 지우세요.
+Coordinates are in decimal degrees.	좌표는 십진 도 단위로 입력합니다.
+Leave a field blank to clear it.	값을 지우려면 해당 필드를 비워 두세요.
+Editing orientation changes how the photo is displayed.	방향을 변경하면 사진이 표시되는 방식이 달라집니다.
+Transpose	주대각선 기준 반전
+Transverse	부대각선 기준 반전
+Apply this value to matching fields	해당 항목에 이 값 적용
+Some fields differ across metadata formats.	메타데이터 형식에 따라 일부 항목의 값이 다릅니다.

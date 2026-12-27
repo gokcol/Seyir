@@ -1,5 +1,7 @@
 //! EXIF byte offsets are relative to the TIFF header. For selective edits keep
 //! unmodified payloads at their original offsets (notably camera maker notes).
+pub(in crate::metadata) mod sync;
+
 use super::{Change, Summary, UNSAFE, malformed};
 use std::ops::Range;
 
@@ -458,6 +460,7 @@ pub(super) fn apply(
                 }
                 b
             }
+            Change::Sync(values) => return sync::update(Some(bytes), values),
             Change::Edit(_) => {
                 let mut b = data.to_vec();
                 set_date(&mut b, o, root, change.date().unwrap())?;

@@ -955,3 +955,28 @@ Scans and shared images may lack camera details.	W skanach i udostępnionych obr
 Camera & lens	Aparat i obiektyw
 Capture settings	Ustawienia fotografowania
 IPTC keywords	Słowa kluczowe IPTC
+Simple	Prosty
+Basic	Podstawowy
+Advanced	Zaawansowany
+Rating	Ocena
+City	Miasto
+Country	Kraj
+Artist	Artysta
+Latitude	Szerokość geograficzna
+Longitude	Długość geograficzna
+Altitude	Wysokość n.p.m.
+Photographer	Fotograf
+Caption	Podpis
+Changed fields	Zmienione pola
+Sync	Synchronizuj
+Clear field	Wyczyść pole
+Check the value and units.	Sprawdź wartość i jednostki.
+Text is too long or contains unsupported characters.	Tekst jest za długi lub zawiera nieobsługiwane znaki.
+Enter or clear latitude and longitude together.	Wprowadź lub usuń szerokość i długość geograficzną jednocześnie.
+Coordinates are in decimal degrees.	Współrzędne podaje się w stopniach dziesiętnych.
+Leave a field blank to clear it.	Pozostaw pole puste, aby usunąć jego zawartość.
+Editing orientation changes how the photo is displayed.	Zmiana orientacji wpływa na sposób wyświetlania zdjęcia.
+Transpose	Odbij względem głównej przekątnej
+Transverse	Odbij względem drugiej przekątnej
+Apply this value to matching fields	Zastosuj tę wartość do odpowiadających pól
+Some fields differ across metadata formats.	Niektóre pola mają różne wartości w zależności od formatu metadanych.

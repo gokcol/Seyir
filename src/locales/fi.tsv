@@ -955,3 +955,28 @@ Scans and shared images may lack camera details.	Skannatuista ja jaetuista kuvis
 Camera & lens	Kamera ja objektiivi
 Capture settings	Kuvausasetukset
 IPTC keywords	IPTC-avainsanat
+Simple	Yksinkertainen
+Basic	Perus
+Advanced	Lisäasetukset
+Rating	Arvosana
+City	Kaupunki
+Country	Maa
+Artist	Taiteilija
+Latitude	Leveysaste
+Longitude	Pituusaste
+Altitude	Korkeus
+Photographer	Valokuvaaja
+Caption	Kuvateksti
+Changed fields	Muutetut kentät
+Sync	Synkronoi
+Clear field	Tyhjennä kenttä
+Check the value and units.	Tarkista arvo ja yksiköt.
+Text is too long or contains unsupported characters.	Teksti on liian pitkä tai sisältää merkkejä, joita ei tueta.
+Enter or clear latitude and longitude together.	Syötä tai tyhjennä leveys- ja pituusaste yhdessä.
+Coordinates are in decimal degrees.	Koordinaatit annetaan desimaaliasteina.
+Leave a field blank to clear it.	Poista kentän arvo jättämällä kenttä tyhjäksi.
+Editing orientation changes how the photo is displayed.	Suunnan muuttaminen vaikuttaa siihen, miten kuva näytetään.
+Transpose	Peilaa päälävistäjän suhteen
+Transverse	Peilaa vastalävistäjän suhteen
+Apply this value to matching fields	Käytä tätä arvoa vastaavissa kentissä
+Some fields differ across metadata formats.	Joidenkin kenttien arvot vaihtelevat metatietomuodon mukaan.

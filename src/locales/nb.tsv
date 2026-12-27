@@ -955,3 +955,28 @@ Scans and shared images may lack camera details.	Skannede og delte bilder kan ma
 Camera & lens	Kamera og objektiv
 Capture settings	Opptaksinnstillinger
 IPTC keywords	IPTC-nøkkelord
+Simple	Enkel
+Basic	Grunnleggende
+Advanced	Avansert
+Rating	Vurdering
+City	By
+Country	Land
+Artist	Kunstner
+Latitude	Breddegrad
+Longitude	Lengdegrad
+Altitude	Høyde
+Photographer	Fotograf
+Caption	Bildetekst
+Changed fields	Endrede felt
+Sync	Synkroniser
+Clear field	Tøm feltet
+Check the value and units.	Kontroller verdien og enhetene.
+Text is too long or contains unsupported characters.	Teksten er for lang eller inneholder tegn som ikke støttes.
+Enter or clear latitude and longitude together.	Fyll ut eller slett breddegrad og lengdegrad samtidig.
+Coordinates are in decimal degrees.	Koordinatene er i desimalgrader.
+Leave a field blank to clear it.	La et felt stå tomt for å slette innholdet.
+Editing orientation changes how the photo is displayed.	Endring av retningen påvirker hvordan bildet vises.
+Transpose	Speil om hoveddiagonalen
+Transverse	Speil om motsatt diagonal
+Apply this value to matching fields	Bruk denne verdien i tilsvarende felt
+Some fields differ across metadata formats.	Noen felt har ulike verdier i forskjellige metadataformater.

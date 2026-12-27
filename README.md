@@ -4,11 +4,12 @@ Seyir is a native image viewer for macOS and Windows. Open one image and use the
 
 In **Edit Area**, the **Adjust** panel opens near its button and looks for space clear of your selection. With **Healing Brush**, the panel opens below the button or flips above it when space is tight. Drag the panel by its title or dotted grip to see the part underneath. Double-click the title or grip to restore automatic placement.
 
-## What’s new in Seyir 4.2.0 (build 84)
+## What’s new in Seyir 4.2.0 (build 85)
 
 The main toolbar is unchanged. The new tools are available alongside existing commands, through the right-click menu and command search.
 
-- In **Image Properties**, turn on **Show missing fields** to see 30 common fields grouped by image, camera and lens, capture settings and descriptive metadata. A dash means Seyir found no value for that field. A scan may have a digitization date and print resolution even when the original camera settings are missing.
+- In **Image Properties**, turn on **Show missing fields** to see common fields grouped by image, camera and lens, capture settings and descriptive metadata. A dash means Seyir found no value for that field. A scan may have a digitization date and print resolution even when the original camera settings are missing.
+- Open **Image Properties → Metadata & Privacy → Edit Metadata**. **Simple** opens first with title, date taken, description and keywords. **Basic** adds rating, credits, comments, city and country. **Advanced** groups all 28 editable fields, including camera settings, coordinates, digitization date, print resolution and orientation. You can switch views without losing your changes.
 - **Metadata & Privacy** shows the **Before** and **After** values for each photo before writing. Switch between photos in a batch, turn on **Changes only** to focus on the differences, or go back to revise the settings. **Shift capture time** moves each existing timestamp earlier or later by the same interval. For example, choose **Earlier** and **2 hours** if your camera clock was two hours fast. Photos without capture times are skipped. Review the preview before choosing copies or updating originals.
 - **Filter** searches embedded keywords. Separate terms with commas to match all of them. **Photos with GPS data** finds geotagged shots without displaying coordinates. Keyword and GPS searches use local files.
 - **Available offline only** hides cloud placeholders. Arrow navigation and slideshows skip them. Open one directly to request it from your cloud provider. Seyir shows a percentage when available.
@@ -42,7 +43,9 @@ A small cloud in the thumbnail means the system reports the photo as online only
 
 Open **Image Properties → Metadata & Privacy** for one photo. For a batch, select photos in the folder browser, filmstrip or Quick Grid, then right-click and choose **Metadata & Privacy**.
 
-- **Edit Metadata** changes the XMP title, description, author, copyright and keywords. Enter the date taken as `YYYY-MM-DD HH:MM:SS` to set the EXIF capture time. In a batch, only checked fields change. Leave a checked field empty to clear it.
+- **Edit Metadata** opens in **Simple**. In a batch, check the fields you want to change. Unchecked fields keep each photo’s own values. Leave a checked field empty to clear it. For a single photo, use **Clear field** or **Reset** to remove a value or undo an edit.
+- Enter dates as `YYYY-MM-DD HH:MM:SS`. **Date taken** can describe the original photograph while **Date digitized** records the scan. **EXIF modified** refers to the embedded date. For location, use signed decimal degrees and select both coordinates when editing a batch. Changing orientation can change how a viewer displays the photo.
+- Seyir synchronizes edited fields across the formats that support them. JPEG uses EXIF, XMP and IPTC IIM. PNG and WebP use EXIF and XMP. **Sync** applies the displayed value when sources disagree. In **Advanced**, you can also use it to fill missing copies of an existing value. **Before** and **After** show values read back from each format. Author and Artist are separate credits. Some viewers use Artist as the byline.
 - **Remove Location** clears standard GPS and location fields in EXIF, XMP and IPTC. Check captions and visible landmarks separately.
 - **Remove Personal Information** removes location, embedded thumbnails, owner and serial numbers, comments, camera maker notes and entire XMP and IPTC records, including titles and keywords. It keeps basic EXIF camera settings, capture time, orientation and color profiles.
 - **Remove All Metadata** also clears capture time and camera settings. Keep the orientation and color profile options selected to preserve the appearance. Clearing either can change how the photo looks in a viewer.

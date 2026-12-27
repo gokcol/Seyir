@@ -955,3 +955,28 @@ Scans and shared images may lack camera details.	スキャン画像や共有さ�
 Camera & lens	カメラとレンズ
 Capture settings	撮影設定
 IPTC keywords	IPTC キーワード
+Simple	シンプル
+Basic	基本
+Advanced	詳細
+Rating	評価
+City	市区町村
+Country	国
+Artist	アーティスト
+Latitude	緯度
+Longitude	経度
+Altitude	標高
+Photographer	撮影者
+Caption	キャプション
+Changed fields	変更した項目
+Sync	同期
+Clear field	項目をクリア
+Check the value and units.	値と単位を確認してください。
+Text is too long or contains unsupported characters.	テキストが長すぎるか、対応していない文字が含まれています。
+Enter or clear latitude and longitude together.	緯度と経度は一緒に入力または削除してください。
+Coordinates are in decimal degrees.	座標は十進度で指定します。
+Leave a field blank to clear it.	値を削除するには、欄を空白にしてください。
+Editing orientation changes how the photo is displayed.	向きを変更すると、写真の表示が変わります。
+Transpose	主対角線で反転
+Transverse	副対角線で反転
+Apply this value to matching fields	対応する項目にこの値を適用
+Some fields differ across metadata formats.	メタデータの形式によって値が異なる項目があります。

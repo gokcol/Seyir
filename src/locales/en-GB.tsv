@@ -955,3 +955,28 @@ Scans and shared images may lack camera details.	Scans and shared images may lac
 Camera & lens	Camera & lens
 Capture settings	Capture settings
 IPTC keywords	IPTC keywords
+Simple	Simple
+Basic	Basic
+Advanced	Advanced
+Rating	Rating
+City	City
+Country	Country
+Artist	Artist
+Latitude	Latitude
+Longitude	Longitude
+Altitude	Altitude
+Photographer	Photographer
+Caption	Caption
+Changed fields	Changed fields
+Sync	Sync
+Clear field	Clear field
+Check the value and units.	Check the value and units.
+Text is too long or contains unsupported characters.	Text is too long or contains unsupported characters.
+Enter or clear latitude and longitude together.	Enter or clear latitude and longitude together.
+Coordinates are in decimal degrees.	Coordinates are in decimal degrees.
+Leave a field blank to clear it.	Leave a field blank to clear it.
+Editing orientation changes how the photo is displayed.	Editing orientation changes how the photo is displayed.
+Transpose	Transpose
+Transverse	Transverse
+Apply this value to matching fields	Apply this value to matching fields
+Some fields differ across metadata formats.	Some fields differ across metadata formats.

@@ -955,3 +955,28 @@ Scans and shared images may lack camera details.	Skannade och delade bilder kan 
 Camera & lens	Kamera och objektiv
 Capture settings	Fotograferingsinställningar
 IPTC keywords	IPTC-nyckelord
+Simple	Enkel
+Basic	Grundläggande
+Advanced	Avancerad
+Rating	Betyg
+City	Stad
+Country	Land
+Artist	Konstnär
+Latitude	Latitud
+Longitude	Longitud
+Altitude	Höjd
+Photographer	Fotograf
+Caption	Bildtext
+Changed fields	Ändrade fält
+Sync	Synkronisera
+Clear field	Rensa fältet
+Check the value and units.	Kontrollera värdet och enheterna.
+Text is too long or contains unsupported characters.	Texten är för lång eller innehåller tecken som inte stöds.
+Enter or clear latitude and longitude together.	Ange eller rensa latitud och longitud samtidigt.
+Coordinates are in decimal degrees.	Koordinaterna anges i decimalgrader.
+Leave a field blank to clear it.	Lämna ett fält tomt för att radera innehållet.
+Editing orientation changes how the photo is displayed.	Om du ändrar orienteringen ändras hur bilden visas.
+Transpose	Spegla längs huvuddiagonalen
+Transverse	Spegla längs motsatt diagonal
+Apply this value to matching fields	Använd det här värdet i motsvarande fält
+Some fields differ across metadata formats.	Vissa fält har olika värden i olika metadataformat.

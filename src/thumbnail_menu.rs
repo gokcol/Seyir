@@ -106,7 +106,7 @@ impl Viewer {
             Action::Pair => self.selection_action(ctx, quick_grid::Action::Compare, paths),
             Action::Filter => self.filter_photos(paths),
             Action::Privacy => {
-                self.open_privacy(ctx, paths, None, super::privacy_panel::Mode::Location)
+                self.open_privacy(ctx, paths, None, super::privacy_panel::Mode::Edit)
             }
             Action::Slideshow => {
                 if !self.guard_edits(Destination::Slideshow(paths.clone())) {
@@ -296,6 +296,8 @@ impl Viewer {
                             .min_scrolled_height((available.y - 132.).max(60.))
                             .show(ui, |ui| {
                                 super::image_details(ui, info, info.dimensions, &info.format);
+                                ui.separator();
+                                super::photo_fields::show(ui, info, &mut self.info.show_missing);
                                 ui.separator();
                                 if let Some(mode) = super::privacy_panel::properties(ui, info, true)
                                 {

@@ -955,3 +955,28 @@ Scans and shared images may lack camera details.	Taranan veya paylaşılan gör�
 Camera & lens	Kamera ve lens
 Capture settings	Çekim ayarları
 IPTC keywords	IPTC anahtar sözcükleri
+Simple	Sade
+Basic	Temel
+Advanced	Gelişmiş
+Rating	Derecelendirme
+City	Şehir
+Country	Ülke
+Artist	Sanatçı
+Latitude	Enlem
+Longitude	Boylam
+Altitude	Rakım
+Photographer	Fotoğrafçı
+Caption	Fotoğraf açıklaması
+Changed fields	Değişen alanlar
+Sync	Eşitle
+Clear field	Alanı temizle
+Check the value and units.	Değeri ve birimleri kontrol edin.
+Text is too long or contains unsupported characters.	Metin çok uzun veya desteklenmeyen karakterler içeriyor.
+Enter or clear latitude and longitude together.	Enlem ve boylamı birlikte girin veya birlikte temizleyin.
+Coordinates are in decimal degrees.	Koordinatlar ondalık derece cinsindendir.
+Leave a field blank to clear it.	Bir alanın içeriğini silmek için alanı boş bırakın.
+Editing orientation changes how the photo is displayed.	Yönü değiştirmek fotoğrafın nasıl görüntülendiğini etkiler.
+Transpose	Ana köşegene göre yansıt
+Transverse	Ters köşegene göre yansıt
+Apply this value to matching fields	Bu değeri eşleşen alanlara uygula
+Some fields differ across metadata formats.	Bazı alanların değerleri üst veri biçimine göre farklılık gösteriyor.

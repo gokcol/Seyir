@@ -25,6 +25,7 @@ pub(super) struct Layout {
     pub edit_note: Option<String>,
     replace: Range<usize>,
     pub(super) webp: Option<WebpHeader>,
+    png_first_image: Option<usize>,
 }
 
 pub(super) enum WebpHeader {
@@ -40,6 +41,7 @@ impl Layout {
             edit_note: None,
             replace: insertion..insertion,
             webp: None,
+            png_first_image: None,
         }
     }
 
@@ -106,6 +108,13 @@ impl Format {
                 )
             }
             Self::Png => {
+                // Some viewers stop scanning at IDAT. Move late XMP before
+                // the first image chunk without changing the image stream.
+                let at = layout
+                    .png_first_image
+                    .unwrap_or(prefix.len())
+                    .min(prefix.len());
+                let (prefix, image) = prefix.split_at(at);
                 let fields = [0_u8; 4]; // Uncompressed UTF-8, empty language and translated keyword.
                 let len = (PNG_XMP.len() + fields.len() + packet.len()) as u32;
                 let mut crc = crc32fast::Hasher::new();
@@ -122,6 +131,7 @@ impl Format {
                         &fields,
                         packet,
                         &crc.finalize().to_be_bytes(),
+                        image,
                         suffix,
                     ],
                 )
@@ -224,7 +234,7 @@ fn jpeg(data: &[u8]) -> Result<Layout, String> {
             }
         } else if marker == 0xed && contents.len() <= app13_budget {
             app13_budget -= contents.len();
-            // Read-only keywords. Never copy them into the editable XMP subjects.
+            // Keep IPTC keywords separate from potentially different XMP subjects.
             let _ = super::iptc::append(contents, &mut layout.iptc_keywords);
         } else if marker == 0xe2 && contents.starts_with(b"MPF\0") {
             // The second image's offsets would need to be recalculated.
@@ -278,6 +288,7 @@ fn png(data: &[u8]) -> Result<Layout, String> {
                 }
                 return Ok(layout);
             }
+            b"IDAT" if layout.png_first_image.is_none() => layout.png_first_image = Some(cursor),
             b"iTXt" => {
                 if let Some(text) = contents.strip_prefix(PNG_XMP) {
                     let crc = crc32fast::hash(&data[cursor + 4..contents_end]);

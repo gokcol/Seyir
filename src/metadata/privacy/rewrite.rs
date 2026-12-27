@@ -1,10 +1,13 @@
 //! Rewrite container metadata without running a pixel encoder. JPEG scan
 //! payloads (including stuffed bytes and restart markers) are copied verbatim.
+pub(in crate::metadata) mod density;
+
 use super::{
     Change, Format, Summary, UNSAFE,
     container::{JPEG_EXTENDED_XMP, JPEG_XMP, PNG_XMP, WebpHeader},
     malformed, packets, tiff,
 };
+use crate::metadata::iptc;
 
 pub(super) fn run(
     kind: Format,
@@ -45,11 +48,20 @@ impl Job<'_> {
         self.exif = true;
         tiff::apply(data, self.change, self.report)
     }
-    fn add_date(&mut self) -> Option<Vec<u8>> {
-        let date = self.change.date().filter(|s| !self.exif && !s.is_empty())?;
-        self.report.mark("Date taken");
-        self.exif = true;
-        Some(tiff::new_date(date))
+    fn missing_exif(&mut self) -> Result<Option<Vec<u8>>, String> {
+        if self.exif {
+            return Ok(None);
+        }
+        let data = if let Change::Sync(edits) = self.change {
+            tiff::sync::update(None, edits)?
+        } else if let Some(date) = self.change.date().filter(|s| !s.is_empty()) {
+            self.report.mark("Date taken");
+            tiff::new_date(date)
+        } else {
+            return Ok(None);
+        };
+        self.exif = !data.is_empty();
+        Ok(self.exif.then_some(data))
     }
 
     fn jpeg(&mut self, b: &[u8]) -> Result<Vec<u8>, String> {
@@ -58,6 +70,9 @@ impl Job<'_> {
         let mut cursor = 2;
         let mut scanned = false;
         let mut frame = false;
+        let mut photoshop = false;
+        let mut jfif_seen = false;
+        let resolution = density::requested(self.change);
         loop {
             let start = cursor;
             if b.get(cursor) != Some(&0xff) {
@@ -99,7 +114,16 @@ impl Job<'_> {
                 if !frame || len < 8 {
                     return Err(malformed());
                 }
-                if let Some(data) = self.add_date() {
+                if !scanned
+                    && !photoshop
+                    && let Change::Sync(edits) = self.change
+                {
+                    let new = iptc::sync::update(None, edits)?;
+                    if !new.is_empty() {
+                        jpeg_segment(&mut out, 0xed, b"", &new)?;
+                    }
+                }
+                if let Some(data) = self.missing_exif()? {
                     jpeg_segment(&mut out, 0xe1, b"Exif\0\0", &data)?;
                 }
                 scanned = true;
@@ -140,7 +164,12 @@ impl Job<'_> {
                     }
                 }
                 0xe1 if value.starts_with(JPEG_XMP) => {
-                    if scanned && matches!(self.change, Change::Edit(_) | Change::Shift(_)) {
+                    if scanned
+                        && matches!(
+                            self.change,
+                            Change::Edit(_) | Change::Sync(_) | Change::Shift(_)
+                        )
+                    {
                         return Err(UNSAFE.into());
                     }
                     let new = packets::xml(&value[JPEG_XMP.len()..], self.change, self.report)?;
@@ -162,11 +191,45 @@ impl Job<'_> {
                         out.extend(&b[start..end]);
                     }
                 }
+                0xed if value.starts_with(b"Photoshop 3.0\0")
+                    && matches!(self.change, Change::Sync(_) | Change::Shift(_)) =>
+                {
+                    if photoshop || scanned {
+                        return Err(UNSAFE.into());
+                    }
+                    photoshop = true;
+                    let new = match self.change {
+                        Change::Sync(edits) => iptc::sync::update(Some(value), edits)?,
+                        Change::Shift(seconds) => {
+                            let new = iptc::sync::shift(value, *seconds)?;
+                            if new != value {
+                                self.report.mark("Date taken");
+                            }
+                            new
+                        }
+                        _ => unreachable!(),
+                    };
+                    if !new.is_empty() {
+                        jpeg_segment(&mut out, marker, b"", &new)?;
+                    }
+                }
                 0xed if matches!(self.change, Change::Location) => {
                     let new = packets::photoshop(value, self.change, self.report)?;
                     if !new.is_empty() {
                         jpeg_segment(&mut out, marker, b"", &new)?;
                     }
+                }
+                0xe0 if value.starts_with(b"JFIF\0") && resolution.is_some() => {
+                    if scanned || jfif_seen {
+                        return Err(UNSAFE.into());
+                    }
+                    jfif_seen = true;
+                    let new = density::edit_jfif(value, resolution.unwrap())?;
+                    if new != value {
+                        self.report.mark("Print resolution");
+                    }
+                    out.extend(&b[start..end - value.len()]);
+                    out.extend(new);
                 }
                 0xe0 if strip && value.starts_with(b"JFIF\0") && value.len() >= 14 => {
                     // Keep the JFIF interpretation and density, omit its thumbnail.
@@ -196,6 +259,8 @@ impl Job<'_> {
         let mut pixels = false;
         let mut has_header = false;
         let mut xmp_seen = false;
+        let mut phys_seen = false;
+        let resolution = density::requested(self.change);
 
         while pos < b.len() {
             let header = b.get(pos..pos + 8).ok_or_else(malformed)?;
@@ -218,14 +283,35 @@ impl Job<'_> {
                     out.extend(block);
                 }
                 b"IDAT" => {
+                    if !pixels
+                        && !phys_seen
+                        && let Some(target) = resolution
+                        && let Some(data) = density::edit_phys(None, target)?
+                    {
+                        png_chunk(&mut out, b"pHYs", &data);
+                        self.report.mark("Print resolution");
+                    }
                     pixels = true;
                     out.extend(block);
+                }
+                b"pHYs" if resolution.is_some() => {
+                    if pixels || phys_seen {
+                        return Err(UNSAFE.into());
+                    }
+                    phys_seen = true;
+                    let new = density::edit_phys(Some(value), resolution.unwrap())?;
+                    if new.as_ref().map(|v| v.as_slice()) != Some(value) {
+                        self.report.mark("Print resolution");
+                    }
+                    if let Some(data) = new {
+                        png_chunk(&mut out, tag, &data);
+                    }
                 }
                 b"IEND" => {
                     if !pixels || len != 0 || end != b.len() {
                         return Err(malformed());
                     }
-                    if let Some(v) = self.add_date() {
+                    if let Some(v) = self.missing_exif()? {
                         let mut chunk = Vec::new();
                         png_chunk(&mut chunk, b"eXIf", &v);
                         out.splice(33..33, chunk);
@@ -361,7 +447,7 @@ impl Job<'_> {
         if !pixels || (!extended && flags != 0) {
             return Err(malformed());
         }
-        if let Some(date) = self.add_date() {
+        if let Some(date) = self.missing_exif()? {
             if !extended {
                 let Some(WebpHeader::Add(header)) = Format::Webp.inspect(b)?.webp else {
                     return Err(malformed());

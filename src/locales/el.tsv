@@ -955,3 +955,28 @@ Scans and shared images may lack camera details.	Οι σαρωμένες και 
 Camera & lens	Κάμερα και φακός
 Capture settings	Ρυθμίσεις λήψης
 IPTC keywords	Λέξεις-κλειδιά IPTC
+Simple	Απλή
+Basic	Βασική
+Advanced	Για προχωρημένους
+Rating	Βαθμολογία
+City	Πόλη
+Country	Χώρα
+Artist	Καλλιτέχνης
+Latitude	Γεωγραφικό πλάτος
+Longitude	Γεωγραφικό μήκος
+Altitude	Υψόμετρο
+Photographer	Φωτογράφος
+Caption	Λεζάντα
+Changed fields	Τροποποιημένα πεδία
+Sync	Συγχρονισμός
+Clear field	Εκκαθάριση πεδίου
+Check the value and units.	Ελέγξτε την τιμή και τις μονάδες.
+Text is too long or contains unsupported characters.	Το κείμενο είναι πολύ μεγάλο ή περιέχει μη υποστηριζόμενους χαρακτήρες.
+Enter or clear latitude and longitude together.	Εισαγάγετε ή διαγράψτε μαζί το γεωγραφικό πλάτος και μήκος.
+Coordinates are in decimal degrees.	Οι συντεταγμένες δίνονται σε δεκαδικές μοίρες.
+Leave a field blank to clear it.	Αφήστε ένα πεδίο κενό για να διαγράψετε την τιμή του.
+Editing orientation changes how the photo is displayed.	Η αλλαγή του προσανατολισμού επηρεάζει τον τρόπο εμφάνισης της φωτογραφίας.
+Transpose	Κύρια διαγώνιος
+Transverse	Αντίθετη διαγώνιος
+Apply this value to matching fields	Εφαρμογή αυτής της τιμής στα αντίστοιχα πεδία
+Some fields differ across metadata formats.	Ορισμένα πεδία έχουν διαφορετικές τιμές στις διάφορες μορφές μεταδεδομένων.

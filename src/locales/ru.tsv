@@ -955,3 +955,28 @@ Scans and shared images may lack camera details.	В сканах и изобра
 Camera & lens	Камера и объектив
 Capture settings	Параметры съёмки
 IPTC keywords	Ключевые слова IPTC
+Simple	Простой
+Basic	Основной
+Advanced	Расширенный
+Rating	Оценка
+City	Город
+Country	Страна
+Artist	Автор произведения
+Latitude	Широта
+Longitude	Долгота
+Altitude	Высота над уровнем моря
+Photographer	Фотограф
+Caption	Подпись
+Changed fields	Изменённые поля
+Sync	Синхронизировать
+Clear field	Очистить поле
+Check the value and units.	Проверьте значение и единицы измерения.
+Text is too long or contains unsupported characters.	Текст слишком длинный или содержит неподдерживаемые символы.
+Enter or clear latitude and longitude together.	Введите или удалите широту и долготу одновременно.
+Coordinates are in decimal degrees.	Координаты указываются в десятичных градусах.
+Leave a field blank to clear it.	Чтобы удалить значение, оставьте поле пустым.
+Editing orientation changes how the photo is displayed.	Изменение ориентации влияет на то, как отображается фотография.
+Transpose	Отразить по главной диагонали
+Transverse	Отразить по другой диагонали
+Apply this value to matching fields	Применить это значение к соответствующим полям
+Some fields differ across metadata formats.	Значения некоторых полей различаются в разных форматах метаданных.

@@ -955,3 +955,28 @@ Scans and shared images may lack camera details.	Imagens digitalizadas ou compar
 Camera & lens	Câmera e lente
 Capture settings	Configurações de captura
 IPTC keywords	Palavras-chave IPTC
+Simple	Simples
+Basic	Básico
+Advanced	Avançado
+Rating	Classificação
+City	Cidade
+Country	País
+Artist	Artista
+Latitude	Latitude
+Longitude	Longitude
+Altitude	Altitude
+Photographer	Fotógrafo
+Caption	Legenda
+Changed fields	Campos alterados
+Sync	Sincronizar
+Clear field	Limpar campo
+Check the value and units.	Confira o valor e as unidades.
+Text is too long or contains unsupported characters.	O texto é muito longo ou contém caracteres não compatíveis.
+Enter or clear latitude and longitude together.	Preencha ou apague a latitude e a longitude juntas.
+Coordinates are in decimal degrees.	As coordenadas estão em graus decimais.
+Leave a field blank to clear it.	Deixe um campo em branco para apagar seu conteúdo.
+Editing orientation changes how the photo is displayed.	Alterar a orientação muda a forma como a foto é exibida.
+Transpose	Espelhar na diagonal principal
+Transverse	Espelhar na diagonal inversa
+Apply this value to matching fields	Aplicar este valor aos campos correspondentes
+Some fields differ across metadata formats.	Alguns campos têm valores diferentes conforme o formato dos metadados.

@@ -955,3 +955,28 @@ Scans and shared images may lack camera details.	Bij scans en gedeelde afbeeldin
 Camera & lens	Camera en lens
 Capture settings	Opname-instellingen
 IPTC keywords	IPTC-trefwoorden
+Simple	Eenvoudig
+Basic	Basis
+Advanced	Geavanceerd
+Rating	Waardering
+City	Plaats
+Country	Land
+Artist	Artiest
+Latitude	Breedtegraad
+Longitude	Lengtegraad
+Altitude	Hoogte
+Photographer	Fotograaf
+Caption	Bijschrift
+Changed fields	Gewijzigde velden
+Sync	Synchroniseren
+Clear field	Veld wissen
+Check the value and units.	Controleer de waarde en de eenheden.
+Text is too long or contains unsupported characters.	De tekst is te lang of bevat niet-ondersteunde tekens.
+Enter or clear latitude and longitude together.	Vul de breedte- en lengtegraad tegelijk in of wis ze allebei.
+Coordinates are in decimal degrees.	Coördinaten worden in decimale graden opgegeven.
+Leave a field blank to clear it.	Laat een veld leeg om de inhoud te wissen.
+Editing orientation changes how the photo is displayed.	Als je de oriëntatie wijzigt, wordt de foto anders weergegeven.
+Transpose	Spiegel over de hoofddiagonaal
+Transverse	Spiegel over de nevendiagonaal
+Apply this value to matching fields	Deze waarde toepassen op overeenkomstige velden
+Some fields differ across metadata formats.	Sommige velden hebben per metagegevensindeling een andere waarde.

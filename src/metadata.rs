@@ -1,5 +1,6 @@
 //! Image inspection, lossless metadata updates and privacy controls.
 mod container;
+pub(crate) mod fields;
 mod headers;
 mod iptc;
 pub(crate) mod privacy;
@@ -34,9 +35,16 @@ pub(crate) struct ImageMetadata {
     pub format: String,
     pub details: Vec<(String, String)>,
     pub editable: Option<EditableMetadata>,
+    pub sources: fields::Sources,
     pub edit_note: Option<String>,
     path: PathBuf,
     revision: Revision,
+}
+
+impl ImageMetadata {
+    pub(crate) fn can_sync(&self) -> bool {
+        self.editable.is_some() && self.edit_note.is_none()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -160,6 +168,7 @@ pub(crate) fn read(path: &Path) -> Result<ImageMetadata, String> {
             format,
             details,
             editable: None,
+            sources: Default::default(),
             edit_note: Some("Read-only archive · Use Save As to export a copy.".into()),
             path: path.to_owned(),
             revision,
@@ -201,12 +210,17 @@ pub(crate) fn read(path: &Path) -> Result<ImageMetadata, String> {
     });
     let (dimensions, mut details) = decoder_details(reader);
     let mut editable = None;
+    let mut sources = fields::Sources::default();
     let mut edit_note = None;
     if let Some(kind) = container::Format::detect(&signature[..signature_length]) {
         if revision.len > MAX_EDIT_FILE_BYTES {
             edit_note = Some(privacy::LIMIT.into());
         } else {
             let bytes = read_editable_bytes(&path, &revision)?;
+            match headers::sources(&bytes) {
+                Ok(data) => sources = data,
+                Err(reason) => edit_note = Some(reason),
+            }
             match kind.inspect(&bytes).and_then(|layout| {
                 if !layout.iptc_keywords.is_empty() {
                     details.push(("IPTC keywords".into(), layout.iptc_keywords));
@@ -217,6 +231,9 @@ pub(crate) fn read(path: &Path) -> Result<ImageMetadata, String> {
                     .map(|packet| xmp::properties(packet, &mut details))
                     .transpose()?
                     .unwrap_or_default();
+                if let Some(taken) = sources.iptc.get(&fields::Key::Taken) {
+                    use_capture_time(&mut details, taken);
+                }
                 if let Some((_, date)) = details.iter().find(|(k, _)| k == "Date taken") {
                     fields.taken = date.replacen(':', "-", 2);
                 }
@@ -245,6 +262,7 @@ pub(crate) fn read(path: &Path) -> Result<ImageMetadata, String> {
         format,
         details,
         editable,
+        sources,
         edit_note,
         path,
         revision,
@@ -327,13 +345,18 @@ pub(crate) fn keyword_location(path: &Path) -> Option<(String, bool)> {
     } else {
         headers::inspect(BufReader::new(File::open(path).ok()?))?
     };
-    let mut keywords = info.keywords;
-    if !info.iptc_keywords.is_empty() {
-        if !keywords.is_empty() {
-            keywords.push_str(", ");
-        }
-        keywords.push_str(&info.iptc_keywords);
+    if info.iptc_keywords.is_empty() || info.iptc_keywords == info.keywords {
+        return Some((info.keywords, info.gps));
     }
+    let mut seen = std::collections::HashSet::new();
+    let keywords = info
+        .keywords
+        .split(',')
+        .chain(info.iptc_keywords.split(','))
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && seen.insert(*s))
+        .collect::<Vec<_>>()
+        .join(", ");
     Some((keywords, info.gps))
 }
 
@@ -345,7 +368,7 @@ pub(crate) fn capture_tags(path: &Path) -> Option<Vec<(String, String)>> {
     read_tags(BufReader::new(File::open(path).ok()?))
 }
 
-fn use_xmp_time(tags: &mut Vec<(String, String)>, taken: &str) {
+fn use_capture_time(tags: &mut Vec<(String, String)>, taken: &str) {
     if taken.is_empty() || tags.iter().any(|(key, _)| key == "Date taken") {
         return;
     }
@@ -355,8 +378,8 @@ fn use_xmp_time(tags: &mut Vec<(String, String)>, taken: &str) {
 
 fn read_tags(mut file: impl Read + std::io::Seek) -> Option<Vec<(String, String)>> {
     if let Some(mut info) = headers::inspect(&mut file) {
-        if let Some(date) = xmp::capture_time(&info.xmp_times) {
-            use_xmp_time(&mut info.details, &date);
+        if let Some(date) = xmp::capture_time(&info.xmp_times).or(info.iptc_taken) {
+            use_capture_time(&mut info.details, &date);
         }
         return (!info.details.is_empty()).then_some(info.details);
     }
