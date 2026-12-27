@@ -7447,6 +7447,8 @@ mod tests {
         };
         for &lang in Language::ALL {
             lang.activate();
+            // Use the same script-specific fonts as the language picker, not placeholder glyphs.
+            crate::theme::install_ui_font(&ctx, false);
             for dark in [false, true] {
                 ctx.set_visuals(if dark {
                     egui::Visuals::dark()
