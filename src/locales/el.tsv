@@ -680,7 +680,7 @@ Best shot	Καλύτερη λήψη
 Focus check	Έλεγχος εστίασης
 Hide focus check	Απόκρυψη ελέγχου εστίασης
 Recently viewed	Πρόσφατες προβολές
-Re-edit Areas…	Νέα επεξεργασία περιοχών…
+Re-edit Adjustments…	Νέα επεξεργασία ρυθμίσεων…
 Insert from file…	Εισαγωγή από αρχείο…
 My Stickers	Τα αυτοκόλλητά μου
 Save sticker	Αποθήκευση αυτοκόλλητου
@@ -1035,3 +1035,46 @@ Selected Area	Επιλεγμένη περιοχή
 Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	Δώστε πιο θερμούς τόνους στη φωτογραφία και μετά επιλέξτε «Επιλεγμένη περιοχή» για να φωτίσετε ένα πρόσωπο χωρίς να αλλάξετε τον ουρανό.
 Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	Και οι δύο λειτουργίες έχουν τα ίδια ρυθμιστικά και τις ίδιες προεπιλογές. Δοκιμάστε την αυτόματη βελτίωση μόνο στην περιοχή που επιλέξατε.
 Hold to see the original. Apply all your adjustments together and undo them in one step.	Πατήστε παρατεταμένα για να δείτε το πρωτότυπο. Εφαρμόστε όλες τις ρυθμίσεις μαζί και αναιρέστε τις με μία κίνηση.
+Levels	Στάθμες
+Curves	Καμπύλες
+Black point	Σημείο μαύρου
+Midtones	Μεσαίοι τόνοι
+White point	Σημείο λευκού
+Input	Είσοδος
+Output	Έξοδος
+Reset levels	Επαναφορά στις αρχικές στάθμες
+Reset curve	Επαναφορά καμπύλης
+Remove point	Αφαίρεση σημείου
+Drag the handles to set black, midtones and white.	Σύρετε τους δείκτες για να ρυθμίσετε το μαύρο, τους μεσαίους τόνους και το λευκό.
+Click to add a point. Drag to move it. Double-click to remove it.	Κάντε κλικ για να προσθέσετε ένα σημείο. Σύρετέ το για να το μετακινήσετε. Κάντε διπλό κλικ για να το αφαιρέσετε.
+Equalize	Εξισορρόπηση
+Redistribute brightness to reveal detail in flat photos.	Ανακατανείμετε τις τιμές φωτεινότητας για να αναδείξετε λεπτομέρειες σε φωτογραφίες με χαμηλή αντίθεση.
+Reset equalization	Επαναφορά εξισορρόπησης
+Channel Mixer	Μείκτης καναλιών
+Red	Κόκκινο
+Green	Πράσινο
+Blue	Μπλε
+Monochrome	Μονόχρωμο
+Reset Channel Mixer	Επαναφορά μείκτη καναλιών
+Output channel	Κανάλι εξόδου
+Editable version saved	Η επεξεργάσιμη έκδοση αποθηκεύτηκε
+Apply all changes	Εφαρμογή όλων των αλλαγών
+Reveal Editable Version	Εμφάνιση επεξεργάσιμης έκδοσης
+Editable Version	Επεξεργάσιμη έκδοση
+Edited Version	Επεξεργασμένη έκδοση
+Open Edit Project…	Άνοιγμα έργου επεξεργασίας…
+Save Edit Project…	Αποθήκευση έργου επεξεργασίας…
+Edit Project	Έργο επεξεργασίας
+Edit project saved	Το έργο επεξεργασίας αποθηκεύτηκε
+Edit projects include the photo before adjustments, even in areas you covered or blurred.	Τα έργα επεξεργασίας περιέχουν τη φωτογραφία πριν από τις ρυθμίσεις, ακόμη και στα σημεία που καλύψατε ή θολώσατε.
+Choose a .seyir file.	Επιλέξτε ένα αρχείο .seyir.
+Unable to open the edit project.	Δεν ήταν δυνατό το άνοιγμα του έργου επεξεργασίας.
+Unable to save the edit project.	Δεν ήταν δυνατή η αποθήκευση του έργου επεξεργασίας.
+Default edit folder	Προεπιλεγμένος φάκελος επεξεργασιών
+Choose edit folder…	Επιλογή φακέλου επεξεργασιών…
+Use default folder	Χρήση προεπιλεγμένου φακέλου
+Applied adjustments	Εφαρμοσμένες ρυθμίσεις
+First applied at the top	Η πρώτη ρύθμιση εμφανίζεται πάνω
+Show adjustments	Εμφάνιση ρυθμίσεων
+Hide adjustments	Απόκρυψη ρυθμίσεων
+No adjustments yet	Δεν υπάρχουν ακόμη ρυθμίσεις

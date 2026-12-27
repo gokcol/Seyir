@@ -641,8 +641,11 @@ impl RegionEffect {
     // Ignore rendering caches and picker state. Rebuilding
     // a preview (including one affected by an earlier area) isn't an edit.
     pub(crate) fn same_edit(&self, other: &Self) -> bool {
-        self.steps().eq(other.steps())
-            && self.stamp == other.stamp
+        self.steps().eq(other.steps()) && self.same_placement_and_content(other)
+    }
+
+    fn same_placement_and_content(&self, other: &Self) -> bool {
+        self.stamp == other.stamp
             && self.feather == other.feather
             && self.mask == other.mask
             && self.rotation == other.rotation
@@ -1315,14 +1318,7 @@ impl RegionEffect {
                 Draw,
             ]
         } else {
-            TOOLS
-                .into_iter()
-                .filter(|(mode, _, _)| {
-                    mode.offered(full)
-                        && (!adding || (mode.stackable() && !self.steps().any(|s| s.mode == *mode)))
-                })
-                .map(|(mode, _, _)| Tool(mode))
-                .collect()
+            self.adjustment_modes(full, adding).map(Tool).collect()
         };
         let label = |entry| match entry {
             File => (Glyph::Image, "Insert from file…"),
@@ -1964,8 +1960,15 @@ mod tests {
                     if height == 800. {
                         for (mode, _, name) in TOOLS {
                             if mode.insert() == insert {
-                                let local =
-                                    matches!(mode, Mode::Spotlight | Mode::Pop | Mode::Light);
+                                let local = matches!(
+                                    mode,
+                                    Mode::Spotlight
+                                        | Mode::Pop
+                                        | Mode::Light
+                                        | Mode::Fill
+                                        | Mode::Stamp
+                                        | Mode::Transparent
+                                );
                                 assert_eq!(
                                     labels.contains(&tr(name)),
                                     !(full && local),

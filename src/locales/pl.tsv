@@ -680,7 +680,7 @@ Best shot	Najlepsze ujęcie
 Focus check	Sprawdź ostrość
 Hide focus check	Ukryj kontrolę ostrości
 Recently viewed	Ostatnio oglądane
-Re-edit Areas…	Edytuj obszary ponownie…
+Re-edit Adjustments…	Ponownie edytuj korekty…
 Insert from file…	Wstaw z pliku…
 My Stickers	Moje naklejki
 Save sticker	Zapisz naklejkę
@@ -1035,3 +1035,46 @@ Selected Area	Wybrany obszar
 Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	Ociepl kolory całego zdjęcia, a następnie przełącz się na „Wybrany obszar”, aby rozjaśnić twarz bez zmieniania nieba.
 Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	W obu trybach są dostępne te same suwaki i ustawienia wstępne. Wypróbuj autokorektę tylko na wybranym obszarze.
 Hold to see the original. Apply all your adjustments together and undo them in one step.	Przytrzymaj, aby zobaczyć oryginał. Możesz zastosować wszystkie korekty razem i cofnąć je jednym krokiem.
+Levels	Poziomy
+Curves	Krzywe
+Black point	Punkt czerni
+Midtones	Półtony
+White point	Punkt bieli
+Input	Wejście
+Output	Wyjście
+Reset levels	Resetuj poziomy
+Reset curve	Resetuj krzywą
+Remove point	Usuń punkt
+Drag the handles to set black, midtones and white.	Przeciągnij suwaki, aby ustawić punkt czerni, półtony i punkt bieli.
+Click to add a point. Drag to move it. Double-click to remove it.	Kliknij, aby dodać punkt. Przeciągnij go, aby go przesunąć. Kliknij dwukrotnie, aby go usunąć.
+Equalize	Wyrównaj
+Redistribute brightness to reveal detail in flat photos.	Rozłóż ponownie wartości jasności, aby wydobyć szczegóły na zdjęciach o niskim kontraście.
+Reset equalization	Resetuj wyrównanie
+Channel Mixer	Mikser kanałów
+Red	Czerwony
+Green	Zielony
+Blue	Niebieski
+Monochrome	Monochromatyczny
+Reset Channel Mixer	Resetuj mikser kanałów
+Output channel	Kanał wyjściowy
+Editable version saved	Zapisano wersję do edycji
+Apply all changes	Zastosuj wszystkie zmiany
+Reveal Editable Version	Pokaż wersję do edycji
+Editable Version	Wersja do edycji
+Edited Version	Edytowana wersja
+Open Edit Project…	Otwórz projekt edycji…
+Save Edit Project…	Zapisz projekt edycji…
+Edit Project	Projekt edycji
+Edit project saved	Zapisano projekt edycji
+Edit projects include the photo before adjustments, even in areas you covered or blurred.	Projekty edycji zawierają zdjęcie sprzed korekt, w tym obszary, które zostały zasłonięte lub rozmyte.
+Choose a .seyir file.	Wybierz plik z rozszerzeniem .seyir.
+Unable to open the edit project.	Nie udało się otworzyć projektu edycji.
+Unable to save the edit project.	Nie udało się zapisać projektu edycji.
+Default edit folder	Domyślny folder edycji
+Choose edit folder…	Wybierz folder edycji…
+Use default folder	Użyj folderu domyślnego
+Applied adjustments	Zastosowane korekty
+First applied at the top	Pierwsza korekta u góry
+Show adjustments	Pokaż korekty
+Hide adjustments	Ukryj korekty
+No adjustments yet	Nie ma jeszcze żadnych korekt

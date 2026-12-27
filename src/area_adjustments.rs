@@ -14,10 +14,22 @@ impl Mode {
     }
 
     pub(super) fn offered(self, full: bool) -> bool {
-        // Pop and Spotlight need a foreground and a background. The separate
-        // feathered Light tool is local, while full-image tone controls live
-        // in Light & Color.
-        !self.insert() && (!full || !matches!(self, Self::Spotlight | Self::Pop | Self::Light))
+        // This is menu eligibility only. Older editable versions can still
+        // render adjustments that are now offered only on a selection.
+        if full {
+            matches!(
+                self,
+                Self::Color
+                    | Self::Blur
+                    | Self::Pixelate
+                    | Self::Replace
+                    | Self::Mono
+                    | Self::Sharpen
+                    | Self::Heal
+            )
+        } else {
+            self != Self::Select && !self.insert()
+        }
     }
 }
 
@@ -246,9 +258,58 @@ impl RegionEffect {
         self.change(ctx, current);
     }
 
-    pub(super) fn select_step(&mut self, ctx: &egui::Context, index: usize) {
+    pub(crate) fn select_step(&mut self, ctx: &egui::Context, index: usize) {
+        if index == self.stack.index {
+            return;
+        }
         let list = self.steps().collect();
         self.update_steps(ctx, list, index);
+    }
+
+    // Use the same sequence as apply_ordered. Omit tools still waiting for
+    // input, but keep disabled effects addressable in their original slots.
+    fn recorded_steps(&self) -> impl Iterator<Item = (usize, Settings)> + '_ {
+        self.steps().enumerate().filter(|(_, s)| {
+            s.disabled
+                || self.enabled_step(Settings { opacity: 100, ..*s })
+                || (s.mode.insert() && self.overlay().is_some())
+        })
+    }
+
+    pub(crate) fn inventory(&self) -> impl Iterator<Item = (usize, Mode, bool)> + '_ {
+        self.recorded_steps().map(|(index, s)| {
+            let enabled = self.enabled_step(s) && (!self.shape.empty() || self.healing());
+            (index, s.mode, enabled)
+        })
+    }
+
+    pub(crate) fn inventory_note(&self, index: usize) -> Option<String> {
+        let s = self.steps().nth(index)?;
+        let hex = |[r, g, b]: [u8; 3]| format!("#{r:02X}{g:02X}{b:02X}");
+        match s.mode {
+            Mode::Color => Some(s.color.inventory_note()),
+            Mode::Replace => Some(format!(
+                "{} → {} · {} {}%",
+                hex(s.from?),
+                hex(s.target),
+                tr("Tolerance"),
+                s.tolerance
+            )),
+            Mode::Fill => Some(hex(s.fill)),
+            Mode::Blur | Mode::Pixelate | Mode::Sharpen | Mode::Spotlight => {
+                Some(format!("{} {}%", tr("Strength"), s.strength))
+            }
+            _ => None,
+        }
+    }
+
+    // Opening the color controls can append a neutral step to an existing
+    // stack. Only committed settings, including disabled ones, count here.
+    pub(crate) fn same_adjustments(&self, other: &Self) -> bool {
+        self.recorded_steps()
+            .map(|(_, s)| s)
+            .eq(other.recorded_steps().map(|(_, s)| s))
+            && self.same_placement_and_content(other)
     }
 
     pub(crate) fn stacked(&self) -> bool {
@@ -303,15 +364,34 @@ impl RegionEffect {
         }
     }
 
-    pub(crate) fn can_add_step(&self, full: bool) -> bool {
-        self.mode().stackable()
-            && TOOLS.iter().any(|(m, _, _)| {
-                m.offered(full) && m.stackable() && !self.steps().any(|s| s.mode == *m)
+    pub(super) fn adjustment_modes(
+        &self,
+        full: bool,
+        adding: bool,
+    ) -> impl Iterator<Item = Mode> + '_ {
+        TOOLS
+            .into_iter()
+            .map(|(mode, _, _)| mode)
+            .filter(move |mode| {
+                mode.offered(full)
+                    && (!adding
+                        || (self.mode().stackable()
+                            && mode.stackable()
+                            && !self.steps().any(|s| s.mode == *mode)))
             })
     }
 
+    pub(crate) fn can_add_step(&self, full: bool) -> bool {
+        self.adjustment_modes(full, true).next().is_some()
+    }
+
     pub(super) fn adjustment_controls(&mut self, ui: &mut egui::Ui) {
-        if self.stack.others.is_empty() && !self.settings.disabled {
+        // Keep a single replacement visible so a reopened project can
+        // compare, disable or remove it without changing the two swatches.
+        if self.stack.others.is_empty()
+            && !self.settings.disabled
+            && !(self.settings.mode == Mode::Replace && self.settings.from.is_some())
+        {
             return;
         }
         let mut list: Vec<_> = self.steps().collect();
@@ -403,7 +483,10 @@ impl Settings {
         // Delay writing a band until the next is computed, so all neighbours
         // (including clarity's maximum radius of 128) are still original.
         let rows = (256 * 1024 / w.max(1)).max(128);
-        let mut maps = Default::default();
+        // Measure the complete masked input before committing any bands.
+        let mut maps = self
+            .color
+            .selection_maps(image, frame.bounds, |i, j| mask.at(i, j));
         let mut pending = None;
         let commit = |image: &mut RgbaImage, (offset, band): (u32, RgbaImage)| {
             if self.opacity == 100 && matches!(mask, Coverage::Full) && w == image.width() {
@@ -521,7 +604,8 @@ mod tests {
             "exposure": 18, "whites": 17, "blacks": -13, "clarity": 80, "vignette": 41,
             "dehaze": 12, "brightness": -10, "contrast": 19, "shadows": 25, "highlights": -42,
             "warmth": 23, "saturation": -27, "tint": 20, "vibrance": 35, "sharpness": 42,
-            "denoise": 65, "grain": 37, "glow": 58, "split_tone": 61
+            "denoise": 65, "grain": 37, "glow": 58, "split_tone": 61,
+            "equalize": 64, "mixer": {"rgb": [[95, 10, -5], [0, 100, 0], [20, 0, 80]]}
         }))
         .unwrap();
         let mut e = RegionEffect::new(&ctx, &base, 0., Mode::Select).unwrap();
@@ -534,6 +618,41 @@ mod tests {
         for (x, y, p) in out.enumerate_pixels() {
             assert_eq!(*p, expected[(x, y)], "{x},{y}");
         }
+    }
+
+    #[test]
+    fn equalization_follows_the_current_selection_including_holes_and_feather() {
+        let ctx = egui::Context::default();
+        let base = RgbaImage::from_fn(96, 64, |x, y| {
+            let tone = if !(16..80).contains(&x) {
+                0
+            } else if (32..64).contains(&x) && (16..48).contains(&y) {
+                255
+            } else if x < 48 {
+                80
+            } else {
+                160
+            };
+            Rgba([tone, tone, tone, 255])
+        });
+        let mut e = RegionEffect::new(&ctx, &base, 0., Mode::Color).unwrap();
+        e.set_color(&ctx, serde_json::from_str(r#"{"equalize":100}"#).unwrap());
+        let ring = |a, b| vec![pos2(a, a), pos2(b, a), pos2(b, b), pos2(a, b)];
+        e.shape = Shape::Combined(vec![ring(0., 1.), ring(0.25, 0.75)].into());
+        e.feather = 25;
+        let mut out = base.clone();
+        e.apply(&mut out, 16, 0, 64, 64);
+        assert_eq!(out[(8, 32)], base[(8, 32)]);
+        assert_eq!(out[(48, 32)], base[(48, 32)]);
+        assert_eq!((out[(24, 32)][0], out[(72, 32)][0]), (0, 255));
+        assert!((1..80).contains(&out[(16, 32)][0]));
+
+        // Filling the hole brings white into the histogram. The right strip
+        // now falls between the darkest and brightest tones.
+        e.shape = Shape::Rectangle;
+        let mut filled = base.clone();
+        e.apply(&mut filled, 16, 0, 64, 64);
+        assert!((1..255).contains(&filled[(72, 32)][0]));
     }
 
     #[test]
@@ -634,6 +753,43 @@ mod tests {
     }
 
     #[test]
+    fn add_adjustment_respects_the_target_and_excludes_active_steps_and_healing() {
+        let ctx = egui::Context::default();
+        let mut e = RegionEffect::new(&ctx, &photo(), 0., Mode::Blur).unwrap();
+        e.add_step(&ctx, Mode::Mono);
+        let choices = |e: &RegionEffect, full| {
+            e.adjustment_modes(full, true)
+                .map(|mode| mode.tool().1)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            choices(&e, true),
+            ["Light & Color", "Pixelate", "Replace Color", "Sharpen"]
+        );
+        assert_eq!(
+            choices(&e, false),
+            [
+                "Light & Color",
+                "Pixelate",
+                "Shadows & Highlights",
+                "Replace Color",
+                "Sharpen",
+                "Solid Fill",
+                "Clone Stamp",
+                "Color Pop",
+                "Spotlight",
+                "Make Transparent",
+            ]
+        );
+        for mode in [Mode::Color, Mode::Pixelate, Mode::Replace, Mode::Sharpen] {
+            assert!(e.can_add_step(true));
+            e.add_step(&ctx, mode);
+        }
+        assert!(!e.can_add_step(true));
+        assert!(e.can_add_step(false));
+    }
+
+    #[test]
     fn full_tool_switching_keeps_existing_settings_and_retains_them_for_healing() {
         let ctx = egui::Context::default();
         let mut blank = RegionEffect::new(&ctx, &photo(), 0., Mode::Select).unwrap();
@@ -656,14 +812,6 @@ mod tests {
         assert!(e.healing() && !e.active());
         assert_eq!(saved.color(), values);
         assert_eq!(saved.steps().count(), 4);
-        let mut all = saved;
-        for (mode, _, _) in TOOLS {
-            if mode.stackable() && mode.offered(true) {
-                all.add_step(&ctx, mode);
-            }
-        }
-        assert!(!all.can_add_step(true));
-        assert!(all.can_add_step(false));
     }
 
     #[test]

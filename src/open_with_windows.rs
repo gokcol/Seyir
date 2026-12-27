@@ -14,11 +14,11 @@ use windows::{
 const CLASSES: &str = r"Software\Classes";
 const APPLICATION: &str = r"Software\Classes\Applications\seyir.exe";
 const PROG_ID: &str = "Seyir.Image.1";
-// Advertise the built-in decoders. Optional Windows codecs vary by machine.
+// Advertise the built-in decoders and projects. Optional codecs vary by machine.
 const EXTENSIONS: &[&str] = &[
     ".jpg", ".jpeg", ".jfif", ".png", ".apng", ".webp", ".gif", ".tif", ".tiff", ".bmp", ".ico",
     ".pnm", ".pbm", ".pgm", ".ppm", ".pam", ".tga", ".dds", ".hdr", ".ff", ".qoi", ".exr", ".svg",
-    ".svgz", ".jpe", ".jfi", ".jif", ".mpo", ".psd", ".psb", ".pfm",
+    ".svgz", ".jpe", ".jfi", ".jif", ".mpo", ".psd", ".psb", ".pfm", ".seyir",
 ];
 
 pub(crate) fn run_if_requested() {

@@ -680,7 +680,7 @@ Best shot	Mejor toma
 Focus check	Comprobar enfoque
 Hide focus check	Ocultar enfoque
 Recently viewed	Vistas recientemente
-Re-edit Areas…	Volver a editar áreas…
+Re-edit Adjustments…	Volver a editar los ajustes…
 Insert from file…	Insertar desde archivo…
 My Stickers	Mis pegatinas
 Save sticker	Guardar pegatina
@@ -1035,3 +1035,46 @@ Selected Area	Área seleccionada
 Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	Dale calidez a toda la foto y cambia a «Área seleccionada» para iluminar un rostro sin alterar el cielo.
 Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	Ambos modos ofrecen los mismos controles deslizantes y ajustes predefinidos. Prueba «Mejora auto» solo en el área que selecciones.
 Hold to see the original. Apply all your adjustments together and undo them in one step.	Mantén pulsado para ver el original. Aplica todos los ajustes juntos y deshazlos en un solo paso.
+Levels	Niveles
+Curves	Curvas
+Black point	Punto negro
+Midtones	Medios tonos
+White point	Punto blanco
+Input	Entrada
+Output	Salida
+Reset levels	Restablecer niveles
+Reset curve	Restablecer curva
+Remove point	Quitar punto
+Drag the handles to set black, midtones and white.	Arrastra los controles para ajustar el punto negro, los medios tonos y el punto blanco.
+Click to add a point. Drag to move it. Double-click to remove it.	Haz clic para añadir un punto. Arrástralo para moverlo. Haz doble clic para quitarlo.
+Equalize	Ecualizar
+Redistribute brightness to reveal detail in flat photos.	Redistribuye los niveles de brillo para revelar detalles en fotos con poco contraste.
+Reset equalization	Restablecer ecualización
+Channel Mixer	Mezclador de canales
+Red	Rojo
+Green	Verde
+Blue	Azul
+Monochrome	Monocromo
+Reset Channel Mixer	Restablecer mezclador de canales
+Output channel	Canal de salida
+Editable version saved	Versión editable guardada
+Apply all changes	Aplicar todos los cambios
+Reveal Editable Version	Mostrar versión editable
+Editable Version	Versión editable
+Edited Version	Versión editada
+Open Edit Project…	Abrir proyecto de edición…
+Save Edit Project…	Guardar proyecto de edición…
+Edit Project	Proyecto de edición
+Edit project saved	Proyecto de edición guardado
+Edit projects include the photo before adjustments, even in areas you covered or blurred.	Los proyectos de edición contienen la foto antes de aplicar los ajustes, incluidas las zonas que hayas cubierto o desenfocado.
+Choose a .seyir file.	Elige un archivo .seyir.
+Unable to open the edit project.	No se pudo abrir el proyecto de edición.
+Unable to save the edit project.	No se pudo guardar el proyecto de edición.
+Default edit folder	Carpeta de ediciones predeterminada
+Choose edit folder…	Elegir carpeta de ediciones…
+Use default folder	Usar carpeta predeterminada
+Applied adjustments	Ajustes aplicados
+First applied at the top	El primer ajuste aparece arriba
+Show adjustments	Mostrar ajustes
+Hide adjustments	Ocultar ajustes
+No adjustments yet	Aún no hay ajustes

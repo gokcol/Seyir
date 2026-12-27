@@ -680,7 +680,7 @@ Best shot	Meilleure prise
 Focus check	Vérifier la netteté
 Hide focus check	Masquer la netteté
 Recently viewed	Vues récemment
-Re-edit Areas…	Retoucher les zones…
+Re-edit Adjustments…	Modifier à nouveau les réglages…
 Insert from file…	Insérer un fichier…
 My Stickers	Mes autocollants
 Save sticker	Enregistrer l’autocollant
@@ -1035,3 +1035,46 @@ Selected Area	Zone sélectionnée
 Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	Réchauffez les tons de la photo, puis passez à « Zone sélectionnée » pour éclaircir un visage sans modifier le ciel.
 Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	Les deux modes offrent les mêmes curseurs et préréglages. Essayez « Amélioration auto » sur la seule zone sélectionnée.
 Hold to see the original. Apply all your adjustments together and undo them in one step.	Maintenez le bouton enfoncé pour voir l’original. Appliquez tous vos réglages ensemble et annulez-les en une seule fois.
+Levels	Niveaux
+Curves	Courbes
+Black point	Point noir
+Midtones	Tons moyens
+White point	Point blanc
+Input	Entrée
+Output	Sortie
+Reset levels	Réinitialiser les niveaux
+Reset curve	Réinitialiser la courbe
+Remove point	Supprimer le point
+Drag the handles to set black, midtones and white.	Faites glisser les curseurs pour régler le point noir, les tons moyens et le point blanc.
+Click to add a point. Drag to move it. Double-click to remove it.	Cliquez pour ajouter un point. Faites-le glisser pour le déplacer. Double-cliquez dessus pour le supprimer.
+Equalize	Égaliser
+Redistribute brightness to reveal detail in flat photos.	Redistribuez les niveaux de luminosité pour révéler les détails des photos peu contrastées.
+Reset equalization	Réinitialiser l’égalisation
+Channel Mixer	Mélangeur de couches
+Red	Rouge
+Green	Vert
+Blue	Bleu
+Monochrome	Monochrome
+Reset Channel Mixer	Réinitialiser le mélangeur de couches
+Output channel	Couche de sortie
+Editable version saved	Version modifiable enregistrée
+Apply all changes	Appliquer toutes les modifications
+Reveal Editable Version	Afficher la version modifiable
+Editable Version	Version modifiable
+Edited Version	Version retouchée
+Open Edit Project…	Ouvrir un projet de retouche…
+Save Edit Project…	Enregistrer le projet de retouche…
+Edit Project	Projet de retouche
+Edit project saved	Projet de retouche enregistré
+Edit projects include the photo before adjustments, even in areas you covered or blurred.	Les projets de retouche contiennent la photo avant les réglages, y compris les zones que vous avez masquées ou floutées.
+Choose a .seyir file.	Choisissez un fichier .seyir.
+Unable to open the edit project.	Impossible d’ouvrir le projet de retouche.
+Unable to save the edit project.	Impossible d’enregistrer le projet de retouche.
+Default edit folder	Dossier de retouches par défaut
+Choose edit folder…	Choisir le dossier de retouches…
+Use default folder	Utiliser le dossier par défaut
+Applied adjustments	Réglages appliqués
+First applied at the top	Premier réglage en haut
+Show adjustments	Afficher les réglages
+Hide adjustments	Masquer les réglages
+No adjustments yet	Aucun réglage pour le moment

@@ -1876,6 +1876,13 @@ impl Viewer {
     }
 
     pub(super) fn open_project(&mut self, ctx: &egui::Context, path: PathBuf) {
+        // Existing collages and portable Adjust Image projects share the suffix.
+        #[cfg(mac_app_store)]
+        self.store.access.restore(&path);
+        if self.collage.is_none() && crate::crop::editable::is_edit_project(&path) {
+            self.open_edit_project(ctx, path);
+            return;
+        }
         let editor = self.collage.get_or_insert_with(|| Editor::new(ctx, vec![]));
         if editor.changed() {
             editor.open_after_close = Some(path);

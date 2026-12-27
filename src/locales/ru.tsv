@@ -680,7 +680,7 @@ Best shot	Лучший кадр
 Focus check	Проверка резкости
 Hide focus check	Скрыть проверку резкости
 Recently viewed	Недавно просмотренные
-Re-edit Areas…	Повторно изменить области…
+Re-edit Adjustments…	Изменить настройки коррекции…
 Insert from file…	Вставить из файла…
 My Stickers	Мои стикеры
 Save sticker	Сохранить стикер
@@ -1035,3 +1035,46 @@ Selected Area	Выделенная область
 Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	Сделайте тона фотографии теплее, затем перейдите в режим «Выделенная область», чтобы осветлить лицо, не меняя небо.
 Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	В обоих режимах доступны одни и те же ползунки и готовые настройки. Попробуйте автокоррекцию только для выделенной области.
 Hold to see the original. Apply all your adjustments together and undo them in one step.	Удерживайте кнопку, чтобы увидеть оригинал. Все настройки можно применить вместе и отменить одним действием.
+Levels	Уровни
+Curves	Кривые
+Black point	Точка чёрного
+Midtones	Средние тона
+White point	Точка белого
+Input	Вход
+Output	Выход
+Reset levels	Сбросить уровни
+Reset curve	Сбросить кривую
+Remove point	Удалить точку
+Drag the handles to set black, midtones and white.	Перетащите ползунки, чтобы настроить точку чёрного, средние тона и точку белого.
+Click to add a point. Drag to move it. Double-click to remove it.	Щёлкните, чтобы добавить точку. Перетащите её, чтобы переместить. Дважды щёлкните по точке, чтобы удалить её.
+Equalize	Выровнять
+Redistribute brightness to reveal detail in flat photos.	Перераспределите уровни яркости, чтобы проявить детали на малоконтрастных фотографиях.
+Reset equalization	Сбросить выравнивание
+Channel Mixer	Микшер каналов
+Red	Красный
+Green	Зелёный
+Blue	Синий
+Monochrome	Монохромный
+Reset Channel Mixer	Сбросить микшер каналов
+Output channel	Выходной канал
+Editable version saved	Редактируемая версия сохранена
+Apply all changes	Применить все изменения
+Reveal Editable Version	Показать редактируемую версию
+Editable Version	Редактируемая версия
+Edited Version	Изменённая версия
+Open Edit Project…	Открыть проект редактирования…
+Save Edit Project…	Сохранить проект редактирования…
+Edit Project	Проект редактирования
+Edit project saved	Проект редактирования сохранён
+Edit projects include the photo before adjustments, even in areas you covered or blurred.	В проектах редактирования сохраняется фотография до применения коррекций, включая участки, которые вы закрыли или размыли.
+Choose a .seyir file.	Выберите файл с расширением .seyir.
+Unable to open the edit project.	Не удалось открыть проект редактирования.
+Unable to save the edit project.	Не удалось сохранить проект редактирования.
+Default edit folder	Папка для правок по умолчанию
+Choose edit folder…	Выбрать папку для правок…
+Use default folder	Использовать папку по умолчанию
+Applied adjustments	Применённые коррекции
+First applied at the top	Первая коррекция вверху
+Show adjustments	Показать коррекции
+Hide adjustments	Скрыть коррекции
+No adjustments yet	Коррекций пока нет

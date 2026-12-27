@@ -680,7 +680,7 @@ Best shot	Ảnh đẹp nhất
 Focus check	Kiểm tra nét
 Hide focus check	Ẩn kiểm tra nét
 Recently viewed	Đã xem gần đây
-Re-edit Areas…	Sửa lại các vùng…
+Re-edit Adjustments…	Chỉnh sửa lại các thông số…
 Insert from file…	Chèn từ tệp…
 My Stickers	Nhãn dán của tôi
 Save sticker	Lưu nhãn dán
@@ -1035,3 +1035,46 @@ Selected Area	Vùng đã chọn
 Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	Tăng độ ấm cho cả ảnh, sau đó chuyển sang “Vùng đã chọn” để làm sáng khuôn mặt mà không làm thay đổi bầu trời.
 Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	Cả hai chế độ đều có cùng thanh trượt và thiết lập sẵn. Hãy thử “Tự cải thiện” chỉ trên vùng bạn chọn.
 Hold to see the original. Apply all your adjustments together and undo them in one step.	Nhấn giữ để xem ảnh gốc. Áp dụng tất cả điều chỉnh cùng lúc và hoàn tác chỉ trong một bước.
+Levels	Mức sáng
+Curves	Đường cong
+Black point	Điểm đen
+Midtones	Tông trung gian
+White point	Điểm trắng
+Input	Đầu vào
+Output	Đầu ra
+Reset levels	Đặt lại mức sáng
+Reset curve	Đặt lại đường cong
+Remove point	Xóa điểm
+Drag the handles to set black, midtones and white.	Kéo các thanh trượt để điều chỉnh điểm đen, tông trung gian và điểm trắng.
+Click to add a point. Drag to move it. Double-click to remove it.	Nhấp để thêm điểm. Kéo để di chuyển điểm. Nhấp đúp để xóa điểm.
+Equalize	Cân bằng
+Redistribute brightness to reveal detail in flat photos.	Phân bố lại các mức sáng để làm nổi bật chi tiết trong ảnh có độ tương phản thấp.
+Reset equalization	Đặt lại cân bằng
+Channel Mixer	Bộ trộn kênh
+Red	Đỏ
+Green	Xanh lá
+Blue	Xanh lam
+Monochrome	Đơn sắc
+Reset Channel Mixer	Đặt lại bộ trộn kênh
+Output channel	Kênh đầu ra
+Editable version saved	Đã lưu bản có thể chỉnh sửa
+Apply all changes	Áp dụng mọi thay đổi
+Reveal Editable Version	Hiện bản có thể chỉnh sửa
+Editable Version	Bản có thể chỉnh sửa
+Edited Version	Bản đã chỉnh sửa
+Open Edit Project…	Mở dự án chỉnh sửa…
+Save Edit Project…	Lưu dự án chỉnh sửa…
+Edit Project	Dự án chỉnh sửa
+Edit project saved	Đã lưu dự án chỉnh sửa
+Edit projects include the photo before adjustments, even in areas you covered or blurred.	Dự án chỉnh sửa lưu ảnh trước khi điều chỉnh, kể cả những vùng bạn đã che hoặc làm mờ.
+Choose a .seyir file.	Chọn một tệp .seyir.
+Unable to open the edit project.	Không thể mở dự án chỉnh sửa.
+Unable to save the edit project.	Không thể lưu dự án chỉnh sửa.
+Default edit folder	Thư mục chỉnh sửa mặc định
+Choose edit folder…	Chọn thư mục chỉnh sửa…
+Use default folder	Dùng thư mục mặc định
+Applied adjustments	Các điều chỉnh đã áp dụng
+First applied at the top	Điều chỉnh đầu tiên ở trên cùng
+Show adjustments	Hiện các điều chỉnh
+Hide adjustments	Ẩn các điều chỉnh
+No adjustments yet	Chưa có điều chỉnh nào

@@ -243,6 +243,42 @@ fn panel_space(
     best.unwrap_or(attached)
 }
 
+fn scope_label(full: bool) -> &'static str {
+    tr(if full { "Full Image" } else { "Selected Area" })
+}
+
+// The same commit as the bottom strip, reachable without scrolling or
+// increasing the height of the floating panel over a selection.
+fn apply_changes(ui: &mut egui::Ui, width: f32, pending: Option<CropAction>) -> Option<CropAction> {
+    let label = tr("Apply");
+    let size = theme::caption_size(ui, label, 13., width - 10.);
+    let height = if theme::touch(ui.ctx()) { 40. } else { 30. };
+    let visuals = ui.visuals();
+    let (fill, ink) = if pending.is_some() {
+        (visuals.selection.stroke.color, visuals.window_fill)
+    } else {
+        (visuals.selection.bg_fill, visuals.text_color())
+    };
+    let button = egui::Button::new(egui::RichText::new(label).size(size).strong().color(ink))
+        .fill(fill)
+        .corner_radius(8)
+        .min_size(vec2(width, height))
+        .truncate();
+    let response = ui.add_enabled(pending.is_some(), button);
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::Button,
+            response.enabled(),
+            tr("Apply all changes"),
+        )
+    });
+    if response.on_hover_text(tr("Apply all changes")).clicked() {
+        pending
+    } else {
+        None
+    }
+}
+
 fn scope_tabs(ui: &mut egui::Ui, full: bool) -> Option<bool> {
     let mut changed = None;
     let styles = ui.visuals();
@@ -255,9 +291,9 @@ fn scope_tabs(ui: &mut egui::Ui, full: bool) -> Option<bool> {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.;
                 let width = (ui.available_width() - 2.) * 0.5;
-                for (target, name) in [(true, "Full Image"), (false, "Selected Area")] {
+                for target in [true, false] {
                     let selected = target == full;
-                    let label = tr(name);
+                    let label = scope_label(target);
                     let ink = if selected {
                         ui.visuals().selection.stroke.color
                     } else {
@@ -585,7 +621,7 @@ impl CropSelection {
             if panel == Panel::Insert {
                 self.add_area(false);
             } else {
-                self.change_scope(ui.ctx(), false, false);
+                self.change_scope(ui.ctx(), false);
             }
             self.toolbar.panel = panel;
         }
@@ -600,6 +636,11 @@ impl CropSelection {
         size: [u32; 2],
     ) -> Option<CropAction> {
         let panel = self.toolbar.panel;
+        let pending = if panel == Panel::Settings {
+            self.pending_areas(size).1
+        } else {
+            None
+        };
         let area = &mut self.areas[self.active];
         let original_rect = area.rect;
         let color = panel == Panel::Settings && area.effect.mode() == Mode::Color;
@@ -653,10 +694,24 @@ impl CropSelection {
                         ui.spacing_mut().item_spacing = vec2(5., 5.);
                         ui.horizontal(|ui| {
                             let grip = panel_ui::drag_grip(ui);
-                            let (_, rect) = ui.allocate_space(Vec2::splat(18.));
-                            panel_ui::glyph(ui, rect, icon, ui.visuals().selection.stroke.color);
-                            let title = egui::Label::new(egui::RichText::new(tr(label)).strong())
-                                .truncate();
+                            let editing = panel == Panel::Settings;
+                            if editing {
+                                ui.spacing_mut().item_spacing.x = 3.;
+                            }
+                            let apply_width = if editing {
+                                (ui.painter()
+                                    .layout_no_wrap(
+                                        tr("Apply").into(),
+                                        egui::FontId::proportional(13.),
+                                        ui.visuals().text_color(),
+                                    )
+                                    .size()
+                                    .x
+                                    + 16.)
+                                    .clamp(52., 78.)
+                            } else {
+                                0.
+                            };
                             let button =
                                 ActionButton::new(Glyph::Close, "Close tool panel").compact(true);
                             let count = if compact {
@@ -667,11 +722,51 @@ impl CropSelection {
                                 1
                             };
                             let gap = ui.spacing().item_spacing.x;
-                            let reserve = count as f32 * (button.width(ui) + gap);
-                            let title = ui.allocate_ui(
-                                vec2((ui.available_width() - reserve - gap).max(1.), 18.),
-                                |ui| ui.add(title),
-                            );
+                            let reserve = count as f32 * (button.width(ui) + gap)
+                                + if editing { apply_width + gap } else { 0. };
+                            if !editing || ui.available_width() - reserve > 137. {
+                                let (_, rect) = ui.allocate_space(Vec2::splat(18.));
+                                panel_ui::glyph(
+                                    ui,
+                                    rect,
+                                    icon,
+                                    ui.visuals().selection.stroke.color,
+                                );
+                            }
+                            let width = (ui.available_width() - reserve - gap).max(1.);
+                            let title = egui::Label::new(
+                                egui::RichText::new(tr(label))
+                                    .size(theme::caption_size(ui, tr(label), 13., width))
+                                    .strong(),
+                            )
+                            .selectable(false)
+                            .truncate();
+                            let title = if color || panel == Panel::Add {
+                                // Keep the current target visible even when the sliders scroll.
+                                let subtitle = scope_label(area.full);
+                                let size = theme::caption_size(ui, subtitle, 11.5, width);
+                                ui.allocate_ui_with_layout(
+                                    vec2(width, 32.),
+                                    egui::Layout::top_down(egui::Align::Min),
+                                    |ui| {
+                                        ui.spacing_mut().item_spacing.y = 0.;
+                                        ui.set_min_width(width);
+                                        ui.add(title);
+                                        ui.add(
+                                            egui::Label::new(
+                                                egui::RichText::new(subtitle).size(size).weak(),
+                                            )
+                                            .selectable(false)
+                                            .truncate(),
+                                        )
+                                    },
+                                )
+                            } else {
+                                ui.allocate_ui(vec2(width, 18.), |ui| {
+                                    ui.set_min_width(width);
+                                    ui.add(title)
+                                })
+                            };
                             // Drag anywhere across the title, leaving the action buttons free.
                             let header = grip.union(title.response.rect).expand(3.);
                             let drag = ui
@@ -700,6 +795,9 @@ impl CropSelection {
                                                 .compact(true),
                                         )
                                         .clicked();
+                                    if editing {
+                                        action = apply_changes(ui, apply_width, pending);
+                                    }
                                     if compact {
                                         action = self.menu.transfer_buttons(ui, true);
                                         close |= action.is_some();
@@ -732,7 +830,7 @@ impl CropSelection {
                                 },
                             );
                         });
-                        if matches!(panel, Panel::Adjust | Panel::Add) || color {
+                        if panel == Panel::Adjust {
                             target = scope_tabs(ui, area.full);
                         }
                         let max_height = ui.available_height().max(35.);
@@ -859,7 +957,7 @@ impl CropSelection {
             p.panel = panel_rect;
         }
         if let Some(full) = target {
-            self.change_scope(ctx, full, color);
+            self.change_scope(ctx, full);
             return None;
         }
         if close {

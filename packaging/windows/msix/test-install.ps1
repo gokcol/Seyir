@@ -53,12 +53,18 @@ try {
         throw 'Seyir package installation did not match the test artifact.'
     }
     $manifest = Get-AppxPackageManifest -Package $installed.PackageFullName
-    $fileAssociation = $manifest.SelectSingleNode("//*[local-name()='FileTypeAssociation']")
+    $fileAssociation = $manifest.SelectSingleNode("//*[local-name()='FileTypeAssociation' and @Name='seyirimages']")
     if ($manifest.Package.Applications.Application.Id -cne 'Seyir' -or
         -not $fileAssociation -or $fileAssociation.GetAttribute('MultiSelectModel') -cne 'Player' -or
         $fileAssociation.GetAttribute('Parameters') -cne '"%1"' -or
         -not ($fileAssociation.SelectNodes(".//*[local-name()='FileType']") | Where-Object { $_.InnerText -eq '.png' })) {
         throw 'The installed package needs a desktop entry and an image association.'
+    }
+    $project = $manifest.SelectSingleNode("//*[local-name()='FileTypeAssociation' and @Name='seyirproject']")
+    if (-not $project -or $project.GetAttribute('MultiSelectModel') -cne 'Single' -or
+        $project.GetAttribute('Parameters') -cne '"%1"' -or
+        -not $project.SelectSingleNode(".//*[local-name()='FileType' and text()='.seyir']")) {
+        throw 'The installed package needs a single-file .seyir project association.'
     }
 
     Remove-AppxPackage -Package $installed.PackageFullName
@@ -66,7 +72,7 @@ try {
     if ((Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash -ne $hash) {
         throw 'The unsigned submission artifact was modified.'
     }
-    Write-Host 'Verified test package installation, image association manifest, and removal.'
+    Write-Host 'Verified test package installation, image and project associations, and removal.'
 } finally {
     foreach ($installed in @(Get-AppxPackage -Name $identity)) {
         Remove-AppxPackage -Package $installed.PackageFullName -ErrorAction Continue

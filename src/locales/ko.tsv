@@ -680,7 +680,7 @@ Best shot	베스트 컷
 Focus check	초점 확인
 Hide focus check	초점 확인 숨기기
 Recently viewed	최근 본 사진
-Re-edit Areas…	영역 다시 편집…
+Re-edit Adjustments…	조정 내용 다시 편집…
 Insert from file…	파일에서 삽입…
 My Stickers	내 스티커
 Save sticker	스티커 저장
@@ -1035,3 +1035,46 @@ Selected Area	선택 영역
 Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	사진 전체를 따뜻한 색감으로 바꾼 다음 ‘선택 영역’으로 전환하면 하늘은 그대로 두고 얼굴만 밝게 할 수 있습니다.
 Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	두 모드에서 같은 슬라이더와 프리셋을 사용할 수 있습니다. 선택한 영역에만 자동 보정을 적용해 보세요.
 Hold to see the original. Apply all your adjustments together and undo them in one step.	길게 누르면 원본이 표시됩니다. 모든 조정을 함께 적용하고 한 번에 실행 취소할 수 있습니다.
+Levels	레벨
+Curves	곡선
+Black point	검은점
+Midtones	중간톤
+White point	흰점
+Input	입력
+Output	출력
+Reset levels	레벨 초기화
+Reset curve	곡선 초기화
+Remove point	점 제거
+Drag the handles to set black, midtones and white.	핸들을 드래그하여 검은점, 중간톤, 흰점을 조정하세요.
+Click to add a point. Drag to move it. Double-click to remove it.	클릭하여 점을 추가하세요. 점을 드래그하면 이동하고 두 번 클릭하면 제거됩니다.
+Equalize	균일화
+Redistribute brightness to reveal detail in flat photos.	밝기 분포를 조정하여 대비가 낮은 사진의 디테일을 살립니다.
+Reset equalization	균일화 초기화
+Channel Mixer	채널 혼합기
+Red	빨강
+Green	초록
+Blue	파랑
+Monochrome	단색
+Reset Channel Mixer	채널 혼합기 초기화
+Output channel	출력 채널
+Editable version saved	편집 가능한 버전을 저장했습니다
+Apply all changes	모든 변경 사항 적용
+Reveal Editable Version	편집 가능한 버전 표시
+Editable Version	편집 가능한 버전
+Edited Version	편집본
+Open Edit Project…	편집 프로젝트 열기…
+Save Edit Project…	편집 프로젝트 저장…
+Edit Project	편집 프로젝트
+Edit project saved	편집 프로젝트를 저장했습니다
+Edit projects include the photo before adjustments, even in areas you covered or blurred.	편집 프로젝트에는 가리거나 흐리게 처리한 영역까지 모두 포함된 조정 전 사진이 저장됩니다.
+Choose a .seyir file.	.seyir 파일을 선택하세요.
+Unable to open the edit project.	편집 프로젝트를 열 수 없습니다.
+Unable to save the edit project.	편집 프로젝트를 저장할 수 없습니다.
+Default edit folder	기본 편집 폴더
+Choose edit folder…	편집 폴더 선택…
+Use default folder	기본 폴더 사용
+Applied adjustments	적용된 조정
+First applied at the top	먼저 적용한 조정이 위에 표시됩니다
+Show adjustments	조정 표시
+Hide adjustments	조정 숨기기
+No adjustments yet	아직 적용된 조정이 없습니다

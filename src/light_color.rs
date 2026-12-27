@@ -18,6 +18,12 @@ mod histogram;
 use histogram::Histogram;
 #[path = "light_color_inspect.rs"]
 mod inspect;
+#[path = "light_color_mapping.rs"]
+mod mapping;
+#[path = "light_color_mixer.rs"]
+mod mixer;
+#[path = "light_color_tonal_ui.rs"]
+mod tonal_ui;
 pub(super) use inspect::Tile;
 #[path = "adjustment_presets.rs"]
 mod presets;
@@ -26,6 +32,13 @@ mod tone;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub(crate) struct Adjustments {
+    #[serde(skip_serializing_if = "mapping::Levels::is_identity")]
+    levels: mapping::Levels,
+    #[serde(skip_serializing_if = "mapping::Curve::is_identity")]
+    curve: mapping::Curve,
+    equalize: u8,
+    #[serde(skip_serializing_if = "mixer::Mixer::is_identity")]
+    mixer: mixer::Mixer,
     exposure: i32,
     whites: i32,
     blacks: i32,
@@ -109,6 +122,56 @@ fn smooth(image: &RgbaImage, x: u32, y: u32, center: [u8; 3], strength: i32) -> 
 }
 
 impl Adjustments {
+    // These settings form one operation. List only the controls that change
+    // the result, using the same names and units as the palette.
+    pub(super) fn inventory_note(self) -> String {
+        use crate::i18n::tr;
+        let mut parts = Vec::new();
+        if let Some((name, _)) = Self::presets()
+            .into_iter()
+            .chain(Self::filters())
+            .find(|(_, values)| *values == self)
+        {
+            parts.push(preset_label(name).to_owned());
+        }
+        if !self.levels.is_identity() {
+            parts.push(tr("Levels").to_owned());
+        }
+        if !self.curve.is_identity() {
+            parts.push(tr("Curves").to_owned());
+        }
+        if self.equalize != 0 {
+            parts.push(format!("{} {}%", tr("Equalize"), self.equalize));
+        }
+        if !self.mixer.is_identity() {
+            parts.push(tr("Channel Mixer").to_owned());
+        }
+        for (label, value) in [
+            ("Exposure", self.exposure),
+            ("Brightness", self.brightness),
+            ("Contrast", self.contrast),
+            ("Shadows", self.shadows),
+            ("Highlights", self.highlights),
+            ("Whites", self.whites),
+            ("Blacks", self.blacks),
+            ("Warmth", self.warmth),
+            ("Tint", self.tint),
+            ("Saturation", self.saturation),
+            ("Vibrance", self.vibrance),
+            ("Clarity", self.clarity),
+            ("Dehaze", self.dehaze),
+            ("Vignette", self.vignette),
+            ("Film grain", self.grain),
+            ("Sharpness", self.sharpness),
+            ("Noise reduction", self.denoise),
+        ] {
+            if value != 0 {
+                parts.push(format!("{} {value:+}", tr(label)));
+            }
+        }
+        parts.join(" · ")
+    }
+
     pub(super) fn local([exposure, brightness, contrast, warmth, saturation]: [i32; 5]) -> Self {
         Self {
             exposure,
@@ -326,18 +389,22 @@ impl Adjustments {
         let vibrance = self.vibrance as f32 / 100.;
         let sharpness = self.sharpness as f32 / 100.;
         let saturation = 1. + self.saturation as f32 / 100.;
-        // Tint midtones most strongly so neutral black and white stay neutral.
+        // Fold Levels and the master curve into the existing per-channel
+        // lookup. No extra full-resolution passes or per-pixel interpolation.
         let levels: [[f32; 3]; 256] = std::array::from_fn(|i| {
             let midtone = (i as f32 - 127.5) / 127.5;
             let weight = 1. - midtone * midtone;
             let value =
                 (tone::exposed(i as f32, self.exposure) - 127.5) * contrast + 127.5 + brightness;
+            let value = self.curve.map(self.levels.map(value));
+            // Tint midtones most strongly so neutral black and white stay neutral.
             [
                 value + weight * (warmth + tint),
                 value - weight * tint,
                 value + weight * (tint - warmth),
             ]
         });
+        let equalized = (self.equalize > 0).then(|| *maps.equalized(source));
         let glow = (self.glow > 0).then(|| {
             maps.glow
                 .get_or_insert_with(|| filters::highlight_mask(source))
@@ -356,6 +423,19 @@ impl Adjustments {
             if a == 0 {
                 continue;
             }
+            // Match the original luminance used to build the histogram. Give
+            // every channel the same offset, stopping before any channel clips.
+            let equalize_shift = if let Some(table) = &equalized {
+                let i = luminance([r, g, b].map(f32::from)).round() as usize;
+                let delta = table[i] - i as f32;
+                delta.clamp(
+                    -f32::from(r.min(g).min(b)),
+                    255. - f32::from(r.max(g).max(b)),
+                ) * f32::from(self.equalize)
+                    * 0.01
+            } else {
+                0.
+            };
             let [r, g, b] = if self.denoise > 0 {
                 smooth(source, x, y, [r, g, b], self.denoise)
             } else {
@@ -366,6 +446,7 @@ impl Adjustments {
                 levels[g as usize][1],
                 levels[b as usize][2],
             ];
+            let rgb = self.mixer.apply(rgb);
             let rgb = if let Some(haze) = &haze {
                 let gain = haze.transmission_gain(x, y, self.dehaze);
                 rgb.map(|c| 245. + (c - 245.) * gain)
@@ -374,7 +455,8 @@ impl Adjustments {
             };
             let luma = luminance(rgb);
             let tone = luma.clamp(0., 255.) / 255.;
-            let mut shift = shadow_highlight_shift(tone, self.shadows, self.highlights);
+            let mut shift =
+                equalize_shift + shadow_highlight_shift(tone, self.shadows, self.highlights);
             // End-point controls retain influence at pure black and white,
             // where Shadows and Highlights taper to zero.
             let endpoint = (2. * tone - 1.).abs().powi(3);
@@ -535,6 +617,8 @@ pub(crate) struct Session {
     filter: Option<Adjustments>,
     strength: i32,
     histogram_open: bool,
+    tonal_editor: tonal_ui::Editor,
+    mixer_editor: mixer::Editor,
     clipping: bool,
     clip_mask: Option<(Adjustments, TextureHandle, [f32; 2])>,
     guide: guide::Guide,
@@ -563,6 +647,8 @@ impl Session {
             filter: None,
             strength: 100,
             histogram_open: false,
+            tonal_editor: Default::default(),
+            mixer_editor: Default::default(),
             clipping: false,
             clip_mask: None,
             guide: Default::default(),
@@ -908,6 +994,7 @@ mod tests {
     fn palette_fits_the_minimum_window_in_every_layout_and_theme() {
         use crate::layout::Layout;
         let ctx = egui::Context::default();
+        ctx.enable_accesskit();
         let mut viewer = Viewer::new(
             &eframe::CreationContext::_new_kittest(ctx.clone()),
             Default::default(),
@@ -951,8 +1038,7 @@ mod tests {
                 frame(&mut viewer, vec![]);
                 frame(&mut viewer, vec![]);
                 let out = frame(&mut viewer, vec![]);
-                // The body scrolls at this height. Target controls, the
-                // palette heading and the workspace footer must remain accessible.
+                // The body scrolls at this height. The target and actions stay visible.
                 let visible = |out: &egui::FullOutput, label: &str| {
                     let (rect, clip) = out
                         .shapes
@@ -972,8 +1058,6 @@ mod tests {
                 };
                 for label in [
                     "Light & Color",
-                    "Full Image",
-                    "Selected Area",
                     "Compare",
                     "Auto Enhance",
                     "Auto Greyscale",
@@ -985,39 +1069,92 @@ mod tests {
                 let palette = viewer.color_session().unwrap();
                 assert!(!palette.histogram_open);
                 assert!(!palette.panel.contains(visible(&out, "Apply")));
-                let pos = visible(&out, "…") + vec2(32., 0.);
-                frame(&mut viewer, vec![Event::PointerMoved(pos)]);
-                for pressed in [true, false] {
-                    frame(
-                        &mut viewer,
-                        vec![Event::PointerButton {
-                            pos,
-                            button: egui::PointerButton::Primary,
-                            pressed,
-                            modifiers: egui::Modifiers::NONE,
-                        }],
-                    );
-                }
-                let expanded = frame(&mut viewer, vec![]);
+                let check_header = |out: &egui::FullOutput, panel: Rect, expected: &str| {
+                    let title = visible(out, "Light & Color");
+                    let apply = out
+                        .shapes
+                        .iter()
+                        .find_map(|s| match &s.shape {
+                            Shape::Text(t)
+                                if panel.contains(t.pos) && t.galley.text() == "Apply" =>
+                            {
+                                let rect = Rect::from_min_size(t.pos, t.galley.size());
+                                assert!(
+                                    panel.contains_rect(rect)
+                                        && s.clip_rect.expand(1.).contains_rect(rect)
+                                );
+                                Some(rect.center())
+                            }
+                            _ => None,
+                        })
+                        .expect("Apply in the settings header");
+                    assert!(title.x < apply.x && apply.y < visible(out, "Compare").y);
+                    let mut captions = out.shapes.iter().filter_map(|s| {
+                        let Shape::Text(t) = &s.shape else {
+                            return None;
+                        };
+                        let name = t.galley.job.text.as_str();
+                        if !panel.contains(t.pos) || !matches!(name, "Full Image" | "Selected Area")
+                        {
+                            return None;
+                        }
+                        let rect = Rect::from_min_size(t.pos, t.galley.size());
+                        assert!(
+                            panel.contains_rect(rect) && s.clip_rect.expand(1.).contains_rect(rect)
+                        );
+                        assert!(rect.top() > title.y && rect.bottom() < visible(out, "Compare").y);
+                        Some(name)
+                    });
+                    assert_eq!(captions.next(), Some(expected));
+                    assert!(captions.next().is_none());
+                    // The bottom area strip has its own Full Image entry.
+                    // Within the palette neither target should be clickable.
+                    for (_, node) in &out.platform_output.accesskit_update.as_ref().unwrap().nodes {
+                        if matches!(node.label(), Some("Full Image" | "Selected Area"))
+                            && let Some(b) = node.bounds()
+                            && panel.contains(pos2(b.x0 as f32, b.y0 as f32))
+                        {
+                            assert!(!node.supports_action(egui::accesskit::Action::Click));
+                        }
+                    }
+                };
+                check_header(&out, palette.panel, "Full Image");
+                let mut click = |v: &mut Viewer, out: &egui::FullOutput, label: &str| {
+                    let pos = crate::crop::command_position(out, label)
+                        .unwrap_or_else(|| visible(out, label));
+                    frame(v, vec![Event::PointerMoved(pos)]);
+                    for pressed in [true, false] {
+                        frame(
+                            v,
+                            vec![Event::PointerButton {
+                                pos,
+                                button: egui::PointerButton::Primary,
+                                pressed,
+                                modifiers: egui::Modifiers::NONE,
+                            }],
+                        );
+                    }
+                    frame(v, vec![]);
+                    frame(v, vec![])
+                };
+                let expanded = click(&mut viewer, &out, "RGB histogram");
                 assert!(viewer.color_session().unwrap().histogram_open);
-                let pos = visible(&expanded, "Selected Area");
-                frame(&mut viewer, vec![Event::PointerMoved(pos)]);
-                for pressed in [true, false] {
-                    frame(
-                        &mut viewer,
-                        vec![Event::PointerButton {
-                            pos,
-                            button: egui::PointerButton::Primary,
-                            pressed,
-                            modifiers: egui::Modifiers::NONE,
-                        }],
-                    );
-                }
-                frame(&mut viewer, vec![]);
-                let local = frame(&mut viewer, vec![]);
+                check_header(
+                    &expanded,
+                    viewer.color_session().unwrap().panel,
+                    "Full Image",
+                );
+                let chooser = click(&mut viewer, &expanded, "Adjust");
+                let selected = click(&mut viewer, &chooser, "Selected Area");
                 assert!(!viewer.crop.as_ref().unwrap().selection.full_image());
+                let local = click(&mut viewer, &selected, "Light & Color");
                 assert!(viewer.color_session().unwrap().histogram_open);
-                for label in ["Full Image", "Selected Area", "Compare", "Apply", "Cancel"] {
+                check_header(
+                    &local,
+                    viewer.color_session().unwrap().panel,
+                    "Selected Area",
+                );
+                for label in ["Compare", "Apply", "Cancel"] {
                     visible(&expanded, label);
                     visible(&local, label);
                 }

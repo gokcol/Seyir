@@ -108,6 +108,7 @@ impl History {
 impl CropSelection {
     pub(crate) fn reopen_adjustments(&mut self) {
         self.history.reopened = Some(Snapshot::capture(self));
+        self.inventory_open = true;
         self.toolbar.for_effect(&self.areas[self.active].effect);
     }
 
@@ -117,7 +118,7 @@ impl CropSelection {
 
     pub(super) fn changed_since_apply(&self) -> Option<bool> {
         let base = self.history.reopened.as_ref()?;
-        let relevant = |a: &&Area| a.effect.active();
+        let relevant = |a: &&Area| a.effect.inventory().next().is_some();
         let mut previous = base.areas.iter().filter(relevant);
         let changed = self.areas.iter().filter(relevant).any(|b| {
             previous.next().is_none_or(|a| {
@@ -126,7 +127,7 @@ impl CropSelection {
                     || a.locked != b.locked
                     || a.rect != b.rect
                     || a.name != b.name
-                    || !a.effect.same_edit(&b.effect)
+                    || !a.effect.same_adjustments(&b.effect)
             })
         });
         Some(base.photo_crop != self.photo_crop || changed || previous.next().is_some())

@@ -36,6 +36,10 @@ impl Adjustments {
             ]
             .into_iter()
             .all(|v| (0..=100).contains(&v))
+            && self.levels.valid()
+            && self.curve.valid()
+            && self.equalize <= 100
+            && self.mixer.valid()
     }
 }
 
@@ -68,6 +72,9 @@ fn edit(file: &Path, name: &str, value: Option<Adjustments>) -> io::Result<Recip
     let mut entries = read(file)?;
     match value {
         Some(v) => {
+            if !v.valid() {
+                return Err(io::Error::other("Invalid preset"));
+            }
             if entries.contains_key(name) || entries.len() >= 128 {
                 return Err(io::Error::other("Choose a new name or remove a preset"));
             }
@@ -171,17 +178,34 @@ impl Presets {
 fn presets_persist_merge_and_reject_invalid_values() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("settings/presets.json");
-    let values = Adjustments {
+    let mut values = Adjustments {
         denoise: 36,
         saturation: -10,
+        equalize: 48,
+        mixer: serde_json::from_str(r#"{"monochrome":[20,60,20]}"#).unwrap(),
         ..Default::default()
     };
+    values.levels.gamma = 132;
+    values.curve.insert(120, 160);
     edit(&file, "Yaz akşamı", Some(values)).unwrap();
     edit(&file, "青", Some(values.greyscale())).unwrap();
     assert_eq!(read(&file).unwrap()["Yaz akşamı"], values);
     assert!(edit(&file, "青", Some(values)).is_err());
     edit(&file, "青", None).unwrap();
     assert_eq!(read(&file).unwrap().len(), 1);
-    fs::write(&file, r#"{"broken":{"denoise":840}}"#).unwrap();
-    assert!(read(&file).is_err());
+    let mut invalid = values;
+    invalid.levels.white = 1;
+    assert!(edit(&file, "Invalid levels", Some(invalid)).is_err());
+    let mut invalid = values;
+    invalid.equalize = 101;
+    assert!(edit(&file, "Invalid equalization", Some(invalid)).is_err());
+    assert_eq!(read(&file).unwrap()["Yaz akşamı"], values);
+    for json in [
+        r#"{"broken":{"denoise":840}}"#,
+        r#"{"broken":{"equalize":101}}"#,
+        r#"{"broken":{"mixer":{"monochrome":[10,20,-201]}}}"#,
+    ] {
+        fs::write(&file, json).unwrap();
+        assert!(read(&file).is_err());
+    }
 }

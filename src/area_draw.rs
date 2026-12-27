@@ -340,6 +340,56 @@ mod tests {
         }
     }
 
+    #[test]
+    fn applied_adjustments_follow_render_order_and_can_be_revisited_without_an_edit() {
+        for dark in [false, true] {
+            let mut ed = Editor::new();
+            ed.ctx.set_visuals(if dark {
+                egui::Visuals::dark()
+            } else {
+                egui::Visuals::light()
+            });
+            let first = &mut ed.crop.areas[0];
+            first.name = "Sky".into();
+            first.effect.add_step(&ed.ctx, Mode::Blur);
+            first.effect.add_step(&ed.ctx, Mode::Mono);
+            ed.crop.add_area(false);
+            ed.crop.areas[1].effect.quick_tool(&ed.ctx, Mode::Pixelate);
+            ed.crop.areas[1].visible = false;
+            ed.crop.photo_crop = Some(Rect::from_min_max(pos2(0.1, 0.1), pos2(0.9, 0.9)));
+            ed.crop.reopen_adjustments();
+            let source = RgbaImage::from_pixel(400, 300, Rgba([75, 92, 120, 255]));
+            let expected = ed.crop.apply_areas(source.clone());
+            let mut top = 0.;
+            for label in [
+                "1. Solid Fill",
+                "2. Blur",
+                "3. Black & White",
+                "4. Pixelate",
+                "5. Crop Image",
+            ] {
+                let p = ed.label(label).unwrap_or_else(|| panic!("missing {label}"));
+                assert!(p.x > 700. && p.y > top);
+                top = p.y;
+            }
+            ed.tap("2. Blur");
+            assert_eq!(ed.crop.active, 0);
+            assert!(ed.crop.areas[0].effect.mode() == Mode::Blur);
+            assert!(ed.crop.toolbar.settings_open());
+            assert_eq!(ed.crop.changed_since_apply(), Some(false));
+            assert_eq!(ed.crop.apply_areas(source.clone()), expected);
+            ed.tap("Hide adjustments");
+            assert!(ed.label("2. Blur").is_none());
+            ed.screen = vec2(640., 500.);
+            ed.tap("Applied adjustments");
+            ed.tap("4. Pixelate");
+            assert_eq!(ed.crop.active, 1);
+            assert!(!ed.crop.areas[1].visible);
+            assert_eq!(ed.crop.changed_since_apply(), Some(false));
+            assert_eq!(ed.crop.apply_areas(source), expected);
+        }
+    }
+
     impl Editor {
         fn right_click(&mut self, pos: Pos2) {
             self.frame(vec![Event::PointerMoved(pos)]);
@@ -798,6 +848,48 @@ mod tests {
             assert!(ed.crop.can_step_area(false));
             assert!(!ed.crop.areas[0].contains([400, 300], pos2(0.5, 0.5)));
         }
+    }
+
+    #[test]
+    fn color_and_add_adjustment_keep_one_localized_target_caption() {
+        for &language in crate::i18n::Language::ALL {
+            language.activate();
+            for full in [true, false] {
+                let mut ed = Editor::new();
+                theme::install_ui_font(&ed.ctx, false);
+                ed.screen = vec2(680., 420.);
+                let pixels = RgbaImage::from_pixel(400, 300, Rgba([75, 92, 120, 255]));
+                ed.crop
+                    .set_effect(RegionEffect::new(&ed.ctx, &pixels, 0., Mode::Color).unwrap());
+                if full {
+                    ed.crop.start_full(true);
+                }
+                let target = tr(if full { "Full Image" } else { "Selected Area" });
+                for heading in ["Light & Color", "Add adjustment"] {
+                    if heading == "Add adjustment" {
+                        ed.tap(tr(heading));
+                    }
+                    ed.frame(vec![]);
+                    let out = ed.frame(vec![]);
+                    let panel = egui::AreaState::load(&ed.ctx, "area-tool-panel".into())
+                        .unwrap()
+                        .rect();
+                    let mut captions = Vec::new();
+                    for s in &out.shapes {
+                        if let egui::Shape::Text(t) = &s.shape
+                            && panel.contains(t.pos)
+                            && [tr("Full Image"), tr("Selected Area")].contains(&t.galley.text())
+                        {
+                            assert!(!t.galley.elided, "{language:?} {heading} {target}");
+                            captions.push(t.galley.text());
+                        }
+                    }
+                    assert_eq!(captions, [target], "{language:?} {heading}");
+                    assert_eq!(ed.crop.full_image(), full);
+                }
+            }
+        }
+        crate::i18n::Language::English.activate();
     }
 
     #[test]

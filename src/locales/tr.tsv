@@ -680,7 +680,7 @@ Best shot	En iyi kare
 Focus check	Netlik kontrolü
 Hide focus check	Netlik kontrolünü gizle
 Recently viewed	Son görüntülenenler
-Re-edit Areas…	Alanları yeniden düzenle…
+Re-edit Adjustments…	Ayarları yeniden düzenle…
 Insert from file…	Dosyadan ekle…
 My Stickers	Çıkartmalarım
 Save sticker	Çıkartmayı kaydet
@@ -1035,3 +1035,46 @@ Selected Area	Seçili alan
 Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	Fotoğrafın tamamına sıcak tonlar katın, ardından gökyüzünü değiştirmeden bir yüzü aydınlatmak için “Seçili alan” moduna geçin.
 Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	İki modda da aynı kaydırıcıları ve hazır ayarları kullanabilirsiniz. “İyileştir” seçeneğini yalnızca seçtiğiniz alanda deneyin.
 Hold to see the original. Apply all your adjustments together and undo them in one step.	Özgün fotoğrafı görmek için düğmeyi basılı tutun. Tüm ayarları birlikte uygulayıp tek adımda geri alabilirsiniz.
+Levels	Düzeyler
+Curves	Eğriler
+Black point	Siyah nokta
+Midtones	Orta tonlar
+White point	Beyaz nokta
+Input	Giriş
+Output	Çıkış
+Reset levels	Düzeyleri sıfırla
+Reset curve	Eğriyi sıfırla
+Remove point	Noktayı kaldır
+Drag the handles to set black, midtones and white.	Siyah noktayı, orta tonları ve beyaz noktayı ayarlamak için kaydırıcıları sürükleyin.
+Click to add a point. Drag to move it. Double-click to remove it.	Nokta eklemek için tıklayın. Taşımak için sürükleyin. Kaldırmak için çift tıklayın.
+Equalize	Eşitle
+Redistribute brightness to reveal detail in flat photos.	Düşük kontrastlı fotoğraflarda ayrıntıları ortaya çıkarmak için parlaklık düzeylerini yeniden dağıtın.
+Reset equalization	Eşitlemeyi sıfırla
+Channel Mixer	Kanal karıştırıcı
+Red	Kırmızı
+Green	Yeşil
+Blue	Mavi
+Monochrome	Tek renkli
+Reset Channel Mixer	Kanal karıştırıcıyı sıfırla
+Output channel	Çıkış kanalı
+Editable version saved	Düzenlenebilir sürüm kaydedildi
+Apply all changes	Tüm değişiklikleri uygula
+Reveal Editable Version	Düzenlenebilir sürümü göster
+Editable Version	Düzenlenebilir sürüm
+Edited Version	Düzenlenmiş sürüm
+Open Edit Project…	Düzenleme Projesi Aç…
+Save Edit Project…	Düzenleme Projesini Kaydet…
+Edit Project	Düzenleme Projesi
+Edit project saved	Düzenleme projesi kaydedildi
+Edit projects include the photo before adjustments, even in areas you covered or blurred.	Düzenleme projeleri, üzerini kapattığınız veya bulanıklaştırdığınız alanlar da dahil olmak üzere fotoğrafın ayarlardan önceki hâlini içerir.
+Choose a .seyir file.	Bir .seyir dosyası seçin.
+Unable to open the edit project.	Düzenleme projesi açılamadı.
+Unable to save the edit project.	Düzenleme projesi kaydedilemedi.
+Default edit folder	Varsayılan düzenleme klasörü
+Choose edit folder…	Düzenleme klasörü seç…
+Use default folder	Varsayılan klasörü kullan
+Applied adjustments	Uygulanan ayarlar
+First applied at the top	İlk uygulanan ayar en üstte
+Show adjustments	Ayarları göster
+Hide adjustments	Ayarları gizle
+No adjustments yet	Henüz ayar uygulanmadı

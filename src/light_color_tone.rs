@@ -13,7 +13,7 @@ impl Adjustments {
         changed!(
             brightness, contrast, shadows, highlights, exposure, whites, blacks, dehaze, warmth,
             tint, saturation, vibrance, clarity, sharpness, denoise, grain, glow, split_tone,
-            vignette
+            vignette, levels, curve, equalize, mixer
         );
         out
     }
@@ -40,6 +40,10 @@ impl Adjustments {
             glow: scale(self.glow),
             split_tone: scale(self.split_tone),
             vignette: scale(self.vignette),
+            levels: self.levels.at_strength(percent),
+            curve: self.curve.at_strength(percent),
+            equalize: scale(i32::from(self.equalize)).clamp(0, 100) as u8,
+            mixer: self.mixer.at_strength(percent),
         }
     }
 
@@ -96,6 +100,37 @@ impl Adjustments {
         }
         result
     }
+}
+
+// One luminance CDF for all three channels. Count alpha and coverage together
+// without rounding faint pixels away or overflowing on large photographs.
+pub(super) fn equalized(
+    source: &RgbaImage,
+    [x, y, w, h]: [u32; 4],
+    coverage: impl Fn(u32, u32) -> u8,
+) -> [f32; 256] {
+    let mut bins = [0_u64; 256];
+    for row in 0..h {
+        for col in 0..w {
+            let [r, g, b, alpha] = source[(x + col, y + row)].0;
+            let weight = u64::from(alpha) * u64::from(coverage(col, row));
+            if weight > 0 {
+                let luma = luminance([r, g, b].map(f32::from)).round() as u8;
+                bins[usize::from(luma)] += weight;
+            }
+        }
+    }
+    let first = bins.iter().copied().find(|&n| n != 0).unwrap_or(0);
+    let span = bins.iter().sum::<u64>() - first;
+    if span == 0 {
+        // An empty mask or a single tone contains no contrast to stretch.
+        return std::array::from_fn(|i| i as f32);
+    }
+    let mut cumulative = 0_u64;
+    std::array::from_fn(|i| {
+        cumulative += bins[i];
+        (255. * cumulative.saturating_sub(first) as f64 / span as f64) as f32
+    })
 }
 
 // +/- two stops, applied in linear light. The caller builds a 256-entry LUT.
@@ -263,6 +298,8 @@ mod tests {
             denoise: 34,
             vignette: 28,
             dehaze: -14,
+            equalize: 72,
+            mixer: serde_json::from_str(r#"{"monochrome":[20,60,20]}"#).unwrap(),
             ..Default::default()
         };
         for (_, preset) in Adjustments::presets().into_iter().chain([("custom", full)]) {
@@ -270,6 +307,10 @@ mod tests {
             assert_eq!(preset.at_strength(0), Adjustments::default());
         }
         let half = full.at_strength(50);
+        assert_eq!(half.equalize, 36);
+        assert_eq!(half.mixer.apply([100., 0., 0.]), [60., 10., 10.]);
+        assert_eq!(full.overrides(Adjustments::default()), full);
+        assert_eq!(full.overrides(full), Adjustments::default());
         assert_eq!(
             (half.saturation, half.highlights, half.dehaze, half.vignette),
             (-50, -20, -7, 14)
@@ -279,6 +320,91 @@ mod tests {
             legacy,
             Adjustments {
                 warmth: 25,
+                ..Default::default()
+            }
+        );
+    }
+
+    #[test]
+    fn equalization_weights_alpha_and_mask_and_handles_empty_and_flat_inputs() {
+        let source = RgbaImage::from_fn(7, 3, |x, y| match (x, y) {
+            (1, 1) => Rgba([50, 50, 50, 255]),
+            (2, 1) => Rgba([100, 100, 100, 128]),
+            (3, 1) => Rgba([150, 150, 150, 255]),
+            (4, 1) => Rgba([255, 255, 255, 0]),
+            _ => Rgba([0, 0, 0, 255]),
+        });
+        // The two upper tones have equal effective weights, one via alpha
+        // and one via the mask. Both visible and hidden outliers are excluded.
+        let lut = equalized(&source, [1, 1, 5, 1], |x, _| {
+            [255, 255, 128, 255, 0][x as usize]
+        });
+        assert_eq!((lut[50], lut[100], lut[150]), (0., 127.5, 255.));
+        assert!(lut.windows(2).all(|pair| pair[0] <= pair[1]));
+        let identity = std::array::from_fn(|i| i as f32);
+        assert_eq!(equalized(&source, [0, 0, 7, 3], |_, _| 0), identity);
+        assert_eq!(equalized(&source, [0, 0, 7, 1], |_, _| 255), identity);
+    }
+
+    #[test]
+    fn equalization_blends_luminance_without_shifting_hue_or_alpha() {
+        let source = RgbaImage::from_fn(4, 1, |x, _| {
+            Rgba(
+                [
+                    [80, 80, 80, 255],
+                    [95, 115, 135, 192],
+                    [160, 160, 160, 255],
+                    [190, 200, 210, 0],
+                ][x as usize],
+            )
+        });
+        let recipe = Adjustments {
+            equalize: 100,
+            ..Default::default()
+        };
+        let full = recipe.render(&source);
+        let half = recipe.at_strength(50).render(&source);
+        assert_eq!((full[(0, 0)][0], full[(2, 0)][0]), (0, 255));
+        assert_eq!((half[(0, 0)][0], half[(2, 0)][0]), (40, 208));
+        let [r, g, b, a] = full[(1, 0)].0;
+        assert_eq!((g - r, b - g, a), (20, 20, 192));
+        assert_eq!(full[(3, 0)], source[(3, 0)]);
+        let flat = RgbaImage::from_pixel(6, 8, Rgba([75, 110, 28, 128]));
+        assert_eq!(recipe.render(&flat), flat);
+    }
+
+    #[test]
+    fn strength_and_overrides_preserve_manual_levels_and_curves() {
+        let preset: Adjustments = serde_json::from_str(
+            r#"{
+            "levels":{"black":32,"gamma":164,"white":235},
+            "curve":[[0,20],[76,144],[255,247]]
+        }"#,
+        )
+        .unwrap();
+        assert_eq!(preset.at_strength(0), Adjustments::default());
+        assert_eq!(preset.at_strength(100), preset);
+        let half = preset.at_strength(50);
+        assert_eq!(
+            (half.levels.black, half.levels.gamma, half.levels.white),
+            (16, 132, 245)
+        );
+        assert_eq!(half.curve.points(), &[[0, 10], [76, 110], [255, 251]]);
+        let manual = Adjustments {
+            levels: half.levels,
+            ..preset
+        };
+        assert_eq!(
+            manual.overrides(preset),
+            Adjustments {
+                levels: half.levels,
+                ..Default::default()
+            }
+        );
+        assert_eq!(
+            manual.overrides(half),
+            Adjustments {
+                curve: preset.curve,
                 ..Default::default()
             }
         );

@@ -87,6 +87,14 @@
             </uap:SupportedFileTypes>
           </uap3:FileTypeAssociation>
         </uap3:Extension>
+        <uap3:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="seyirproject" Parameters="&quot;%1&quot;" MultiSelectModel="Single">
+            <uap:DisplayName>Seyir Project</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.seyir</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap3:Extension>
       </Extensions>
     </Application>
   </Applications>

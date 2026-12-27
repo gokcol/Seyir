@@ -45,6 +45,7 @@ entitlements="$work/Seyir.entitlements"
 cp "$store/Seyir.entitlements" "$entitlements"
 if [ "${1:-local}" = local ]; then
     plutil -remove CFBundleDocumentTypes "$plist"
+    plutil -remove UTExportedTypeDeclarations "$plist"
 else
     security cms -D -i "$SEYIR_STORE_PROFILE" -o "$work/profile.plist"
     team=$(plutil -extract TeamIdentifier.0 raw "$work/profile.plist")

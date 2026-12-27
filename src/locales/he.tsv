@@ -680,7 +680,7 @@ Best shot	התמונה הטובה ביותר
 Focus check	בדיקת מיקוד
 Hide focus check	הסתרת בדיקת המיקוד
 Recently viewed	נצפו לאחרונה
-Re-edit Areas…	עריכה חוזרת של אזורים…
+Re-edit Adjustments…	עריכה חוזרת של ההתאמות…
 Insert from file…	הוספה מקובץ…
 My Stickers	המדבקות שלי
 Save sticker	שמירת מדבקה
@@ -1035,3 +1035,46 @@ Selected Area	האזור הנבחר
 Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	הוסיפו גוונים חמים לכל התמונה ואז עברו למצב ״האזור הנבחר״ כדי להבהיר פנים בלי לשנות את השמיים.
 Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	בשני המצבים זמינים אותם מחוונים ואותן הגדרות קבועות מראש. נסו את השיפור האוטומטי רק באזור שבחרתם.
 Hold to see the original. Apply all your adjustments together and undo them in one step.	לחצו לחיצה ממושכת כדי לראות את המקור. אפשר להחיל את כל ההתאמות יחד ולבטל אותן בפעולה אחת.
+Levels	רמות
+Curves	עקומות
+Black point	נקודת השחור
+Midtones	גווני ביניים
+White point	נקודת הלבן
+Input	קלט
+Output	פלט
+Reset levels	איפוס הרמות
+Reset curve	איפוס העקומה
+Remove point	הסרת נקודה
+Drag the handles to set black, midtones and white.	גררו את המחוונים כדי לכוון את נקודת השחור, את גווני הביניים ואת נקודת הלבן.
+Click to add a point. Drag to move it. Double-click to remove it.	לחצו כדי להוסיף נקודה. גררו אותה כדי להזיז אותה. לחצו עליה פעמיים כדי להסיר אותה.
+Equalize	איזון בהירות
+Redistribute brightness to reveal detail in flat photos.	חלקו מחדש את רמות הבהירות כדי לחשוף פרטים בתמונות עם ניגודיות נמוכה.
+Reset equalization	איפוס איזון הבהירות
+Channel Mixer	מערבל ערוצים
+Red	אדום
+Green	ירוק
+Blue	כחול
+Monochrome	מונוכרום
+Reset Channel Mixer	איפוס מערבל הערוצים
+Output channel	ערוץ פלט
+Editable version saved	הגרסה לעריכה נשמרה
+Apply all changes	החלת כל השינויים
+Reveal Editable Version	הצגת הגרסה לעריכה
+Editable Version	גרסה לעריכה
+Edited Version	גרסה ערוכה
+Open Edit Project…	פתיחת פרויקט עריכה…
+Save Edit Project…	שמירת פרויקט עריכה…
+Edit Project	פרויקט עריכה
+Edit project saved	פרויקט העריכה נשמר
+Edit projects include the photo before adjustments, even in areas you covered or blurred.	פרויקטי עריכה כוללים את התמונה לפני ההתאמות, גם באזורים שכיסית או טשטשת.
+Choose a .seyir file.	יש לבחור קובץ עם הסיומת ‎.seyir.
+Unable to open the edit project.	לא ניתן לפתוח את פרויקט העריכה.
+Unable to save the edit project.	לא ניתן לשמור את פרויקט העריכה.
+Default edit folder	תיקיית ברירת המחדל לעריכות
+Choose edit folder…	בחירת תיקייה לעריכות…
+Use default folder	שימוש בתיקיית ברירת המחדל
+Applied adjustments	התאמות שהוחלו
+First applied at the top	ההתאמה הראשונה מופיעה למעלה
+Show adjustments	הצגת ההתאמות
+Hide adjustments	הסתרת ההתאמות
+No adjustments yet	עדיין אין התאמות

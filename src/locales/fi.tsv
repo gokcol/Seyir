@@ -680,7 +680,7 @@ Best shot	Paras otos
 Focus check	Tarkennuksen tarkistus
 Hide focus check	Piilota tarkennuksen tarkistus
 Recently viewed	Viimeksi katsotut
-Re-edit Areas…	Muokkaa alueita uudelleen…
+Re-edit Adjustments…	Muokkaa säätöjä uudelleen…
 Insert from file…	Lisää tiedostosta…
 My Stickers	Omat tarrat
 Save sticker	Tallenna tarra
@@ -1035,3 +1035,46 @@ Selected Area	Valittu alue
 Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	Lisää lämpöä koko kuvaan ja valitse sitten Valittu alue. Voit vaalentaa kasvoja muuttamatta taivasta.
 Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	Molemmissa tiloissa on samat liukusäätimet ja esiasetukset. Kokeile automaattista parannusta pelkästään valitulle alueelle.
 Hold to see the original. Apply all your adjustments together and undo them in one step.	Näet alkuperäisen kuvan pitämällä painiketta painettuna. Voit ottaa kaikki säädöt käyttöön kerralla ja kumota ne yhdellä kertaa.
+Levels	Väritasot
+Curves	Käyrät
+Black point	Mustapiste
+Midtones	Keskisävyt
+White point	Valkopiste
+Input	Syöte
+Output	Tulos
+Reset levels	Nollaa väritasot
+Reset curve	Nollaa käyrä
+Remove point	Poista piste
+Drag the handles to set black, midtones and white.	Säädä mustapistettä, keskisävyjä ja valkopistettä vetämällä säätimiä.
+Click to add a point. Drag to move it. Double-click to remove it.	Lisää piste napsauttamalla. Siirrä pistettä vetämällä ja poista se kaksoisnapsauttamalla.
+Equalize	Tasaa
+Redistribute brightness to reveal detail in flat photos.	Tuo vähäkontrastisten kuvien yksityiskohdat esiin jakamalla kirkkausarvot uudelleen.
+Reset equalization	Nollaa tasaus
+Channel Mixer	Kanavasekoitin
+Red	Punainen
+Green	Vihreä
+Blue	Sininen
+Monochrome	Yksivärinen
+Reset Channel Mixer	Nollaa kanavasekoitin
+Output channel	Lähtökanava
+Editable version saved	Muokattava versio tallennettu
+Apply all changes	Käytä kaikkia muutoksia
+Reveal Editable Version	Näytä muokattava versio
+Editable Version	Muokattava versio
+Edited Version	Muokattu versio
+Open Edit Project…	Avaa muokkausprojekti…
+Save Edit Project…	Tallenna muokkausprojekti…
+Edit Project	Muokkausprojekti
+Edit project saved	Muokkausprojekti tallennettu
+Edit projects include the photo before adjustments, even in areas you covered or blurred.	Muokkausprojekti sisältää kuvan sellaisena kuin se oli ennen säätöjä, myös peittämiesi tai sumentamiesi alueiden osalta.
+Choose a .seyir file.	Valitse .seyir-tiedosto.
+Unable to open the edit project.	Muokkausprojektia ei voitu avata.
+Unable to save the edit project.	Muokkausprojektia ei voitu tallentaa.
+Default edit folder	Muokkausten oletuskansio
+Choose edit folder…	Valitse muokkauskansio…
+Use default folder	Käytä oletuskansiota
+Applied adjustments	Tehdyt säädöt
+First applied at the top	Ensimmäinen säätö ylimpänä
+Show adjustments	Näytä säädöt
+Hide adjustments	Piilota säädöt
+No adjustments yet	Ei vielä säätöjä

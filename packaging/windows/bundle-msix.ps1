@@ -139,8 +139,9 @@ try {
         }
         $originalTypes = @($manifest.GetElementsByTagName('FileType', $uap) | ForEach-Object { $_.InnerText })
         $packagedTypes = @($roundTrip.GetElementsByTagName('FileType', $uap) | ForEach-Object { $_.InnerText })
-        if ($originalTypes.Count -eq 0 -or ($originalTypes -join ',') -cne ($packagedTypes -join ',')) {
-            throw 'The MSIX is missing its image associations.'
+        if ($packagedTypes -cnotcontains '.png' -or $packagedTypes -cnotcontains '.seyir' -or
+            ($originalTypes -join ',') -cne ($packagedTypes -join ',')) {
+            throw 'The MSIX is missing its image or project associations.'
         }
         if (Test-Path -LiteralPath (Join-Path $unpacked 'AppxSignature.p7x')) {
             throw 'The Partner Center upload must be unsigned.'

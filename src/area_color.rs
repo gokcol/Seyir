@@ -44,6 +44,12 @@ impl CropSelection {
         }
     }
 
+    pub(crate) fn resume_full_color(&mut self, ctx: &egui::Context) {
+        self.change_scope(ctx, true);
+        self.areas[0].effect.select_color(ctx);
+        self.toolbar.open_adjust(true);
+    }
+
     pub(crate) fn full_image(&self) -> bool {
         self.areas.get(self.active).is_some_and(|a| a.full)
     }
@@ -67,21 +73,21 @@ impl CropSelection {
         format!("{number}  {name}")
     }
 
-    pub(super) fn change_scope(&mut self, ctx: &egui::Context, full: bool, color: bool) {
+    pub(super) fn change_scope(&mut self, ctx: &egui::Context, full: bool) {
         if self.full_image() == full {
             return;
         }
         // Restoring a hidden global adjustment changes the picture and must
         // remain undoable. Other target changes only create neutral settings.
         if full && self.areas[0].full && !self.areas[0].visible {
-            self.select_target(ctx, full, color);
+            self.select_target(full);
         } else {
-            self.navigate_scope(|editor| editor.select_target(ctx, full, color));
+            self.navigate_scope(|editor| editor.select_target(full));
         }
         ctx.request_repaint();
     }
 
-    fn select_target(&mut self, ctx: &egui::Context, full: bool, color: bool) {
+    fn select_target(&mut self, full: bool) {
         if full {
             if !self.areas[0].full {
                 let mut base = self.areas[self.active].clone();
@@ -109,13 +115,8 @@ impl CropSelection {
                 self.add_area(false);
             }
         }
-        let a = &mut self.areas[self.active];
-        a.visible = true;
-        if color && !a.effect.healing() {
-            a.effect.select_color(ctx);
-        }
-        self.toolbar
-            .open_adjust(color && a.effect.mode() == Mode::Color);
+        self.areas[self.active].visible = true;
+        self.toolbar.open_adjust(false);
     }
 
     pub(crate) fn connect_color(
@@ -163,6 +164,7 @@ impl CropSelection {
     }
 
     pub(crate) fn carry_preview(&mut self, previous: &Self) {
+        self.inventory_open = previous.inventory_open;
         self.toolbar.carry_preview(&previous.toolbar);
     }
 

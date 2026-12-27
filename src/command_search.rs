@@ -39,6 +39,7 @@ fn results(v: &Viewer, ctx: &egui::Context, query: &str) -> Vec<(Command, String
         PasteImage,
         Save,
         SaveAs,
+        SaveProject,
         Print,
         Undo,
         Redo,

@@ -680,7 +680,7 @@ Best shot	Beste Aufnahme
 Focus check	Schärfe prüfen
 Hide focus check	Schärfeprüfung ausblenden
 Recently viewed	Zuletzt angesehen
-Re-edit Areas…	Bereiche erneut bearbeiten…
+Re-edit Adjustments…	Anpassungen erneut bearbeiten…
 Insert from file…	Aus Datei einfügen…
 My Stickers	Meine Sticker
 Save sticker	Sticker speichern
@@ -1035,3 +1035,46 @@ Selected Area	Auswahl
 Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	Geben Sie dem Foto wärmere Farben. Wechseln Sie dann zu „Auswahl“, um ein Gesicht aufzuhellen, ohne den Himmel zu verändern.
 Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	Beide Modi bieten dieselben Regler und Vorgaben. Probieren Sie die Auto-Korrektur nur für Ihre Auswahl aus.
 Hold to see the original. Apply all your adjustments together and undo them in one step.	Halten Sie die Taste gedrückt, um das Original zu sehen. Wenden Sie alle Anpassungen zusammen an und machen Sie sie in einem Schritt rückgängig.
+Levels	Tonwerte
+Curves	Kurven
+Black point	Schwarzpunkt
+Midtones	Mitteltöne
+White point	Weißpunkt
+Input	Eingabe
+Output	Ausgabe
+Reset levels	Tonwerte zurücksetzen
+Reset curve	Kurve zurücksetzen
+Remove point	Punkt entfernen
+Drag the handles to set black, midtones and white.	Die Regler ziehen, um Schwarzpunkt, Mitteltöne und Weißpunkt einzustellen.
+Click to add a point. Drag to move it. Double-click to remove it.	Klicken, um einen Punkt hinzuzufügen. Zum Verschieben ziehen. Zum Entfernen doppelklicken.
+Equalize	Ausgleichen
+Redistribute brightness to reveal detail in flat photos.	Helligkeitswerte neu verteilen, um Details in kontrastarmen Fotos sichtbar zu machen.
+Reset equalization	Ausgleich zurücksetzen
+Channel Mixer	Kanalmixer
+Red	Rot
+Green	Grün
+Blue	Blau
+Monochrome	Monochrom
+Reset Channel Mixer	Kanalmixer zurücksetzen
+Output channel	Ausgabekanal
+Editable version saved	Bearbeitbare Version gespeichert
+Apply all changes	Alle Änderungen anwenden
+Reveal Editable Version	Bearbeitbare Version anzeigen
+Editable Version	Bearbeitbare Version
+Edited Version	Bearbeitete Version
+Open Edit Project…	Bearbeitungsprojekt öffnen…
+Save Edit Project…	Bearbeitungsprojekt sichern…
+Edit Project	Bearbeitungsprojekt
+Edit project saved	Bearbeitungsprojekt gesichert
+Edit projects include the photo before adjustments, even in areas you covered or blurred.	Bearbeitungsprojekte enthalten das Foto vor den Anpassungen, auch in Bereichen, die Sie abgedeckt oder weichgezeichnet haben.
+Choose a .seyir file.	Wählen Sie eine .seyir-Datei aus.
+Unable to open the edit project.	Das Bearbeitungsprojekt konnte nicht geöffnet werden.
+Unable to save the edit project.	Das Bearbeitungsprojekt konnte nicht gesichert werden.
+Default edit folder	Standardordner für Bearbeitungen
+Choose edit folder…	Ordner für Bearbeitungen wählen…
+Use default folder	Standardordner verwenden
+Applied adjustments	Angewendete Anpassungen
+First applied at the top	Erste Anpassung oben
+Show adjustments	Anpassungen anzeigen
+Hide adjustments	Anpassungen ausblenden
+No adjustments yet	Noch keine Anpassungen

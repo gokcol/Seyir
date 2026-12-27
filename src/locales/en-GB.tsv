@@ -680,7 +680,7 @@ Best shot	Best shot
 Focus check	Focus check
 Hide focus check	Hide focus check
 Recently viewed	Recently viewed
-Re-edit Areas…	Re-edit Areas…
+Re-edit Adjustments…	Re-edit Adjustments…
 Insert from file…	Insert from file…
 My Stickers	My Stickers
 Save sticker	Save sticker
@@ -1035,3 +1035,46 @@ Selected Area	Selected Area
 Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.
 Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.
 Hold to see the original. Apply all your adjustments together and undo them in one step.	Hold to see the original. Apply all your adjustments together and undo them in one step.
+Levels	Levels
+Curves	Curves
+Black point	Black point
+Midtones	Midtones
+White point	White point
+Input	Input
+Output	Output
+Reset levels	Reset levels
+Reset curve	Reset curve
+Remove point	Remove point
+Drag the handles to set black, midtones and white.	Drag the handles to set black, midtones and white.
+Click to add a point. Drag to move it. Double-click to remove it.	Click to add a point. Drag to move it. Double-click to remove it.
+Equalize	Equalise
+Redistribute brightness to reveal detail in flat photos.	Redistribute brightness to reveal detail in flat photos.
+Reset equalization	Reset equalisation
+Channel Mixer	Channel Mixer
+Red	Red
+Green	Green
+Blue	Blue
+Monochrome	Monochrome
+Reset Channel Mixer	Reset Channel Mixer
+Output channel	Output channel
+Editable version saved	Editable version saved
+Apply all changes	Apply all changes
+Reveal Editable Version	Reveal Editable Version
+Editable Version	Editable Version
+Edited Version	Edited Version
+Open Edit Project…	Open Edit Project…
+Save Edit Project…	Save Edit Project…
+Edit Project	Edit Project
+Edit project saved	Edit project saved
+Edit projects include the photo before adjustments, even in areas you covered or blurred.	Edit projects include the photo before adjustments, even in areas you covered or blurred.
+Choose a .seyir file.	Choose a .seyir file.
+Unable to open the edit project.	Unable to open the edit project.
+Unable to save the edit project.	Unable to save the edit project.
+Default edit folder	Default edit folder
+Choose edit folder…	Choose edit folder…
+Use default folder	Use default folder
+Applied adjustments	Applied adjustments
+First applied at the top	First applied at the top
+Show adjustments	Show adjustments
+Hide adjustments	Hide adjustments
+No adjustments yet	No adjustments yet

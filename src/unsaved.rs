@@ -4,6 +4,7 @@ use crate::i18n::tr;
 use std::path::PathBuf;
 
 pub(super) enum Destination {
+    EditProject(PathBuf),
     Paste(std::sync::Arc<super::Decoded>),
     Image(PathBuf, TransitionStyle, bool),
     Folder(PathBuf, super::Visit),
@@ -51,6 +52,9 @@ impl Viewer {
     }
 
     pub(super) fn image_changed(&self) -> bool {
+        if self.project_current() {
+            return false;
+        }
         self.pasted()
             || !self.local_is_current()
                 && self.picture.is_some()
@@ -65,7 +69,11 @@ impl Viewer {
         {
             return true;
         }
-        if !(self.image_changed() || self.metadata_changed()) {
+        // A matching preview is not a safe copy if the project was moved,
+        // removed or overwritten by another app while we had it open.
+        if self.saved_project_changed() {
+            self.report(Err(tr(super::edit_project::CHANGED).into()));
+        } else if !(self.image_changed() || self.metadata_changed()) {
             return false;
         }
         if self.metadata_changed() && self.info.loaded.is_none() {
@@ -208,6 +216,7 @@ impl Viewer {
 
     pub(super) fn continue_leaving(&mut self, ctx: &egui::Context) {
         match self.pending_leave.take() {
+            Some(Destination::EditProject(path)) => self.load_edit_project(ctx, path),
             Some(Destination::Paste(image)) => self.show_paste(ctx, image),
             Some(Destination::Image(path, style, forward)) => self.load_file(path, style, forward),
             Some(Destination::Resume) => self.resume_review(),
@@ -264,6 +273,7 @@ impl Viewer {
         let trash = matches!(destination, Destination::Trash | Destination::TrashGroup(_));
         let metadata = self.metadata_changed();
         let busy = self.saving_image || self.info.saving;
+        let mut project = false;
         let mut local = false;
         let mut discard = false;
         let mut save = false;
@@ -279,7 +289,11 @@ impl Viewer {
                     ui,
                     Glyph::Save,
                     "Unsaved changes",
-                    self.file.as_deref().map(path_name).as_deref(),
+                    self.file
+                        .as_deref()
+                        .or_else(|| self.edit_project.as_ref().map(|doc| doc.path.as_path()))
+                        .map(path_name)
+                        .as_deref(),
                 );
                 ui.add_space(10.);
                 if busy {
@@ -328,6 +342,15 @@ impl Viewer {
                             )
                             .clicked();
                     } else {
+                        if self.can_save_project() {
+                            project = ui
+                                .add(
+                                    ActionButton::new(Glyph::Save, super::edit_project::SAVE)
+                                        .active(true),
+                                )
+                                .on_hover_text(tr(super::edit_project::WARNING))
+                                .clicked();
+                        }
                         if !trash && self.can_save_local() {
                             local = ui
                                 .add(ActionButton::new(Glyph::Save, "Save Edited Version"))
@@ -350,7 +373,9 @@ impl Viewer {
         if busy {
             return;
         }
-        if local {
+        if project {
+            self.pick(super::PickKind::EditSave);
+        } else if local {
             self.local_version(ctx, true)
         } else if discard {
             self.continue_leaving(ctx);
@@ -366,7 +391,7 @@ impl Viewer {
     }
 
     pub(super) fn metadata_saved(&mut self, ctx: &egui::Context) {
-        if self.pending_leave.is_some() && !self.image_changed() {
+        if self.pending_leave.is_some() && !self.image_changed() && !self.saved_project_changed() {
             self.continue_leaving(ctx);
         }
     }

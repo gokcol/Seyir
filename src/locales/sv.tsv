@@ -680,7 +680,7 @@ Best shot	Bästa bild
 Focus check	Fokuskontroll
 Hide focus check	Dölj fokuskontroll
 Recently viewed	Nyligen visade
-Re-edit Areas…	Redigera områden igen…
+Re-edit Adjustments…	Redigera justeringarna igen…
 Insert from file…	Infoga från fil…
 My Stickers	Mina dekaler
 Save sticker	Spara dekal
@@ -1035,3 +1035,46 @@ Selected Area	Markerat område
 Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	Ge hela bilden varmare färger och växla sedan till ”Markerat område” för att ljusa upp ett ansikte utan att ändra himlen.
 Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	Båda lägena har samma reglage och förinställningar. Prova ”Förbättra automatiskt” bara på området du markerar.
 Hold to see the original. Apply all your adjustments together and undo them in one step.	Håll ned för att se originalet. Tillämpa alla justeringar samtidigt och ångra dem i ett enda steg.
+Levels	Nivåer
+Curves	Kurvor
+Black point	Svartpunkt
+Midtones	Mellantoner
+White point	Vitpunkt
+Input	Ingång
+Output	Utgång
+Reset levels	Återställ nivåer
+Reset curve	Återställ kurva
+Remove point	Ta bort punkt
+Drag the handles to set black, midtones and white.	Dra i reglagen för att justera svartpunkt, mellantoner och vitpunkt.
+Click to add a point. Drag to move it. Double-click to remove it.	Klicka för att lägga till en punkt. Dra för att flytta den. Dubbelklicka för att ta bort den.
+Equalize	Utjämna
+Redistribute brightness to reveal detail in flat photos.	Omfördela ljusstyrkan för att framhäva detaljer i bilder med låg kontrast.
+Reset equalization	Återställ utjämning
+Channel Mixer	Kanalblandare
+Red	Röd
+Green	Grön
+Blue	Blå
+Monochrome	Monokrom
+Reset Channel Mixer	Återställ kanalblandaren
+Output channel	Utgångskanal
+Editable version saved	Redigerbar version sparad
+Apply all changes	Tillämpa alla ändringar
+Reveal Editable Version	Visa redigerbar version
+Editable Version	Redigerbar version
+Edited Version	Redigerad version
+Open Edit Project…	Öppna redigeringsprojekt…
+Save Edit Project…	Spara redigeringsprojekt…
+Edit Project	Redigeringsprojekt
+Edit project saved	Redigeringsprojektet har sparats
+Edit projects include the photo before adjustments, even in areas you covered or blurred.	Redigeringsprojekt innehåller fotot som det såg ut före justeringarna, även i områden som du har täckt över eller gjort suddiga.
+Choose a .seyir file.	Välj en .seyir-fil.
+Unable to open the edit project.	Det gick inte att öppna redigeringsprojektet.
+Unable to save the edit project.	Det gick inte att spara redigeringsprojektet.
+Default edit folder	Standardmapp för redigeringar
+Choose edit folder…	Välj mapp för redigeringar…
+Use default folder	Använd standardmapp
+Applied adjustments	Tillämpade justeringar
+First applied at the top	Första justeringen överst
+Show adjustments	Visa justeringar
+Hide adjustments	Dölj justeringar
+No adjustments yet	Inga justeringar ännu

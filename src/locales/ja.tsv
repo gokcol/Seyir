@@ -680,7 +680,7 @@ Best shot	ベストショット
 Focus check	ピント確認
 Hide focus check	ピント確認を隠す
 Recently viewed	最近見た写真
-Re-edit Areas…	領域を再編集…
+Re-edit Adjustments…	調整内容を再編集…
 Insert from file…	ファイルから挿入…
 My Stickers	マイステッカー
 Save sticker	ステッカーを保存
@@ -1035,3 +1035,46 @@ Selected Area	選択範囲
 Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	写真全体を暖かい色合いにしてから「選択範囲」に切り替えると、空の色を変えずに顔を明るくできます。
 Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	どちらのモードでも同じスライダーとプリセットを使えます。選択した範囲だけに自動補正を試してみましょう。
 Hold to see the original. Apply all your adjustments together and undo them in one step.	長押しすると元の写真を確認できます。すべての調整をまとめて適用し、1回の操作で元に戻せます。
+Levels	レベル補正
+Curves	トーンカーブ
+Black point	黒点
+Midtones	中間調
+White point	白点
+Input	入力
+Output	出力
+Reset levels	レベル補正をリセット
+Reset curve	トーンカーブをリセット
+Remove point	ポイントを削除
+Drag the handles to set black, midtones and white.	ハンドルをドラッグして黒点、中間調、白点を調整します。
+Click to add a point. Drag to move it. Double-click to remove it.	クリックしてポイントを追加します。ドラッグで移動、ダブルクリックで削除できます。
+Equalize	イコライズ
+Redistribute brightness to reveal detail in flat photos.	明るさの分布を調整し、コントラストの低い写真の細部を引き出します。
+Reset equalization	イコライズをリセット
+Channel Mixer	チャンネルミキサー
+Red	赤
+Green	緑
+Blue	青
+Monochrome	モノクロ
+Reset Channel Mixer	チャンネルミキサーをリセット
+Output channel	出力チャンネル
+Editable version saved	再編集できる版を保存しました
+Apply all changes	すべての変更を適用
+Reveal Editable Version	再編集できる版を表示
+Editable Version	再編集できる版
+Edited Version	編集版
+Open Edit Project…	編集プロジェクトを開く…
+Save Edit Project…	編集プロジェクトを保存…
+Edit Project	編集プロジェクト
+Edit project saved	編集プロジェクトを保存しました
+Edit projects include the photo before adjustments, even in areas you covered or blurred.	編集プロジェクトには、隠した部分やぼかした部分も含め、調整前の写真が保存されます。
+Choose a .seyir file.	.seyir ファイルを選択してください。
+Unable to open the edit project.	編集プロジェクトを開けませんでした。
+Unable to save the edit project.	編集プロジェクトを保存できませんでした。
+Default edit folder	編集用のデフォルトフォルダ
+Choose edit folder…	編集用フォルダを選択…
+Use default folder	デフォルトフォルダを使用
+Applied adjustments	適用済みの調整
+First applied at the top	最初に適用した調整が一番上に表示されます
+Show adjustments	調整を表示
+Hide adjustments	調整を隠す
+No adjustments yet	まだ調整はありません

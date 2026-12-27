@@ -2,10 +2,30 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
-In **Edit Image → Adjust Image**, the **Adjust** panel opens near its button and looks for space clear of your selection. With **Healing Brush**, the panel opens below the button or flips above it when space is tight. Drag the panel by its title or dotted grip to see the part underneath. Double-click the title or grip to restore automatic placement.
+In **Edit Image → Adjust Image**, choose **Full Image** or **Selected Area** before choosing a tool. **Full Image** offers Light & Color, Blur, Pixelate, Replace Color, Black & White, Sharpen and Healing Brush. Choose **Selected Area** for the full set of tools, including Solid Fill, Make Transparent and Clone Stamp.
 
-## What’s new in Seyir 4.4.0 (build 88)
+The subtitle under **Light & Color** or **Add adjustment** shows which target you’re editing. To switch targets, open **Adjust** again. Each target keeps its own settings.
 
+In **Light & Color**, expand the **RGB histogram** for three optional tools. Drag the black, grey and white handles in **Levels** to set the endpoints and midtones. In **Curves**, click to add a point, drag to move it or double-click to remove it. For a flat photo, try increasing **Equalize** a little. It measures brightness within your target, including feathered edges. Under **Color → Channel Mixer**, choose a red, green or blue output or switch to **Monochrome**, then adjust how much each original channel contributes.
+
+The **Adjust** panel opens near its button and looks for space clear of your selection. With **Healing Brush**, the panel opens below the button or flips above it when space is tight. Drag the panel by its title or dotted grip to see the part underneath. Double-click the title or grip to restore automatic placement.
+
+### Save and reopen an editable photo
+
+1. Make changes in **Adjust Image**. Click **Apply** at the top of the tool panel or in the bottom strip. You can return to **Adjust Image** to keep working on the same group of adjustments.
+2. Choose **File → Save Edit Project…** and give the file a name such as `Portrait.seyir`. The picker starts in **Pictures/Seyir Edits**. Change that location in **Settings → Interface → Default edit folder**, or choose another folder for this save.
+3. Use **File → Open → Edit Project** to reopen the file. The project includes the source pixels, inserted pictures, selections and adjustment settings. You can move it to another computer without the original photo.
+4. **Applied adjustments** lists the steps in the order Seyir renders them. Full Image comes first, then each selected area and its adjustments, followed by any final crop. Click a numbered step such as **Replace Color** to change it. Hidden or disabled effects stay in place and show **Off**. In a narrow window, open the list from the bottom strip.
+5. Click **Apply** and save the project again to keep your changes. Use **File → Save As…** to export the finished picture for sharing.
+
+**Privacy** — Anyone with the project can see pixels you covered, blurred or cropped out. Share the exported picture when you want those details to stay private.
+
+A project preserves the current Adjust Image composition. Slider movements are grouped under their tool. Separate operations such as resizing or flipping start a new image for subsequent adjustments. Save the project first if you want to revisit the earlier steps. **Saved Edit → Save Editable Version** remains available for a local copy linked to the original photo on this device.
+
+## What’s new in Seyir 4.4.0 (build 89)
+
+- Save a portable **.seyir** edit project and reopen it to revisit any step in **Applied adjustments**. **Apply** is also available in the floating panel’s header.
+- Fine-tune the whole photo or a selection with **Levels**, **Curves**, **Equalize** and **Channel Mixer** in Light & Color.
 - Open **Edit Image → Adjust Image** to work on **Full Image** or **Selected Area**. The **Light & Color** shortcut opens the same workspace directly. The main toolbar and floating toolbar keep their familiar controls.
 - Try **Warm** on the full photo, switch to **Selected Area**, then move or reshape the selection and raise **Shadows**. Switching back keeps both sets of settings. Full Image adjustments run first, followed by the individual areas in order.
 - Both targets have the same 17 Light, Color and Detail sliders, presets, filters, strength control and saved looks. **Auto Enhance**, **Auto Greyscale**, the histogram and clipping warnings follow the selection. Hold **Compare** to see the original, use **Shift+O** for a split view or press **M** for the 100–800% magnifier.

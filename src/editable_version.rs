@@ -1,14 +1,105 @@
-//! A private, versioned edit document. The source before the last group and the
-//! inserts live here, never in EXIF or the PNG/JPEG a user might share.
+//! Self-contained edit documents for saved versions and portable .seyir files.
+//! The source and inserts stay out of the PNG/JPEG a user might share.
 use super::*;
-use crate::viewer::region_effect::{Mode, SavedEffect};
+use crate::{
+    metadata::Revision,
+    output,
+    viewer::region_effect::{Mode, SavedEffect},
+};
 use image::RgbaImage;
-use std::io::{self, Read, Write};
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+use std::{
+    fs::{self, File},
+    io::{self, BufRead, BufReader, Read, Write},
+    path::{Path, PathBuf},
+};
+type Result<T, E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
+type Decoder<R> = flate2::bufread::ZlibDecoder<BufReader<R>>;
 const MAGIC: &[u8; 8] = b"SEYAREA1";
 const LIMIT: usize = 512 * 1024 * 1024;
 const MAX_HEADER: usize = 16 * 1024 * 1024;
+// Include dimensions and zlib overhead for incompressible bitmap data.
+const MAX_PROJECT: u64 = (LIMIT + MAX_HEADER + 1024 * 1024) as u64;
 const BAD: &str = "Invalid editable version";
+
+fn project_extension(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("seyir"))
+}
+
+fn signature(file: &mut impl Read) -> bool {
+    let mut bytes = [0; 8];
+    file.read_exact(&mut bytes).is_ok() && bytes == *MAGIC
+}
+
+// Collages share this extension but use ZIP. Route by the eight-byte signature
+// without decompressing a project just to decide which editor should open it.
+pub(crate) fn is_edit_project(path: &Path) -> bool {
+    project_extension(path)
+        && fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
+        && File::open(path).is_ok_and(|mut file| signature(&mut file))
+}
+
+fn project_file(path: &Path) -> Result<File> {
+    let target = fs::symlink_metadata(path)?;
+    if !target.is_file() || target.len() > MAX_PROJECT {
+        return Err(BAD.into());
+    }
+    let file = File::open(path)?;
+    if Revision::from(&file.metadata()?) != Revision::from(&target) {
+        return Err(BAD.into());
+    }
+    Ok(file)
+}
+
+pub(crate) fn open_project(
+    path: &Path,
+    ctx: &egui::Context,
+) -> Result<(RgbaImage, CropSelection), String> {
+    if !project_extension(path) {
+        return Err(tr("Choose a .seyir file.").into());
+    }
+    project_file(path)
+        .and_then(|file| read(file, ctx))
+        .map_err(|_| tr("Unable to open the edit project.").to_owned())
+}
+
+pub(crate) fn save_project(
+    mut path: PathBuf,
+    base: &RgbaImage,
+    editor: &CropSelection,
+    overwrite_confirmed: bool,
+) -> Result<PathBuf, String> {
+    let inferred = path.extension().is_none();
+    if inferred {
+        path.set_extension("seyir");
+    }
+    if !project_extension(&path) {
+        return Err(tr("Choose a .seyir file.").into());
+    }
+    let failed = tr("Unable to save the edit project.");
+    let target = output::target_metadata(&path).map_err(|_| failed.to_owned())?;
+    // Confirmation applies only to the exact path chosen. Never replace a
+    // collage, unrelated file or malformed header, even after confirmation.
+    if target.is_some()
+        && (inferred
+            || !overwrite_confirmed
+            || project_file(&path)
+                .and_then(|file| read_plan(file, true))
+                .is_err())
+    {
+        return Err(tr("Choose a new filename.").into());
+    }
+    if editor.active >= editor.areas.len() {
+        return Err(failed.into());
+    }
+    // Same-volume staging, sync, revision check and atomic persist. A new
+    // destination stays no-clobber even if another app writes it meanwhile.
+    output::write_file(&path, target, |file| {
+        write(file, base, editor).map_err(|_| failed.to_owned())
+    })
+    .map_err(|_| failed.to_owned())?;
+    Ok(path)
+}
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Plan {
@@ -24,6 +115,19 @@ struct Plan {
     active: usize,
     trim: Option<Rect>,
     areas: Vec<(bool, Rect, SavedEffect, bool)>,
+}
+
+impl Plan {
+    fn valid(&self, areas: bool) -> bool {
+        let bounds = Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)).expand(0.0001);
+        let valid_rect = |r: Rect| r.is_positive() && bounds.contains_rect(r);
+        self.angle.is_finite()
+            && self.areas.len() <= 1024
+            && areas != self.areas.is_empty()
+            && self.active < self.areas.len().max(1)
+            && self.trim.is_none_or(valid_rect)
+            && self.areas.iter().all(|(_, rect, _, _)| valid_rect(*rect))
+    }
 }
 
 pub(crate) fn write(mut file: impl Write, base: &RgbaImage, editor: &CropSelection) -> Result<()> {
@@ -56,8 +160,11 @@ pub(crate) fn write_draft(
             images.push(img);
         }
     }
+    if !plan.valid(editor.is_area_editor()) {
+        return Err(BAD.into());
+    }
     let header = serde_json::to_vec(&plan)?;
-    if header.len() > MAX_HEADER || plan.areas.len() > 1024 {
+    if header.len() > MAX_HEADER {
         return Err(BAD.into());
     }
     file.write_all(MAGIC)?;
@@ -66,6 +173,11 @@ pub(crate) fn write_draft(
     out.write_all(&header)?;
     let mut budget = LIMIT;
     for image in base.into_iter().chain(images.iter().map(|p| p.as_ref())) {
+        let (w, h) = image.dimensions();
+        crate::decode::validate_dimensions(w, h)?;
+        if image.as_raw().len() != w as usize * h as usize * 4 {
+            return Err(BAD.into());
+        }
         budget = budget
             .checked_sub(image.as_raw().len())
             .ok_or("Editable version is too large")?;
@@ -95,18 +207,11 @@ pub(crate) fn read(file: impl Read, ctx: &egui::Context) -> Result<(RgbaImage, C
     Ok((base.ok_or(BAD)?, editor))
 }
 
-pub(crate) fn read_draft(
-    mut file: impl Read,
-    ctx: &egui::Context,
-    original: Option<&RgbaImage>,
-    areas: bool,
-) -> Result<(Option<RgbaImage>, CropSelection)> {
-    let mut signature = [0; 8];
-    file.read_exact(&mut signature)?;
-    if signature != *MAGIC {
+fn read_plan<R: Read>(mut file: R, areas: bool) -> Result<(Plan, Decoder<R>)> {
+    if !signature(&mut file) {
         return Err(BAD.into());
     }
-    let mut r = flate2::read::ZlibDecoder::new(file);
+    let mut r = Decoder::new(BufReader::new(file));
     let len = number(&mut r)? as usize;
     if len > MAX_HEADER {
         return Err(BAD.into());
@@ -114,19 +219,27 @@ pub(crate) fn read_draft(
     let mut buf = vec![0; len];
     r.read_exact(&mut buf)?;
     let plan: Plan = serde_json::from_slice(&buf)?;
-    let valid = |r: Rect| {
-        r.is_positive()
-            && Rect::from_min_max(Pos2::ZERO, pos2(1., 1.))
-                .expand(0.0001)
-                .contains_rect(r)
-    };
-    if plan.areas.len() > 1024
-        || areas == plan.areas.is_empty()
-        || plan.active >= plan.areas.len().max(1)
-        || plan.trim.is_some_and(|r| !valid(r))
-    {
+    if !plan.valid(areas) {
         return Err(BAD.into());
     }
+    Ok((plan, r))
+}
+
+fn finish(mut r: Decoder<impl Read>) -> Result<()> {
+    // Require a complete zlib stream, with no extra payload inside or after it.
+    if r.read(&mut [0; 1])? != 0 || !r.into_inner().fill_buf()?.is_empty() {
+        return Err(BAD.into());
+    }
+    Ok(())
+}
+
+pub(crate) fn read_draft(
+    file: impl Read,
+    ctx: &egui::Context,
+    original: Option<&RgbaImage>,
+    areas: bool,
+) -> Result<(Option<RgbaImage>, CropSelection)> {
+    let (plan, mut r) = read_plan(file, areas)?;
     let mut budget = LIMIT;
     let base = original
         .is_none()
@@ -135,16 +248,11 @@ pub(crate) fn read_draft(
     let pixels = original.or(base.as_ref()).ok_or(BAD)?;
     let mut editor = CropSelection::new(plan.angle);
     if !areas {
-        if r.read(&mut [0; 1])? != 0 {
-            return Err(BAD.into());
-        }
+        finish(r)?;
         return Ok((base, editor));
     }
     let template = RegionEffect::new(ctx, pixels, plan.angle, Mode::Select)?;
     for (visible, rect, saved, has_image) in plan.areas {
-        if !valid(rect) {
-            return Err(BAD.into());
-        }
         let img = has_image.then(|| bitmap(&mut r, &mut budget)).transpose()?;
         let effect = template.restore_effect(ctx, saved, img)?;
         let full = plan.full && editor.areas.is_empty();
@@ -182,9 +290,7 @@ pub(crate) fn read_draft(
             effect,
         });
     }
-    if r.read(&mut [0; 1])? != 0 {
-        return Err(BAD.into());
-    }
+    finish(r)?;
     editor.active = plan.active;
     editor.prepare_composition(ctx, pixels);
     editor.photo_crop = plan.trim;
@@ -199,6 +305,126 @@ fn editable_file_refuses_corrupt_or_oversized_data() {
     let mut encoded = flate2::write::ZlibEncoder::new(MAGIC.to_vec(), flate2::Compression::fast());
     encoded.write_all(&u32::MAX.to_le_bytes()).unwrap();
     assert!(read(encoded.finish().unwrap().as_slice(), &ctx).is_err());
+}
+
+#[cfg(test)]
+fn project_sample(ctx: &egui::Context) -> (RgbaImage, CropSelection) {
+    let base = RgbaImage::from_pixel(80, 64, image::Rgba([135, 20, 15, 210]));
+    let mut editor = CropSelection::new(0.);
+    editor.set_effect(RegionEffect::new(ctx, &base, 0., Mode::Replace).unwrap());
+    editor.start_full(false);
+    editor.areas[0].effect.pick(ctx, [135, 20, 15]);
+    editor.paste(
+        ctx,
+        Ok(RgbaImage::from_pixel(8, 8, image::Rgba([10, 140, 50, 170]))),
+    );
+    editor.areas[1].name = "Badge".into();
+    (base, editor)
+}
+
+#[test]
+fn portable_project_keeps_original_replacement_and_insert_across_sessions() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, expected, applied) = {
+        let ctx = egui::Context::default();
+        let (base, editor) = project_sample(&ctx);
+        let path = save_project(dir.path().join("My edit"), &base, &editor, false).unwrap();
+        let result = editor.apply_areas(base.clone());
+        (path, base, result)
+    };
+    assert_eq!(path, dir.path().join("My edit.seyir"));
+    assert!(is_edit_project(&path));
+    let ctx = egui::Context::default();
+    let (base, mut editor) = open_project(&path, &ctx).unwrap();
+    assert_eq!(base, expected);
+    assert_eq!(editor.active, 1);
+    assert_eq!(editor.areas[1].name, "Badge");
+    assert_eq!(editor.apply_areas(base.clone()), applied);
+    assert_ne!(applied[(0, 0)], base[(0, 0)]);
+    assert_ne!(applied[(40, 32)], applied[(0, 0)]);
+    editor.areas[1].visible = false;
+    editor.areas[0].effect.reset_tool(&ctx);
+    assert_eq!(editor.apply_areas(base.clone()), base);
+    save_project(path.clone(), &base, &editor, true).unwrap();
+    let (_, updated) = open_project(&path, &ctx).unwrap();
+    assert!(!updated.areas[1].visible);
+    assert_eq!(updated.apply_areas(base.clone()), base);
+    let private = path.with_extension("areas");
+    fs::rename(path, &private).unwrap();
+    assert!(!is_edit_project(&private));
+    assert!(open_project(&private, &ctx).is_err());
+    assert_eq!(read(File::open(private).unwrap(), &ctx).unwrap().0, base);
+}
+
+#[test]
+fn project_saves_protect_unconfirmed_foreign_and_linked_destinations() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let (base, editor) = project_sample(&ctx);
+    let path = dir.path().join("new.seyir");
+    save_project(path.clone(), &base, &editor, false).unwrap();
+    let original = fs::read(&path).unwrap();
+    assert!(save_project(path.clone(), &base, &editor, false).is_err());
+    assert!(save_project(path.with_extension(""), &base, &editor, true).is_err());
+    // A validation failure after staging must leave the previous file intact.
+    assert!(save_project(path.clone(), &RgbaImage::new(32769, 1), &editor, true).is_err());
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    let other = dir.path().join("other.SEYIR");
+    for bytes in [
+        b"PK\x03\x04collage".as_slice(),
+        b"notes",
+        b"SEYAREA1not a plan",
+    ] {
+        fs::write(&other, bytes).unwrap();
+        assert_eq!(is_edit_project(&other), bytes.starts_with(MAGIC));
+        assert!(open_project(&other, &ctx).is_err());
+        assert!(save_project(other.clone(), &base, &editor, true).is_err());
+        assert_eq!(fs::read(&other).unwrap(), bytes);
+    }
+    let folder = path.with_file_name("folder.seyir");
+    fs::create_dir(&folder).unwrap();
+    assert!(save_project(folder, &base, &editor, true).is_err());
+    assert!(save_project(path.with_extension("png"), &base, &editor, true).is_err());
+    #[cfg(unix)]
+    {
+        let linked = path.with_file_name("link.seyir");
+        std::os::unix::fs::symlink(&path, &linked).unwrap();
+        assert!(!is_edit_project(&linked));
+        assert!(open_project(&linked, &ctx).is_err());
+        assert!(save_project(linked.clone(), &base, &editor, true).is_err());
+        assert!(linked.is_symlink());
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
+}
+
+#[test]
+fn project_open_rejects_truncation_trailing_bytes_and_oversized_images() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let (base, editor) = project_sample(&ctx);
+    let path = save_project(dir.path().join("Test.SEYIR"), &base, &editor, false).unwrap();
+    assert!(is_edit_project(&path));
+    let good = fs::read(&path).unwrap();
+    let mut extra = good.clone();
+    extra.push(0);
+    let mut corrupt = good.clone();
+    *corrupt.last_mut().unwrap() ^= 1;
+    for bytes in [&good[..good.len() - 1], &extra, &corrupt] {
+        fs::write(&path, bytes).unwrap();
+        assert!(open_project(&path, &ctx).is_err());
+    }
+    let (plan, _) = read_plan(&good[..], true).unwrap();
+    let header = serde_json::to_vec(&plan).unwrap();
+    let mut packed = flate2::write::ZlibEncoder::new(MAGIC.to_vec(), flate2::Compression::fast());
+    packed
+        .write_all(&(header.len() as u32).to_le_bytes())
+        .unwrap();
+    packed.write_all(&header).unwrap();
+    packed.write_all(&u32::MAX.to_le_bytes()).unwrap();
+    packed.write_all(&u32::MAX.to_le_bytes()).unwrap();
+    fs::write(&path, packed.finish().unwrap()).unwrap();
+    assert!(open_project(&path, &ctx).is_err());
 }
 
 #[test]

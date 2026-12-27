@@ -34,6 +34,7 @@ enum Command {
     Private,
     Save,
     SaveAs,
+    SaveProject,
     Print,
     Manage(FileAction),
     Undo,
@@ -132,6 +133,7 @@ impl Command {
             Self::PasteImage => "From Clipboard",
             Self::Save => "Save Image",
             Self::SaveAs => "Save As…",
+            Self::SaveProject => super::edit_project::SAVE,
             Self::Print => "Print…",
             Self::Manage(action) => action.label(),
             Self::Undo => "Undo",
@@ -140,7 +142,7 @@ impl Command {
             Self::Copy => "Copy Image",
             Self::CopySharing => "Copy for Sharing",
             Self::CopyResized => "Copy Resized…",
-            Self::Reedit => "Re-edit Areas…",
+            Self::Reedit => "Re-edit Adjustments…",
             Self::CopyEdits => "Copy edits",
             Self::PasteEdits => "Paste edits",
             Self::EditArea => "Adjust Image…",
@@ -247,6 +249,7 @@ impl Command {
             Self::Save => v.can_save_image() || v.pasted(),
             Self::PasteImage => !editing_text && (v.can_paste() || v.can_paste_into_area()),
             Self::SaveAs => picture && !v.saving_image,
+            Self::SaveProject => v.can_save_project(),
             Self::Print => picture && !v.printing,
             Self::Manage(action) => v.can_manage_file(action),
             Self::Undo | Self::Redo if v.region_editor_open() => {
@@ -321,6 +324,7 @@ impl Command {
             Self::ClearRecent => v.clear_recents(),
             Self::Save => v.confirm_save_image(),
             Self::SaveAs => v.open_export(ExportKind::SaveAs),
+            Self::SaveProject => v.pick(super::PickKind::EditSave),
             Self::Print => v.print_image(ctx),
             Self::Manage(action) => v.manage_file(ctx, action),
             Self::Undo => v.apply_image_edit(ctx, EditAction::Undo),
@@ -398,7 +402,7 @@ struct SavedEditMenu {
     file: Submenu,
     position: usize,
     menu: Submenu,
-    items: [(MenuItem, bool); 6],
+    items: [(MenuItem, bool); super::view_tools::Tool::LOCAL.len()],
     attached: bool,
 }
 
@@ -517,7 +521,12 @@ impl MenuBar {
         self.add(&history, &[Back, Forward, Private, ClearRecent], v, ctx)?;
         file.append(&history)?;
         file.append(&separator())?;
-        self.add(&file, &[Save, SaveAs, QuickExport, Batch], v, ctx)?;
+        self.add(
+            &file,
+            &[Save, SaveAs, SaveProject, QuickExport, Batch],
+            v,
+            ctx,
+        )?;
         self.saved_edit = Some(SavedEditMenu {
             file: file.clone(),
             position: file.items().len(),
@@ -873,11 +882,13 @@ mod tests {
         ));
         for &lang in crate::i18n::Language::ALL {
             lang.activate();
-            for (cmd, title) in
-                targets
-                    .into_iter()
-                    .zip(["Image…", "Folder…", "ZIP…", "Collage Project…"])
-            {
+            for (cmd, title) in targets.into_iter().zip([
+                "Image…",
+                "Folder…",
+                "ZIP…",
+                "Collage Project…",
+                "Edit Project",
+            ]) {
                 assert_eq!(cmd.label(&v, &ctx), crate::i18n::native(title));
             }
             assert_eq!(

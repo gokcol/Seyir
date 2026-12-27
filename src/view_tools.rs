@@ -58,6 +58,7 @@ pub(super) enum Tool {
     Wallpaper,
     SaveEditable,
     RestoreEditable,
+    RevealEditable,
     DeleteEditable,
     SaveLocal,
     RestoreLocal,
@@ -66,12 +67,13 @@ pub(super) enum Tool {
 }
 
 impl Tool {
-    pub(super) const LOCAL: [Self; 6] = [
+    pub(super) const LOCAL: [Self; 7] = [
         Self::SaveLocal,
         Self::RestoreLocal,
         Self::DeleteLocal,
         Self::SaveEditable,
         Self::RestoreEditable,
+        Self::RevealEditable,
         Self::DeleteEditable,
     ];
     pub(super) const VIEW: [Self; 13] = [
@@ -111,6 +113,7 @@ impl Tool {
             Self::Organize => "Folder tools",
             Self::SaveEditable => "Save Editable Version",
             Self::RestoreEditable => "Restore Editable Version",
+            Self::RevealEditable => "Reveal Editable Version",
             Self::DeleteEditable => "Delete Editable Version",
             Self::SaveLocal => "Save Edited Version",
             Self::RestoreLocal => "Restore Edited Version",
@@ -143,7 +146,7 @@ impl Tool {
                     && v.original.is_some()
                     && !v.local_editable_current()
             }
-            Self::RestoreEditable | Self::DeleteEditable => {
+            Self::RestoreEditable | Self::RevealEditable | Self::DeleteEditable => {
                 v.can_transform_image() && v.local.editable.is_some()
             }
             Self::FitWidth | Self::FitHeight => v.can_transform_image(),
@@ -228,6 +231,7 @@ impl Tool {
             Self::SaveEditable | Self::RestoreEditable => {
                 v.editable_version(ctx, matches!(self, Self::SaveEditable))
             }
+            Self::RevealEditable => v.reveal_local(true),
             Self::DeleteEditable => v.local.pending_delete = v.local.editable.clone(),
             Self::DeleteLocal => v.local.pending_delete = v.local.available.clone(),
             Self::Organize => v.organizer = Some(Default::default()),
@@ -281,7 +285,7 @@ impl Tool {
             Self::Magnifier => (Icon::Magnifier, "M"),
             Self::Picker => (Icon::ColorPicker, "K"),
             Self::Borderless => (Icon::Fullscreen, "F9"),
-            Self::Organize => (Icon::OpenFolder, ""),
+            Self::Organize | Self::RevealEditable => (Icon::OpenFolder, ""),
             Self::SaveLocal | Self::SaveEditable => (Icon::Save, ""),
             Self::RestoreLocal | Self::RestoreEditable => (Icon::Undo, ""),
             Self::DeleteLocal | Self::DeleteEditable => (Icon::Trash, ""),

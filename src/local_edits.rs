@@ -12,6 +12,16 @@ use std::{
     sync::{Arc, Weak},
 };
 
+const DIRECTORY: &str = "local-edits";
+
+fn saved_label(editable: bool) -> &'static str {
+    tr(if editable {
+        "Editable version saved"
+    } else {
+        "Edited version saved"
+    })
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Version {
     path: PathBuf,
@@ -86,13 +96,20 @@ impl LocalEdits {
         });
         Self {
             worker,
-            root: path_list::config_path("local-edits"),
+            root: path_list::config_path(DIRECTORY),
             editable: None,
             available: None,
             request: 0,
             saved: None,
             editable_saved: None,
             pending_delete: None,
+        }
+    }
+    fn version(&self, editable: bool) -> Option<&Version> {
+        if editable {
+            self.editable.as_ref()
+        } else {
+            self.available.as_ref()
         }
     }
     pub(super) fn update(&mut self, version: Option<Version>) {
@@ -218,13 +235,22 @@ impl Viewer {
             && (self.has_pixel_edits() || self.canvas.angle != 0.)
     }
 
-    pub(super) fn saved_edit_actions(&self) -> [Option<Tool>; 6] {
+    pub(super) fn saved_edit_actions(&self) -> [Option<Tool>; Tool::LOCAL.len()] {
         Tool::LOCAL.map(|tool| tool.enabled(self).then_some(tool))
     }
 
+    pub(super) fn reveal_local(&mut self, editable: bool) {
+        if let Some(version) = self.local.version(editable)
+            && let Err(error) = reveal(&version.path)
+        {
+            self.report(Err(error));
+        }
+    }
+
     pub(super) fn local_info(&mut self, ui: &mut egui::Ui) {
-        let actions = self.saved_edit_actions();
-        if self.local.available.is_none() && actions.iter().all(Option::is_none) {
+        let png = self.local.available.is_some() || Tool::SaveLocal.enabled(self);
+        let editable = self.local.editable.is_some() || Tool::SaveEditable.enabled(self);
+        if !png && !editable {
             return;
         }
         ui.add_space(7.);
@@ -233,38 +259,75 @@ impl Viewer {
             .corner_radius(9)
             .fill(ui.visuals().selection.bg_fill.gamma_multiply(0.32))
             .show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.strong(tr("Saved Edit"));
-                    let Some(version) = &self.local.available else {
-                        return;
-                    };
-                    ui.weak(bytes_label(version.size));
-                    if panel_ui::action(ui, Glyph::Reveal, reveal_label(), None, false).clicked()
-                        && let Err(e) = reveal(&version.path)
-                    {
-                        self.report(Err(e));
-                    }
-                });
-                if self.local_is_current() {
-                    ui.small(tr("Edited version saved"));
+                ui.strong(tr("Saved Edit"));
+                if let Some(root) = &self.local.root {
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(root.display().to_string()).small())
+                            .wrap()
+                            .selectable(true),
+                    );
                 }
-                for (action, glyph) in actions.into_iter().zip([
-                    Glyph::Save,
-                    Glyph::Undo,
-                    Glyph::Trash,
-                    Glyph::Save,
-                    Glyph::Undo,
-                    Glyph::Trash,
-                ]) {
-                    if let Some(action) = action
-                        && ui
-                            .add(ActionButton::new(glyph, action.label(self)))
-                            .clicked()
-                    {
-                        action.run(self, ui.ctx());
-                    }
+                if editable {
+                    self.local_file_row(ui, true);
+                }
+                if png {
+                    self.local_file_row(ui, false);
                 }
             });
+    }
+
+    fn local_file_row(&mut self, ui: &mut egui::Ui, editable: bool) {
+        let (label, format, current, actions) = if editable {
+            (
+                "Editable Version",
+                ".areas",
+                self.local_editable_current(),
+                [
+                    Tool::SaveEditable,
+                    Tool::RestoreEditable,
+                    Tool::DeleteEditable,
+                ],
+            )
+        } else {
+            (
+                "Edited Version",
+                "PNG",
+                self.local_png_current(),
+                [Tool::SaveLocal, Tool::RestoreLocal, Tool::DeleteLocal],
+            )
+        };
+        ui.separator();
+        if let Some(version) = self.local.version(editable) {
+            ui.label(if current {
+                saved_label(editable)
+            } else {
+                tr(label)
+            });
+            let clicked = ui
+                .horizontal_wrapped(|ui| {
+                    ui.strong(format)
+                        .on_hover_text(version.path.display().to_string());
+                    ui.small(bytes_label(version.size));
+                    panel_ui::action(ui, Glyph::Reveal, reveal_label(), Some("Reveal"), false)
+                        .clicked()
+                })
+                .inner;
+            if clicked {
+                self.reveal_local(editable);
+            }
+        }
+        for (action, glyph) in actions
+            .into_iter()
+            .zip([Glyph::Save, Glyph::Undo, Glyph::Trash])
+        {
+            if action.enabled(self)
+                && ui
+                    .add(ActionButton::new(glyph, action.label(self)))
+                    .clicked()
+            {
+                action.run(self, ui.ctx());
+            }
+        }
     }
 
     pub(super) fn verify_edit_badge(&mut self) {
@@ -554,7 +617,11 @@ impl Viewer {
                     self.mark_local(editable);
                 } else {
                     self.mark_local(editable);
-                    self.report(Ok(tr("Edited version saved").to_string()));
+                    let suffix = if editable { ".areas" } else { ".png" };
+                    self.report(Ok(format!(
+                        "{} ({suffix}) · {DIRECTORY}",
+                        saved_label(editable)
+                    )));
                     if self.pending_leave.is_some() {
                         self.continue_leaving(ctx)
                     }
@@ -592,10 +659,68 @@ mod tests {
             &eframe::CreationContext::_new_kittest(ctx.clone()),
             Default::default(),
         );
-        v.local.root = Some(path.parent().unwrap().join("versions"));
+        v.local.root = Some(path.parent().unwrap().join(DIRECTORY));
         v.open_paths(vec![path.to_owned()]);
         wait(&mut v, ctx);
         v
+    }
+
+    fn assert_saved_files(ctx: &egui::Context, v: &mut Viewer, editable: bool, png: bool) {
+        ctx.enable_accesskit();
+        let out = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(204., 750.),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE)
+                    .show(ctx, |ui| {
+                        v.local_info(ui);
+                        assert!(ui.min_rect().width() <= 205.);
+                    });
+            },
+        );
+        let text: Vec<_> = out
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Text(t) => Some(t.galley.text()),
+                _ => None,
+            })
+            .collect();
+        let root = v.local.root.as_deref().unwrap();
+        if editable || png {
+            assert!(text.contains(&root.to_string_lossy().as_ref()), "{text:?}");
+        }
+        // Check the targets without invoking Finder or Explorer.
+        let base = location(root, v.file.as_ref().unwrap(), v.original.as_ref().unwrap());
+        for (area, present, label, path) in [
+            (true, editable, ".areas", base.with_extension("areas")),
+            (false, png, "PNG", base),
+        ] {
+            let version = v.local.version(area);
+            assert_eq!(version.map(|v| &v.path), present.then_some(&path));
+            assert_eq!(text.contains(&label), present, "{text:?}");
+            if present {
+                let size = bytes_label(fs::metadata(path).unwrap().len());
+                assert!(text.contains(&size.as_str()), "{text:?}");
+            }
+        }
+        let buttons = out
+            .platform_output
+            .accesskit_update
+            .unwrap()
+            .nodes
+            .into_iter()
+            .filter(|(_, node)| node.label() == Some(tr(reveal_label())))
+            .count();
+        assert_eq!(buttons, usize::from(editable) + usize::from(png));
+        // The native and custom menus both derive their rows from this list.
+        assert_eq!(actions(v).contains(&"Reveal Editable Version"), editable);
     }
 
     #[test]
@@ -637,18 +762,26 @@ mod tests {
             Box::new(CropSession::restored(base, tex, selection)),
         ));
         assert!(Tool::SaveEditable.enabled(&v));
+        assert_saved_files(&ctx, &mut v, false, false);
         Tool::SaveEditable.run(&mut v, &ctx);
         wait(&mut v, &ctx);
         assert!(v.local.editable.is_some(), "{}", v.status);
         assert!(v.local_editable_current());
         assert!(v.can_save_local());
         assert!(!Tool::SaveEditable.enabled(&v));
+        assert_eq!(v.status, "Editable version saved (.areas) · local-edits");
+        assert!(v.status_until.is_some());
+        assert_saved_files(&ctx, &mut v, true, false);
         Tool::SaveLocal.run(&mut v, &ctx);
         wait(&mut v, &ctx);
         assert!(v.local_png_current() && v.local_editable_current());
+        assert_eq!(v.status, "Edited version saved (.png) · local-edits");
+        assert!(v.status_until.is_some());
+        assert_saved_files(&ctx, &mut v, true, true);
         Tool::DeleteEditable.run(&mut v, &ctx);
         v.delete_saved_edit();
         assert!(v.local_png_current() && !v.local_editable_current());
+        assert_saved_files(&ctx, &mut v, false, true);
         Tool::DeleteLocal.run(&mut v, &ctx);
         v.delete_saved_edit();
         assert!(!v.local_is_current());
@@ -662,6 +795,7 @@ mod tests {
             assert!(start.elapsed().as_secs() < 5);
             std::thread::yield_now();
         }
+        assert_saved_files(&ctx, &mut v, true, false);
         Tool::RestoreEditable.run(&mut v, &ctx);
         while v.crop.is_none() {
             v.receive(&ctx);

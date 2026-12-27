@@ -689,7 +689,7 @@ pub(crate) fn edit_panel(
     if menu_item(ui, Icon::Perspective, "Perspective…", tools.enabled, "") {
         return Some(EditAction::Perspective);
     }
-    if tools.can_reedit && menu_item(ui, Icon::Area, "Re-edit Areas…", true, "") {
+    if tools.can_reedit && menu_item(ui, Icon::Area, "Re-edit Adjustments…", true, "") {
         return Some(EditAction::Reedit);
     }
     if tools.can_copy_edits && menu_item(ui, Icon::Copy, "Copy edits", true, "") {

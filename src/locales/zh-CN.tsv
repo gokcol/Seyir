@@ -680,7 +680,7 @@ Best shot	最佳照片
 Focus check	检查对焦
 Hide focus check	隐藏对焦检查
 Recently viewed	最近查看
-Re-edit Areas…	重新编辑区域…
+Re-edit Adjustments…	重新编辑调整项…
 Insert from file…	从文件插入…
 My Stickers	我的贴纸
 Save sticker	保存贴纸
@@ -1035,3 +1035,46 @@ Selected Area	选区
 Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	先为整张照片增加暖色调，再切换到“选区”，即可提亮人脸而不改变天空。
 Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	两种模式下都可以使用相同的滑块和预设。试试仅对选区使用“自动增强”。
 Hold to see the original. Apply all your adjustments together and undo them in one step.	按住可查看原图。所有调整都能一起应用，也能一次撤销。
+Levels	色阶
+Curves	曲线
+Black point	黑场
+Midtones	中间调
+White point	白场
+Input	输入
+Output	输出
+Reset levels	重置色阶
+Reset curve	重置曲线
+Remove point	移除点
+Drag the handles to set black, midtones and white.	拖动滑块可调整黑场、中间调和白场。
+Click to add a point. Drag to move it. Double-click to remove it.	单击添加控制点，拖动可移动控制点，双击可移除控制点。
+Equalize	色调均化
+Redistribute brightness to reveal detail in flat photos.	重新分布亮度值，呈现低对比度照片中的细节。
+Reset equalization	重置色调均化
+Channel Mixer	通道混合器
+Red	红
+Green	绿
+Blue	蓝
+Monochrome	单色
+Reset Channel Mixer	重置通道混合器
+Output channel	输出通道
+Editable version saved	已保存可编辑版本
+Apply all changes	应用所有更改
+Reveal Editable Version	显示可编辑版本
+Editable Version	可编辑版本
+Edited Version	已编辑版本
+Open Edit Project…	打开编辑项目…
+Save Edit Project…	保存编辑项目…
+Edit Project	编辑项目
+Edit project saved	已保存编辑项目
+Edit projects include the photo before adjustments, even in areas you covered or blurred.	编辑项目会保留调整前的照片，包括你遮盖或模糊处理过的区域。
+Choose a .seyir file.	请选择一个 .seyir 文件。
+Unable to open the edit project.	无法打开编辑项目。
+Unable to save the edit project.	无法保存编辑项目。
+Default edit folder	默认编辑文件夹
+Choose edit folder…	选择编辑文件夹…
+Use default folder	使用默认文件夹
+Applied adjustments	已应用的调整
+First applied at the top	最先应用的调整显示在顶部
+Show adjustments	显示调整
+Hide adjustments	隐藏调整
+No adjustments yet	尚未应用调整

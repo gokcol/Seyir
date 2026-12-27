@@ -680,7 +680,7 @@ Best shot	ภาพที่ดีที่สุด
 Focus check	ตรวจสอบโฟกัส
 Hide focus check	ซ่อนการตรวจสอบโฟกัส
 Recently viewed	ดูล่าสุด
-Re-edit Areas…	แก้ไขพื้นที่อีกครั้ง…
+Re-edit Adjustments…	แก้ไขค่าปรับแต่งอีกครั้ง…
 Insert from file…	แทรกจากไฟล์…
 My Stickers	สติกเกอร์ของฉัน
 Save sticker	บันทึกสติกเกอร์
@@ -1035,3 +1035,46 @@ Selected Area	พื้นที่ที่เลือก
 Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	ปรับโทนสีทั้งภาพให้อุ่นขึ้น แล้วสลับไปที่ “พื้นที่ที่เลือก” เพื่อเพิ่มความสว่างให้ใบหน้าโดยไม่เปลี่ยนสีท้องฟ้า
 Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	ทั้งสองโหมดมีแถบเลื่อนและค่าที่ตั้งไว้ล่วงหน้าเหมือนกัน ลองใช้ “ปรับอัตโนมัติ” เฉพาะพื้นที่ที่เลือก
 Hold to see the original. Apply all your adjustments together and undo them in one step.	กดค้างเพื่อดูภาพต้นฉบับ ใช้การปรับแต่งทั้งหมดพร้อมกันและเลิกทำได้ในขั้นตอนเดียว
+Levels	ระดับสี
+Curves	เส้นโค้ง
+Black point	จุดดำ
+Midtones	โทนกลาง
+White point	จุดขาว
+Input	ค่าขาเข้า
+Output	ค่าขาออก
+Reset levels	รีเซ็ตระดับสี
+Reset curve	รีเซ็ตเส้นโค้ง
+Remove point	ลบจุด
+Drag the handles to set black, midtones and white.	ลากตัวเลื่อนเพื่อปรับจุดดำ โทนกลาง และจุดขาว
+Click to add a point. Drag to move it. Double-click to remove it.	คลิกเพื่อเพิ่มจุด ลากเพื่อย้ายจุด ดับเบิลคลิกเพื่อลบจุด
+Equalize	ปรับให้สมดุล
+Redistribute brightness to reveal detail in flat photos.	กระจายระดับความสว่างใหม่เพื่อให้เห็นรายละเอียดในภาพที่มีคอนทราสต์ต่ำ
+Reset equalization	รีเซ็ตการปรับสมดุล
+Channel Mixer	ตัวผสมช่องสี
+Red	แดง
+Green	เขียว
+Blue	น้ำเงิน
+Monochrome	สีเดียว
+Reset Channel Mixer	รีเซ็ตตัวผสมช่องสี
+Output channel	ช่องสีขาออก
+Editable version saved	บันทึกเวอร์ชันที่แก้ไขได้แล้ว
+Apply all changes	ใช้การเปลี่ยนแปลงทั้งหมด
+Reveal Editable Version	แสดงเวอร์ชันที่แก้ไขได้
+Editable Version	เวอร์ชันที่แก้ไขได้
+Edited Version	เวอร์ชันที่แก้ไขแล้ว
+Open Edit Project…	เปิดโปรเจกต์แก้ไขภาพ…
+Save Edit Project…	บันทึกโปรเจกต์แก้ไขภาพ…
+Edit Project	โปรเจกต์แก้ไขภาพ
+Edit project saved	บันทึกโปรเจกต์แก้ไขภาพแล้ว
+Edit projects include the photo before adjustments, even in areas you covered or blurred.	โปรเจกต์แก้ไขภาพจะเก็บภาพก่อนปรับแต่งไว้ รวมถึงบริเวณที่คุณปิดทับหรือทำให้เบลอ
+Choose a .seyir file.	เลือกไฟล์ .seyir
+Unable to open the edit project.	ไม่สามารถเปิดโปรเจกต์แก้ไขภาพได้
+Unable to save the edit project.	ไม่สามารถบันทึกโปรเจกต์แก้ไขภาพได้
+Default edit folder	โฟลเดอร์เริ่มต้นสำหรับงานแก้ไข
+Choose edit folder…	เลือกโฟลเดอร์สำหรับงานแก้ไข…
+Use default folder	ใช้โฟลเดอร์เริ่มต้น
+Applied adjustments	การปรับแต่งที่ใช้แล้ว
+First applied at the top	การปรับแต่งที่ใช้ก่อนอยู่ด้านบน
+Show adjustments	แสดงการปรับแต่ง
+Hide adjustments	ซ่อนการปรับแต่ง
+No adjustments yet	ยังไม่มีการปรับแต่ง

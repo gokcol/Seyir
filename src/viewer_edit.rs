@@ -337,6 +337,7 @@ impl Viewer {
         self.original = None;
         self.animation = None;
         self.edit_history = EditHistory::default();
+        self.edit_project = None;
         self.editing_image = false;
         self.crop = None;
         self.perspective = None;
@@ -414,6 +415,15 @@ impl Viewer {
 
     pub(super) fn start_adjust(&mut self, ctx: &egui::Context, color: bool) {
         if !self.can_transform_image() {
+            return;
+        }
+        // A project may be saved after several Apply cycles. Keep adjusting
+        // the source and its live operations even before the first save.
+        if self.can_reedit() {
+            self.reedit(ctx);
+            if color && let Some(crop) = &mut self.crop {
+                crop.selection.resume_full_color(ctx);
+            }
             return;
         }
         use super::region_effect::Mode;
@@ -2406,7 +2416,7 @@ mod tests {
             ("Reset", Adjustments::default()),
         ] {
             click(&mut v, label);
-            click(&mut v, "Apply");
+            click(&mut v, "Apply all changes");
             settle(&mut v, &ctx);
             assert!(!v.region_editor_open());
             let expected = values.render(&original);
@@ -2427,6 +2437,138 @@ mod tests {
             replay(&source.pixels, &v.copied_edits).unwrap(),
             Adjustments::presets()[4].1.render(&original)
         );
+    }
+
+    #[test]
+    fn portable_project_reopens_the_live_workspace_and_retains_both_scopes_after_resaving() {
+        use super::super::{PickKind, Picker, light_color::Adjustments};
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("Family.seyir");
+        let source = temp.path().join("Family.png");
+        let pixels = image::RgbaImage::from_pixel(120, 80, image::Rgba([160, 80, 32, 255]));
+        pixels.save(&source).unwrap();
+        let new_viewer = |ctx: &egui::Context| {
+            Viewer::new(
+                &eframe::CreationContext::_new_kittest(ctx.clone()),
+                Default::default(),
+            )
+        };
+        // A successful open intentionally leaves editing_image set until Apply or Cancel.
+        let wait = |v: &mut Viewer, ctx: &egui::Context| {
+            let start = Instant::now();
+            while v.saving_image || (v.editing_image && !v.region_editor_open()) {
+                v.receive(ctx);
+                assert!(start.elapsed() < Duration::from_secs(5), "{}", v.status);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        };
+        let pick = |v: &mut Viewer, ctx: &egui::Context, kind, target: &std::path::Path| {
+            let target = target.to_owned();
+            v.picker = Some(Picker {
+                kind,
+                file: Box::pin(async move { Some(vec![target]) }),
+            });
+            v.poll_picker(ctx);
+            wait(v, ctx);
+            assert!(!v.error, "{}", v.status);
+        };
+        let click = |v: &mut Viewer, ctx: &egui::Context, label| {
+            click_at_size(v, ctx, Viewer::show_crop, label, egui::vec2(1340., 920.));
+        };
+        let expected = {
+            let ctx = egui::Context::default();
+            let mut v = new_viewer(&ctx);
+            v.open_input(&ctx, vec![source.clone()]);
+            settle(&mut v, &ctx);
+            assert!(!v.can_save_project());
+            v.start_adjust(&ctx, true);
+            click(&mut v, &ctx, "Warm");
+            click(&mut v, &ctx, "Apply all changes");
+            settle(&mut v, &ctx);
+            // Even before the first project save a second Apply must not
+            // use the first result as its source.
+            v.start_adjust(&ctx, false);
+            for label in [
+                "Adjust",
+                "Selected Area",
+                "Light & Color",
+                "Mono",
+                "Apply all changes",
+            ] {
+                click(&mut v, &ctx, label);
+            }
+            settle(&mut v, &ctx);
+            assert!(v.can_save_project() && v.image_changed());
+            pick(&mut v, &ctx, PickKind::EditSave, &path);
+            assert!(v.project_current() && !v.image_changed());
+            assert_eq!(image::open(&source).unwrap().to_rgba8(), pixels);
+            v.picture.unwrap().0.pixels.clone()
+        };
+        std::fs::remove_file(source).unwrap();
+        let moved = temp.path().join("Portable.seyir");
+        std::fs::rename(path, &moved).unwrap();
+        let ctx = egui::Context::default();
+        let mut v = new_viewer(&ctx);
+        pick(&mut v, &ctx, PickKind::EditOpen, &moved);
+        assert!(v.region_editor_open() && v.collage.is_none());
+        assert!(!v.image_changed() && v.project_current());
+        assert_eq!(v.picture.as_ref().unwrap().0.pixels, expected);
+        let crop = v.crop.as_ref().unwrap();
+        assert!(!crop.selection.full_image());
+        assert_eq!(crop.preview.pixels, pixels);
+        assert_eq!(
+            crop.selection.global_color().unwrap().0,
+            Adjustments::presets()[2].1
+        );
+        assert_eq!(crop.selection.pending_crop([120, 80]), (false, None));
+        click(&mut v, &ctx, "1. Light & Color");
+        assert!(v.crop.as_ref().unwrap().selection.full_image());
+        click(&mut v, &ctx, "2. Light & Color");
+        let selected = &v.crop.as_ref().unwrap().selection;
+        assert!(!selected.full_image());
+        assert_eq!(selected.pending_crop([120, 80]), (false, None));
+        click(&mut v, &ctx, "Hide adjustments");
+        click(&mut v, &ctx, "Reset");
+        click(&mut v, &ctx, "Apply all changes");
+        settle(&mut v, &ctx);
+        let warm = Adjustments::presets()[2].1.render(&pixels);
+        assert_eq!(v.picture.as_ref().unwrap().0.pixels, warm);
+        assert!(v.image_changed());
+        v.start_adjust(&ctx, true);
+        assert_eq!(v.crop.as_ref().unwrap().preview.pixels, pixels);
+        click(&mut v, &ctx, "Cool");
+        click(&mut v, &ctx, "Apply all changes");
+        settle(&mut v, &ctx);
+        pick(&mut v, &ctx, PickKind::EditSave, &moved);
+        let updated = v.picture.as_ref().unwrap().0.pixels.clone();
+        assert_ne!(updated, warm);
+        drop(v);
+        let mut reopened = new_viewer(&ctx);
+        reopened.open_input(&ctx, vec![moved]);
+        wait(&mut reopened, &ctx);
+        assert!(reopened.region_editor_open() && reopened.project_current());
+        assert_eq!(reopened.picture.as_ref().unwrap().0.pixels, updated);
+        assert_eq!(reopened.crop.as_ref().unwrap().preview.pixels, pixels);
+    }
+
+    #[test]
+    fn project_open_is_guarded_and_a_failed_load_preserves_the_current_photo() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let bad = dir.path().join("damaged.seyir");
+        std::fs::write(&bad, b"SEYAREA1invalid").unwrap();
+        v.accept_paste(&ctx, image::RgbaImage::new(20, 10));
+        let photo = v.picture.as_ref().unwrap().0.clone();
+        v.open_input(&ctx, vec![bad]);
+        assert!(v.pending_leave.is_some() && !v.editing_image);
+        v.continue_leaving(&ctx);
+        settle(&mut v, &ctx);
+        assert!(v.error && !v.region_editor_open());
+        assert!(Arc::ptr_eq(&photo, &v.picture.unwrap().0));
     }
 
     #[test]
@@ -2463,16 +2605,26 @@ mod tests {
             let warm = Adjustments::presets()[2].1;
             let mono = Adjustments::presets()[4].1;
             assert_eq!(v.color_session().unwrap().adjustments(), warm);
+            click(&mut v, "Adjust");
             click(&mut v, "Selected Area");
             assert!(!full(&v));
+            click(&mut v, "Light & Color");
             click(&mut v, "Mono");
             assert_eq!(v.color_session().unwrap().adjustments(), mono);
+            click(&mut v, "Adjust");
             click(&mut v, "Full Image");
             assert!(full(&v));
+            click(&mut v, "Light & Color");
+            let _ = ctx.run(Default::default(), |ctx| v.show_crop(ctx));
+            assert_eq!(v.color_session().unwrap().adjustments(), warm);
+            click(&mut v, "Adjust");
             click(&mut v, "Selected Area");
             assert!(!full(&v));
+            click(&mut v, "Light & Color");
+            let _ = ctx.run(Default::default(), |ctx| v.show_crop(ctx));
+            assert_eq!(v.color_session().unwrap().adjustments(), mono);
             assert!(Arc::ptr_eq(&v.picture.as_ref().unwrap().0, &source));
-            click(&mut v, "Apply");
+            click(&mut v, if dark { "Apply" } else { "Apply all changes" });
             settle(&mut v, &ctx);
             let global = warm.render(&source.pixels);
             let mixed = mono.render(&global);

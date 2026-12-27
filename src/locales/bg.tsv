@@ -680,7 +680,7 @@ Best shot	Най-добър кадър
 Focus check	Проверка на фокуса
 Hide focus check	Скриване на проверката
 Recently viewed	Последно прегледани
-Re-edit Areas…	Повторно редактиране на области…
+Re-edit Adjustments…	Повторно редактиране на корекциите…
 Insert from file…	Вмъкване от файл…
 My Stickers	Моите стикери
 Save sticker	Запазване на стикер
@@ -1035,3 +1035,46 @@ Selected Area	Избрана област
 Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	Придайте по-топъл оттенък на снимката, после преминете към „Избрана област“, за да изсветлите лице, без да променяте небето.
 Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	И двата режима предлагат едни и същи плъзгачи и готови настройки. Опитайте „Автокорекция“ само в избраната област.
 Hold to see the original. Apply all your adjustments together and undo them in one step.	Задръжте, за да видите оригинала. Приложете всички корекции заедно и ги отменете с една стъпка.
+Levels	Нива
+Curves	Криви
+Black point	Черна точка
+Midtones	Средни тонове
+White point	Бяла точка
+Input	Вход
+Output	Изход
+Reset levels	Нулиране на нивата
+Reset curve	Нулиране на кривата
+Remove point	Премахни точката
+Drag the handles to set black, midtones and white.	Плъзнете маркерите, за да настроите черната точка, средните тонове и бялата точка.
+Click to add a point. Drag to move it. Double-click to remove it.	Щракнете, за да добавите точка. Плъзнете я, за да я преместите. Щракнете двукратно върху нея, за да я премахнете.
+Equalize	Изравняване
+Redistribute brightness to reveal detail in flat photos.	Преразпределете нивата на яркост, за да разкриете детайли в снимки със слаб контраст.
+Reset equalization	Нулиране на изравняването
+Channel Mixer	Смесител на канали
+Red	Червено
+Green	Зелено
+Blue	Синьо
+Monochrome	Монохромно
+Reset Channel Mixer	Нулиране на смесителя на канали
+Output channel	Изходен канал
+Editable version saved	Редактируемата версия е запазена
+Apply all changes	Приложи всички промени
+Reveal Editable Version	Покажи редактируемата версия
+Editable Version	Редактируема версия
+Edited Version	Редактирана версия
+Open Edit Project…	Отваряне на проект за редактиране…
+Save Edit Project…	Запазване на проект за редактиране…
+Edit Project	Проект за редактиране
+Edit project saved	Проектът за редактиране е запазен
+Edit projects include the photo before adjustments, even in areas you covered or blurred.	Проектите за редактиране съдържат снимката преди корекциите, включително областите, които сте покрили или замъглили.
+Choose a .seyir file.	Изберете файл с разширение .seyir.
+Unable to open the edit project.	Проектът за редактиране не може да се отвори.
+Unable to save the edit project.	Проектът за редактиране не може да се запази.
+Default edit folder	Папка по подразбиране за редакции
+Choose edit folder…	Избор на папка за редакции…
+Use default folder	Използване на папката по подразбиране
+Applied adjustments	Приложени корекции
+First applied at the top	Първата корекция е най-горе
+Show adjustments	Показване на корекциите
+Hide adjustments	Скриване на корекциите
+No adjustments yet	Все още няма корекции

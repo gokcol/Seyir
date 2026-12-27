@@ -12,6 +12,8 @@ mod area_editor;
 mod area_history;
 #[path = "area_inspect.rs"]
 mod area_inspect;
+#[path = "area_inventory.rs"]
+mod area_inventory;
 #[path = "area_menu.rs"]
 mod area_menu;
 #[path = "area_modify.rs"]
@@ -168,6 +170,7 @@ pub(crate) struct CropSelection {
     edges: bool,
     edge_cache: Option<area_selection::EdgeRegion>,
     history: area_history::History,
+    inventory_open: bool,
     active: usize,
     drawing: Option<SelectionDraft>,
     stamp_drag: bool,
@@ -253,6 +256,7 @@ impl CropSelection {
             edges: false,
             edge_cache: None,
             history: Default::default(),
+            inventory_open: false,
             active: 0,
             drawing: None,
             stamp_drag: false,
@@ -701,37 +705,41 @@ impl CropSelection {
         ))
     }
 
+    // Both the bottom action strip and the tool panel commit the entire
+    // workspace, using the same oriented dimensions and draft safeguards.
+    fn pending_areas(&self, size: [u32; 2]) -> (bool, Option<CropAction>) {
+        if self.ink.as_ref().is_some_and(area_draw::Ink::pending) || self.drawing.is_some() {
+            return (true, None);
+        }
+        if let Some(changed) = self.changed_since_apply() {
+            // Resetting a restored group must still replace its previous output.
+            let [width, height] = size;
+            return (
+                changed,
+                changed.then_some(CropAction::Apply {
+                    x: 0,
+                    y: 0,
+                    width,
+                    height,
+                }),
+            );
+        }
+        let apply = self
+            .areas
+            .iter()
+            .find_map(|a| a.bounds(size))
+            .or_else(|| self.photo_crop.and_then(|r| pixel_bounds(r, size)));
+        (apply.is_some(), apply)
+    }
+
     pub(crate) fn pending_crop(&self, size: [u32; 2]) -> (bool, Option<CropAction>) {
         let frame = self.frame(size);
+        if self.is_area_editor() {
+            return self.pending_areas(frame.size);
+        }
         let bounds = self
             .current_selection(&frame)
             .and_then(|r| pixel_bounds(r, frame.size));
-        if self.is_area_editor() {
-            let apply = self
-                .areas
-                .iter()
-                .find_map(|a| a.bounds(frame.size))
-                .or_else(|| self.photo_crop.and_then(|r| pixel_bounds(r, frame.size)));
-            // Never offer to apply just the older areas over an unfinished drawing.
-            if self.ink.as_ref().is_some_and(area_draw::Ink::pending) || self.drawing.is_some() {
-                return (true, None);
-            }
-            if let Some(changed) = self.changed_since_apply() {
-                // A cleared group is still a meaningful replacement. Restore
-                // the full underlying picture if no adjusted bounds remain.
-                let [width, height] = frame.size;
-                return (
-                    changed,
-                    changed.then_some(CropAction::Apply {
-                        x: 0,
-                        y: 0,
-                        width,
-                        height,
-                    }),
-                );
-            }
-            return (apply.is_some(), apply);
-        }
         let changed = self.straighten != 0.
             || bounds.is_some_and(|action| {
                 action
@@ -1058,6 +1066,9 @@ impl CropSelection {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.;
                     self.history_buttons(ui, "Undo");
+                    if self.inventory_button(ui) {
+                        action = Some(CropAction::CropPhoto);
+                    }
                     ui.separator();
                     if self.actions(ui, size_oriented) {
                         action = Some(CropAction::CropPhoto);
@@ -1144,6 +1155,9 @@ impl CropSelection {
                     }
                 });
             });
+        if self.inventory_panel(ctx, applying) {
+            action = Some(CropAction::CropPhoto);
+        }
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::canvas(ctx)))
             .show(ctx, |ui| {

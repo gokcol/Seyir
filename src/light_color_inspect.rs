@@ -39,12 +39,35 @@ pub(super) fn warnings(photo: &RgbaImage) -> Warning {
     }
 }
 
-// Both global maps depend only on the source photo. Reuse them when moving
-// the inspector, and release them as soon as the inspector is dismissed.
+// Maps belong to one immutable source (a preview or inspection session)
+// or one adjustment pass. A different selection gets its own maps.
 #[derive(Default)]
 pub(in crate::viewer) struct Maps {
     pub(super) glow: Option<image::GrayImage>,
     pub(super) haze: Option<tone::Haze>,
+    equalized: Option<[f32; 256]>,
+}
+
+impl Maps {
+    pub(in crate::viewer) fn equalized(&mut self, source: &RgbaImage) -> &[f32; 256] {
+        self.equalized.get_or_insert_with(|| {
+            tone::equalized(source, [0, 0, source.width(), source.height()], |_, _| 255)
+        })
+    }
+}
+
+impl Adjustments {
+    pub(in crate::viewer) fn selection_maps(
+        &self,
+        source: &RgbaImage,
+        bounds: [u32; 4],
+        coverage: impl Fn(u32, u32) -> u8,
+    ) -> Maps {
+        Maps {
+            equalized: (self.equalize > 0).then(|| tone::equalized(source, bounds, coverage)),
+            ..Default::default()
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -257,6 +280,7 @@ mod tests {
         });
         let values = Adjustments {
             clarity: 88,
+            equalize: 64,
             sharpness: 83,
             denoise: 42,
             grain: 19,

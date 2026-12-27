@@ -27,13 +27,16 @@ impl Tab {
                 .max(v.blacks.abs())
                 .max(v.contrast.abs())
                 .max(v.shadows.abs())
-                .max(v.highlights.abs()),
+                .max(v.highlights.abs())
+                .max(i32::from(v.equalize))
+                .max(i32::from(!v.levels.is_identity() || !v.curve.is_identity())),
             Self::Color => v
                 .warmth
                 .abs()
                 .max(v.tint.abs())
                 .max(v.saturation.abs())
-                .max(v.vibrance.abs()),
+                .max(v.vibrance.abs())
+                .max(i32::from(!v.mixer.is_identity())),
             Self::Detail => v
                 .sharpness
                 .max(v.denoise)
@@ -160,19 +163,17 @@ impl Session {
                 .map(|(_, _, p)| *p);
             guide::clipping_summary(ui, counts);
         }
+        let previous = self.values;
         if self.histogram_open {
-            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 66.), Sense::hover());
             let histogram = if self.comparing || self.values == Adjustments::default() {
-                self.source_histogram.as_ref()
+                self.source_histogram.as_deref()
             } else {
-                self.histogram.as_ref()
+                self.histogram.as_deref()
             };
-            if let Some(hist) = histogram {
-                hist.paint(ui, rect);
-            }
+            self.tonal_editor
+                .show(ui, histogram, &mut self.values, compact);
         }
         self.tabs(ui);
-        let previous = self.values;
         self.sliders(ui, compact);
         if previous != self.values && self.recipe.is_some() {
             // The adjusted mix is the new 100% for subsequent scaling.
@@ -282,8 +283,25 @@ impl Session {
             ui.painter()
                 .vline(x, base.y - h..=base.y, (1.75, ui.visuals().text_color()));
         }
-        if hist.on_hover_text(tr("RGB histogram")).clicked() {
+        if hist
+            .on_hover_ui(|ui| {
+                ui.label(tr("RGB histogram"));
+                ui.weak([tr("Levels"), tr("Curves"), tr("Equalize")].join(" · "));
+            })
+            .clicked()
+        {
             self.histogram_open = !self.histogram_open;
+        }
+        if !self.histogram_open
+            && (!self.values.levels.is_identity()
+                || !self.values.curve.is_identity()
+                || self.values.equalize != 0)
+        {
+            ui.painter().circle_filled(
+                base + vec2(15., -14.),
+                2.5,
+                ui.visuals().selection.stroke.color,
+            );
         }
         ui.menu_button(RichText::new("…").size(18.), |ui| {
             ui.ctx().move_to_top(ui.layer_id());
@@ -661,6 +679,7 @@ impl Session {
                 ] {
                     slider(ui, name, value, -100, Some(ramp));
                 }
+                self.mixer_editor.show(ui, &mut v.mixer);
             }
             Tab::Detail => {
                 slider(ui, "Clarity", &mut v.clarity, -100, None);
@@ -768,7 +787,7 @@ use crate::theme::repeat_click;
 
 type Spectrum = Option<[Color32; 3]>;
 
-fn control(
+pub(super) fn control(
     ui: &mut Ui,
     name: &str,
     value: &mut i32,
@@ -777,8 +796,8 @@ fn control(
     inline: bool,
 ) -> egui::Response {
     let accent = ui.visuals().selection.stroke.color;
-    let strength = name == "Strength";
-    let reset = if strength { 100 } else { 0 };
+    let percentage = matches!(name, "Strength" | "Equalize");
+    let reset = if name == "Strength" { 100 } else { 0 };
     let label = ui
         .horizontal(|ui| {
             let size = if inline {
@@ -828,7 +847,7 @@ fn control(
                 let number = egui::DragValue::new(value)
                     .range(min..=100)
                     .custom_formatter(move |n, _| {
-                        if strength {
+                        if percentage {
                             format!("{n:.0}")
                         } else if n == 0. {
                             "0".into()
@@ -836,8 +855,12 @@ fn control(
                             format!("{n:+.0}")
                         }
                     });
-                ui.add(if strength { number.suffix("%") } else { number })
-                    .labelled_by(label.id);
+                ui.add(if percentage {
+                    number.suffix("%")
+                } else {
+                    number
+                })
+                .labelled_by(label.id);
             });
             label
         })

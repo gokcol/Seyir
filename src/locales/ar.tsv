@@ -680,7 +680,7 @@ Best shot	أفضل لقطة
 Focus check	فحص التركيز
 Hide focus check	إخفاء فحص التركيز
 Recently viewed	الصور المعروضة مؤخرًا
-Re-edit Areas…	إعادة تعديل المناطق…
+Re-edit Adjustments…	تعديل إعدادات الضبط مجددًا…
 Insert from file…	إدراج من ملف…
 My Stickers	ملصقاتي
 Save sticker	حفظ الملصق
@@ -1035,3 +1035,46 @@ Selected Area	المنطقة المحددة
 Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	أضف دفئًا إلى الصورة كاملة، ثم انتقل إلى «المنطقة المحددة» لتفتيح وجه دون تغيير السماء.
 Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	استخدم أشرطة التمرير والإعدادات المسبقة نفسها في كلا الوضعين. جرّب «تحسين تلقائي» على المنطقة التي تحددها فقط.
 Hold to see the original. Apply all your adjustments together and undo them in one step.	اضغط مطولاً لرؤية الصورة الأصلية. طبّق جميع التعديلات معًا وتراجع عنها بخطوة واحدة.
+Levels	المستويات
+Curves	المنحنيات
+Black point	نقطة الأسود
+Midtones	الدرجات المتوسطة
+White point	نقطة الأبيض
+Input	الإدخال
+Output	الإخراج
+Reset levels	إعادة ضبط المستويات
+Reset curve	إعادة ضبط المنحنى
+Remove point	إزالة النقطة
+Drag the handles to set black, midtones and white.	اسحب المقابض لضبط نقطة الأسود والدرجات المتوسطة ونقطة الأبيض.
+Click to add a point. Drag to move it. Double-click to remove it.	انقر لإضافة نقطة. اسحبها لتحريكها. انقر عليها مرتين لإزالتها.
+Equalize	معادلة السطوع
+Redistribute brightness to reveal detail in flat photos.	أعد توزيع درجات السطوع لإظهار التفاصيل في الصور منخفضة التباين.
+Reset equalization	إعادة ضبط معادلة السطوع
+Channel Mixer	مازج القنوات
+Red	أحمر
+Green	أخضر
+Blue	أزرق
+Monochrome	أحادي اللون
+Reset Channel Mixer	إعادة ضبط مازج القنوات
+Output channel	قناة الإخراج
+Editable version saved	تم حفظ النسخة القابلة للتعديل
+Apply all changes	تطبيق كل التغييرات
+Reveal Editable Version	إظهار النسخة القابلة للتعديل
+Editable Version	نسخة قابلة للتعديل
+Edited Version	نسخة معدّلة
+Open Edit Project…	فتح مشروع تعديل…
+Save Edit Project…	حفظ مشروع التعديل…
+Edit Project	مشروع تعديل
+Edit project saved	تم حفظ مشروع التعديل
+Edit projects include the photo before adjustments, even in areas you covered or blurred.	تتضمن مشاريع التعديل الصورة قبل إجراء التعديلات، بما في ذلك المناطق التي غطيتها أو موّهتها.
+Choose a .seyir file.	اختر ملفًا بامتداد ‎.seyir.
+Unable to open the edit project.	تعذّر فتح مشروع التعديل.
+Unable to save the edit project.	تعذّر حفظ مشروع التعديل.
+Default edit folder	مجلد التعديلات الافتراضي
+Choose edit folder…	اختيار مجلد التعديلات…
+Use default folder	استخدام المجلد الافتراضي
+Applied adjustments	التعديلات المطبّقة
+First applied at the top	أول تعديل طُبّق يظهر في الأعلى
+Show adjustments	إظهار التعديلات
+Hide adjustments	إخفاء التعديلات
+No adjustments yet	لا توجد تعديلات بعد

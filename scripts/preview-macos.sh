@@ -16,6 +16,7 @@ install -m 755 "${CARGO_TARGET_DIR:-target}/release/seyir" "$app/Contents/MacOS/
 install -m 644 packaging/macos/Seyir.icns "$app/Contents/Resources/Seyir.icns"
 install -m 644 "$source_plist" "$plist"
 plutil -remove CFBundleDocumentTypes "$plist"
+plutil -remove UTExportedTypeDeclarations "$plist"
 plutil -replace CFBundleIdentifier -string "io.github.gokcol.seyir.preview$(echo "$series" | tr -d .)b$preview" "$plist"
 plutil -replace CFBundleName -string "$name" "$plist"
 plutil -replace CFBundleDisplayName -string "$name" "$plist"

@@ -36,8 +36,14 @@ if ($Verify) {
     $install = Join-Path $env:RUNNER_TEMP 'Seyir Görsel setup test'
     $exe = Join-Path $install 'seyir.exe'
     $uninstaller = Join-Path $install 'unins000.exe'
-    $png = Join-Path $classes '.png'
-    $before = (Get-Item -LiteralPath $png -ErrorAction SilentlyContinue)?.GetValue('')
+    $extensions = @('.png')
+    # This script can also package older, already published portable binaries.
+    if ([version]$Version -ge [version]'4.4.0') { $extensions += '.seyir' }
+    $before = @{}
+    foreach ($extension in $extensions) {
+        $key = Join-Path $classes $extension
+        $before[$extension] = (Get-Item -LiteralPath $key -ErrorAction SilentlyContinue)?.GetValue('')
+    }
     $runArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
     function Run-Checked([string]$path, [string[]]$params) {
         $process = Start-Process -FilePath $path -ArgumentList $params -Wait -PassThru
@@ -59,8 +65,11 @@ if ($Verify) {
                 throw 'The Explorer command points to the wrong executable.'
             }
         }
-        if ('Seyir.Image.1' -notin (Get-Item "$png\OpenWithProgids").GetValueNames()) {
-            throw 'The PNG Open With entry is missing.'
+        foreach ($extension in $extensions) {
+            if ('Seyir.Image.1' -notin (Get-Item "$classes\$extension\OpenWithProgids").GetValueNames() -or
+                $extension -notin (Get-Item "$application\SupportedTypes").GetValueNames()) {
+                throw "The $extension Open With entry is missing."
+            }
         }
     } finally {
         if (Test-Path $uninstaller) { Run-Checked $uninstaller $runArgs }
@@ -69,9 +78,12 @@ if ($Verify) {
         (Test-Path $program) -or (Test-Path $application)) {
         throw 'Uninstall did not remove the installed app and Explorer integration.'
     }
-    $associations = (Get-Item "$png\OpenWithProgids" -ErrorAction SilentlyContinue)?.GetValueNames()
-    $after = (Get-Item -LiteralPath $png -ErrorAction SilentlyContinue)?.GetValue('')
-    if ($associations -contains 'Seyir.Image.1' -or $before -cne $after) {
-        throw 'Uninstall left the Open With entry or changed the PNG default.'
+    foreach ($extension in $extensions) {
+        $key = Join-Path $classes $extension
+        $associations = (Get-Item "$key\OpenWithProgids" -ErrorAction SilentlyContinue)?.GetValueNames()
+        $after = (Get-Item -LiteralPath $key -ErrorAction SilentlyContinue)?.GetValue('')
+        if ($associations -contains 'Seyir.Image.1' -or $before[$extension] -cne $after) {
+            throw "Uninstall left the Open With entry or changed the $extension default."
+        }
     }
 }

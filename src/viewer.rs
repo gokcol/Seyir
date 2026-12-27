@@ -101,6 +101,8 @@ mod compare_grid;
 mod culling;
 #[path = "drag_out.rs"]
 mod drag_out;
+#[path = "edit_project.rs"]
+mod edit_project;
 #[path = "local_edits.rs"]
 mod local_edits;
 #[path = "organize.rs"]
@@ -144,6 +146,8 @@ mod sharing;
 #[path = "slideshow.rs"]
 mod slideshow;
 enum Reply {
+    OpenedProject(u64, Result<Box<edit_project::Opened>, String>),
+    SavedProject(u64, Result<PathBuf, String>),
     Menu(muda::MenuId),
     Local(u64, Result<local_edits::Update, String>),
     Interrupted(u64, recovery::Draft),
@@ -225,10 +229,17 @@ enum OpenTarget {
     Folder,
     Zip,
     Project,
+    EditProject,
 }
 
 impl OpenTarget {
-    const ALL: [Self; 4] = [Self::Image, Self::Folder, Self::Zip, Self::Project];
+    const ALL: [Self; 5] = [
+        Self::Image,
+        Self::Folder,
+        Self::Zip,
+        Self::Project,
+        Self::EditProject,
+    ];
 
     fn label(self) -> &'static str {
         match self {
@@ -236,11 +247,12 @@ impl OpenTarget {
             Self::Folder => "Folder…",
             Self::Zip => "ZIP…",
             Self::Project => "Collage Project…",
+            Self::EditProject => "Edit Project",
         }
     }
 
     fn enabled(self, viewer: &Viewer) -> bool {
-        !matches!(self, Self::Project) || viewer.slideshow.is_none()
+        !matches!(self, Self::Project | Self::EditProject) || viewer.slideshow.is_none()
     }
 
     fn picker(self) -> PickKind {
@@ -249,6 +261,7 @@ impl OpenTarget {
             Self::Folder => PickKind::Folder,
             Self::Zip => PickKind::Archive,
             Self::Project => PickKind::CollageOpen,
+            Self::EditProject => PickKind::EditOpen,
         }
     }
 }
@@ -263,6 +276,9 @@ enum PickKind {
     SaveAs(ExportImage, Size, output::Sharing, &'static str),
     Batch,
     PrivacyCopies,
+    EditOpen,
+    EditSave,
+    EditFolder,
     CollageOpen,
     CollageFolder,
     CollageProject,
@@ -561,6 +577,7 @@ pub struct Viewer {
     magnifier_save_at: Option<f64>,
     extras: navigation::Extras,
     local: local_edits::LocalEdits,
+    edit_project: Option<edit_project::Document>,
     recovery: recovery::Recovery,
     organizer: Option<organize::Organizer>,
     batch: Option<sharing::Batch>,
@@ -799,6 +816,7 @@ impl Viewer {
             magnifier_save_at: None,
             extras: navigation::Extras::load(),
             recovery: recovery::Recovery::new(),
+            edit_project: None,
             local: local_edits::LocalEdits::new(post(tx.clone(), ctx.clone())),
             organizer: None,
             batch: None,
@@ -1279,6 +1297,13 @@ impl Viewer {
                         }
                     }
                 }
+                Reply::OpenedProject(token, result) if token == self.image_request => {
+                    self.finish_project_open(ctx, result)
+                }
+                Reply::SavedProject(token, result) if token == self.image_request => {
+                    self.finish_project_save(ctx, result)
+                }
+                Reply::SavedProject(_, _) => self.saving_image = false,
                 Reply::SavedImage(result, original) => {
                     if !original {
                         self.finish_recipe(result.as_ref().ok());
@@ -1419,7 +1444,6 @@ impl Viewer {
             let feedback = if message == "Image copied to clipboard." {
                 Some("Copied")
             } else if message.starts_with(&format!("{} · ", tr("Saved")))
-                || message == tr("Edited version saved")
                 || message == "Metadata saved."
             {
                 Some("Saved")
@@ -1783,7 +1807,17 @@ impl Viewer {
     }
 
     fn pick(&mut self, kind: PickKind) {
-        self.pick_in(kind, None);
+        match kind {
+            PickKind::EditOpen => self.project_picker(false),
+            PickKind::EditSave => self.project_picker(true),
+            PickKind::EditFolder => {
+                let path = self.edit_folder();
+                #[cfg(mac_app_store)]
+                self.store.access.restore(&path);
+                self.pick_in(kind, Some(&path));
+            }
+            _ => self.pick_in(kind, None),
+        }
     }
 
     fn pick_in(&mut self, kind: PickKind, destination: Option<&Path>) {
@@ -1806,7 +1840,9 @@ impl Viewer {
         if image {
             dialog = dialog.add_filter(crate::i18n::native("Images"), decode::EXTENSIONS);
         }
-        let folder_title = if matches!(
+        let folder_title = if matches!(kind, PickKind::EditFolder) {
+            "Choose edit folder…"
+        } else if matches!(
             kind,
             PickKind::Destination | PickKind::Batch | PickKind::PrivacyCopies
         ) {
@@ -1902,7 +1938,9 @@ impl Viewer {
                     PickKind::SaveAs(image, size, sharing, ext) => {
                         self.save_as(ctx, image, size, sharing, path, ext)
                     }
-                    PickKind::CollageOpen => self.open_project(ctx, path),
+                    PickKind::EditOpen | PickKind::CollageOpen => self.open_project(ctx, path),
+                    PickKind::EditSave => self.save_edit_project(ctx, path),
+                    PickKind::EditFolder => self.choose_edit_folder(path),
                     PickKind::CollageFolder => {
                         if let Some(editor) = &mut self.collage {
                             editor.browse_folder(ctx, self.sort, self.show_hidden_folders, path);
@@ -1952,7 +1990,7 @@ impl Viewer {
                         }
                     }
                 }
-            } else if matches!(kind, PickKind::SaveAs(..)) {
+            } else if matches!(kind, PickKind::SaveAs(..) | PickKind::EditSave) {
                 self.cancel_leaving();
             } else if matches!(kind, PickKind::CollageSave | PickKind::CollageProject) {
                 self.preview_exit = None;
@@ -2456,7 +2494,9 @@ impl Viewer {
     }
 
     fn confirm_save_image(&mut self) {
-        if self.pasted() {
+        if self.file.is_none() && self.edit_project.is_some() && self.can_save_project() {
+            self.pick(PickKind::EditSave);
+        } else if self.pasted() {
             self.open_export(ExportKind::SaveAs);
         } else if self.can_save_image() {
             self.save_confirmation = self.output_image();
@@ -2543,6 +2583,7 @@ impl Viewer {
         let original = crate::archive::source(&image.path);
         let token = self.image_request;
         let pasted = image.path.as_os_str().is_empty();
+        let assign_export = pasted && self.edit_project.is_none();
         let sharing = output::Sharing {
             keep_metadata: !pasted && sharing.keep_metadata,
             ..sharing
@@ -2571,7 +2612,7 @@ impl Viewer {
                     (&image.path, &image.original.pixels),
                 )
                 .map(|_| target);
-            if pasted && size == Size::Original && sharing.target_kb.is_none() {
+            if assign_export && size == Size::Original && sharing.target_kb.is_none() {
                 post(Reply::SavedPaste(token, result));
             } else {
                 post(Reply::SavedImage(result, false));
@@ -3332,6 +3373,8 @@ impl Viewer {
                         picking_language = language.picker(ui);
                         self.bindings.settings(ui);
                         ui.separator();
+                        self.edit_folder_settings(ui);
+                        ui.separator();
                         ui.strong(tr("Appearance"));
                         ui.horizontal(|ui| {
                             use egui::ThemePreference::{Dark, Light, System};
@@ -3362,7 +3405,9 @@ impl Viewer {
                         if previous != (options.ambient, options.smooth, options.viewing) {
                             self.disk_cache
                                 .configure(options.viewing.cache_mb, self.browse.private);
-                            let _ = remember::save("display.json", options);
+                            if let Err(error) = options.save() {
+                                self.report(Err(format!("Could not save settings: {error}")));
+                            }
                         }
                         ui.strong(tr("Thumbnail size"));
                         ui.horizontal(|ui| {
@@ -4110,34 +4155,39 @@ impl Viewer {
         ui.add_space(5.);
         ui.separator();
         ui.add_space(3.);
-        self.local_info(ui);
-        if let Some(error) = &self.info.error {
-            ui.colored_label(ui.visuals().error_fg_color, error);
-        }
-        let Some(info) = &self.info.loaded else {
-            if self.file.is_some() && self.info.error.is_none() {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.weak(tr("Reading image info…"));
-                });
-            } else if let Some((image, _)) = &self.picture
-                && self.pasted()
-            {
-                ui.strong(tr("Clipboard image"));
-                ui.weak(format!(
-                    "{} × {} px",
-                    image.pixels.width(),
-                    image.pixels.height()
-                ));
-            } else if self.file.is_none() {
-                crate::i18n::paragraph(ui, "Open an image to see its details.", true);
-            }
-            return;
-        };
         let mut mode = None;
         egui::ScrollArea::vertical()
             .id_salt("image-info-body")
             .show(ui, |ui| {
+                // Both local versions can be present, even if metadata is unavailable.
+                self.local_info(ui);
+                if let Some(error) = &self.info.error {
+                    ui.colored_label(ui.visuals().error_fg_color, error);
+                }
+                let Some(info) = &self.info.loaded else {
+                    if self.file.is_some() && self.info.error.is_none() {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.weak(tr("Reading image info…"));
+                        });
+                    } else if let Some((image, _)) = &self.picture
+                        && self.pasted()
+                    {
+                        ui.strong(tr(if self.edit_project.is_some() {
+                            "Edit Project"
+                        } else {
+                            "Clipboard image"
+                        }));
+                        ui.weak(format!(
+                            "{} × {} px",
+                            image.pixels.width(),
+                            image.pixels.height()
+                        ));
+                    } else if self.file.is_none() {
+                        crate::i18n::paragraph(ui, "Open an image to see its details.", true);
+                    }
+                    return;
+                };
                 let dimensions = info.dimensions.or_else(|| {
                     self.picture
                         .as_ref()
@@ -4156,6 +4206,7 @@ impl Viewer {
             });
         if let Some(mode) = mode
             && let Some(path) = path
+            && let Some(info) = &self.info.loaded
         {
             self.open_privacy(ui.ctx(), vec![path], Some(info.clone()), mode);
         }
@@ -4360,7 +4411,9 @@ impl eframe::App for Viewer {
         if self.image_request != previous_image_request {
             let title = self.file.as_deref().map_or_else(
                 || {
-                    if self.pasted() {
+                    if let Some(doc) = &self.edit_project {
+                        format!("{} — Seyir", path_name(&doc.path))
+                    } else if self.pasted() {
                         format!("{} — Seyir", tr("Clipboard image"))
                     } else {
                         concat!("Seyir ", env!("CARGO_PKG_VERSION")).to_owned()
@@ -5702,7 +5755,7 @@ impl Viewer {
                     OpenTarget::Image => (Icon::OpenImage, open.as_str()),
                     OpenTarget::Folder => (Icon::OpenFolder, ""),
                     OpenTarget::Zip => (Icon::Archive, ""),
-                    OpenTarget::Project => (Icon::File, ""),
+                    OpenTarget::Project | OpenTarget::EditProject => (Icon::File, ""),
                 };
                 if menu_item(ui, icon, target.label(), target.enabled(self), hint) {
                     self.pick(target.picker());
@@ -5842,6 +5895,9 @@ impl Viewer {
             &save_as,
         ) {
             self.open_export(ExportKind::SaveAs);
+        }
+        if self.can_save_project() && menu_item(ui, Icon::SaveAs, edit_project::SAVE, true, "") {
+            self.pick(PickKind::EditSave);
         }
         if self.extras.export.is_some()
             && menu_item(
@@ -7131,6 +7187,7 @@ mod tests {
             "Folder…",
             "ZIP…",
             "Collage Project…",
+            "Edit Project",
             "Recent Images",
         ] {
             assert!(
@@ -7166,6 +7223,7 @@ mod tests {
             "Folder…",
             "ZIP…",
             "Collage Project…",
+            "Edit Project",
             "From Clipboard",
             "Recent Images",
         ] {

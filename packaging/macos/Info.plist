@@ -36,11 +36,32 @@
   <key>CFBundleIconFile</key><string>Seyir</string>
   <key>CFBundleExecutable</key><string>Seyir</string>
   <key>CFBundleShortVersionString</key><string>4.4.0</string>
-  <key>CFBundleVersion</key><string>88</string>
+  <key>CFBundleVersion</key><string>89</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>io.github.gokcol.seyir.project</string>
+      <key>UTTypeDescription</key><string>Seyir Project</string>
+      <key>UTTypeConformsTo</key>
+      <array><string>public.data</string><string>public.content</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array><string>seyir</string></array>
+      </dict>
+    </dict>
+  </array>
   <key>CFBundleDocumentTypes</key>
   <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Seyir Project</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Owner</string>
+      <key>LSItemContentTypes</key>
+      <array><string>io.github.gokcol.seyir.project</string></array>
+    </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Image</string>
       <key>CFBundleTypeRole</key><string>Viewer</string>

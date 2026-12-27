@@ -114,7 +114,8 @@ impl Viewer {
 
     pub(super) fn prune_access(&mut self) {
         self.store.access.protect_picks(&self.browse.picks);
-        let recents = [self.recents.paths(), self.recent_projects.paths()].concat();
+        let mut recents = [self.recents.paths(), self.recent_projects.paths()].concat();
+        recents.extend(self.extras.appearance.edit_folder.clone());
         self.store.access.prune(self.favourites.folders(), &recents);
     }
 }

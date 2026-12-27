@@ -680,7 +680,7 @@ Best shot	Beste opname
 Focus check	Scherptecontrole
 Hide focus check	Scherptecontrole verbergen
 Recently viewed	Onlangs bekeken
-Re-edit Areas…	Gebieden opnieuw bewerken…
+Re-edit Adjustments…	Aanpassingen opnieuw bewerken…
 Insert from file…	Invoegen uit bestand…
 My Stickers	Mijn stickers
 Save sticker	Sticker opslaan
@@ -1035,3 +1035,46 @@ Selected Area	Geselecteerd gebied
 Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.	Geef de hele foto warmere kleuren en schakel over naar ‘Geselecteerd gebied’ om een gezicht lichter te maken zonder de lucht te veranderen.
 Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.	Beide standen hebben dezelfde schuifregelaars en voorinstellingen. Probeer ‘Automatisch verbeteren’ alleen op het geselecteerde gebied.
 Hold to see the original. Apply all your adjustments together and undo them in one step.	Houd de knop ingedrukt om het origineel te zien. Pas alle aanpassingen tegelijk toe en maak ze in één stap ongedaan.
+Levels	Niveaus
+Curves	Curven
+Black point	Zwartpunt
+Midtones	Middentonen
+White point	Witpunt
+Input	Invoer
+Output	Uitvoer
+Reset levels	Niveaus herstellen
+Reset curve	Curve herstellen
+Remove point	Punt verwijderen
+Drag the handles to set black, midtones and white.	Sleep de schuifregelaars om het zwartpunt, de middentonen en het witpunt in te stellen.
+Click to add a point. Drag to move it. Double-click to remove it.	Klik om een punt toe te voegen. Sleep het om het te verplaatsen. Dubbelklik om het te verwijderen.
+Equalize	Egaliseren
+Redistribute brightness to reveal detail in flat photos.	Verdeel de helderheidswaarden opnieuw om details in foto’s met weinig contrast zichtbaar te maken.
+Reset equalization	Egalisatie herstellen
+Channel Mixer	Kanaalmixer
+Red	Rood
+Green	Groen
+Blue	Blauw
+Monochrome	Monochroom
+Reset Channel Mixer	Kanaalmixer herstellen
+Output channel	Uitvoerkanaal
+Editable version saved	Bewerkbare versie opgeslagen
+Apply all changes	Alle wijzigingen toepassen
+Reveal Editable Version	Bewerkbare versie tonen
+Editable Version	Bewerkbare versie
+Edited Version	Bewerkte versie
+Open Edit Project…	Bewerkingsproject openen…
+Save Edit Project…	Bewerkingsproject opslaan…
+Edit Project	Bewerkingsproject
+Edit project saved	Bewerkingsproject opgeslagen
+Edit projects include the photo before adjustments, even in areas you covered or blurred.	Bewerkingsprojecten bevatten de foto van vóór de aanpassingen, ook op plekken die je hebt afgedekt of vervaagd.
+Choose a .seyir file.	Kies een .seyir-bestand.
+Unable to open the edit project.	Het bewerkingsproject kon niet worden geopend.
+Unable to save the edit project.	Het bewerkingsproject kon niet worden opgeslagen.
+Default edit folder	Standaardmap voor bewerkingen
+Choose edit folder…	Map voor bewerkingen kiezen…
+Use default folder	Standaardmap gebruiken
+Applied adjustments	Toegepaste aanpassingen
+First applied at the top	Eerste aanpassing bovenaan
+Show adjustments	Aanpassingen tonen
+Hide adjustments	Aanpassingen verbergen
+No adjustments yet	Nog geen aanpassingen
