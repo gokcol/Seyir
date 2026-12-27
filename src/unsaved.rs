@@ -274,6 +274,7 @@ impl Viewer {
         let metadata = self.metadata_changed();
         let busy = self.saving_image || self.info.saving;
         let mut project = false;
+        let mut editable = false;
         let mut local = false;
         let mut discard = false;
         let mut save = false;
@@ -342,11 +343,25 @@ impl Viewer {
                             )
                             .clicked();
                     } else {
+                        // Keep changes to a restored version in that same document.
+                        // Saving the rendered PNG alone loses the editable steps.
+                        let linked = !trash
+                            && self.resume_local_edit()
+                            && super::view_tools::Tool::SaveEditable.enabled(self);
+                        if linked {
+                            editable = ui
+                                .add(
+                                    ActionButton::new(Glyph::Save, "Save Editable Version")
+                                        .active(true),
+                                )
+                                .on_hover_text(tr(super::edit_project::WARNING))
+                                .clicked();
+                        }
                         if self.can_save_project() {
                             project = ui
                                 .add(
                                     ActionButton::new(Glyph::Save, super::edit_project::SAVE)
-                                        .active(true),
+                                        .active(!linked),
                                 )
                                 .on_hover_text(tr(super::edit_project::WARNING))
                                 .clicked();
@@ -373,7 +388,9 @@ impl Viewer {
         if busy {
             return;
         }
-        if project {
+        if editable {
+            self.editable_version(ctx, true);
+        } else if project {
             self.pick(super::PickKind::EditSave);
         } else if local {
             self.local_version(ctx, true)

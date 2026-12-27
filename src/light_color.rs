@@ -166,7 +166,14 @@ impl Adjustments {
             ("Noise reduction", self.denoise),
         ] {
             if value != 0 {
-                parts.push(format!("{} {value:+}", tr(label)));
+                let detail = format!("{} {value:+}", tr(label));
+                // Narrow panels may show only the first detail. Make it clear
+                // when this step alone removes all color from the photo.
+                if label == "Saturation" && value == -100 {
+                    parts.insert(0, detail);
+                } else {
+                    parts.push(detail);
+                }
             }
         }
         parts.join(" · ")

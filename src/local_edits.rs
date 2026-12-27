@@ -4,7 +4,7 @@ use super::{
     Decoded, ExportImage, Loaded, Reply, Viewer, bytes_label, panel_ui, path_name, post, reveal,
     reveal_label, view_tools::Tool, work::Latest,
 };
-use crate::{canvas, decode, i18n::tr, metadata::Revision, path_list};
+use crate::{canvas, crop::editable, decode, i18n::tr, metadata::Revision, path_list};
 use eframe::egui;
 use std::{
     fs,
@@ -30,8 +30,28 @@ pub(super) struct Version {
 }
 
 impl Version {
+    fn editable(base: &Path) -> std::io::Result<Self> {
+        let project = base.with_extension("seyir");
+        // A bad or unavailable project must never silently revert to an
+        // older edit. Only look for the old name when the new one is absent.
+        match project.symlink_metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                Self::read(base.with_extension("areas"))
+            }
+            meta => Self::from_metadata(project, meta?),
+        }
+    }
+
+    fn legacy(&self) -> bool {
+        self.path.extension().is_some_and(|ext| ext == "areas")
+    }
+
     fn read(path: PathBuf) -> std::io::Result<Self> {
         let meta = path.symlink_metadata()?;
+        Self::from_metadata(path, meta)
+    }
+
+    fn from_metadata(path: PathBuf, meta: fs::Metadata) -> std::io::Result<Self> {
         if !meta.is_file() {
             return Err(std::io::Error::from(std::io::ErrorKind::NotFound));
         }
@@ -64,6 +84,7 @@ pub(super) struct LocalEdits {
     pub request: u64,
     saved: Option<(Weak<Decoded>, f32)>,
     editable_saved: Option<(Weak<Decoded>, f32)>,
+    editable_base: Weak<Decoded>,
     pub pending_delete: Option<Version>,
     pub(super) root: Option<PathBuf>,
 }
@@ -87,9 +108,7 @@ impl LocalEdits {
             {
                 send(Reply::Interrupted(job.id, draft));
             }
-            let editable = path
-                .as_ref()
-                .and_then(|p| Version::read(p.with_extension("areas")).ok());
+            let editable = path.as_deref().and_then(|p| Version::editable(p).ok());
             send(Reply::EditableAvailable(job.id, editable));
             let version = path.and_then(|path| Version::read(path).ok());
             send(Reply::LocalAvailable(job.id, version));
@@ -102,6 +121,7 @@ impl LocalEdits {
             request: 0,
             saved: None,
             editable_saved: None,
+            editable_base: Weak::new(),
             pending_delete: None,
         }
     }
@@ -122,6 +142,7 @@ impl LocalEdits {
     pub(super) fn update_editable(&mut self, version: Option<Version>) {
         if self.editable != version {
             self.editable_saved = None;
+            self.editable_base = Weak::new();
             self.pending_delete = None;
             self.editable = version;
         }
@@ -152,7 +173,10 @@ pub(super) fn annotate(entries: &mut [super::Entry], root: &Path, cancelled: &im
         }
         let name = entry.file_name();
         if let Some(s) = name.to_str()
-            && let Some(stem) = s.strip_suffix(".png").or_else(|| s.strip_suffix(".areas"))
+            && let Some(stem) = s
+                .strip_suffix(".png")
+                .or_else(|| s.strip_suffix(".seyir"))
+                .or_else(|| s.strip_suffix(".areas"))
             && let Some((key, rest)) = stem.split_once('-')
             && let Some((dims, crc)) = rest.split_once('-')
             && crc.len() == 8
@@ -203,6 +227,45 @@ fn store(root: &Path, image: &ExportImage) -> Result<Version, String> {
     temp.persist(&path).map_err(|e| e.to_string())?;
     Version::read(path).map_err(|e| e.to_string())
 }
+
+fn store_editable(
+    ctx: &egui::Context,
+    base: &Path,
+    previous: Option<&Version>,
+    session: &super::image_edit::CropSession,
+) -> Result<Version, Box<dyn std::error::Error>> {
+    let changed = tr("The saved edit changed. Try again.");
+    match Version::editable(base) {
+        Ok(current) if Some(&current) != previous => return Err(changed.into()),
+        Err(e) if previous.is_some() || e.kind() != std::io::ErrorKind::NotFound => {
+            return Err(e.into());
+        }
+        _ => {}
+    }
+    // Migration is intentional only on Save. Leave legacy data intact on
+    // discovery, restore, failed writes, and collisions with other files.
+    let legacy = previous.filter(|v| v.legacy());
+    if let Some(old) = legacy {
+        editable::read(fs::File::open(&old.path)?, ctx)?;
+    }
+    let path = editable::save_project(
+        base.with_extension("seyir"),
+        &session.preview.pixels,
+        &session.selection,
+        previous.is_some_and(|v| !v.legacy()),
+    )?;
+    let saved = Version::read(path)?;
+    if let Some(old) = legacy {
+        // Do not leave a fallback that would reappear after deleting the
+        // new project. Never remove a replacement written during the save.
+        if Version::read(old.path.clone())? != *old {
+            return Err(changed.into());
+        }
+        fs::remove_file(&old.path)?;
+    }
+    Ok(saved)
+}
+
 impl Viewer {
     pub(super) fn discover_local(&mut self) {
         let (Some(root), Some(path), Some(source)) = (
@@ -280,7 +343,7 @@ impl Viewer {
         let (label, format, current, actions) = if editable {
             (
                 "Editable Version",
-                ".areas",
+                ".seyir",
                 self.local_editable_current(),
                 [
                     Tool::SaveEditable,
@@ -305,7 +368,7 @@ impl Viewer {
             });
             let clicked = ui
                 .horizontal_wrapped(|ui| {
-                    ui.strong(format)
+                    ui.strong(if version.legacy() { ".areas" } else { format })
                         .on_hover_text(version.path.display().to_string());
                     ui.small(bytes_label(version.size));
                     panel_ui::action(ui, Glyph::Reveal, reveal_label(), Some("Reveal"), false)
@@ -316,9 +379,14 @@ impl Viewer {
                 self.reveal_local(editable);
             }
         }
+        let restore = if editable && self.resume_local_edit() {
+            Glyph::Filter
+        } else {
+            Glyph::Undo
+        };
         for (action, glyph) in actions
             .into_iter()
-            .zip([Glyph::Save, Glyph::Undo, Glyph::Trash])
+            .zip([Glyph::Save, restore, Glyph::Trash])
         {
             if action.enabled(self)
                 && ui
@@ -451,6 +519,24 @@ impl Viewer {
     pub(super) fn local_editable_current(&self) -> bool {
         self.matches_saved(&self.local.editable_saved)
     }
+    pub(super) fn legacy_editable(&self) -> bool {
+        self.local.editable.as_ref().is_some_and(Version::legacy)
+    }
+    pub(super) fn resume_local_edit(&self) -> bool {
+        // The result changes on every Apply. The base stays shared until
+        // a different group is opened or the changes are flattened.
+        self.can_reedit()
+            && self
+                .edit_history
+                .editable
+                .as_ref()
+                .is_some_and(|(_, session)| {
+                    std::ptr::eq(
+                        self.local.editable_base.as_ptr(),
+                        Arc::as_ptr(&session.preview),
+                    )
+                })
+    }
     fn matches_saved(&self, saved: &Option<(Weak<Decoded>, f32)>) -> bool {
         saved.as_ref().is_some_and(|(source, angle)| {
             *angle == self.canvas.angle
@@ -462,6 +548,12 @@ impl Viewer {
     }
     fn mark_local(&mut self, editable: bool) {
         let slot = if editable {
+            self.local.editable_base = self
+                .edit_history
+                .editable
+                .as_ref()
+                .map(|(_, session)| Arc::downgrade(&session.preview))
+                .unwrap_or_default();
             &mut self.local.editable_saved
         } else {
             &mut self.local.saved
@@ -472,7 +564,10 @@ impl Viewer {
             .map(|(p, _)| (Arc::downgrade(p), self.canvas.angle))
     }
     pub(super) fn editable_version(&mut self, ctx: &egui::Context, save: bool) {
-        use crate::crop::editable;
+        if !save && self.resume_local_edit() {
+            self.reedit(ctx);
+            return;
+        }
         let (Some(root), Some(image)) = (self.local.root.clone(), self.output_image()) else {
             return;
         };
@@ -493,23 +588,29 @@ impl Viewer {
         self.editing_image = !save;
         let ctx = ctx.clone();
         let send = post(self.sender.clone(), ctx.clone());
+        let previous = self.local.editable.clone();
+        let language = crate::i18n::current();
         std::thread::spawn(move || {
+            language.activate();
             let process = || -> Result<Update, Box<dyn std::error::Error>> {
-                let path = location(&root, &image.path, &image.original).with_extension("areas");
+                let path = location(&root, &image.path, &image.original);
                 if let Some(session) = session {
                     fs::create_dir_all(&root)?;
-                    let mut temp = tempfile::NamedTempFile::new_in(&root)?;
-                    editable::write(&mut temp, &session.preview.pixels, &session.selection)?;
-                    temp.as_file().sync_all()?;
-                    temp.persist(&path)?;
                     Ok(Update {
-                        version: Version::read(path)?,
+                        version: store_editable(&ctx, &path, previous.as_ref(), &session)?,
                         restored: None,
                         editor: None,
                     })
                 } else {
-                    let version = Version::read(path)?;
-                    let (pixels, selection) = editable::read(fs::File::open(&version.path)?, &ctx)?;
+                    let version = Version::editable(&path)?;
+                    let (pixels, selection) = if version.legacy() {
+                        editable::read(fs::File::open(&version.path)?, &ctx)?
+                    } else {
+                        editable::open_project(&version.path, &ctx)?
+                    };
+                    if Version::editable(&path)? != version {
+                        return Err(tr("The saved edit changed. Try again.").into());
+                    }
                     let rendered =
                         selection.apply_areas(canvas::oriented_pixels(&pixels, selection.angle())?);
                     let loaded = |pixels| {
@@ -595,11 +696,8 @@ impl Viewer {
             Ok(update) => {
                 // An older background probe must not hide the just-written copy.
                 self.local.request = self.local.request.wrapping_add(1);
-                let editable = update
-                    .version
-                    .path
-                    .extension()
-                    .is_some_and(|e| e == "areas");
+                let editable =
+                    editable::project_extension(&update.version.path) || update.version.legacy();
                 if editable {
                     self.local.update_editable(Some(update.version));
                 } else {
@@ -617,7 +715,10 @@ impl Viewer {
                     self.mark_local(editable);
                 } else {
                     self.mark_local(editable);
-                    let suffix = if editable { ".areas" } else { ".png" };
+                    if editable && let Some((_, session)) = &mut self.edit_history.editable {
+                        editable::lock_project_areas(&mut session.selection);
+                    }
+                    let suffix = if editable { ".seyir" } else { ".png" };
                     self.report(Ok(format!(
                         "{} ({suffix}) · {DIRECTORY}",
                         saved_label(editable)
@@ -665,6 +766,13 @@ mod tests {
         v
     }
 
+    fn saved_bytes(v: &Viewer) -> Vec<u8> {
+        let (_, session) = v.edit_history.editable.as_ref().unwrap();
+        let mut bytes = Vec::new();
+        editable::write(&mut bytes, &session.preview.pixels, &session.selection).unwrap();
+        bytes
+    }
+
     fn assert_saved_files(ctx: &egui::Context, v: &mut Viewer, editable: bool, png: bool) {
         ctx.enable_accesskit();
         let out = ctx.run(
@@ -699,7 +807,7 @@ mod tests {
         // Check the targets without invoking Finder or Explorer.
         let base = location(root, v.file.as_ref().unwrap(), v.original.as_ref().unwrap());
         for (area, present, label, path) in [
-            (true, editable, ".areas", base.with_extension("areas")),
+            (true, editable, ".seyir", base.with_extension("seyir")),
             (false, png, "PNG", base),
         ] {
             let version = v.local.version(area);
@@ -763,13 +871,22 @@ mod tests {
         ));
         assert!(Tool::SaveEditable.enabled(&v));
         assert_saved_files(&ctx, &mut v, false, false);
+        let unlocked = saved_bytes(&v);
         Tool::SaveEditable.run(&mut v, &ctx);
         wait(&mut v, &ctx);
         assert!(v.local.editable.is_some(), "{}", v.status);
+        let project = &v.local.editable.as_ref().unwrap().path;
+        assert!(editable::is_edit_project(project));
+        let locked = fs::read(project).unwrap();
+        assert_ne!(locked, unlocked);
+        assert_eq!(locked, saved_bytes(&v));
+        let (source, selection) = editable::open_project(project, &ctx).unwrap();
+        assert_eq!(selection.apply_areas(source), first);
         assert!(v.local_editable_current());
+        assert!(v.resume_local_edit() && !v.legacy_editable());
         assert!(v.can_save_local());
         assert!(!Tool::SaveEditable.enabled(&v));
-        assert_eq!(v.status, "Editable version saved (.areas) · local-edits");
+        assert_eq!(v.status, "Editable version saved (.seyir) · local-edits");
         assert!(v.status_until.is_some());
         assert_saved_files(&ctx, &mut v, true, false);
         Tool::SaveLocal.run(&mut v, &ctx);
@@ -781,6 +898,7 @@ mod tests {
         Tool::DeleteEditable.run(&mut v, &ctx);
         v.delete_saved_edit();
         assert!(v.local_png_current() && !v.local_editable_current());
+        assert!(!v.resume_local_edit());
         assert_saved_files(&ctx, &mut v, false, true);
         Tool::DeleteLocal.run(&mut v, &ctx);
         v.delete_saved_edit();
@@ -805,8 +923,123 @@ mod tests {
         let editor = v.crop.as_ref().unwrap();
         assert_eq!(editor.preview.pixels, image);
         assert_eq!(editor.selection.apply_areas(image.clone()), first);
+        assert_eq!(saved_bytes(&v), locked);
         assert_eq!(v.picture.as_ref().unwrap().0.pixels, first);
         assert_eq!(fs::read(path).unwrap(), bytes);
+    }
+
+    #[test]
+    fn resume_uses_the_latest_applied_changes_without_overwriting_the_saved_project() {
+        use super::super::image_edit::click_dialog;
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let path = tmp.path().join("photo.png");
+        image::RgbaImage::from_pixel(80, 50, image::Rgba([171, 101, 33, 255]))
+            .save(&path)
+            .unwrap();
+        let mut v = open(&ctx, &path);
+        let apply = |v: &mut Viewer, preset| {
+            click_dialog(v, &ctx, Viewer::show_crop, preset);
+            click_dialog(v, &ctx, Viewer::show_crop, "Apply all changes");
+            wait(v, &ctx);
+        };
+        v.start_adjust(&ctx, true);
+        apply(&mut v, "Warm");
+        assert!(!v.resume_local_edit());
+        Tool::SaveEditable.run(&mut v, &ctx);
+        wait(&mut v, &ctx);
+        let project = v.local.editable.as_ref().unwrap().path.clone();
+        let saved = fs::read(&project).unwrap();
+        assert!(v.resume_local_edit());
+        assert_eq!(Tool::RestoreEditable.label(&v), "Re-edit Adjustments…");
+        Tool::RestoreEditable.run(&mut v, &ctx);
+        assert!(v.region_editor_open());
+        apply(&mut v, "Cool");
+        assert!(v.resume_local_edit() && !v.local_editable_current());
+        let changed = v.picture.as_ref().unwrap().0.clone();
+        assert_ne!(saved_bytes(&v), saved);
+        Tool::RestoreEditable.run(&mut v, &ctx);
+        let crop = v.crop.as_ref().unwrap();
+        assert_eq!(
+            crop.selection.apply_areas(crop.preview.pixels.clone()),
+            changed.pixels
+        );
+        click_dialog(&mut v, &ctx, Viewer::show_crop, "Cancel");
+        assert!(Arc::ptr_eq(&changed, &v.picture.as_ref().unwrap().0));
+        assert_eq!(fs::read(&project).unwrap(), saved);
+        v.step_edit_history(false);
+        assert!(v.resume_local_edit() && v.local_editable_current());
+        v.step_edit_history(true);
+        assert!(v.resume_local_edit() && !v.local_editable_current());
+        Tool::SaveEditable.run(&mut v, &ctx);
+        wait(&mut v, &ctx);
+        assert_eq!(fs::read(&project).unwrap(), saved_bytes(&v));
+        assert!(v.local_editable_current());
+        v.flip_image(&ctx, true);
+        wait(&mut v, &ctx);
+        assert!(!v.resume_local_edit());
+        assert_eq!(Tool::RestoreEditable.label(&v), "Restore Editable Version");
+        v.step_edit_history(false);
+        assert!(v.resume_local_edit());
+    }
+
+    #[test]
+    fn legacy_edit_restores_without_migration_and_upgrades_only_on_explicit_save() {
+        use super::super::{image_edit::click_dialog, region_effect::Mode};
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let path = tmp.path().join("photo.png");
+        image::RgbaImage::from_pixel(40, 32, image::Rgba([125, 91, 30, 255]))
+            .save(&path)
+            .unwrap();
+        let mut v = open(&ctx, &path);
+        v.start_region_effect(&ctx, Mode::Mono);
+        click_dialog(&mut v, &ctx, Viewer::show_crop, "Apply all changes");
+        wait(&mut v, &ctx);
+        let root = v.local.root.as_ref().unwrap();
+        fs::create_dir_all(root).unwrap();
+        let base = location(root, &path, v.original.as_ref().unwrap());
+        let legacy = base.with_extension("areas");
+        let project = base.with_extension("seyir");
+        let data = saved_bytes(&v);
+        fs::write(&legacy, &data).unwrap();
+        drop(v);
+        let mut v = open(&ctx, &path);
+        let start = std::time::Instant::now();
+        while v.local.editable.is_none() {
+            v.receive(&ctx);
+            assert!(start.elapsed().as_secs() < 6);
+        }
+        assert_eq!(v.local.editable.as_ref().unwrap().path, legacy);
+        Tool::RestoreEditable.run(&mut v, &ctx);
+        while !v.region_editor_open() {
+            v.receive(&ctx);
+            assert!(start.elapsed().as_secs() < 6, "{}", v.status);
+        }
+        assert_eq!(saved_bytes(&v), data);
+        click_dialog(&mut v, &ctx, Viewer::show_crop, "Cancel");
+        assert!(v.resume_local_edit() && v.legacy_editable());
+        assert!(v.local_is_current() && Tool::SaveEditable.enabled(&v));
+        assert!(legacy.is_file() && !project.exists());
+
+        // A concurrent file at the new name wins discovery and is protected.
+        fs::write(&project, b"not my edit").unwrap();
+        assert_eq!(Version::editable(&base).unwrap().path, project);
+        let session = &v.edit_history.editable.as_ref().unwrap().1;
+        assert!(store_editable(&ctx, &base, v.local.editable.as_ref(), session).is_err());
+        assert_eq!(fs::read(&project).unwrap(), b"not my edit");
+        assert_eq!(fs::read(&legacy).unwrap(), data);
+        fs::remove_file(&project).unwrap();
+
+        Tool::SaveEditable.run(&mut v, &ctx);
+        wait(&mut v, &ctx);
+        assert!(!legacy.exists() && editable::is_edit_project(&project));
+        assert!(v.local_editable_current());
+        assert_eq!(fs::read(&project).unwrap(), saved_bytes(&v));
+        Tool::DeleteEditable.run(&mut v, &ctx);
+        v.delete_saved_edit();
+        assert!(!project.exists() && Version::editable(&base).is_err());
+        assert!(path.is_file());
     }
 
     #[test]
@@ -929,11 +1162,11 @@ mod tests {
 }
 
 #[test]
-fn thumbnail_badges_recognize_both_saved_formats_and_only_the_same_source_path() {
+fn thumbnail_badges_recognize_new_and_legacy_versions_only_for_the_same_source_path() {
     let tmp = tempfile::tempdir().unwrap();
-    let mut entries =
-        ["a/one.jpg", "a/two.jpg", "b/one.jpg"].map(|s| super::Entry::selected(s.into()));
-    for (i, suffix) in ["png", "areas"].iter().enumerate() {
+    let mut entries = ["a/one.jpg", "a/two.jpg", "a/three.jpg", "b/one.jpg"]
+        .map(|s| super::Entry::selected(s.into()));
+    for (i, suffix) in ["png", "seyir", "areas"].iter().enumerate() {
         let key = fingerprint(&entries[i].path);
         fs::write(
             tmp.path()
@@ -942,8 +1175,8 @@ fn thumbnail_badges_recognize_both_saved_formats_and_only_the_same_source_path()
         )
         .unwrap();
     }
-    let bad = fingerprint(&entries[2].path);
+    let bad = fingerprint(&entries[3].path);
     fs::write(tmp.path().join(format!("{bad:016x}-temporary.png")), []).unwrap();
     annotate(&mut entries, tmp.path(), &|| false);
-    assert_eq!(entries.map(|e| e.edited), [true, true, false]);
+    assert_eq!(entries.map(|e| e.edited), [true, true, true, false]);
 }

@@ -22,10 +22,14 @@ The **Adjust** panel opens near its button and looks for space clear of your sel
 
 **Privacy** — Anyone with the project can see pixels you covered, blurred or cropped out. Share the exported picture when you want those details to stay private.
 
-A project preserves the current Adjust Image composition. Slider movements are grouped under their tool. Separate operations such as resizing or flipping start a new image for subsequent adjustments. Save the project first if you want to revisit the earlier steps. **Saved Edit → Save Editable Version** remains available for a local copy linked to the original photo on this device.
+A project preserves the current Adjust Image composition. Slider movements are grouped under their tool. Separate operations such as resizing or flipping start a new image for subsequent adjustments. Save the project first if you want to revisit the earlier steps.
 
-## What’s new in Seyir 4.4.0 (build 93)
+**Saved Edit → Save Editable Version** uses the same `.seyir` format for a copy linked to the original photo on this device. Open that photo and choose **Restore Editable Version**. While you work on that version, the command changes to **Re-edit Adjustments…** and opens your latest applied steps. **Apply** updates the working image. Choose **Save Editable Version** again to keep changes, including deletions, the next time you open the photo. Older `.areas` versions are still readable and convert to `.seyir` when you save them.
 
+## What’s new in Seyir 4.4.0 (build 94)
+
+- **Re-edit Adjustments…** now keeps deleted steps out of the list after **Apply** when you return to a restored edit. Choose **Save Editable Version** before leaving the photo to keep the changes in a local `.seyir` project.
+- **Light & Color** shows **Saturation −100** first in its summary when that setting removes all color from the photo.
 - **Applied adjustments** stays open after **Apply**. Click any step to edit it again. Close the panel with **×** and bring it back from **View** or by right-clicking the photo. The panel hides when there are no adjustments.
 - Drag the panel header to move it over the photo. Click the pin to return it to the right side.
 - In **Applied adjustments**, a soft blue group shows changes to the full image. Each selected area has an amber group with its name, shape and lock. A check mark identifies the selected step. **Replace Color** shows both colors and the tolerance. Hover over a step to read its full summary.

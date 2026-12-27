@@ -52,7 +52,7 @@ fn project_file(path: &Path) -> Result<File> {
 }
 
 // Apply only to the stored composition, before re-editing takes its baseline.
-// Normal Undo, recovery and private versions retain the user's current locks.
+// Undo, recovery drafts and legacy .areas files retain their existing locks.
 pub(crate) fn lock_project_areas(editor: &mut CropSelection) {
     for area in &mut editor.areas {
         area.locked = true;
@@ -141,6 +141,7 @@ impl Plan {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn write(mut file: impl Write, base: &RgbaImage, editor: &CropSelection) -> Result<()> {
     write_draft(&mut file, Some(base), editor)
 }

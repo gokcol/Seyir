@@ -114,6 +114,7 @@ impl Tool {
             Self::Borderless => "Borderless",
             Self::Organize => "Folder tools",
             Self::SaveEditable => "Save Editable Version",
+            Self::RestoreEditable if v.resume_local_edit() => "Re-edit Adjustments…",
             Self::RestoreEditable => "Restore Editable Version",
             Self::RevealEditable => "Reveal Editable Version",
             Self::DeleteEditable => "Delete Editable Version",
@@ -147,7 +148,7 @@ impl Tool {
                 v.can_reedit()
                     && v.file.is_some()
                     && v.original.is_some()
-                    && !v.local_editable_current()
+                    && (!v.local_editable_current() || v.legacy_editable())
             }
             Self::RestoreEditable | Self::RevealEditable | Self::DeleteEditable => {
                 v.can_transform_image() && v.local.editable.is_some()
@@ -292,6 +293,7 @@ impl Tool {
             Self::Borderless => (Icon::Fullscreen, "F9"),
             Self::Organize | Self::RevealEditable => (Icon::OpenFolder, ""),
             Self::SaveLocal | Self::SaveEditable => (Icon::Save, ""),
+            Self::RestoreEditable if v.resume_local_edit() => (Icon::Area, ""),
             Self::RestoreLocal | Self::RestoreEditable => (Icon::Undo, ""),
             Self::DeleteLocal | Self::DeleteEditable => (Icon::Trash, ""),
             Self::Split => (Icon::FlipHorizontal, "Shift+O"),

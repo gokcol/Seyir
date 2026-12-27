@@ -2657,6 +2657,136 @@ mod tests {
     }
 
     #[test]
+    fn restored_black_white_deletion_survives_apply_reedit_and_local_save() {
+        use super::super::{
+            Destination,
+            light_color::Adjustments,
+            local_edits,
+            region_effect::{Mode, RegionEffect},
+            view_tools::Tool,
+        };
+        use crate::crop::editable;
+        use std::fs;
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("Photo.png");
+        let original = image::RgbaImage::from_pixel(120, 80, image::Rgba([180, 65, 32, 255]));
+        original.save(&path).unwrap();
+        let bytes = fs::read(&path).unwrap();
+        let ctx = egui::Context::default();
+        let open = || {
+            let mut v = Viewer::new(
+                &eframe::CreationContext::_new_kittest(ctx.clone()),
+                Default::default(),
+            );
+            v.local.root = Some(root.path().to_owned());
+            v.open_input(&ctx, vec![path.clone()]);
+            settle(&mut v, &ctx);
+            v
+        };
+        let mut v = open();
+        let source = v.original.as_ref().unwrap();
+        let file = local_edits::location(root.path(), &path, source);
+        let legacy = file.with_extension("areas");
+        // A fully desaturated Light & Color step followed by Black & White.
+        // The output alone cannot distinguish them. Check the visible rows too.
+        let values = Adjustments::local([0, -5, 8, 0, -100]);
+        assert!(values.inventory_note().starts_with("Saturation -100"));
+        let mut effect = RegionEffect::new(&ctx, &original, 0., Mode::Color).unwrap();
+        effect.set_color(&ctx, values);
+        effect.add_step(&ctx, Mode::Mono);
+        effect.select_step(&ctx, 0);
+        let mut selection = CropSelection::new(0.);
+        selection.set_effect(effect);
+        selection.start_full(true);
+        editable::write(fs::File::create(&legacy).unwrap(), &original, &selection).unwrap();
+        let receive = |v: &mut Viewer, done: fn(&Viewer) -> bool| {
+            let start = Instant::now();
+            while !done(v) {
+                v.receive(&ctx);
+                assert!(start.elapsed() < Duration::from_secs(10), "{}", v.status);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        };
+        v.discover_local();
+        receive(&mut v, |v| v.local.editable.is_some());
+        let size = egui::vec2(1340., 920.);
+        let click = |v: &mut Viewer, label| click_at_size(v, &ctx, Viewer::show_crop, label, size);
+        let check = |v: &mut Viewer, mono: bool| {
+            ctx.enable_accesskit();
+            let frame = || egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                ..Default::default()
+            };
+            let draw = |ctx: &egui::Context, v: &mut Viewer| {
+                if v.region_editor_open() {
+                    v.show_crop(ctx);
+                } else {
+                    v.workspace(ctx);
+                }
+            };
+            let _ = ctx.run(frame(), |ctx| draw(ctx, v));
+            let out = ctx.run(frame(), |ctx| draw(ctx, v));
+            assert!(crate::crop::command_position(&out, "1. Light & Color").is_some());
+            assert_eq!(
+                crate::crop::command_position(&out, "2. Black & White").is_some(),
+                mono,
+                "unexpected Black & White row"
+            );
+        };
+        assert_eq!(Tool::RestoreEditable.label(&v), "Restore Editable Version");
+        Tool::RestoreEditable.run(&mut v, &ctx);
+        receive(&mut v, Viewer::region_editor_open);
+        check(&mut v, true);
+        click(&mut v, "2. Black & White");
+        click(&mut v, "Delete · 2. Black & White");
+        check(&mut v, false);
+        click(&mut v, "1. Light & Color");
+        check(&mut v, false);
+        click(&mut v, "Apply all changes");
+        settle(&mut v, &ctx);
+        check(&mut v, false);
+        assert_eq!(
+            v.picture.as_ref().unwrap().0.pixels,
+            values.render(&original)
+        );
+        click_at_size(&mut v, &ctx, Viewer::workspace, "1. Light & Color", size);
+        assert!(v.region_editor_open());
+        check(&mut v, false);
+        click(&mut v, "Cancel");
+        v.step_edit_history(false);
+        check(&mut v, true);
+        v.step_edit_history(true);
+        check(&mut v, false);
+        // Go back through the same command on Image Properties.
+        assert_eq!(Tool::RestoreEditable.label(&v), "Re-edit Adjustments…");
+        Tool::RestoreEditable.run(&mut v, &ctx);
+        receive(&mut v, Viewer::region_editor_open);
+        check(&mut v, false);
+        click(&mut v, "Cancel");
+        assert!(Tool::SaveEditable.enabled(&v));
+        assert!(v.guard_edits(Destination::Close));
+        click_at_size(
+            &mut v,
+            &ctx,
+            Viewer::unsaved_prompt,
+            "Save Editable Version",
+            size,
+        );
+        settle(&mut v, &ctx);
+        assert!(v.closing && !v.error, "{}", v.status);
+        drop(v);
+        let (_, restored) = editable::open_project(&file.with_extension("seyir"), &ctx).unwrap();
+        assert_eq!(restored.global_color().unwrap().0, values);
+        assert!(!legacy.exists());
+        let mut v = open();
+        receive(&mut v, |v| v.local.editable.is_some());
+        Tool::RestoreEditable.run(&mut v, &ctx);
+        receive(&mut v, Viewer::region_editor_open);
+        check(&mut v, false);
+        assert_eq!(fs::read(path).unwrap(), bytes);
+    }
+
+    #[test]
     fn portable_project_reopens_the_live_workspace_and_retains_both_scopes_after_resaving() {
         use super::super::{PickKind, Picker, light_color::Adjustments};
         let temp = tempfile::tempdir().unwrap();
