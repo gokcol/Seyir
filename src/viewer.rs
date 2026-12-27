@@ -33,6 +33,8 @@ mod browser_rows;
 mod cloud_open;
 #[path = "collections.rs"]
 mod collections;
+#[path = "external.rs"]
+mod external;
 #[path = "favourites.rs"]
 mod favourites;
 #[path = "viewer_files.rs"]
@@ -150,10 +152,17 @@ enum Reply {
     Downloading(u64, cloud_open::Progress),
     Preview(u64, ([u32; 2], RgbaImage)),
     Image(u64, Result<Loaded, String>),
+    External(external::Changes),
     Folder(u64, Result<Vec<Entry>, String>),
     #[cfg(mac_app_store)]
     FolderDenied(u64),
-    Thumbnail(usize, PathBuf, u32, Result<RgbaImage, Unavailable>),
+    Thumbnail(
+        usize,
+        PathBuf,
+        u32,
+        Option<work::Stamp>,
+        Result<RgbaImage, Unavailable>,
+    ),
     Info(u64, Result<ImageMetadata, String>),
     Overlay(u64, Capture),
     SavedInfo(u64, Result<ImageMetadata, String>),
@@ -175,20 +184,28 @@ enum Reply {
 }
 
 struct Loaded {
-    bytes: Option<u64>,
+    stamp: Option<work::Stamp>,
     image: Arc<Decoded>,
     preview: Option<RgbaImage>,
     opaque: bool,
 }
 
 impl Loaded {
+    fn from_file(image: Arc<Decoded>, max_side: u32, stamp: Option<work::Stamp>) -> Self {
+        let mut loaded = Self::new(image, max_side);
+        loaded.stamp = stamp;
+        let view = loaded.preview.as_ref().unwrap_or(&loaded.image.pixels);
+        loaded.opaque = loaded.image.format == "JPEG" || view.pixels().all(|p| p[3] == 255);
+        loaded
+    }
+
     fn new(image: Arc<Decoded>, max_side: u32) -> Self {
         let preview = (image.pixels.width().max(image.pixels.height()) > max_side)
             .then(|| scaled(&image.pixels, max_side));
         Self {
             image,
             preview,
-            bytes: None,
+            stamp: None,
             opaque: false,
         }
     }
@@ -391,17 +408,20 @@ fn thumbnail_budget(view: Vec2, scale: f32, dpi: f32) -> (usize, u32) {
 const CLOUD_RECHECK: Duration = Duration::from_secs(15);
 
 struct Thumbnail {
-    texture: egui::TextureHandle,
+    texture: Result<egui::TextureHandle, Unavailable>,
     requested_edge: u32,
+    stamp: Option<work::Stamp>,
+    seen: std::cell::Cell<u64>,
 }
 
 pub(crate) struct ThumbnailCache {
-    images: HashMap<PathBuf, Result<Thumbnail, Unavailable>>,
+    images: HashMap<PathBuf, Thumbnail>,
     order: VecDeque<PathBuf>,
     pending: [Option<PathBuf>; 3],
     capacity: usize,
     edge: u32,
     pixels: usize,
+    frame: u64,
 }
 
 impl ThumbnailCache {
@@ -413,19 +433,21 @@ impl ThumbnailCache {
             capacity: 160,
             edge: 110,
             pixels: 0,
+            frame: 1,
         }
     }
 
     pub(crate) fn texture(&self, path: &Path) -> Option<&egui::TextureHandle> {
-        self.images
-            .get(path)?
-            .as_ref()
-            .ok()
-            .map(|item| &item.texture)
+        let item = self.images.get(path)?;
+        item.seen.set(self.frame);
+        item.texture.as_ref().ok()
     }
 
     pub(crate) fn online_only(&self, path: &Path) -> bool {
-        matches!(self.images.get(path), Some(Err(Unavailable::OnlineOnly(_))))
+        matches!(
+            self.images.get(path).map(|item| &item.texture),
+            Some(Err(Unavailable::OnlineOnly(_)))
+        )
     }
 
     fn opened(&mut self, path: &Path) {
@@ -443,23 +465,25 @@ impl ThumbnailCache {
     }
 
     pub(crate) fn needs(&self, path: &Path, display_edge: f32) -> bool {
-        match self.images.get(path) {
-            None => true,
-            Some(Err(Unavailable::Failed)) => false,
-            Some(Err(Unavailable::OnlineOnly(checked))) => checked.elapsed() >= CLOUD_RECHECK,
-            Some(Ok(item)) => {
+        let Some(item) = self.images.get(path) else {
+            return true;
+        };
+        item.seen.set(self.frame);
+        match &item.texture {
+            Err(Unavailable::Failed) => false,
+            Err(Unavailable::OnlineOnly(checked)) => checked.elapsed() >= CLOUD_RECHECK,
+            Ok(texture) => {
                 // Small originals may already be at their native resolution.
                 let edge = item.requested_edge as f32;
-                edge < display_edge.min(self.edge as f32)
-                    && item.texture.size_vec2().max_elem() >= edge
+                edge < display_edge.min(self.edge as f32) && texture.size_vec2().max_elem() >= edge
             }
         }
     }
 
     fn remove(&mut self, path: &Path) {
         if let Some(item) = self.images.remove(path) {
-            if let Ok(item) = item {
-                self.pixels -= item.texture.size().iter().product::<usize>();
+            if let Ok(tex) = item.texture {
+                self.pixels -= tex.size().iter().product::<usize>();
             }
             self.order.retain(|p| p != path);
         }
@@ -471,19 +495,31 @@ impl ThumbnailCache {
         while (self.order.len() > self.capacity || self.pixels > 32 * 1024 * 1024)
             && let Some(old) = self.order.pop_front()
         {
-            if let Some(Ok(item)) = self.images.remove(&old) {
-                self.pixels -= item.texture.size().iter().product::<usize>();
+            if let Some(Ok(tex)) = self.images.remove(&old).map(|item| item.texture) {
+                self.pixels -= tex.size().iter().product::<usize>();
             }
         }
     }
 
+    #[cfg(test)]
     fn insert(
         &mut self,
         path: PathBuf,
         edge: u32,
         texture: Result<egui::TextureHandle, Unavailable>,
     ) {
-        if let Some(Ok(old)) = self.images.get_mut(&path)
+        self.insert_stamped(path, edge, None, texture);
+    }
+
+    fn insert_stamped(
+        &mut self,
+        path: PathBuf,
+        edge: u32,
+        stamp: Option<work::Stamp>,
+        texture: Result<egui::TextureHandle, Unavailable>,
+    ) {
+        if let Some(old) = self.images.get_mut(&path)
+            && old.texture.is_ok()
             && !matches!(texture, Err(Unavailable::OnlineOnly(_)))
             && (old.requested_edge >= edge || texture.is_err())
         {
@@ -497,10 +533,12 @@ impl ThumbnailCache {
         self.order.push_back(path.clone());
         self.images.insert(
             path,
-            texture.map(|texture| Thumbnail {
+            Thumbnail {
                 texture,
                 requested_edge: edge,
-            }),
+                stamp,
+                seen: Default::default(),
+            },
         );
         self.trim();
     }
@@ -562,6 +600,7 @@ pub struct Viewer {
     max_texture_side: u32,
     textures: VecDeque<(std::sync::Weak<Decoded>, egui::TextureHandle)>,
     thumbnails: ThumbnailCache,
+    external: external::Watch,
     canvas: Canvas,
     image_menu_anchor: Option<egui::Pos2>,
     reference: Option<Reference>,
@@ -582,6 +621,7 @@ pub struct Viewer {
     news: whats_new::Notice,
     loop_browsing: bool,
     lock_zoom: bool,
+    keep_position: bool,
     thumbnail_size: layout::ThumbnailSize,
     shortcuts_open: bool,
     about: Option<about::Page>,
@@ -647,18 +687,18 @@ impl Viewer {
                     }
                     ImageRequest::Open(token, path) => (token, path),
                 };
-                let mut bytes = None;
+                let mut stamp = None;
                 let mut monitor = None;
-                let result = ImageCache::load_with(&cache, &path, |len, miss| {
+                let result = ImageCache::load_with(&cache, &path, |revision, miss| {
                     if crate::archive::parent(&path).is_none() {
-                        bytes = Some(len);
+                        stamp = Some(revision);
                         if miss && !cancelled() && decode::online_only(&path) {
                             monitor = Some(cloud_open::watch(&path, token, post.clone()));
                             return;
                         }
                         if miss
                             && !cancelled()
-                            && let Some(preview) = decode::progressive(&path, len)
+                            && let Some(preview) = decode::progressive(&path, revision.len)
                             && !cancelled()
                         {
                             post(Reply::Preview(token, preview));
@@ -666,14 +706,7 @@ impl Viewer {
                     }
                 });
                 if !cancelled() {
-                    let loaded = result.map(|image| {
-                        let mut loaded = Loaded::new(image, max_side);
-                        loaded.bytes = bytes;
-                        let view = loaded.preview.as_ref().unwrap_or(&loaded.image.pixels);
-                        loaded.opaque =
-                            loaded.image.format == "JPEG" || view.pixels().all(|p| p[3] == 255);
-                        loaded
-                    });
+                    let loaded = result.map(|image| Loaded::from_file(image, max_side, stamp));
                     if !cancelled() {
                         post(Reply::Image(token, loaded));
                     }
@@ -722,9 +755,9 @@ impl Viewer {
             let disk = disk_cache.clone();
             let cache = cache.clone();
             Latest::start(move |(path, edge, ticket): (PathBuf, u32, Option<usize>)| {
-                let image =
-                    disk.load_with(&path, edge, ticket, || ImageCache::cached(&cache, &path));
-                post(Reply::Thumbnail(slot, path, edge, image));
+                let (stamp, image) =
+                    disk.load_stamped(&path, edge, ticket, || ImageCache::cached(&cache, &path));
+                post(Reply::Thumbnail(slot, path, edge, stamp, image));
             })
         });
         let details = {
@@ -812,6 +845,7 @@ impl Viewer {
             max_texture_side: max_side,
             textures: VecDeque::new(),
             thumbnails: ThumbnailCache::new(),
+            external: external::Watch::new(cache),
             canvas: Canvas::default(),
             image_menu_anchor: None,
             reference: None,
@@ -830,6 +864,7 @@ impl Viewer {
             updates: updates::State::default(),
             loop_browsing: preferences.loop_browsing,
             lock_zoom: preferences.lock_zoom,
+            keep_position: preferences.keep_position,
             thumbnail_size: preferences.thumbnail_size,
             shortcuts_open: false,
             about: None,
@@ -866,9 +901,28 @@ impl Viewer {
         viewer
     }
 
+    fn display_photo(&mut self, ctx: &egui::Context, loaded: Loaded) {
+        self.extras.file_bytes = loaded.stamp.map(|s| s.len);
+        self.external.bind(self.image_request, loaded.stamp);
+        let texture = self.texture(ctx, &loaded);
+
+        self.tools.original = Some(texture.clone());
+        self.original = Some(loaded.image.clone());
+        self.animation = self.file.as_deref().and_then(|path| {
+            animation::Player::start(ctx, path, &loaded.image.format, self.max_texture_side)
+        });
+        self.picture = Some((loaded.image, texture));
+        self.extras.tint = self
+            .picture
+            .as_ref()
+            .map(|(img, _)| navigation::tint(&img.pixels));
+        self.discover_local();
+    }
+
     fn receive(&mut self, ctx: &egui::Context) {
         while let Ok(reply) = self.replies.try_recv() {
             match reply {
+                Reply::External(changes) => self.receive_external(ctx, changes),
                 Reply::Downloading(token, progress)
                     if token == self.image_request && self.loading =>
                 {
@@ -897,25 +951,8 @@ impl Viewer {
                             if let Some(t) = &mut self.transition {
                                 t.opaque = loaded.opaque;
                             }
-                            self.extras.file_bytes = loaded.bytes;
-                            let texture = self.texture(ctx, &loaded);
                             self.caption_since = Instant::now();
-                            self.tools.original = Some(texture.clone());
-                            self.original = Some(loaded.image.clone());
-                            self.animation = self.file.as_deref().and_then(|path| {
-                                animation::Player::start(
-                                    ctx,
-                                    path,
-                                    &loaded.image.format,
-                                    self.max_texture_side,
-                                )
-                            });
-                            self.picture = Some((loaded.image, texture));
-                            self.extras.tint = self
-                                .picture
-                                .as_ref()
-                                .map(|(img, _)| navigation::tint(&img.pixels));
-                            self.discover_local();
+                            self.display_photo(ctx, loaded);
                             if let Some(transition) = &mut self.transition {
                                 // Only fade in from the background on the initial open.
                                 self.browse.loading_since = None;
@@ -971,10 +1008,13 @@ impl Viewer {
                 }
                 Reply::Folder(token, result) if token == self.folder_request => match result {
                     Ok(items) => {
+                        self.browse.scanned_sort = Some(self.sort);
                         self.browse.offline_attempts = 0;
                         let reconnected = self.browse.unavailable.take().is_some();
                         if reconnected {
-                            self.thumbnails.images.retain(|_, thumb| thumb.is_ok());
+                            self.thumbnails
+                                .images
+                                .retain(|_, thumb| thumb.texture.is_ok());
                             self.thumbnails
                                 .order
                                 .retain(|p| self.thumbnails.images.contains_key(p));
@@ -996,6 +1036,7 @@ impl Viewer {
                             || old.iter().zip(new).any(|(a, b)| {
                                 a.path != b.path
                                     || a.archive_member != b.archive_member
+                                    || a.online_only != b.online_only
                                     || a.taken != b.taken
                                     || a.modified != b.modified
                             });
@@ -1111,7 +1152,7 @@ impl Viewer {
                         }
                     }
                 },
-                Reply::Thumbnail(slot, path, edge, image) => {
+                Reply::Thumbnail(slot, path, edge, stamp, image) => {
                     let expected = self.thumbnails.pending[slot].take();
                     if expected.as_ref() == Some(&path) {
                         if let Err(Unavailable::OnlineOnly(checked)) = &image {
@@ -1127,7 +1168,7 @@ impl Viewer {
                         }
                         let texture =
                             image.map(|pixels| load_texture(ctx, "Seyir thumbnail", &pixels));
-                        self.thumbnails.insert(path, edge, texture);
+                        self.thumbnails.insert_stamped(path, edge, stamp, texture);
                     }
                 }
                 Reply::Overlay(token, info) if token == self.image_request => {
@@ -1147,6 +1188,7 @@ impl Viewer {
                     );
                     self.receive_info(result);
                     if saved {
+                        self.rebase_external();
                         self.metadata_saved(ctx);
                     }
                 }
@@ -1485,6 +1527,7 @@ impl Viewer {
         self.end_review();
         self.tools.grid = None;
         self.browse.scope = Default::default();
+        self.browse.scanned_sort = None;
         self.browse.panel_selection.clear();
         self.folder_find = None;
         self.folder = Some(path);
@@ -1575,7 +1618,7 @@ impl Viewer {
         self.focus_folder_file = true;
         self.focus_strip = true;
         self.status = tr("Opening image…").into();
-        let locked = self.canvas.locked();
+        let locked = self.canvas.locked(self.keep_position);
         self.canvas = Canvas::default();
         if let Some(reference) = &self.reference {
             self.canvas.sync_view(&reference.canvas);
@@ -1723,6 +1766,7 @@ impl Viewer {
             language: crate::i18n::current(),
             loop_browsing: self.loop_browsing,
             lock_zoom: self.lock_zoom,
+            keep_position: self.keep_position,
             thumbnail_size: self.thumbnail_size,
             browse_transition: self.browse_transition,
             slideshow: self.slideshow_defaults,
@@ -2672,7 +2716,8 @@ impl Viewer {
     }
 
     fn image_dialog_open(&self) -> bool {
-        self.tools.search.is_some()
+        self.external.confirming()
+            || self.tools.search.is_some()
             || self.tools.number.is_some()
             || self.tools.board.is_some()
             || self.tools.inspection.is_some()
@@ -2695,6 +2740,7 @@ impl Viewer {
             || self.save_confirmation.is_some()
             || self.crop.is_some()
             || self.perspective.is_some()
+            || self.paste_open()
             || self.history_open()
             || self.applying_areas()
             || self.light_color.is_some()
@@ -3175,6 +3221,7 @@ impl Viewer {
         let mut picking_language = false;
         let mut image_info = self.info.visible;
         let mut lock_zoom = self.lock_zoom;
+        let mut keep_position = self.keep_position;
         let mut thumbnail_size = self.thumbnail_size;
         let mut loop_browsing = self.loop_browsing;
         let mut browse_transition = self.browse_transition;
@@ -3221,6 +3268,14 @@ impl Viewer {
                                 "Lock zoom while browsing",
                                 &mut lock_zoom,
                             );
+                            if lock_zoom {
+                                setting_switch(
+                                    ui,
+                                    Glyph::Spotlight,
+                                    "Keep zoom and position",
+                                    &mut keep_position,
+                                );
+                            }
                             setting_switch(
                                 ui,
                                 Glyph::Refresh,
@@ -3353,6 +3408,7 @@ impl Viewer {
         if self.strip != strip
             || self.loop_browsing != loop_browsing
             || self.lock_zoom != lock_zoom
+            || self.keep_position != keep_position
             || self.thumbnail_size != thumbnail_size
             || browse_transition != self.browse_transition
             || slideshow != self.slideshow_defaults
@@ -3362,6 +3418,7 @@ impl Viewer {
             }
             self.strip = strip;
             self.lock_zoom = lock_zoom;
+            self.keep_position = keep_position;
             self.thumbnail_size = thumbnail_size;
             self.loop_browsing = loop_browsing;
             self.browse_transition = browse_transition;
@@ -3941,6 +3998,7 @@ impl Viewer {
             gallery::sheet(
                 ui,
                 gallery::Sheet {
+                    jump: false,
                     rows: &[],
                     badges: None,
                     stacks: None,
@@ -4158,6 +4216,7 @@ impl eframe::App for Viewer {
         self.poll_picker(ctx);
         self.receive(ctx);
         self.watch_tick(ctx);
+        self.external_tick(ctx);
         // Queue Finder opens and drops while a modal or write owns the current image.
         let ready = !self.image_dialog_open()
             && self.tools.grid.is_none()
@@ -4231,7 +4290,9 @@ impl eframe::App for Viewer {
         if !ctx.input(|input| input.pointer.primary_down()) {
             self.edit_history.finish_rotation(self.canvas.angle);
         }
-        if self.pending_leave.is_some() {
+        if self.external.confirming() {
+            self.external_prompt(ctx);
+        } else if self.pending_leave.is_some() {
             self.unsaved_prompt(ctx);
         } else if let Some(page) = self.about {
             self.show_about(ctx, frame, page);
@@ -4245,6 +4306,8 @@ impl eframe::App for Viewer {
             self.save_original_prompt(ctx);
         } else if self.perspective.is_some() {
             self.show_perspective(ctx);
+        } else if self.paste_open() {
+            self.show_paste_edits(ctx);
         } else if self.history_open() {
             self.show_history(ctx);
         } else if self.crop.is_some() && !self.region_editor_open() {
@@ -6195,9 +6258,9 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
             assert!(start.elapsed() < Duration::from_secs(5));
         }
-        assert!(v.thumbnails.images[&p].is_ok());
+        assert!(v.thumbnails.images[&p].texture.is_ok());
         assert!(matches!(
-            v.thumbnails.images[&bad],
+            v.thumbnails.images[&bad].texture,
             Err(Unavailable::Failed)
         ));
         v.request_thumbnails(vec![p, bad]);
@@ -6698,8 +6761,7 @@ mod tests {
         for entry in &viewer.entries {
             viewer
                 .thumbnails
-                .images
-                .insert(entry.path.clone(), Err(Unavailable::Failed));
+                .insert(entry.path.clone(), 110, Err(Unavailable::Failed));
         }
         let stage = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(680., 420.));
         let mut frame = |events| {

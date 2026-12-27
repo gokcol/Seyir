@@ -2,6 +2,7 @@
 use super::panel_ui::{ActionButton, Glyph};
 use super::{Destination, Entry, TransitionStyle, Viewer, absolute, egui, work};
 use crate::{i18n::tr, path_list};
+use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
@@ -9,7 +10,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[path = "saved_filters.rs"]
+mod saved;
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub(super) enum Shape {
     #[default]
     All,
@@ -40,11 +44,11 @@ impl Shape {
 }
 
 /// One reversible, exact metadata match, independent of the advanced filter fields.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum MatchPhoto {
     Dimensions([u32; 2]),
-    Camera(&'static str, String),
-    Day(chrono::NaiveDate),
+    Camera(String, String),
+    Day(#[serde(with = "saved::date")] chrono::NaiveDate),
 }
 impl MatchPhoto {
     pub(super) fn day(date: &str) -> Option<Self> {
@@ -67,7 +71,8 @@ impl MatchPhoto {
         }
     }
 }
-#[derive(Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub(super) struct Filter {
     pub(super) exact: Option<MatchPhoto>,
     name: String,
@@ -77,6 +82,7 @@ pub(super) struct Filter {
     keywords: String,
     gps: bool,
     offline: bool,
+    undated: bool,
     year: String,
     min_mp: u32,
     min_kb: u32,
@@ -255,7 +261,15 @@ impl Scope {
         if let Some(root) = path_list::config_path("local-edits") {
             super::local_edits::annotate(&mut entries, &root, &cancelled);
         }
-        self.filter.retain(&mut entries, picks, cancelled);
+        self.filter.retain(&mut entries, picks, &cancelled);
+        if self.filter.undated {
+            // Reuse the capture dates collected by the date sort. Explicit lists
+            // keep their original order and normally skip that pass entirely.
+            if sort != work::Sort::Taken || self.selection.is_some() {
+                work::read_dates(&mut entries, cancelled);
+            }
+            entries.retain(|e| e.directory || e.taken.is_none());
+        }
         Ok(entries)
     }
 }
@@ -270,6 +284,7 @@ impl Filter {
         // A cloud placeholder may match a name or extension, but inspecting
         // pixels and embedded tags would trigger an unsolicited download.
         let local_required = self.offline
+            || self.undated
             || self.gps
             || !self.keywords.trim().is_empty()
             || !self.camera.trim().is_empty()
@@ -309,6 +324,8 @@ pub(super) struct Browse {
     pub(super) picks: Arc<HashSet<PathBuf>>,
     pub(super) panel_selection: crate::gallery::Selection,
     pub(super) draft: Option<Filter>,
+    pub(super) scanned_sort: Option<work::Sort>,
+    saved: saved::Library,
     store: Option<PathBuf>,
     pub(super) checked: Option<Instant>,
     pub(super) unavailable: Option<String>,
@@ -702,10 +719,15 @@ impl Viewer {
             .show(ctx, |ui| {
                 ui.set_width((ctx.content_rect().width() - 48.).clamp(260., 356.));
                 crate::viewer::panel_ui::dialog_heading(ui, tr("Filter"));
+                let mut entering_name = false;
                 ui.add_space(6.);
                 egui::ScrollArea::vertical()
                     .max_height((ctx.content_rect().height() - 154.).max(92.))
                     .show(ui, |ui| {
+                        if !self.browse.private {
+                            entering_name = self.browse.saved.show(ui, filter);
+                            ui.add_space(3.);
+                        }
                         ui.horizontal(|ui| {
                             ui.add(
                                 egui::TextEdit::singleline(&mut filter.name)
@@ -736,6 +758,16 @@ impl Viewer {
                         ui.checkbox(&mut filter.edited, tr("Saved edits only"));
                         ui.checkbox(&mut filter.offline, tr("Available offline only"));
                         ui.checkbox(&mut filter.gps, tr("Photos with GPS data"));
+                        if ui
+                            .checkbox(&mut filter.undated, tr("Missing capture date"))
+                            .changed()
+                            && filter.undated
+                        {
+                            filter.year.clear();
+                            if matches!(filter.exact, Some(MatchPhoto::Day(_))) {
+                                filter.exact = None;
+                            }
+                        }
                         if let Some(m) = &filter.exact
                             && ui
                                 .add(ActionButton::new(Glyph::Close, &m.label()).active(true))
@@ -750,7 +782,8 @@ impl Viewer {
                                         .hint_text(tr("Camera model"))
                                         .desired_width(188.),
                                 );
-                                ui.add(
+                                ui.add_enabled(
+                                    !filter.undated,
                                     egui::TextEdit::singleline(&mut filter.year)
                                         .hint_text(tr("Year taken"))
                                         .char_limit(4)
@@ -777,7 +810,9 @@ impl Viewer {
                     apply = ui
                         .add(ActionButton::new(Glyph::Check, "Apply").active(true))
                         .clicked()
-                        || ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        || (!entering_name
+                            && !egui::Popup::is_any_open(ctx)
+                            && ui.input(|i| i.key_pressed(egui::Key::Enter)));
                     reset = ui.add(ActionButton::new(Glyph::Refresh, "Reset")).clicked();
                     if ui.add(ActionButton::new(Glyph::Close, "Cancel")).clicked() {
                         ui.close();
@@ -798,6 +833,7 @@ impl Viewer {
         }
     }
     pub(super) fn start_filter(&mut self) {
+        self.browse.saved = saved::Library::load(self.browse.private);
         self.browse.draft = Some(self.browse.scope.filter.clone());
     }
     pub(super) fn selection_bar(&mut self, ui: &mut egui::Ui) {
@@ -1209,8 +1245,8 @@ mod tests {
             ("Camera model".into(), "Z9".into()),
             ("Date taken".into(), "2025:04:01".into()),
         ];
-        assert!(MatchPhoto::Camera("Camera model", "z9".into()).matches(&tags));
-        assert!(!MatchPhoto::Camera("Camera model", "Z".into()).matches(&tags));
+        assert!(MatchPhoto::Camera("Camera model".into(), "z9".into()).matches(&tags));
+        assert!(!MatchPhoto::Camera("Camera model".into(), "Z".into()).matches(&tags));
         assert!(
             MatchPhoto::day("2025-04-01 23:59:59")
                 .unwrap()

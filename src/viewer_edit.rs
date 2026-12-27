@@ -8,6 +8,8 @@ use std::{collections::VecDeque, sync::Arc};
 
 #[path = "edit_history.rs"]
 mod history;
+#[path = "paste_edits.rs"]
+mod paste;
 
 enum AreaTransfer {
     Insert(image::RgbaImage),
@@ -75,6 +77,10 @@ type Editable = Option<(std::sync::Weak<Decoded>, Box<CropSession>)>;
 #[derive(Clone)]
 pub(super) enum Operation {
     Color(super::light_color::Adjustments),
+    Filter {
+        look: super::light_color::Adjustments,
+        values: super::light_color::Adjustments,
+    },
     Rotate(f32),
     Resize(Size),
     Flip(bool),
@@ -82,6 +88,15 @@ pub(super) enum Operation {
     Perspective(super::perspective::Correction),
 }
 type Recipe = Arc<Vec<Operation>>;
+
+fn crop_rect((w, h): (u32, u32), [l, t, r, b]: [f64; 4]) -> (u32, u32, u32, u32) {
+    let scale = |v: f64, n: u32| (v * f64::from(n)).round() as u32;
+    let x = scale(l, w).min(w - 1);
+    let y = scale(t, h).min(h - 1);
+    let width = scale(r, w).clamp(x + 1, w) - x;
+    let height = scale(b, h).clamp(y + 1, h) - y;
+    (x, y, width, height)
+}
 
 fn replay(source: &image::RgbaImage, steps: &[Operation]) -> Result<image::RgbaImage, String> {
     use std::borrow::Cow;
@@ -91,20 +106,17 @@ fn replay(source: &image::RgbaImage, steps: &[Operation]) -> Result<image::RgbaI
             Operation::Rotate(angle) => {
                 pixels = Cow::Owned(canvas::oriented_pixels(&pixels, angle)?)
             }
-            Operation::Color(values) => pixels = Cow::Owned(values.render(&pixels)),
+            Operation::Color(values) | Operation::Filter { values, .. } => {
+                pixels = Cow::Owned(values.render(&pixels))
+            }
             Operation::Flip(true) => image::imageops::flip_horizontal_in_place(pixels.to_mut()),
             Operation::Flip(false) => image::imageops::flip_vertical_in_place(pixels.to_mut()),
             Operation::Resize(size) => pixels = Cow::Owned(output::render(&pixels, 0., size)?),
             Operation::Perspective(correction) => {
                 pixels = Cow::Owned(correction.render(&pixels)?);
             }
-            Operation::Crop([l, t, r, b]) => {
-                let (w, h) = pixels.dimensions();
-                let scale = |v: f64, n: u32| (v * f64::from(n)).round() as u32;
-                let x = scale(l, w).min(w - 1);
-                let y = scale(t, h).min(h - 1);
-                let width = scale(r, w).clamp(x + 1, w) - x;
-                let height = scale(b, h).clamp(y + 1, h) - y;
+            Operation::Crop(bounds) => {
+                let (x, y, width, height) = crop_rect(pixels.dimensions(), bounds);
                 pixels = Cow::Owned(
                     image::imageops::crop_imm(pixels.as_ref(), x, y, width, height).to_image(),
                 );
@@ -176,6 +188,7 @@ pub(super) struct EditHistory {
     redo: VecDeque<EditStep>,
     rotation_start: Option<f32>,
     history_open: bool,
+    paste: Option<paste::Dialog>,
     truncated: bool,
     recipe: Recipe,
     pending: Option<(&'static str, Recipe)>,
@@ -268,29 +281,6 @@ impl Viewer {
             self.flash_caption("Edits copied");
         }
     }
-    pub(super) fn paste_edits(&mut self, ctx: &egui::Context) {
-        if !self.can_transform_image() || self.copied_edits.is_empty() {
-            return;
-        }
-        let Some((source, _)) = &self.picture else {
-            return;
-        };
-        let source = source.clone();
-        let mut steps = Vec::new();
-        if self.canvas.angle != 0. {
-            steps.push(Operation::Rotate(self.canvas.angle));
-        }
-        steps.extend(self.copied_edits.iter().cloned());
-        let mut recipe = self.edit_history.recipe.clone();
-        if recipe.len() + steps.len() > 256 {
-            self.report(Err(crate::i18n::tr("Too many edits").into()));
-            return;
-        }
-        Arc::make_mut(&mut recipe).extend(steps.iter().cloned());
-        self.edit_history.pending = Some(("Paste edits", recipe));
-        self.apply_steps(ctx, source, steps);
-    }
-
     pub(super) fn apply_perspective(
         &mut self,
         ctx: &egui::Context,
@@ -1400,6 +1390,10 @@ mod tests {
         v.open_file(b.clone());
         settle(&mut v, &ctx);
         v.paste_edits(&ctx);
+        assert!(v.paste_open());
+        assert_eq!(v.picture.as_ref().unwrap().0.pixels, pixels);
+        click_dialog(&mut v, &ctx, Viewer::show_paste_edits, "Apply");
+        assert!(!v.paste_open());
         settle(&mut v, &ctx);
         let expected = image::imageops::rotate90(&image::imageops::flip_horizontal(&pixels));
         assert_eq!(v.picture.as_ref().unwrap().0.pixels, expected);

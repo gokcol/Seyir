@@ -19,19 +19,19 @@ pub(super) const WELCOME_WIDTH: f32 = 536.;
 // Keep the heading identical to the command, then show how it helps on a real photo.
 const HIGHLIGHTS: [(Glyph, &str, &str); 3] = [
     (
+        Glyph::Grid,
+        "Quick Grid",
+        "Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.",
+    ),
+    (
         Glyph::Info,
         "Metadata & Privacy",
-        "Preview old and new metadata side by side. Correct a camera clock across a whole batch or find photos with GPS data.",
+        "Save a template, fill only missing fields or add keywords without replacing the ones already there.",
     ),
     (
-        Glyph::IntersectSelection,
-        "Edit Area",
-        "Double-click a selection to zoom in. Straighten a document with four corners and revisit earlier steps in Edit History.",
-    ),
-    (
-        Glyph::Picks,
-        "Smart Review",
-        "Compare undecided photos, then play your picks with captions, a blurred background or gentle motion.",
+        Glyph::Paste,
+        "Paste edits",
+        "Choose which edits to paste and preview the result. Apply them together in one undoable step.",
     ),
 ];
 
@@ -117,7 +117,7 @@ pub(super) enum Action {
 
 /// A small landscape in the colours of the Seyir icon. Painted at the
 /// viewport's scale so it stays crisp on high-density screens.
-fn skyline(ui: &Ui, rect: egui::Rect, ink: egui::Color32, demo: bool) {
+fn skyline(ui: &Ui, rect: egui::Rect, ink: egui::Color32) {
     use egui::{Color32, Shape, Stroke};
     let p = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     let point = |x: f32, y: f32| rect.left_top() + vec2(rect.width() * x, rect.height() * y);
@@ -127,7 +127,7 @@ fn skyline(ui: &Ui, rect: egui::Rect, ink: egui::Color32, demo: bool) {
         Color32::from_rgb(246, 150, 62)
     };
     let sun = point(0.61, 0.39);
-    let motion = demo || crate::theme::smooth(ui.ctx()) || ui.rect_contains_pointer(rect);
+    let motion = crate::theme::smooth(ui.ctx()) && ui.rect_contains_pointer(rect);
     let phase = if motion {
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(33));
@@ -219,7 +219,7 @@ pub(super) fn card(ui: &mut Ui, dismissible: bool) -> Action {
                     let space = (ui.available_width() - reserve).max(0.);
                     let (rect, _) = ui.allocate_exact_size(vec2(space, 44.), egui::Sense::hover());
                     if space > 32. {
-                        skyline(ui, rect, accents[0], false);
+                        skyline(ui, rect, accents[0]);
                     }
                     if dismissible
                         && panel_ui::browser_action(ui, Glyph::Close, "Dismiss").clicked()
@@ -244,12 +244,6 @@ pub(super) fn card(ui: &mut Ui, dismissible: bool) -> Action {
                         ui.painter()
                             .rect_filled(rect, 10, base.lerp_to_gamma(tone, 0.15));
                         panel_ui::glyph(ui, rect.shrink(5.), icon, tone);
-                        if matches!(icon, Glyph::IntersectSelection) {
-                            ui.interact(rect, ui.id().with(title), egui::Sense::hover())
-                                .on_hover_ui(|ui| {
-                                    panel_ui::illustration(ui, icon, tr("Intersect"))
-                                });
-                        }
                         ui.allocate_ui_with_layout(vec2(ui.available_width(), 0.), column, |ui| {
                             ui.spacing_mut().item_spacing.y = 3.;
                             ui.label(RichText::new(tr(title)).strong().size(15.).color(tone));

@@ -32,6 +32,7 @@ pub(crate) struct Outcome {
     pub selected: Option<(PathBuf, bool)>,
     pub clicked_index: Option<usize>,
     pub context: Option<(usize, egui::Response)>,
+    pub date_heading: Option<(usize, egui::Response)>,
     pub toggle_pick: Option<(PathBuf, usize)>,
     pub missing: Vec<PathBuf>,
 }
@@ -124,6 +125,7 @@ pub(crate) fn contact_sheet(
         Sheet {
             entries,
             rows: &[],
+            jump: false,
             badges: None,
             stacks: None,
             indices: None,
@@ -194,6 +196,7 @@ type Stacks<'a> = (
 pub(crate) struct Sheet<'a> {
     pub stacks: Option<Stacks<'a>>,
     pub rows: &'a [Row],
+    pub jump: bool,
     pub badges: Option<&'a std::collections::HashMap<usize, (usize, bool)>>,
     pub entries: &'a [Entry],
     pub indices: Option<&'a [usize]>,
@@ -246,12 +249,17 @@ pub(crate) fn sheet(
         && !sheet.rows.is_empty()
     {
         let y = rows.start(sheet.rows.partition_point(|r| r.end <= index));
-        scroll = scroll.vertical_scroll_offset(reveal_offset(
-            scroll_offset(ui, ("contact-sheet-thumbnails", quick)).y,
-            ui.available_height(),
-            (y - HEAD).max(0.),
-            card_height + HEAD,
-        ));
+        let top = (y - HEAD).max(0.);
+        scroll = scroll.vertical_scroll_offset(if sheet.jump {
+            top
+        } else {
+            reveal_offset(
+                scroll_offset(ui, ("contact-sheet-thumbnails", quick)).y,
+                ui.available_height(),
+                top,
+                card_height + HEAD,
+            )
+        });
     }
     if quick && !ui.input(|i| i.any_touches()) {
         scroll = scroll.scroll_source(egui::scroll_area::ScrollSource {
@@ -276,18 +284,54 @@ pub(crate) fn sheet(
         for row in rows.visible(viewport.min.y, viewport.max.y) {
             let y = rows.start(row);
             if let Some(label) = sheet.rows.get(row).and_then(|r| r.heading.as_ref()) {
-                ui.painter().text(
-                    origin + egui::vec2(4., y - 17.),
-                    egui::Align2::LEFT_CENTER,
-                    label,
+                let title = crate::i18n::tr(label);
+                let ink = ui.visuals().selection.stroke.color;
+                let text = ui.painter().layout_no_wrap(
+                    title.to_owned(),
                     egui::FontId::proportional(14.),
-                    ui.visuals().strong_text_color(),
+                    ink,
                 );
-                ui.painter().hline(
-                    origin.x + 110. ..=origin.x + width,
-                    origin.y + y - 17.,
-                    ui.visuals().window_stroke,
+                let rect = Rect::from_min_size(
+                    origin + egui::vec2(0., y - HEAD),
+                    egui::vec2((text.size().x + 35.).min(width), HEAD - 2.),
                 );
+                let first = sheet.rows[row].first;
+                let button = ui
+                    .interact(rect, ui.id().with(("grid-date", first)), Sense::click())
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text(crate::i18n::tr("Jump to date"));
+                button.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::Button, true, title)
+                });
+                let active = button.clicked() || egui::Popup::menu(&button).is_open();
+                if active || button.hovered() || button.has_focus() {
+                    ui.painter()
+                        .rect_filled(rect, 7, ui.visuals().selection.bg_fill);
+                }
+                ui.painter().galley(
+                    rect.left_center() + egui::vec2(6., -text.size().y * 0.5),
+                    text,
+                    ink,
+                );
+                panel_ui::glyph(
+                    ui,
+                    Rect::from_center_size(
+                        rect.right_center() - egui::vec2(13., 0.),
+                        Vec2::splat(15.),
+                    ),
+                    Glyph::Down,
+                    ink,
+                );
+                if active {
+                    outcome.date_heading = Some((first, button));
+                }
+                if rect.right() + 8. < origin.x + width {
+                    ui.painter().hline(
+                        rect.right() + 8. ..=origin.x + width,
+                        rect.center().y,
+                        ui.visuals().window_stroke,
+                    );
+                }
             }
             for (column, index) in rows.range(row).enumerate() {
                 let entry = &sheet.entries[sheet.indices.map_or(index, |indices| indices[index])];
@@ -462,7 +506,12 @@ pub(crate) fn sheet(
                 let start = sheet.rows.partition_point(|r| r.section < section);
                 if let Some(label) = sheet.rows.get(start).and_then(|r| r.heading.as_ref()) {
                     let p = ui.clip_rect().right_top() + egui::vec2(-102., 26.);
-                    crate::viewer::pill(ui, p, label, ((0.95 - age) * 6.).min(1.) as f32);
+                    crate::viewer::pill(
+                        ui,
+                        p,
+                        crate::i18n::tr(label),
+                        ((0.95 - age) * 6.).min(1.) as f32,
+                    );
                     ui.ctx()
                         .request_repaint_after(std::time::Duration::from_secs_f64(
                             (0.78 - age).max(0.035),

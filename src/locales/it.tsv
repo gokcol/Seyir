@@ -980,3 +980,45 @@ Transpose	Specchia sulla diagonale principale
 Transverse	Specchia sulla diagonale inversa
 Apply this value to matching fields	Applica questo valore ai campi corrispondenti
 Some fields differ across metadata formats.	Alcuni campi hanno valori diversi a seconda del formato dei metadati.
+Keep zoom and position	Mantieni zoom e posizione
+Image changed on disk	Immagine modificata sul disco
+Reloading discards your current edits. Keep editing to save a separate copy.	Ricaricando perderai le modifiche attuali. Continua a modificare per salvare una copia separata.
+Reload	Ricarica
+Fill missing fields only	Compila solo i campi vuoti
+Copy Metadata	Copia metadati
+Paste Metadata	Incolla metadati
+Enter a value before saving a template.	Inserisci un valore prima di salvare un modello.
+Choose a different name.	Scegli un altro nome.
+Calendar	Calendario
+Previous month	Mese precedente
+Next month	Mese successivo
+Mo Tu We Th Fr Sa Su	Lu Ma Me Gi Ve Sa Do
+Jump to date	Vai alla data
+Missing capture date	Senza data di scatto
+Saved filters	Filtri salvati
+Save filter…	Salva filtro…
+Saved filters changed. Try again.	I filtri salvati sono cambiati. Riprova.
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	Fai clic su una data per andare a un mese o selezionare le foto senza data di scatto. Salva i filtri per usarli in altre cartelle.
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	Salva un modello, compila solo i campi vuoti o aggiungi parole chiave senza sostituire quelle esistenti.
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	Scegli le modifiche da incollare e guarda l’anteprima. Applicale insieme e annullale in un solo passaggio.
+Rotation and flips	Rotazione e riflessione
+Filters	Filtri
+Blue marks pure black. Red marks pure white.	Il blu segnala il nero puro e il rosso il bianco puro.
+Adjust the strength of the selected look.	Regola l’intensità dell’effetto scelto.
+Change exposure by up to two stops.	Cambia l’esposizione fino a due stop.
+Lighten or darken the whole photo.	Schiarisci o scurisci tutta la foto.
+Increase or soften the difference between light and dark.	Aumenta o attenua la differenza tra luci e ombre.
+Adjust dark areas while keeping pure black.	Regola le zone scure mantenendo il nero puro.
+Adjust bright areas while keeping pure white.	Regola le zone chiare mantenendo il bianco puro.
+Set the brightest tones, including pure white.	Regola i toni più chiari, incluso il bianco puro.
+Set the darkest tones, including pure black.	Regola i toni più scuri, incluso il nero puro.
+Balance cool blue and warm amber tones.	Bilancia i toni freddi del blu e quelli caldi dell’ambra.
+Correct a green or magenta cast.	Correggi una dominante verde o magenta.
+Change the intensity of all colors.	Cambia l’intensità di tutti i colori.
+Adjust muted colors more than vivid ones.	Regola i colori tenui più di quelli vivaci.
+Bring out texture or soften fine contrast.	Esalta la trama o attenua il contrasto dei dettagli.
+Reduce or add atmospheric haze.	Riduci o aggiungi foschia.
+Darken or lighten the edges of the photo.	Scurisci o schiarisci i bordi della foto.
+Add fine, film-like texture.	Aggiungi una grana fine come quella della pellicola.
+Make edges more distinct.	Rendi i contorni più netti.
+Smooth grainy areas while preserving edges.	Attenua la grana mantenendo i contorni.

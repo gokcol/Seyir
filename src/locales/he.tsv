@@ -980,3 +980,45 @@ Transpose	שיקוף באלכסון הראשי
 Transverse	שיקוף באלכסון המשני
 Apply this value to matching fields	החלת ערך זה על השדות המתאימים
 Some fields differ across metadata formats.	בחלק מהשדות יש ערכים שונים בפורמטים השונים של המטא־נתונים.
+Keep zoom and position	שמירה על ההגדלה והמיקום
+Image changed on disk	התמונה בדיסק השתנתה
+Reloading discards your current edits. Keep editing to save a separate copy.	טעינה מחדש תבטל את העריכות הנוכחיות. כדי לשמור עותק נפרד יש להמשיך בעריכה.
+Reload	טעינה מחדש
+Fill missing fields only	מילוי שדות ריקים בלבד
+Copy Metadata	העתקת מטא־נתונים
+Paste Metadata	הדבקת מטא־נתונים
+Enter a value before saving a template.	יש להזין ערך לפני שמירת תבנית.
+Choose a different name.	יש לבחור שם אחר.
+Calendar	לוח שנה
+Previous month	החודש הקודם
+Next month	החודש הבא
+Mo Tu We Th Fr Sa Su	ב ג ד ה ו ש א
+Jump to date	מעבר לתאריך
+Missing capture date	ללא תאריך צילום
+Saved filters	מסננים שמורים
+Save filter…	שמירת מסנן…
+Saved filters changed. Try again.	המסננים השמורים השתנו. יש לנסות שוב.
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	לחצו על תאריך כדי לעבור לחודש מסוים או לבחור תמונות ללא תאריך צילום. שמרו מסננים לשימוש חוזר בתיקיות אחרות.
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	שמרו תבנית, מלאו רק שדות ריקים או הוסיפו מילות מפתח בלי להחליף את הקיימות.
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	בחרו אילו עריכות להדביק ובדקו את התוצאה בתצוגה מקדימה. החילו אותן יחד ובטלו את כולן בפעולה אחת.
+Rotation and flips	סיבוב והיפוך
+Filters	מסננים
+Blue marks pure black. Red marks pure white.	כחול מסמן שחור מוחלט ואדום מסמן לבן מוחלט.
+Adjust the strength of the selected look.	התאמת עוצמת האפקט שנבחר.
+Change exposure by up to two stops.	שינוי החשיפה בעד שתי דרגות.
+Lighten or darken the whole photo.	הבהרה או הכהיה של התמונה כולה.
+Increase or soften the difference between light and dark.	הגדלה או הקטנה של ההבדל בין אור לצל.
+Adjust dark areas while keeping pure black.	התאמת אזורים כהים תוך שמירה על שחור מוחלט.
+Adjust bright areas while keeping pure white.	התאמת אזורים בהירים תוך שמירה על לבן מוחלט.
+Set the brightest tones, including pure white.	התאמת הגוונים הבהירים ביותר, כולל לבן מוחלט.
+Set the darkest tones, including pure black.	התאמת הגוונים הכהים ביותר, כולל שחור מוחלט.
+Balance cool blue and warm amber tones.	איזון בין גוני כחול קרים לגוני ענבר חמים.
+Correct a green or magenta cast.	תיקון גוון ירוק או מגנטה.
+Change the intensity of all colors.	שינוי העוצמה של כל הצבעים.
+Adjust muted colors more than vivid ones.	השפעה רבה יותר על צבעים עמומים מאשר על צבעים עזים.
+Bring out texture or soften fine contrast.	הדגשת המרקם או ריכוך הניגודיות בפרטים עדינים.
+Reduce or add atmospheric haze.	הפחתת אובך או הוספתו.
+Darken or lighten the edges of the photo.	הכהיה או הבהרה של שולי התמונה.
+Add fine, film-like texture.	הוספת גרעיניות עדינה כמו בסרט צילום.
+Make edges more distinct.	הבלטת קווי המתאר.
+Smooth grainy areas while preserving edges.	החלקת אזורים מגורענים תוך שמירה על קווי המתאר.

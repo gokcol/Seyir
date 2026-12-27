@@ -980,3 +980,45 @@ Transpose	انعكاس قطري رئيسي
 Transverse	انعكاس قطري معاكس
 Apply this value to matching fields	تطبيق هذه القيمة على الحقول المقابلة
 Some fields differ across metadata formats.	تختلف قيم بعض الحقول بين تنسيقات البيانات الوصفية.
+Keep zoom and position	الاحتفاظ بالتكبير والموضع
+Image changed on disk	تغيّرت الصورة على القرص
+Reloading discards your current edits. Keep editing to save a separate copy.	ستؤدي إعادة التحميل إلى إلغاء تعديلاتك الحالية. واصل التحرير لحفظ نسخة منفصلة.
+Reload	إعادة التحميل
+Fill missing fields only	ملء الحقول الفارغة فقط
+Copy Metadata	نسخ البيانات الوصفية
+Paste Metadata	لصق البيانات الوصفية
+Enter a value before saving a template.	أدخل قيمة قبل حفظ القالب.
+Choose a different name.	اختر اسمًا آخر.
+Calendar	التقويم
+Previous month	الشهر السابق
+Next month	الشهر التالي
+Mo Tu We Th Fr Sa Su	إث ثل أر خم جم سب أح
+Jump to date	الانتقال إلى تاريخ
+Missing capture date	بدون تاريخ التقاط
+Saved filters	الفلاتر المحفوظة
+Save filter…	حفظ الفلتر…
+Saved filters changed. Try again.	تغيّرت الفلاتر المحفوظة. حاول مجددًا.
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	انقر على تاريخ للانتقال إلى شهر معين أو تحديد الصور التي لا تحمل تاريخ التقاط. احفظ الفلاتر لاستخدامها في مجلدات أخرى.
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	احفظ قالبًا أو املأ الحقول الفارغة فقط أو أضف كلمات مفتاحية مع الاحتفاظ بالكلمات الحالية.
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	اختر التعديلات التي تريد لصقها وعاين النتيجة. طبّقها معًا وتراجع عنها بخطوة واحدة.
+Rotation and flips	التدوير والقلب
+Filters	عوامل التصفية
+Blue marks pure black. Red marks pure white.	يشير الأزرق إلى الأسود الخالص والأحمر إلى الأبيض الخالص.
+Adjust the strength of the selected look.	اضبط شدة التأثير المحدد.
+Change exposure by up to two stops.	غيّر التعريض بما يصل إلى درجتين.
+Lighten or darken the whole photo.	زِد سطوع الصورة بأكملها أو خفّضه.
+Increase or soften the difference between light and dark.	زِد الفرق بين الضوء والظل أو خففه.
+Adjust dark areas while keeping pure black.	اضبط المناطق الداكنة مع الحفاظ على الأسود الخالص.
+Adjust bright areas while keeping pure white.	اضبط المناطق الساطعة مع الحفاظ على الأبيض الخالص.
+Set the brightest tones, including pure white.	اضبط أفتح الدرجات بما فيها الأبيض الخالص.
+Set the darkest tones, including pure black.	اضبط أغمق الدرجات بما فيها الأسود الخالص.
+Balance cool blue and warm amber tones.	وازن بين درجات الأزرق الباردة والعنبر الدافئة.
+Correct a green or magenta cast.	صحّح المسحة الخضراء أو الأرجوانية.
+Change the intensity of all colors.	غيّر شدة جميع الألوان.
+Adjust muted colors more than vivid ones.	عدّل الألوان الباهتة أكثر من الألوان الزاهية.
+Bring out texture or soften fine contrast.	أبرز الملمس أو خفف التباين في التفاصيل الدقيقة.
+Reduce or add atmospheric haze.	خفف الضباب أو أضفه.
+Darken or lighten the edges of the photo.	اجعل حواف الصورة أغمق أو أفتح.
+Add fine, film-like texture.	أضف حبيبات دقيقة تشبه حبيبات أفلام التصوير.
+Make edges more distinct.	اجعل الحواف أكثر وضوحًا.
+Smooth grainy areas while preserving edges.	نعّم المناطق المحببة مع الحفاظ على الحواف.

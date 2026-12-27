@@ -5,14 +5,27 @@ use egui::{Color32, Pos2, Rect, Vec2, pos2, vec2};
 pub(super) const SHADOW: Color32 = Color32::from_rgb(45, 126, 255);
 pub(super) const LIGHT: Color32 = Color32::from_rgb(255, 68, 64);
 
-pub(super) fn warnings(photo: &RgbaImage) -> ColorImage {
+pub(super) struct Warning {
+    pub(super) mask: ColorImage,
+    pub(super) percentages: [f32; 2],
+}
+
+pub(super) fn warnings(photo: &RgbaImage) -> Warning {
+    let mut visible = 0usize;
+    let mut counts = [0usize; 2];
     let pixels = photo
         .pixels()
         .map(|p| {
             let [r, g, b, a] = p.0;
+            if a == 0 {
+                return Color32::TRANSPARENT;
+            }
+            visible += 1;
             let ink = if r.max(g).max(b) == 0 {
+                counts[0] += 1;
                 SHADOW
             } else if r.min(g).min(b) == 255 {
+                counts[1] += 1;
                 LIGHT
             } else {
                 return Color32::TRANSPARENT;
@@ -20,7 +33,10 @@ pub(super) fn warnings(photo: &RgbaImage) -> ColorImage {
             ink.gamma_multiply(0.81 * f32::from(a) / 255.)
         })
         .collect();
-    ColorImage::new([photo.width() as usize, photo.height() as usize], pixels)
+    Warning {
+        mask: ColorImage::new([photo.width() as usize, photo.height() as usize], pixels),
+        percentages: counts.map(|n| 100. * n as f32 / visible.max(1) as f32),
+    }
 }
 
 // Both global maps depend only on the source photo. Reuse them when moving
@@ -217,7 +233,10 @@ mod tests {
                 ][x as usize],
             )
         });
-        let mask = warnings(&pixels);
+        let warning = warnings(&pixels);
+        assert_eq!(warning.percentages, [25., 25.]);
+        assert_eq!(warnings(&RgbaImage::new(4, 8)).percentages, [0., 0.]);
+        let mask = warning.mask;
         assert!(mask.pixels[0].b() > mask.pixels[0].r());
         assert!(mask.pixels[1].r() > mask.pixels[1].b());
         assert!(mask.pixels[2..].iter().all(|p| *p == Color32::TRANSPARENT));
@@ -226,7 +245,7 @@ mod tests {
             ..Default::default()
         }
         .render(&pixels);
-        assert!(warnings(&bright).pixels[4].a() > 0);
+        assert!(warnings(&bright).mask.pixels[4].a() > 0);
         assert_eq!(pixels[(4, 0)].0, [128, 128, 128, 255]);
     }
 

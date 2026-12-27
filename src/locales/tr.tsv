@@ -980,3 +980,45 @@ Transpose	Ana köşegene göre yansıt
 Transverse	Ters köşegene göre yansıt
 Apply this value to matching fields	Bu değeri eşleşen alanlara uygula
 Some fields differ across metadata formats.	Bazı alanların değerleri üst veri biçimine göre farklılık gösteriyor.
+Keep zoom and position	Yakınlaştırmayı ve konumu koru
+Image changed on disk	Diskteki görüntü değişti
+Reloading discards your current edits. Keep editing to save a separate copy.	Yeniden yüklerseniz mevcut düzenlemeleriniz kaybolur. Ayrı bir kopya kaydetmek için düzenlemeye devam edin.
+Reload	Yeniden yükle
+Fill missing fields only	Yalnızca boş alanları doldur
+Copy Metadata	Üstveriyi Kopyala
+Paste Metadata	Üstveriyi Yapıştır
+Enter a value before saving a template.	Şablonu kaydetmeden önce bir değer girin.
+Choose a different name.	Başka bir ad seçin.
+Calendar	Takvim
+Previous month	Önceki ay
+Next month	Sonraki ay
+Mo Tu We Th Fr Sa Su	Pzt Sal Çar Per Cum Cmt Paz
+Jump to date	Tarihe git
+Missing capture date	Çekim tarihi yok
+Saved filters	Kayıtlı filtreler
+Save filter…	Filtreyi kaydet…
+Saved filters changed. Try again.	Kayıtlı filtreler değişti. Tekrar deneyin.
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	Bir aya gitmek veya çekim tarihi olmayan fotoğrafları seçmek için tarihe tıklayın. Filtreleri diğer klasörlerde de kullanmak için kaydedin.
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	Şablon kaydedin, yalnızca boş alanları doldurun veya mevcut anahtar sözcükleri koruyarak yenilerini ekleyin.
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	Yapıştırılacak düzenlemeleri seçip sonucu önizleyin. Hepsini birlikte uygulayın ve tek adımda geri alın.
+Rotation and flips	Döndürme ve çevirme
+Filters	Filtreler
+Blue marks pure black. Red marks pure white.	Mavi tam siyahı, kırmızı tam beyazı gösterir.
+Adjust the strength of the selected look.	Seçtiğiniz efektin gücünü ayarlayın.
+Change exposure by up to two stops.	Pozlamayı iki durağa kadar değiştirin.
+Lighten or darken the whole photo.	Fotoğrafın tamamını aydınlatın veya koyulaştırın.
+Increase or soften the difference between light and dark.	Açık ve koyu tonlar arasındaki farkı artırın veya azaltın.
+Adjust dark areas while keeping pure black.	Tam siyahı koruyarak koyu alanları ayarlayın.
+Adjust bright areas while keeping pure white.	Tam beyazı koruyarak parlak alanları ayarlayın.
+Set the brightest tones, including pure white.	Tam beyaz dahil en açık tonları ayarlayın.
+Set the darkest tones, including pure black.	Tam siyah dahil en koyu tonları ayarlayın.
+Balance cool blue and warm amber tones.	Soğuk mavi ve sıcak kehribar tonlarını dengeleyin.
+Correct a green or magenta cast.	Yeşil veya macenta renk kaymasını düzeltin.
+Change the intensity of all colors.	Tüm renklerin yoğunluğunu değiştirin.
+Adjust muted colors more than vivid ones.	Soluk renkleri canlı renklerden daha fazla etkiler.
+Bring out texture or soften fine contrast.	Dokuyu belirginleştirin veya ince ayrıntıların kontrastını azaltın.
+Reduce or add atmospheric haze.	Pusu azaltın veya fotoğrafa pus ekleyin.
+Darken or lighten the edges of the photo.	Fotoğrafın kenarlarını koyulaştırın veya aydınlatın.
+Add fine, film-like texture.	Analog filmi andıran ince bir gren ekleyin.
+Make edges more distinct.	Kenarları belirginleştirin.
+Smooth grainy areas while preserving edges.	Kenarları koruyarak grenli alanları yumuşatın.

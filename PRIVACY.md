@@ -14,6 +14,10 @@ Seyir reads files in the folders you browse and opens and processes images on yo
 
 ## Preferences and recent images
 
+Seyir checks the open local photo and visible thumbnails for changes made by other apps. It uses local file information and skips files marked online-only for automatic image reloads.
+
+**Saved filters** stores names and search criteria, including any keywords you specify, in `saved-filters.json`. **My templates** stores the metadata fields and values you select in `metadata-templates.json`. These may include names, dates or coordinates. You can remove saved filters and templates from their respective menus. **Copy Metadata** and recent keyword suggestions stay in memory in the current window. Private browsing hides these tools. **Paste edits** remembers which categories you selected in `paste-edits.json` outside private browsing.
+
 Seyir stores your preferences and paths for up to 12 recently opened images in per-user application data. File and folder names in those paths may contain personal information. On macOS, the files are in `~/Library/Application Support/io.github.gokcol.Seyir`. On Windows, they are normally in `%APPDATA%\gokcol\Seyir\config`. Windows may store this data in package-specific storage for the Microsoft Store edition.
 
 If you turn on **Save thumbnails on disk**, Seyir stores small image previews in the local `thumbnails-v1` folder under the application data directory. The previews can reveal image content. Their filenames are derived from the source path, file size, modification time and thumbnail size. The cache is off by default. Private browsing bypasses it. Turning the option off stops further use. Choose **Settings → Interface → View → Clear thumbnail cache** to remove the stored previews.

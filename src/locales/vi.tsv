@@ -980,3 +980,45 @@ Transpose	Lật qua đường chéo chính
 Transverse	Lật qua đường chéo phụ
 Apply this value to matching fields	Áp dụng giá trị này cho các trường tương ứng
 Some fields differ across metadata formats.	Một số trường có giá trị khác nhau tùy theo định dạng siêu dữ liệu.
+Keep zoom and position	Giữ mức thu phóng và vị trí
+Image changed on disk	Ảnh trên đĩa đã thay đổi
+Reloading discards your current edits. Keep editing to save a separate copy.	Tải lại sẽ bỏ các chỉnh sửa hiện tại. Hãy tiếp tục chỉnh sửa để lưu một bản sao riêng.
+Reload	Tải lại
+Fill missing fields only	Chỉ điền các trường còn trống
+Copy Metadata	Sao chép siêu dữ liệu
+Paste Metadata	Dán siêu dữ liệu
+Enter a value before saving a template.	Nhập một giá trị trước khi lưu mẫu.
+Choose a different name.	Chọn tên khác.
+Calendar	Lịch
+Previous month	Tháng trước
+Next month	Tháng sau
+Mo Tu We Th Fr Sa Su	T2 T3 T4 T5 T6 T7 CN
+Jump to date	Chuyển đến ngày
+Missing capture date	Thiếu ngày chụp
+Saved filters	Bộ lọc đã lưu
+Save filter…	Lưu bộ lọc…
+Saved filters changed. Try again.	Bộ lọc đã lưu đã thay đổi. Hãy thử lại.
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	Nhấp vào ngày để chuyển đến một tháng hoặc chọn ảnh thiếu ngày chụp. Lưu bộ lọc để dùng lại trong thư mục khác.
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	Lưu mẫu, chỉ điền các trường trống hoặc thêm từ khóa mà không thay thế từ khóa hiện có.
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	Chọn các chỉnh sửa cần dán và xem trước kết quả. Áp dụng cùng lúc và hoàn tác trong một bước.
+Rotation and flips	Xoay và lật
+Filters	Bộ lọc
+Blue marks pure black. Red marks pure white.	Màu xanh lam đánh dấu vùng đen tuyền, màu đỏ đánh dấu vùng trắng tinh.
+Adjust the strength of the selected look.	Điều chỉnh cường độ hiệu ứng đã chọn.
+Change exposure by up to two stops.	Thay đổi độ phơi sáng tối đa hai khẩu độ.
+Lighten or darken the whole photo.	Làm sáng hoặc tối toàn bộ ảnh.
+Increase or soften the difference between light and dark.	Tăng hoặc giảm chênh lệch giữa vùng sáng và vùng tối.
+Adjust dark areas while keeping pure black.	Điều chỉnh vùng tối nhưng giữ nguyên màu đen tuyền.
+Adjust bright areas while keeping pure white.	Điều chỉnh vùng sáng nhưng giữ nguyên màu trắng tinh.
+Set the brightest tones, including pure white.	Điều chỉnh các tông sáng nhất, kể cả màu trắng tinh.
+Set the darkest tones, including pure black.	Điều chỉnh các tông tối nhất, kể cả màu đen tuyền.
+Balance cool blue and warm amber tones.	Cân bằng tông xanh lam lạnh và tông hổ phách ấm.
+Correct a green or magenta cast.	Khử ám xanh lục hoặc đỏ tươi.
+Change the intensity of all colors.	Thay đổi cường độ của tất cả các màu.
+Adjust muted colors more than vivid ones.	Điều chỉnh màu nhạt nhiều hơn màu rực rỡ.
+Bring out texture or soften fine contrast.	Làm nổi bật kết cấu hoặc giảm tương phản ở các chi tiết nhỏ.
+Reduce or add atmospheric haze.	Giảm hoặc thêm sương mờ.
+Darken or lighten the edges of the photo.	Làm tối hoặc sáng các cạnh ảnh.
+Add fine, film-like texture.	Thêm hạt mịn như ảnh phim.
+Make edges more distinct.	Làm rõ các đường viền.
+Smooth grainy areas while preserving edges.	Làm mịn các vùng nhiễu hạt mà vẫn giữ đường viền.

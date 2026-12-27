@@ -980,3 +980,45 @@ Transpose	Отразить по главной диагонали
 Transverse	Отразить по другой диагонали
 Apply this value to matching fields	Применить это значение к соответствующим полям
 Some fields differ across metadata formats.	Значения некоторых полей различаются в разных форматах метаданных.
+Keep zoom and position	Сохранять масштаб и положение
+Image changed on disk	Изображение на диске изменилось
+Reloading discards your current edits. Keep editing to save a separate copy.	При повторной загрузке текущие изменения будут потеряны. Продолжите редактирование, чтобы сохранить отдельную копию.
+Reload	Загрузить заново
+Fill missing fields only	Заполнить только пустые поля
+Copy Metadata	Копировать метаданные
+Paste Metadata	Вставить метаданные
+Enter a value before saving a template.	Введите значение перед сохранением шаблона.
+Choose a different name.	Выберите другое имя.
+Calendar	Календарь
+Previous month	Предыдущий месяц
+Next month	Следующий месяц
+Mo Tu We Th Fr Sa Su	Пн Вт Ср Чт Пт Сб Вс
+Jump to date	Перейти к дате
+Missing capture date	Без даты съёмки
+Saved filters	Сохранённые фильтры
+Save filter…	Сохранить фильтр…
+Saved filters changed. Try again.	Сохранённые фильтры изменились. Повторите попытку.
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	Нажмите на дату, чтобы перейти к месяцу или выбрать фото без даты съёмки. Сохраните фильтры для других папок.
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	Сохраните шаблон, заполните только пустые поля или добавьте ключевые слова, сохранив прежние.
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	Выберите правки для вставки и оцените результат. Примените их вместе и отмените одним действием.
+Rotation and flips	Поворот и отражение
+Filters	Фильтры
+Blue marks pure black. Red marks pure white.	Синий цвет отмечает чисто чёрные участки, красный — чисто белые.
+Adjust the strength of the selected look.	Настройте интенсивность выбранного эффекта.
+Change exposure by up to two stops.	Измените экспозицию в пределах двух ступеней.
+Lighten or darken the whole photo.	Осветлите или затемните всю фотографию.
+Increase or soften the difference between light and dark.	Увеличьте или уменьшите разницу между светлыми и тёмными тонами.
+Adjust dark areas while keeping pure black.	Настройте тёмные области, сохранив чистый чёрный цвет.
+Adjust bright areas while keeping pure white.	Настройте светлые области, сохранив чистый белый цвет.
+Set the brightest tones, including pure white.	Настройте самые светлые тона, включая чистый белый.
+Set the darkest tones, including pure black.	Настройте самые тёмные тона, включая чистый чёрный.
+Balance cool blue and warm amber tones.	Сбалансируйте холодные синие и тёплые янтарные тона.
+Correct a green or magenta cast.	Устраните зелёный или пурпурный оттенок.
+Change the intensity of all colors.	Измените интенсивность всех цветов.
+Adjust muted colors more than vivid ones.	Измените приглушённые цвета сильнее, чем яркие.
+Bring out texture or soften fine contrast.	Подчеркните текстуру или смягчите контраст мелких деталей.
+Reduce or add atmospheric haze.	Уменьшите или добавьте дымку.
+Darken or lighten the edges of the photo.	Затемните или осветлите края фотографии.
+Add fine, film-like texture.	Добавьте мелкое плёночное зерно.
+Make edges more distinct.	Сделайте контуры чётче.
+Smooth grainy areas while preserving edges.	Сгладьте зернистые области, сохранив контуры.

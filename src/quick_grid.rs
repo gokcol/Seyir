@@ -9,6 +9,8 @@ use unicode_normalization::UnicodeNormalization;
 
 #[path = "selection_actions.rs"]
 mod actions;
+#[path = "grid_dates.rs"]
+mod dates;
 #[path = "grid_groups.rs"]
 mod groups;
 pub(super) use actions::Action;
@@ -29,6 +31,7 @@ pub(super) struct Grid {
     opened: Option<f64>,
     scroll: f32,
     restore_scroll: bool,
+    jump: bool,
     pub(super) selection: gallery::Selection,
     pub(super) choosing_collage: bool,
     pub(super) scope: Scope,
@@ -55,10 +58,23 @@ impl Grid {
         });
         self.groups.filter(entries, &mut self.matches);
         self.cursor = None;
+        self.jump = false;
         self.selection.clear();
         self.focus = true;
     }
 
+    fn jump_to(&mut self, destination: dates::Jump) {
+        self.cursor = Some(destination.first);
+        self.focus = true;
+        self.jump = true;
+        if destination.select > 0 {
+            self.selection.clear();
+            self.selection.mode = true;
+            self.selection.indices =
+                (destination.first..destination.first + destination.select).collect();
+            self.selection.anchor = self.cursor;
+        }
+    }
     fn index(&self, pos: usize) -> usize {
         self.matches.as_ref().map_or(pos, |m| m[pos])
     }
@@ -152,6 +168,7 @@ impl Viewer {
             opened: None,
             scroll: 0.,
             restore_scroll: false,
+            jump: false,
             selection: Default::default(),
             choosing_collage: false,
             selection_state: None,
@@ -240,6 +257,8 @@ impl Viewer {
         let mut pick_clicked = false;
         let current = self.current_index().and_then(|i| i.checked_sub(start));
         let mut refresh = false;
+        let mut jump = None;
+        let dates_ready = self.browse.scanned_sort == Some(Sort::Taken) || self.folder.is_none();
         egui::CentralPanel::default()
             .frame(crate::theme::bar(ctx, 16))
             .show(ctx, |ui| {
@@ -303,6 +322,10 @@ impl Viewer {
                                 }
                                 ui.separator();
                                 ui.checkbox(&mut grid.groups.stacks, tr("Photo Stacks"));
+                                if dates_ready && grid.groups.period != 0 {
+                                    ui.separator();
+                                    jump = grid.groups.dates.submenu(ui);
+                                }
                             });
                         }
                         if old != (grid.groups.period, grid.groups.stacks) {
@@ -365,6 +388,13 @@ impl Viewer {
                     });
                 });
                 ui.add_space(4.);
+                if !dates_ready && grid.groups.period != 0 && self.browse.unavailable.is_none() {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.weak(tr("Reading image info…"));
+                    });
+                    return;
+                }
                 let mut focused = None;
                 ui.horizontal_wrapped(|ui| {
                     (editing, enter) = grid.search(ui, entries, enabled);
@@ -494,6 +524,7 @@ impl Viewer {
                     gallery::Sheet {
                         entries,
                         rows: &grid.groups.rows,
+                        jump: std::mem::take(&mut grid.jump),
                         badges: Some(&grid.groups.badges),
                         stacks: Some((&grid.groups.bursts, &grid.groups.members)),
                         indices: grid.matches.as_deref(),
@@ -509,6 +540,12 @@ impl Viewer {
                     std::mem::take(&mut grid.focus).then_some(index),
                     grid.scale,
                 );
+                if let Some((first, response)) = out.date_heading
+                    && !peek
+                    && dates_ready
+                {
+                    jump = grid.groups.dates.popup(first, &response);
+                }
                 if enabled && !peek && !grid.selection.indices.is_empty() {
                     // Selecting a whole album must not rescan it on every hover or scroll.
                     if grid.selection.changed || grid.selection_state.is_none() {
@@ -600,6 +637,10 @@ impl Viewer {
                 grid.scroll = out.scroll;
                 missing = out.missing;
             });
+        if let Some(destination) = jump {
+            grid.jump_to(destination);
+            ctx.request_repaint();
+        }
         let paths = action.map(|command| match command {
             Action::Clear => Vec::new(),
             _ => grid.paths(entries),
@@ -666,8 +707,12 @@ impl Grid {
         let mode = self.selection.mode;
         self.filter(new);
         self.selection.mode = mode;
-        let len = self.matches.as_ref().map_or(new.len(), Vec::len);
-        for i in 0..len {
+        let count = self.matches.as_ref().map_or(new.len(), Vec::len);
+        if count == 0 || (marked.is_empty() && cursor.is_none() && anchor.is_none()) {
+            return;
+        }
+        self.cursor = cursor.map(|i| i.min(count - 1));
+        for i in 0..count {
             let path = &new[self.index(i)].path;
             if marked.contains(path) {
                 self.selection.indices.insert(i);
@@ -675,16 +720,9 @@ impl Grid {
             if Some(path) == anchor {
                 self.selection.anchor = Some(i);
             }
-        }
-        let count = self.matches.as_ref().map_or(new.len(), Vec::len);
-        if let Some(i) = cursor
-            && count > 0
-        {
-            self.cursor = Some(
-                selected
-                    .and_then(|entry| (0..count).find(|&j| new[self.index(j)].path == entry.path))
-                    .unwrap_or_else(|| i.min(count - 1)),
-            );
+            if selected.is_some_and(|e| e.path == *path) {
+                self.cursor = Some(i);
+            }
         }
     }
 }
@@ -814,6 +852,117 @@ mod tests {
                 ],
             );
         }
+    }
+    #[test]
+    fn date_heading_jumps_to_month_and_selects_only_local_undated_files() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        crate::i18n::Language::English.activate();
+        v.entries = (0..100)
+            .map(|i| {
+                let mut entry = Entry::selected(format!("photo{i:03}.png").into());
+                if i < 97 {
+                    entry.taken =
+                        chrono::NaiveDate::from_ymd_opt(2025, if i < 50 { 12 } else { 2 }, 11)
+                            .unwrap()
+                            .and_hms_opt(8, 0, 0);
+                }
+                entry.online_only = i == 98;
+                entry.modified = Some(std::time::SystemTime::now());
+                entry
+            })
+            .collect();
+        v.sort = Sort::Taken;
+        v.browse.scanned_sort = Some(Sort::Taken);
+        v.toggle_grid();
+        let grid = v.tools.grid.as_mut().unwrap();
+        grid.groups.period = 1;
+        grid.filter(&v.entries);
+        let settled = |v: &mut Viewer| {
+            for _ in 0..3 {
+                frame(&ctx, v, vec![]);
+            }
+            frame(&ctx, v, vec![])
+        };
+        let press = |v: &mut Viewer, label: &str| {
+            let out = settled(v);
+            let pos = crate::crop::command_position(&out, label)
+                .unwrap_or_else(|| panic!("Missing date command {label}"));
+            click(&ctx, v, pos, egui::Modifiers::NONE);
+        };
+        press(&mut v, "2025-12-11");
+        press(&mut v, "2025-02");
+        settled(&mut v);
+        let grid = v.tools.grid.as_ref().unwrap();
+        assert_eq!(grid.cursor, Some(50));
+        assert!(grid.scroll > 100.);
+        assert!(grid.selection.indices.is_empty());
+        press(&mut v, "2025-02-11");
+        let out = settled(&mut v);
+        let select = out
+            .platform_output
+            .accesskit_update
+            .unwrap()
+            .nodes
+            .into_iter()
+            .filter_map(|(_, n)| (n.label() == Some("Select")).then(|| n.bounds()).flatten())
+            .max_by_key(|b| b.y0 as i64)
+            .expect("Select missing dates");
+        click(
+            &ctx,
+            &mut v,
+            egui::pos2(
+                (select.x0 + select.x1) as f32 * 0.5,
+                (select.y0 + select.y1) as f32 * 0.5,
+            ),
+            egui::Modifiers::NONE,
+        );
+        settled(&mut v);
+        let grid = v.tools.grid.as_ref().unwrap();
+        assert_eq!(
+            grid.paths(&v.entries),
+            [v.entries[97].path.clone(), v.entries[99].path.clone()]
+        );
+        assert!(v.file.is_none());
+        crate::i18n::Language::German.activate();
+        for (width, touch, visible) in [
+            (430., false, false),
+            (460., false, true),
+            (550., true, true),
+            (710., false, true),
+        ] {
+            let layout = egui::Context::default();
+            layout.enable_accesskit();
+            layout.data_mut(|d| d.insert_temp("touch-ui".into(), touch));
+            let draw = || {
+                layout.run(
+                    egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(width, 380.),
+                        )),
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        grid.bar(ctx, false, true);
+                    },
+                )
+            };
+            draw();
+            draw();
+            let out = draw();
+            let command = |key| crate::crop::command_position(&out, tr(key));
+            assert_eq!(command("Metadata & Privacy").is_some(), visible);
+            assert!(command("Compare").unwrap().x >= 16.);
+            assert!(command("Clear selection").unwrap().x <= width - 16.);
+        }
+        crate::i18n::Language::English.activate();
+        press(&mut v, "Metadata & Privacy");
+        assert!(v.privacy.is_some());
     }
     #[test]
     fn return_to_filtered_grid_keeps_view_without_recentering_the_open_image() {

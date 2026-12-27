@@ -980,3 +980,45 @@ Transpose	Espelhar na diagonal principal
 Transverse	Espelhar na diagonal inversa
 Apply this value to matching fields	Aplicar este valor aos campos correspondentes
 Some fields differ across metadata formats.	Alguns campos têm valores diferentes conforme o formato dos metadados.
+Keep zoom and position	Manter zoom e posição
+Image changed on disk	Imagem alterada no disco
+Reloading discards your current edits. Keep editing to save a separate copy.	Ao recarregar, as edições atuais serão descartadas. Continue editando para salvar uma cópia separada.
+Reload	Recarregar
+Fill missing fields only	Preencher apenas campos vazios
+Copy Metadata	Copiar metadados
+Paste Metadata	Colar metadados
+Enter a value before saving a template.	Insira um valor antes de salvar um modelo.
+Choose a different name.	Escolha outro nome.
+Calendar	Calendário
+Previous month	Mês anterior
+Next month	Próximo mês
+Mo Tu We Th Fr Sa Su	Seg Ter Qua Qui Sex Sáb Dom
+Jump to date	Ir para a data
+Missing capture date	Sem data de captura
+Saved filters	Filtros salvos
+Save filter…	Salvar filtro…
+Saved filters changed. Try again.	Os filtros salvos mudaram. Tente novamente.
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	Clique em uma data para ir a um mês ou selecionar fotos sem data de captura. Salve filtros para usá-los em outras pastas.
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	Salve um modelo, preencha só os campos vazios ou adicione palavras-chave sem substituir as existentes.
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	Escolha as edições para colar e confira a prévia. Aplique tudo de uma vez e desfaça em uma só etapa.
+Rotation and flips	Rotação e inversão
+Filters	Filtros
+Blue marks pure black. Red marks pure white.	O azul indica preto puro e o vermelho indica branco puro.
+Adjust the strength of the selected look.	Ajuste a intensidade do efeito escolhido.
+Change exposure by up to two stops.	Altere a exposição em até dois pontos.
+Lighten or darken the whole photo.	Clareie ou escureça a foto inteira.
+Increase or soften the difference between light and dark.	Aumente ou suavize a diferença entre luz e sombra.
+Adjust dark areas while keeping pure black.	Ajuste as áreas escuras mantendo o preto puro.
+Adjust bright areas while keeping pure white.	Ajuste as áreas claras mantendo o branco puro.
+Set the brightest tones, including pure white.	Ajuste os tons mais claros, incluindo o branco puro.
+Set the darkest tones, including pure black.	Ajuste os tons mais escuros, incluindo o preto puro.
+Balance cool blue and warm amber tones.	Equilibre os tons frios de azul e os tons quentes de âmbar.
+Correct a green or magenta cast.	Corrija um tom dominante verde ou magenta.
+Change the intensity of all colors.	Altere a intensidade de todas as cores.
+Adjust muted colors more than vivid ones.	Ajuste as cores suaves mais do que as vivas.
+Bring out texture or soften fine contrast.	Realce a textura ou suavize o contraste dos detalhes.
+Reduce or add atmospheric haze.	Reduza ou adicione névoa.
+Darken or lighten the edges of the photo.	Escureça ou clareie as bordas da foto.
+Add fine, film-like texture.	Adicione uma granulação fina de filme.
+Make edges more distinct.	Deixe os contornos mais nítidos.
+Smooth grainy areas while preserving edges.	Suavize áreas granuladas preservando os contornos.

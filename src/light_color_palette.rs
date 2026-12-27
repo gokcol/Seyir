@@ -1,5 +1,5 @@
 //! The adjustments float over the viewer. The canvas owns the photo and its transforms.
-use super::{Adjustments, DialogAction, Session};
+use super::{Adjustments, DialogAction, Session, guide};
 use crate::i18n::tr;
 use crate::{
     theme,
@@ -91,6 +91,7 @@ impl Session {
     fn select_preset(&mut self, values: Adjustments) {
         self.fade_next = self.values != values;
         self.recipe = Some(values);
+        self.filter = None;
         self.strength = 100;
         self.values = values;
         self.tab = Tab::for_preset(&values);
@@ -175,12 +176,30 @@ impl Session {
                                 if let Some(recipe) = self.recipe {
                                     let old = self.strength;
                                     ui.push_id("strength", |ui| {
-                                        inline_slider(ui, "Strength", &mut self.strength, 0, None);
+                                        control(ui, "Strength", &mut self.strength, 0, None, true)
+                                            .on_hover_ui(|ui| {
+                                                self.guide.tip(
+                                                    ui,
+                                                    "Strength",
+                                                    self.thumbnails
+                                                        .get(Adjustments::presets().len()),
+                                                    Some(recipe),
+                                                    self.strength != 100,
+                                                )
+                                            });
                                     });
                                     if old != self.strength {
                                         self.values = recipe.at_strength(self.strength);
                                         self.fade_next = false;
                                     }
+                                }
+                                if self.clipping {
+                                    let counts = self
+                                        .clip_mask
+                                        .as_ref()
+                                        .filter(|(v, _, _)| *v == self.values)
+                                        .map(|(_, _, p)| *p);
+                                    guide::clipping_summary(ui, counts);
                                 }
                                 if self.histogram_open {
                                     let (rect, _) = ui.allocate_exact_size(
@@ -203,6 +222,8 @@ impl Session {
                                     self.fade_next = false;
                                     if self.recipe.is_some() {
                                         // The adjusted mix is the new 100% for subsequent scaling.
+                                        self.filter =
+                                            self.filter.map(|look| look.at_strength(self.strength));
                                         self.recipe = Some(self.values);
                                         self.strength = 100;
                                     }
@@ -245,6 +266,7 @@ impl Session {
     fn reset_adjustments(&mut self) {
         self.values = Adjustments::default();
         self.recipe = None;
+        self.filter = None;
         self.strength = 100;
         self.split = None;
         self.dragging_split = false;
@@ -308,6 +330,7 @@ impl Session {
                                 self.reset_adjustments();
                             } else {
                                 self.select_preset(look);
+                                self.filter = Some(look);
                             }
                             ui.close();
                         }
@@ -431,18 +454,7 @@ impl Session {
             ui.painter()
                 .circle_filled(warning.rect.center() + vec2(offset, 0.), 4., color);
         }
-        if warning
-            .on_hover_ui(|ui| {
-                ui.strong(label);
-                for (color, name) in [(SHADOW, "Shadows"), (LIGHT, "Highlights")] {
-                    ui.horizontal(|ui| {
-                        ui.colored_label(color, "●");
-                        ui.label(tr(name));
-                    });
-                }
-            })
-            .clicked()
-        {
+        if warning.on_hover_ui(guide::clipping_tip).clicked() {
             self.clipping = !self.clipping;
         }
         let lens = ui.add(button("1:1", self.loupe.is_some()));
@@ -602,6 +614,7 @@ impl Session {
                         );
                         if response.on_hover_text(name).clicked() {
                             self.select_preset(preset);
+                            self.filter = Some(preset);
                         }
                     }
                 });
@@ -688,7 +701,11 @@ impl Session {
         let v = &mut self.values;
         ui.spacing_mut().item_spacing.y = if compact { 1. } else { 3. };
         ui.spacing_mut().interact_size.y = if compact { 17. } else { 20. };
-        let slider = if compact { inline_slider } else { slider };
+        let original = self.thumbnails.get(Adjustments::presets().len());
+        let mut slider = |ui: &mut Ui, name: &str, value: &mut i32, min, colors| {
+            control(ui, name, value, min, colors, compact)
+                .on_hover_ui(|ui| self.guide.tip(ui, name, original, None, *value != 0));
+        };
         ui.push_id(self.tab as u8, |ui| match self.tab {
             Tab::Light => {
                 slider(ui, "Exposure", &mut v.exposure, -100, None);
@@ -763,6 +780,7 @@ impl Session {
                     .clicked()
                     && let Some(auto) = self.levels
                 {
+                    self.filter = None;
                     *v = Adjustments {
                         contrast: auto.contrast.clamp(8, 42),
                         brightness: auto.brightness.clamp(-28, 28),
@@ -905,13 +923,14 @@ use crate::theme::repeat_click;
 
 type Spectrum = Option<[Color32; 3]>;
 
-fn inline_slider(ui: &mut Ui, name: &str, value: &mut i32, min: i32, colors: Spectrum) {
-    control(ui, name, value, min, colors, true)
-}
-fn slider(ui: &mut Ui, name: &str, value: &mut i32, min: i32, colors: Spectrum) {
-    control(ui, name, value, min, colors, false)
-}
-fn control(ui: &mut Ui, name: &str, value: &mut i32, min: i32, colors: Spectrum, inline: bool) {
+fn control(
+    ui: &mut Ui,
+    name: &str,
+    value: &mut i32,
+    min: i32,
+    colors: Spectrum,
+    inline: bool,
+) -> egui::Response {
     let accent = ui.visuals().selection.stroke.color;
     let strength = name == "Strength";
     let reset = if strength { 100 } else { 0 };
@@ -931,9 +950,7 @@ fn control(ui: &mut Ui, name: &str, value: &mut i32, min: i32, colors: Spectrum,
                 *value = reset;
             }
             let label = if *value != reset {
-                label
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .on_hover_text(tr("Double-click to reset."))
+                label.on_hover_cursor(egui::CursorIcon::PointingHand)
             } else {
                 label
             };
@@ -983,6 +1000,7 @@ fn control(ui: &mut Ui, name: &str, value: &mut i32, min: i32, colors: Spectrum,
     if !inline {
         track(ui, label.id, value, min, colors, None, reset);
     }
+    label
 }
 
 fn track(

@@ -980,3 +980,45 @@ Transpose	По главния диагонал
 Transverse	По другия диагонал
 Apply this value to matching fields	Приложи тази стойност към съответните полета
 Some fields differ across metadata formats.	Някои полета имат различни стойности в отделните формати за метаданни.
+Keep zoom and position	Запазване на мащаба и позицията
+Image changed on disk	Изображението на диска е променено
+Reloading discards your current edits. Keep editing to save a separate copy.	При презареждане текущите промени ще се загубят. Продължете редактирането, за да запазите отделно копие.
+Reload	Презареждане
+Fill missing fields only	Попълване само на празните полета
+Copy Metadata	Копиране на метаданни
+Paste Metadata	Поставяне на метаданни
+Enter a value before saving a template.	Въведете стойност, преди да запазите шаблон.
+Choose a different name.	Изберете друго име.
+Calendar	Календар
+Previous month	Предишен месец
+Next month	Следващ месец
+Mo Tu We Th Fr Sa Su	Пн Вт Ср Чт Пт Сб Нд
+Jump to date	Към дата
+Missing capture date	Без дата на заснемане
+Saved filters	Запазени филтри
+Save filter…	Запазване на филтър…
+Saved filters changed. Try again.	Запазените филтри са променени. Опитайте отново.
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	Щракнете върху дата, за да отидете на месец или да изберете снимки без дата на заснемане. Запазете филтри за други папки.
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	Запазете шаблон, попълнете само празните полета или добавете ключови думи, без да заменяте съществуващите.
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	Изберете промените за поставяне и прегледайте резултата. Приложете ги заедно и ги отменете с една стъпка.
+Rotation and flips	Завъртане и обръщане
+Filters	Филтри
+Blue marks pure black. Red marks pure white.	Синьото показва чисто черно, а червеното — чисто бяло.
+Adjust the strength of the selected look.	Регулирайте силата на избрания ефект.
+Change exposure by up to two stops.	Променете експозицията с до две стъпки.
+Lighten or darken the whole photo.	Изсветлете или затъмнете цялата снимка.
+Increase or soften the difference between light and dark.	Увеличете или намалете разликата между светло и тъмно.
+Adjust dark areas while keeping pure black.	Регулирайте тъмните области, като запазите чистото черно.
+Adjust bright areas while keeping pure white.	Регулирайте светлите области, като запазите чистото бяло.
+Set the brightest tones, including pure white.	Настройте най-светлите тонове, включително чистото бяло.
+Set the darkest tones, including pure black.	Настройте най-тъмните тонове, включително чистото черно.
+Balance cool blue and warm amber tones.	Балансирайте студените сини и топлите кехлибарени тонове.
+Correct a green or magenta cast.	Коригирайте зеленикав или пурпурен оттенък.
+Change the intensity of all colors.	Променете интензивността на всички цветове.
+Adjust muted colors more than vivid ones.	Променете приглушените цветове повече от ярките.
+Bring out texture or soften fine contrast.	Подчертайте текстурата или смекчете контраста на фините детайли.
+Reduce or add atmospheric haze.	Намалете или добавете мъгла.
+Darken or lighten the edges of the photo.	Затъмнете или изсветлете краищата на снимката.
+Add fine, film-like texture.	Добавете фина зърнистост като на фотолента.
+Make edges more distinct.	Направете контурите по-ясни.
+Smooth grainy areas while preserving edges.	Изгладете зърнистите области, като запазите контурите.

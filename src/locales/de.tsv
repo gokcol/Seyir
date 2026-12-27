@@ -980,3 +980,45 @@ Transpose	Hauptdiagonale spiegeln
 Transverse	Gegendiagonale spiegeln
 Apply this value to matching fields	Diesen Wert in die entsprechenden Felder übernehmen
 Some fields differ across metadata formats.	Einige Feldwerte unterscheiden sich je nach Metadatenformat.
+Keep zoom and position	Zoom und Position beibehalten
+Image changed on disk	Bild auf dem Datenträger geändert
+Reloading discards your current edits. Keep editing to save a separate copy.	Beim Neuladen gehen die aktuellen Änderungen verloren. Bearbeite das Bild weiter, um eine separate Kopie zu speichern.
+Reload	Neu laden
+Fill missing fields only	Nur leere Felder ausfüllen
+Copy Metadata	Metadaten kopieren
+Paste Metadata	Metadaten einfügen
+Enter a value before saving a template.	Geben Sie vor dem Speichern einer Vorlage einen Wert ein.
+Choose a different name.	Wählen Sie einen anderen Namen.
+Calendar	Kalender
+Previous month	Vorheriger Monat
+Next month	Nächster Monat
+Mo Tu We Th Fr Sa Su	Mo Di Mi Do Fr Sa So
+Jump to date	Zum Datum springen
+Missing capture date	Aufnahmedatum fehlt
+Saved filters	Gespeicherte Filter
+Save filter…	Filter speichern…
+Saved filters changed. Try again.	Gespeicherte Filter wurden geändert. Erneut versuchen.
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	Klicke auf ein Datum, um zu einem Monat zu springen oder Fotos ohne Aufnahmedatum auszuwählen. Speichere Filter für andere Ordner.
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	Speichere eine Vorlage, fülle nur leere Felder aus oder ergänze vorhandene Stichwörter.
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	Wähle die einzufügenden Änderungen und prüfe die Vorschau. Du kannst alle zusammen anwenden und in einem Schritt rückgängig machen.
+Rotation and flips	Drehung und Spiegelung
+Filters	Filter
+Blue marks pure black. Red marks pure white.	Blau markiert reines Schwarz, Rot reines Weiß.
+Adjust the strength of the selected look.	Stärke des gewählten Effekts anpassen.
+Change exposure by up to two stops.	Belichtung um bis zu zwei Blendenstufen ändern.
+Lighten or darken the whole photo.	Das ganze Foto aufhellen oder abdunkeln.
+Increase or soften the difference between light and dark.	Den Unterschied zwischen Hell und Dunkel verstärken oder abschwächen.
+Adjust dark areas while keeping pure black.	Dunkle Bereiche anpassen und reines Schwarz bewahren.
+Adjust bright areas while keeping pure white.	Helle Bereiche anpassen und reines Weiß bewahren.
+Set the brightest tones, including pure white.	Die hellsten Töne bis hin zu reinem Weiß einstellen.
+Set the darkest tones, including pure black.	Die dunkelsten Töne bis hin zu reinem Schwarz einstellen.
+Balance cool blue and warm amber tones.	Kühle Blau- und warme Bernsteintöne ausgleichen.
+Correct a green or magenta cast.	Grün- oder Magentastich korrigieren.
+Change the intensity of all colors.	Intensität aller Farben ändern.
+Adjust muted colors more than vivid ones.	Blasse Farben stärker anpassen als kräftige.
+Bring out texture or soften fine contrast.	Strukturen hervorheben oder feine Kontraste mildern.
+Reduce or add atmospheric haze.	Dunst verringern oder hinzufügen.
+Darken or lighten the edges of the photo.	Die Bildränder abdunkeln oder aufhellen.
+Add fine, film-like texture.	Feine Filmkörnung hinzufügen.
+Make edges more distinct.	Konturen deutlicher hervorheben.
+Smooth grainy areas while preserving edges.	Körnige Bereiche glätten und Konturen erhalten.

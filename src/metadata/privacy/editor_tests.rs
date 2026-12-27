@@ -363,3 +363,93 @@ fn updating_a_late_png_packet_makes_it_visible_to_early_readers() {
         image::load_from_memory(&after).unwrap()
     );
 }
+
+#[test]
+fn batch_rules_merge_per_photo_before_preview_and_recheck_the_revision_on_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let request = Arc::new(patch(&[(Author, "Nora"), (Keywords, "Scans, garden")]));
+    let rules = Rules {
+        missing_only: false,
+        keywords: KeywordMode::Add,
+    };
+    for (format, name, old, new) in [
+        (
+            ImageFormat::Jpeg,
+            "garden.jpg",
+            "Flowers, Garden",
+            "Flowers, Garden, Scans",
+        ),
+        (ImageFormat::Png, "lake.png", "Lake", "Lake, Scans, garden"),
+        (ImageFormat::WebP, "untagged.webp", "", "Scans, garden"),
+    ] {
+        let path = dir.path().join(name);
+        let source = sample(format);
+        let original = if old.is_empty() {
+            source
+        } else {
+            transform(&source, &patch(&[(Keywords, old), (Author, "Alex")]))
+                .unwrap()
+                .0
+        };
+        fs::write(&path, &original).unwrap();
+        let fill = preview_with_rules(
+            &path,
+            request.clone(),
+            None,
+            Rules {
+                missing_only: true,
+                ..rules
+            },
+        )
+        .unwrap();
+        assert_eq!(fill.summary.changed(), old.is_empty());
+        let preview = preview_with_rules(&path, request.clone(), None, rules).unwrap();
+        assert!(
+            preview
+                .fields
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|f| f.label == "Keywords" && f.after == Some(Value::Text(new.into())))
+        );
+        assert_eq!(fs::read(&path).unwrap(), original);
+        let copy = preview.save(Some(dir.path())).unwrap();
+        let source = metadata::read(&copy).unwrap().sources;
+        for (ns, map) in source.entries() {
+            if ns == "IPTC" && format != ImageFormat::Jpeg {
+                continue;
+            }
+            assert_eq!(map[&Keywords], new);
+            assert_eq!(map[&Author], "Nora");
+        }
+        assert_eq!(fs::read(&path).unwrap(), original);
+        let remove = preview_with_rules(
+            &copy,
+            Arc::new(patch(&[(Keywords, "scans, garden")])),
+            None,
+            Rules {
+                keywords: KeywordMode::Remove,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        remove.save(None).unwrap();
+        let source = metadata::read(&copy).unwrap().sources;
+        assert_eq!(
+            source.preferred(Keywords),
+            match format {
+                ImageFormat::Jpeg => Some("Flowers"),
+                ImageFormat::Png => Some("Lake"),
+                _ => None,
+            }
+        );
+        assert_eq!(source.preferred(Author), Some("Nora"));
+        assert_eq!(
+            image::open(&copy).unwrap().to_rgb8(),
+            image::open(&path).unwrap().to_rgb8()
+        );
+        fs::write(&path, b"An external change").unwrap();
+        assert!(preview.save(None).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"An external change");
+    }
+}

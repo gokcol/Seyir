@@ -586,7 +586,7 @@ impl Editor {
         self.task.is_some()
     }
 
-    fn busy(&self) -> bool {
+    pub(super) fn busy(&self) -> bool {
         self.task.is_some()
             || self
                 .preview
@@ -1459,9 +1459,8 @@ impl Editor {
                     ));
                     ui.separator();
                     replay = self.history_controls(ui, locked);
-                    if self.busy() {
-                        ui.spinner();
-                    }
+                    // Keep the header hit targets fixed while previews finish.
+                    ui.add_visible(self.busy(), egui::Spinner::new());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
                             .add(ActionButton::new(Glyph::Close, "Close").compact(true))

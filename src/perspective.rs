@@ -64,7 +64,7 @@ impl Correction {
         }
     }
 
-    fn dimensions(self, source: (u32, u32)) -> (u32, u32) {
+    pub(super) fn dimensions(self, source: (u32, u32)) -> (u32, u32) {
         let (w, h) = canvas::oriented_size(source, self.angle);
         let [a, b, c, d] = self.points.map(|p| p.to_vec2() * vec2(w as f32, h as f32));
         // Keep detail on the nearer (longer) edges without exceeding Seyir's

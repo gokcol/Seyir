@@ -980,3 +980,45 @@ Transpose	沿主对角线翻转
 Transverse	沿副对角线翻转
 Apply this value to matching fields	将此值应用到对应字段
 Some fields differ across metadata formats.	不同元数据格式中的某些字段值不一致。
+Keep zoom and position	保持缩放和位置
+Image changed on disk	磁盘上的图像已更改
+Reloading discards your current edits. Keep editing to save a separate copy.	重新加载将放弃当前编辑。要另存副本，请继续编辑。
+Reload	重新加载
+Fill missing fields only	仅填写空字段
+Copy Metadata	复制元数据
+Paste Metadata	粘贴元数据
+Enter a value before saving a template.	请先填写一个值再保存模板。
+Choose a different name.	请选择其他名称。
+Calendar	日历
+Previous month	上个月
+Next month	下个月
+Mo Tu We Th Fr Sa Su	一 二 三 四 五 六 日
+Jump to date	跳转到日期
+Missing capture date	无拍摄日期
+Saved filters	已保存的筛选条件
+Save filter…	保存筛选条件…
+Saved filters changed. Try again.	已保存的筛选条件已更改，请重试。
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	点击日期可跳转到某个月份，或选择没有拍摄日期的照片。保存筛选条件，以便在其他文件夹中重复使用。
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	保存模板、仅填写空白字段或添加关键词，同时保留已有的关键词。
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	选择要粘贴的编辑并预览结果。可一并应用，并能一步撤销。
+Rotation and flips	旋转和翻转
+Filters	滤镜
+Blue marks pure black. Red marks pure white.	蓝色表示纯黑，红色表示纯白。
+Adjust the strength of the selected look.	调整所选效果的强度。
+Change exposure by up to two stops.	最多可调节两档曝光。
+Lighten or darken the whole photo.	调亮或调暗整张照片。
+Increase or soften the difference between light and dark.	增强或减弱明暗反差。
+Adjust dark areas while keeping pure black.	调整暗部，同时保留纯黑色。
+Adjust bright areas while keeping pure white.	调整亮部，同时保留纯白色。
+Set the brightest tones, including pure white.	调整最亮的色调，包括纯白色。
+Set the darkest tones, including pure black.	调整最暗的色调，包括纯黑色。
+Balance cool blue and warm amber tones.	平衡冷蓝色调与暖琥珀色调。
+Correct a green or magenta cast.	校正偏绿或偏洋红的色调。
+Change the intensity of all colors.	调整所有颜色的浓度。
+Adjust muted colors more than vivid ones.	对暗淡色彩的调整幅度大于鲜艳色彩。
+Bring out texture or soften fine contrast.	突出纹理或减弱细节对比度。
+Reduce or add atmospheric haze.	减少或增加雾霾效果。
+Darken or lighten the edges of the photo.	调暗或调亮照片边缘。
+Add fine, film-like texture.	添加细腻的胶片颗粒。
+Make edges more distinct.	使轮廓更清晰。
+Smooth grainy areas while preserving edges.	平滑颗粒感较强的区域，同时保留边缘。

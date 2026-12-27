@@ -3,7 +3,7 @@ use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, S
 
 #[path = "action_button.rs"]
 mod action_button;
-pub(crate) use action_button::{ActionButton, illustration};
+pub(crate) use action_button::ActionButton;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Glyph {

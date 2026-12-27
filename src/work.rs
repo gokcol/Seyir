@@ -77,10 +77,25 @@ impl<T> Drop for Latest<T> {
     }
 }
 
-#[derive(Clone, PartialEq, Eq)]
-struct Stamp {
-    len: u64,
-    modified: Option<SystemTime>,
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub(crate) struct Stamp {
+    pub len: u64,
+    pub modified: Option<SystemTime>,
+    created: Option<SystemTime>,
+    #[cfg(unix)]
+    inode: u64,
+}
+
+impl Stamp {
+    pub(crate) fn new(meta: &fs::Metadata) -> Self {
+        Self {
+            len: meta.len(),
+            modified: meta.modified().ok(),
+            created: meta.created().ok(),
+            #[cfg(unix)]
+            inode: std::os::unix::fs::MetadataExt::ino(meta),
+        }
+    }
 }
 
 fn stamp(path: &Path) -> Result<Stamp, String> {
@@ -90,10 +105,7 @@ fn stamp(path: &Path) -> Result<Stamp, String> {
     if !metadata.is_file() {
         return Err("Choose an image file.".into());
     }
-    Ok(Stamp {
-        len: metadata.len(),
-        modified: metadata.modified().ok(),
-    })
+    Ok(Stamp::new(&metadata))
 }
 
 struct Cached {
@@ -124,7 +136,7 @@ impl ImageCache {
         let (before, image) = {
             let state = cache.lock().ok()?;
             let entry = state.entries.iter().find(|e| e.path == path)?;
-            (entry.stamp.clone(), entry.image.clone())
+            (entry.stamp, entry.image.clone())
         };
         (stamp(path).ok()? == before).then_some(image)
     }
@@ -135,7 +147,7 @@ impl ImageCache {
     pub(crate) fn load_with(
         cache: &Mutex<Self>,
         path: &Path,
-        mut observed: impl FnMut(u64, bool),
+        mut observed: impl FnMut(Stamp, bool),
     ) -> Result<Arc<Decoded>, String> {
         let ticket = {
             let mut state = cache.lock().map_err(|_| "Image cache unavailable")?;
@@ -159,10 +171,10 @@ impl ImageCache {
             let image = Arc::clone(&item.image);
             cache.entries.push_back(item);
             drop(cache);
-            observed(before.len, false);
+            observed(before, false);
             return Ok(image);
         }
-        observed(before.len, true);
+        observed(before, true);
         let image = Arc::new(decode::decode(path).map_err(|cause| {
             let hint = if decode::online_only(path) {
                 "Download this file to your device and retry."

@@ -86,6 +86,25 @@ fn cases() -> Vec<Case> {
             Viewer::show_delete_saved_edit,
         ),
         case(
+            "Paste edits",
+            "Cancel",
+            &["Apply"],
+            |v, ctx| {
+                v.canvas.rotate_by(90.);
+                v.copy_edits();
+                v.canvas.rotate_by(-90.);
+                v.paste_edits(ctx);
+            },
+            Viewer::show_paste_edits,
+        ),
+        case(
+            "Image changed on disk",
+            "Keep editing",
+            &["Reload"],
+            |v, _| v.external.incoming = Some(Loaded::new(v.original.clone().unwrap(), 512)),
+            Viewer::external_prompt,
+        ),
+        case(
             "Save metadata on exit",
             "Cancel",
             &["Save metadata", "Discard"],
@@ -600,6 +619,16 @@ fn close_and_escape_are_safe_and_only_dismiss_the_active_dialog() {
                     |ctx| (case.draw)(v, ctx),
                 )
             };
+            // Collage previews are asynchronous. Wait for the final layout
+            // before measuring the close button and sending pointer events.
+            if case.name == "Collage" {
+                let started = Instant::now();
+                while v.collage.as_ref().is_some_and(collage::Editor::busy) {
+                    frame(&mut v, vec![]);
+                    assert!(started.elapsed() < Duration::from_secs(15));
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+            }
             for _ in 0..3 {
                 frame(&mut v, vec![]);
             }

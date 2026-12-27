@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 macro_rules! keys {
     ($($name:ident => $label:literal),* $(,)?) => {
-        #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+        #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
         pub(crate) enum Key { $($name),* }
         impl Key {
             pub(crate) const ALL: &'static [Self] = &[$(Self::$name),*];

@@ -4,6 +4,17 @@ Seyir is a native image viewer for macOS and Windows. Open one image and use the
 
 In **Edit Area**, the **Adjust** panel opens near its button and looks for space clear of your selection. With **Healing Brush**, the panel opens below the button or flips above it when space is tight. Drag the panel by its title or dotted grip to see the part underneath. Double-click the title or grip to restore automatic placement.
 
+## What’s new in Seyir 4.3.0 (build 86)
+
+- In **Quick Grid → Group by date**, choose Day, Month or Year. Click a date heading or choose **Jump to date** to browse years and months with photo counts. **Missing capture date → Select** gathers undated photos for batch editing. Online-only files stay separate.
+- In **Filter**, set your criteria and choose **Save filter…**. Choose a name under **Saved filters** to run those rules in another folder. The results reflect that folder’s current contents.
+- In **Metadata & Privacy → Edit Metadata**, use **Copy Metadata** and **Paste Metadata** to transfer just the fields you choose. Save frequently used fields under **My templates**. The calendar lets you set a date and time together. When editing a batch, **Fill missing fields only** preserves existing values. You can add, replace or remove keywords and reuse recent ones. Check the Before and After values before saving.
+- Choose **Edit Image → Copy edits**, then **Paste edits** on another photo. Preview any combination of Light & Color, filters, crop, rotation and flips, perspective and resize. Seyir remembers your choices after Apply. Undo removes the entire paste in one step.
+- In **Light & Color**, hover over a slider label for a small example using your photo. **Show clipping** highlights pure black in blue and pure white in red. The percentages refer to visible preview pixels. These guides disappear when you turn them off and never appear in exports.
+- Press **Z** to lock zoom. In **Settings → Playback → Folder navigation**, turn off **Keep zoom and position** if you prefer to center each new photo at the same magnification.
+- When another app saves the open local photo, Seyir keeps the current view visible until it can read the replacement. If you have outstanding edits, choose **Keep editing** or **Reload**. Keep editing lets you save your work as a separate copy.
+- Quick Grid reuses date groups as you browse large folders. Seyir checks visible thumbnails in small batches, refreshes changed previews individually and reuses image data between slider adjustments.
+
 ## What’s new in Seyir 4.2.0 (build 85)
 
 The main toolbar is unchanged. The new tools are available alongside existing commands, through the right-click menu and command search.
@@ -280,7 +291,7 @@ To build a standalone local Mac preview, run `sh scripts/preview-macos.sh`. The 
 - On a touchscreen, press and hold an image with one finger to open its context menu. Lift your finger, then tap a command. Swipe left or right at Fit zoom to browse the next or previous image. Double-tap a fitted photo to zoom in around your finger and double-tap again to return to Fit. Pinch to zoom around your fingers, then drag with one finger to pan a zoomed image.
 - Press **C** or choose **View → Compare Side by Side** to pin the current image on the left. Browse and edit on the right. Zoom and pan in either pane to move both views together. **Swap sides** changes the layout. Hold **B** to see the pinned image in the active pane, then release to switch back. **Keep winner** pins the active photo and advances to another image. Press **C** or **Esc** to return to the active photo.
 - Animated GIF, PNG and WebP images play automatically. Press **Space** to pause or resume. During a slideshow, Space controls the show. Editing works on the displayed frame. Use **Save As…** to export it as a still image.
-- Hold **M** over a photo for a temporary 3× magnifier. Press **Z** or choose **View → Lock Zoom While Browsing** to keep your zoom level as you move between images. Each photo starts centered. Fit mode fits each new image to the window.
+- Hold **M** over a photo for a temporary 3× magnifier. Press **Z** or choose **View → Lock Zoom While Browsing** to keep your zoom level as you move between images. **Keep zoom and position** also preserves your relative position wherever the image extends past the window. Fit mode fits each new image to the window.
 - Right-click a thumbnail in the folder browser, filmstrip or Quick Grid for **Quick Look**, **Compare with Current**, **Pick** or **Unpick**, **Add to Collage**, **Copy Image**, **Image Properties**, and **Reveal in Finder** or **Reveal in Explorer**. Compare pins the clicked photo beside the image you’re editing. Quick Look closes with Space or Escape.
 - Use ⌘-click on Mac or Ctrl-click on Windows to select individual thumbnails. Shift-click selects a range. Right-click any selected photo to work with the group. Right-clicking outside the selection acts on that photo alone. You can pick or unpick the group, start a collage, or play a slideshow of just the selected photos. **Compare Selected** opens two photos side by side or three to six in a group.
 - **Apply Filter…** previews a filter on the selected photos. Choose a filter and a destination folder to export copies from the saved originals. The default is full-resolution PNG.

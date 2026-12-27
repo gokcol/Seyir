@@ -980,3 +980,45 @@ Transpose	Transpose
 Transverse	Transverse
 Apply this value to matching fields	Apply this value to matching fields
 Some fields differ across metadata formats.	Some fields differ across metadata formats.
+Keep zoom and position	Keep zoom and position
+Image changed on disk	Image changed on disk
+Reloading discards your current edits. Keep editing to save a separate copy.	Reloading discards your current edits. Keep editing to save a separate copy.
+Reload	Reload
+Fill missing fields only	Fill missing fields only
+Copy Metadata	Copy Metadata
+Paste Metadata	Paste Metadata
+Enter a value before saving a template.	Enter a value before saving a template.
+Choose a different name.	Choose a different name.
+Calendar	Calendar
+Previous month	Previous month
+Next month	Next month
+Mo Tu We Th Fr Sa Su	Mo Tu We Th Fr Sa Su
+Jump to date	Jump to date
+Missing capture date	Missing capture date
+Saved filters	Saved filters
+Save filter…	Save filter…
+Saved filters changed. Try again.	Saved filters changed. Try again.
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	Save a template, fill only missing fields or add keywords without replacing the ones already there.
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	Choose which edits to paste and preview the result. Apply them together in one undoable step.
+Rotation and flips	Rotation and flips
+Filters	Filters
+Blue marks pure black. Red marks pure white.	Blue marks pure black. Red marks pure white.
+Adjust the strength of the selected look.	Adjust the strength of the selected look.
+Change exposure by up to two stops.	Change exposure by up to two stops.
+Lighten or darken the whole photo.	Lighten or darken the whole photo.
+Increase or soften the difference between light and dark.	Increase or soften the difference between light and dark.
+Adjust dark areas while keeping pure black.	Adjust dark areas while keeping pure black.
+Adjust bright areas while keeping pure white.	Adjust bright areas while keeping pure white.
+Set the brightest tones, including pure white.	Set the brightest tones, including pure white.
+Set the darkest tones, including pure black.	Set the darkest tones, including pure black.
+Balance cool blue and warm amber tones.	Balance cool blue and warm amber tones.
+Correct a green or magenta cast.	Correct a green or magenta cast.
+Change the intensity of all colors.	Change the intensity of all colours.
+Adjust muted colors more than vivid ones.	Adjust muted colours more than vivid ones.
+Bring out texture or soften fine contrast.	Bring out texture or soften fine contrast.
+Reduce or add atmospheric haze.	Reduce or add atmospheric haze.
+Darken or lighten the edges of the photo.	Darken or lighten the edges of the photo.
+Add fine, film-like texture.	Add fine, film-like texture.
+Make edges more distinct.	Make edges more distinct.
+Smooth grainy areas while preserving edges.	Smooth grainy areas while preserving edges.

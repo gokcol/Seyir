@@ -10,6 +10,8 @@ use std::sync::{Arc, mpsc};
 
 #[path = "photo_filters.rs"]
 mod filters;
+#[path = "light_color_guide.rs"]
+mod guide;
 #[path = "light_color_histogram.rs"]
 mod histogram;
 use histogram::Histogram;
@@ -419,12 +421,13 @@ struct PreviewRequest {
 
 enum Preview {
     Ready {
+        thumb: RgbaImage,
         thumbnails: Vec<ColorImage>,
         levels: Adjustments,
         enhance: Adjustments,
     },
     SourceHistogram(Box<Histogram>),
-    Clipping(Adjustments, ColorImage),
+    Clipping(Adjustments, inspect::Warning),
     Adjusted {
         values: Adjustments,
         image: Option<ColorImage>,
@@ -437,10 +440,12 @@ pub(super) struct Session {
     levels: Option<Adjustments>,
     enhance: Option<Adjustments>,
     recipe: Option<Adjustments>,
+    filter: Option<Adjustments>,
     strength: i32,
     histogram_open: bool,
     clipping: bool,
-    clip_mask: Option<(Adjustments, TextureHandle)>,
+    clip_mask: Option<(Adjustments, TextureHandle, [f32; 2])>,
+    guide: guide::Guide,
     loupe: Option<inspect::Loupe>,
     source: Arc<Decoded>,
     source_histogram: Option<Box<Histogram>>,
@@ -472,7 +477,8 @@ impl Session {
         let mut base = None;
         let mut rendered: Option<(Adjustments, RgbaImage)> = None;
         let mut source_histogram_sent = false;
-        let worker = Latest::start(move |request: PreviewRequest| {
+        let mut maps = inspect::Maps::default();
+        let worker = Latest::cancellable(move |request: PreviewRequest, cancelled| {
             let to_texture = |pixels: &RgbaImage| {
                 ColorImage::from_rgba_unmultiplied(
                     [pixels.width() as usize, pixels.height() as usize],
@@ -502,6 +508,7 @@ impl Session {
                     .collect();
                 let levels = Adjustments::auto_levels(&source.pixels);
                 publish(Preview::Ready {
+                    thumb,
                     thumbnails,
                     levels,
                     enhance: levels.enhance(&p),
@@ -517,7 +524,7 @@ impl Session {
             }
             if values == Adjustments::default() {
                 rendered = None;
-                if request.clipping {
+                if request.clipping && !cancelled() {
                     publish(Preview::Clipping(values, inspect::warnings(pixels)));
                 }
                 return;
@@ -525,7 +532,15 @@ impl Session {
             // A request to open the graph may supersede a queued slider change.
             let cached = rendered.as_ref().is_some_and(|(v, _)| *v == values);
             if !cached {
-                rendered = Some((values, values.render(pixels)));
+                // The preview source is fixed. Reuse its haze and glow maps across
+                // slider changes instead of rescanning it for every frame.
+                drop(rendered.take());
+                let [w, h] = [pixels.width(), pixels.height()];
+                let bounds = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.));
+                rendered = Some((
+                    values,
+                    values.render_patch(pixels, bounds, [0, 0, w, h], &mut maps),
+                ));
             }
             let (_, adjusted) = rendered.as_ref().unwrap();
             publish(Preview::Adjusted {
@@ -535,7 +550,7 @@ impl Session {
                     .histogram
                     .then(|| Box::new(Histogram::new(adjusted))),
             });
-            if request.clipping {
+            if request.clipping && !cancelled() {
                 publish(Preview::Clipping(values, inspect::warnings(adjusted)));
             }
         });
@@ -549,10 +564,12 @@ impl Session {
             levels: None,
             enhance: None,
             recipe: None,
+            filter: None,
             strength: 100,
             histogram_open: false,
             clipping: false,
             clip_mask: None,
+            guide: Default::default(),
             loupe: None,
             source: original,
             source_histogram: None,
@@ -591,10 +608,12 @@ impl Session {
         for preview in self.previews.try_iter() {
             match preview {
                 Preview::Ready {
+                    thumb,
                     thumbnails,
                     levels,
                     enhance,
                 } => {
+                    self.guide.thumb = Some(thumb);
                     self.enhance = Some(enhance);
                     self.thumbnails = thumbnails
                         .into_iter()
@@ -605,9 +624,16 @@ impl Session {
                     self.levels = Some(levels);
                 }
                 Preview::SourceHistogram(histogram) => self.source_histogram = Some(histogram),
-                Preview::Clipping(values, image) => {
+                Preview::Clipping(
+                    values,
+                    inspect::Warning {
+                        mask: image,
+                        percentages,
+                    },
+                ) => {
                     if self.clipping && self.values == values {
-                        if let Some((last, texture)) = &mut self.clip_mask {
+                        if let Some((last, texture, counts)) = &mut self.clip_mask {
+                            *counts = percentages;
                             *last = values;
                             texture.set(image, TextureOptions::NEAREST);
                         } else {
@@ -618,6 +644,7 @@ impl Session {
                                     image,
                                     TextureOptions::NEAREST,
                                 ),
+                                percentages,
                             ));
                         }
                     }
@@ -691,7 +718,7 @@ impl Session {
         }
         if self.clipping
             && !self.applying
-            && let Some((values, mask)) = &self.clip_mask
+            && let Some((values, mask, _)) = &self.clip_mask
             && *values == self.values
         {
             canvas.paint_region(ui, mask.id(), size, view, view);
@@ -791,8 +818,15 @@ impl Viewer {
         };
         session.applying = true;
         let values = session.values;
-        self.edit_history
-            .stage(0., super::image_edit::Operation::Color(values));
+        use super::image_edit::Operation;
+        let operation = match session
+            .filter
+            .map(|look| look.at_strength(session.strength))
+        {
+            Some(look) if look != Adjustments::default() => Operation::Filter { look, values },
+            _ => Operation::Color(values),
+        };
+        self.edit_history.stage(0., operation);
         let source = source.clone();
         let token = self.image_request;
         let max_side = self.max_texture_side;

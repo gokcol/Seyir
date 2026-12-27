@@ -980,3 +980,45 @@ Transpose	주대각선 기준 반전
 Transverse	부대각선 기준 반전
 Apply this value to matching fields	해당 항목에 이 값 적용
 Some fields differ across metadata formats.	메타데이터 형식에 따라 일부 항목의 값이 다릅니다.
+Keep zoom and position	확대율과 위치 유지
+Image changed on disk	디스크의 이미지가 변경됨
+Reloading discards your current edits. Keep editing to save a separate copy.	다시 불러오면 현재 편집 내용이 사라집니다. 별도 사본을 저장하려면 편집을 계속하세요.
+Reload	다시 불러오기
+Fill missing fields only	빈 필드만 채우기
+Copy Metadata	메타데이터 복사
+Paste Metadata	메타데이터 붙여넣기
+Enter a value before saving a template.	템플릿을 저장하기 전에 값을 입력하세요.
+Choose a different name.	다른 이름을 선택하세요.
+Calendar	달력
+Previous month	이전 달
+Next month	다음 달
+Mo Tu We Th Fr Sa Su	월 화 수 목 금 토 일
+Jump to date	날짜로 이동
+Missing capture date	촬영 날짜 없음
+Saved filters	저장된 필터
+Save filter…	필터 저장…
+Saved filters changed. Try again.	저장된 필터가 변경되었습니다. 다시 시도하세요.
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	날짜를 클릭해 원하는 달로 이동하거나 촬영 날짜가 없는 사진을 선택하세요. 필터를 저장해 다른 폴더에서도 사용할 수 있습니다.
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	템플릿을 저장하거나 빈 필드만 채우거나 기존 키워드를 유지한 채 새 키워드를 추가하세요.
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	붙여넣을 편집 내용을 선택하고 결과를 미리 보세요. 한꺼번에 적용하고 한 번에 실행 취소할 수 있습니다.
+Rotation and flips	회전 및 뒤집기
+Filters	필터
+Blue marks pure black. Red marks pure white.	파란색은 순수한 검정, 빨간색은 순수한 흰색을 표시합니다.
+Adjust the strength of the selected look.	선택한 효과의 강도를 조절합니다.
+Change exposure by up to two stops.	노출을 최대 두 스톱까지 변경합니다.
+Lighten or darken the whole photo.	사진 전체를 밝게 또는 어둡게 조절합니다.
+Increase or soften the difference between light and dark.	밝은 부분과 어두운 부분의 차이를 키우거나 줄입니다.
+Adjust dark areas while keeping pure black.	순수한 검정은 유지하면서 어두운 부분을 조절합니다.
+Adjust bright areas while keeping pure white.	순수한 흰색은 유지하면서 밝은 부분을 조절합니다.
+Set the brightest tones, including pure white.	순수한 흰색을 포함해 가장 밝은 색조를 조절합니다.
+Set the darkest tones, including pure black.	순수한 검정을 포함해 가장 어두운 색조를 조절합니다.
+Balance cool blue and warm amber tones.	차가운 파란색과 따뜻한 호박색의 균형을 맞춥니다.
+Correct a green or magenta cast.	녹색이나 자홍색 기운을 보정합니다.
+Change the intensity of all colors.	모든 색상의 강도를 조절합니다.
+Adjust muted colors more than vivid ones.	선명한 색보다 흐린 색을 더 많이 조절합니다.
+Bring out texture or soften fine contrast.	질감을 강조하거나 세부 대비를 부드럽게 합니다.
+Reduce or add atmospheric haze.	안개를 줄이거나 더합니다.
+Darken or lighten the edges of the photo.	사진 가장자리를 어둡게 또는 밝게 합니다.
+Add fine, film-like texture.	필름처럼 고운 입자를 더합니다.
+Make edges more distinct.	윤곽을 더 뚜렷하게 합니다.
+Smooth grainy areas while preserving edges.	윤곽을 유지하면서 거친 부분을 매끄럽게 합니다.

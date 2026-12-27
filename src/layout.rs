@@ -79,6 +79,7 @@ pub(crate) struct Preferences {
     pub language: crate::i18n::Language,
     pub loop_browsing: bool,
     pub lock_zoom: bool,
+    pub keep_position: bool,
     pub thumbnail_size: ThumbnailSize,
     pub browse_transition: TransitionStyle,
     pub slideshow: SlideshowDefaults,
@@ -139,6 +140,7 @@ impl Default for Preferences {
             language: Default::default(),
             loop_browsing: true,
             lock_zoom: false,
+            keep_position: true,
             thumbnail_size: ThumbnailSize::Medium,
             browse_transition: TransitionStyle::default(),
             slideshow: SlideshowDefaults::default(),
@@ -239,6 +241,7 @@ impl Preferences {
                 "favourites-collapsed" => preferences.favourites_collapsed = value == "true",
                 "image-info" => preferences.image_info = show_or_hide(value).unwrap_or(false),
                 "lock-zoom" => preferences.lock_zoom = value == "true",
+                "keep-position" => preferences.keep_position = value != "false",
                 "thumbnail-size" => {
                     if let Some(size) = ThumbnailSize::ALL
                         .into_iter()
@@ -330,6 +333,7 @@ impl Preferences {
         )?;
         writeln!(replacement, "slideshow-seconds={}", self.slideshow.seconds)?;
         writeln!(replacement, "lock-zoom={}", self.lock_zoom)?;
+        writeln!(replacement, "keep-position={}", self.keep_position)?;
         writeln!(
             replacement,
             "thumbnail-size={}",
@@ -534,6 +538,7 @@ mod tests {
                 language: crate::i18n::Language::Portuguese,
                 loop_browsing: false,
                 lock_zoom: true,
+                keep_position: false,
                 thumbnail_size: super::ThumbnailSize::Large,
                 browse_transition: crate::canvas::TransitionStyle::Wipe,
                 slideshow: super::SlideshowDefaults {

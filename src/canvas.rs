@@ -355,12 +355,12 @@ impl Quad {
 }
 
 impl Canvas {
-    pub(crate) fn locked(&self) -> Self {
+    pub(crate) fn locked(&self, keep_position: bool) -> Self {
         Self {
             axis: self.axis,
             zoom: self.zoom,
-            focus: self.focus,
-            restore: self.zoom.is_some(),
+            focus: self.focus.filter(|_| keep_position),
+            restore: keep_position && self.zoom.is_some(),
             ..Default::default()
         }
     }
@@ -413,6 +413,8 @@ impl Canvas {
     }
     pub fn fit(&mut self) {
         self.axis = None;
+        self.focus = None;
+        self.restore = false;
         self.zoom = None;
         self.offset = Vec2::ZERO;
     }
@@ -1411,7 +1413,7 @@ fn locked_zoom_restores_relative_pan_and_peek_does_not_reset_it() {
         focus: Some(Vec2::new(0.1, -0.125)),
         ..Default::default()
     }
-    .locked();
+    .locked(true);
     let paint = |canvas: &mut Canvas, peek| {
         let _ = ctx.run(
             egui::RawInput {
@@ -1440,4 +1442,10 @@ fn locked_zoom_restores_relative_pan_and_peek_does_not_reset_it() {
     assert!(view.last.is_some());
     assert_eq!(view.offset, Vec2::new(200., -200.));
     assert_eq!(view.zoom_ratio(), 2.);
+    let mut centered = view.locked(false);
+    paint(&mut centered, false);
+    assert_eq!(centered.zoom_ratio(), 2.);
+    assert_eq!(centered.offset, Vec2::ZERO);
+    view.fit();
+    assert!(view.locked(true).focus.is_none());
 }

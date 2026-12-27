@@ -489,7 +489,10 @@ mod tests {
         };
         for (line, expect) in [
             ("40 × 40", MatchPhoto::Dimensions([40, 40])),
-            ("X20", MatchPhoto::Camera("Camera model", "X20".into())),
+            (
+                "X20",
+                MatchPhoto::Camera("Camera model".into(), "X20".into()),
+            ),
             ("2025-04-02", MatchPhoto::day("2025:04:02").unwrap()),
         ] {
             frame(&mut v, vec![]);

@@ -354,3 +354,133 @@ fn empty_and_partial_gps_inputs_need_a_pair_and_advanced_can_fill_missing_tags()
     text_rect(&out, "Title · EXIF · IPTC");
     assert_eq!(fs::read(&path).unwrap(), original);
 }
+
+#[test]
+fn copy_and_paste_open_a_field_picker_and_only_stage_selected_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("source.jpg");
+    let dst = dir.path().join("destination.jpg");
+    let bytes = photo(&src, "Meeting");
+    let other = photo(&dst, "Other");
+    let mut ed = Editor::open(std::slice::from_ref(&src), Theme::Light);
+    ed.click("Copy Metadata");
+    ed.click("Copy");
+    ed.click("Cancel");
+    assert!(ed.viewer.privacy.is_none());
+    ed.viewer.open_privacy(
+        &ed.ctx,
+        vec![dst.clone()],
+        Some(metadata::read(&dst).unwrap()),
+        Mode::Edit,
+    );
+    ed.click("Paste Metadata");
+    ed.click("Select all");
+    ed.click("Title");
+    ed.click("Apply");
+    let expected = fields::Values::from([(Key::Title, "Meeting".into())]);
+    assert_eq!(ed.dialog().form.edits(), expected);
+    let out = ed.preview();
+    assert!(text_rect(&out, "Other").right() < text_rect(&out, "Meeting").left());
+    assert_eq!(fs::read(src).unwrap(), bytes);
+    assert_eq!(fs::read(dst).unwrap(), other);
+}
+
+#[test]
+fn date_popup_preserves_time_and_cancels_without_changing_the_draft() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("source.jpg");
+    photo(&src, "Test");
+    for appearance in [Theme::Dark, Theme::Light] {
+        let mut ed = Editor::open(std::slice::from_ref(&src), appearance);
+        ed.type_in("Date taken", "2024-01-31 11:59:01");
+        ed.click("Calendar");
+        ed.click("Next month");
+        ed.click("Apply");
+        assert_eq!(ed.dialog().form.edits()[&Key::Taken], "2024-02-29 11:59:01");
+        ed.click("Calendar");
+        ed.click("Next month");
+        ed.click("18");
+        ed.frame(vec![Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }]);
+        assert!(ed.dialog().page == Page::Options);
+        assert_eq!(ed.dialog().form.edits()[&Key::Taken], "2024-02-29 11:59:01");
+        let out = ed.preview();
+        text_rect(&out, "2024-02-29 11:59:01");
+    }
+}
+
+#[test]
+fn popup_actions_fit_the_minimum_window_in_each_language() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("source.jpg");
+    photo(&src, "Summer");
+    for (appearance, touch) in [(Theme::Light, false), (Theme::Dark, true)] {
+        for (open, actions) in [
+            ("Calendar", &["Next month", "Previous month", "Apply"][..]),
+            ("Copy Metadata", &["Copy"][..]),
+        ] {
+            let mut ed = Editor::open(std::slice::from_ref(&src), appearance);
+            ed.click(open);
+            ed.screen = Rect::from_min_size(Pos2::ZERO, vec2(680., 420.));
+            ed.ctx
+                .data_mut(|data| data.insert_temp("touch-ui".into(), touch));
+            for &lang in Language::ALL {
+                lang.activate();
+                theme::install_ui_font(&ed.ctx, false);
+                let out = ed.settled();
+                for &label in actions {
+                    let p = crate::crop::command_position(&out, tr(label))
+                        .unwrap_or_else(|| panic!("{lang:?} missing {label}"));
+                    assert!(ed.screen.contains(p), "{lang:?} {label} {p:?}");
+                }
+            }
+            Language::English.activate();
+        }
+    }
+}
+
+#[test]
+fn blank_batch_add_is_harmless_and_fill_only_skips_existing_fields() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = dir.path().join("first.jpg");
+    let second = dir.path().join("second.png");
+    let bytes = photo(&first, "Original");
+    image::RgbImage::new(16, 18).save(&second).unwrap();
+    let mut ed = Editor::open(&[first.clone(), second], Theme::Dark);
+    ed.click("Keywords (comma separated)");
+    ed.click("Add");
+    assert!(ed.dialog().form.edits().is_empty());
+    ed.click("Fill missing fields only");
+    ed.click("Title");
+    ed.type_in("Title", "New");
+    ed.preview();
+    assert_eq!(ed.dialog().changed().count(), 1);
+    assert_eq!(ed.dialog().photo, 1);
+    assert_eq!(fs::read(first).unwrap(), bytes);
+}
+
+#[test]
+fn private_editing_hides_metadata_reuse_tools() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("source.jpg");
+    photo(&src, "Sample");
+    let mut ed = Editor::open(std::slice::from_ref(&src), Theme::Light);
+    ed.click("Cancel");
+    ed.viewer.browse.private = true;
+    ed.viewer.open_privacy(
+        &ed.ctx,
+        vec![src.clone()],
+        Some(metadata::read(&src).unwrap()),
+        Mode::Edit,
+    );
+    let out = ed.settled();
+    for label in ["Copy Metadata", "Paste Metadata", "My templates"] {
+        assert!(crate::crop::command_position(&out, label).is_none());
+    }
+    assert!(crate::crop::command_position(&out, "Calendar").is_some());
+}

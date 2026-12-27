@@ -4,7 +4,13 @@ use crate::metadata::fields::{
     Key::{self, *},
     Values,
 };
+use privacy::KeywordMode;
 use std::collections::BTreeSet;
+
+#[path = "metadata_form_calendar.rs"]
+mod calendar;
+#[path = "metadata_form_tools.rs"]
+mod tools;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub(super) enum View {
@@ -60,6 +66,11 @@ pub(super) struct Form {
     conflicts: BTreeSet<Key>,
     missing: BTreeSet<Key>,
     batch: bool,
+    pub rules: privacy::Rules,
+    pub private: bool,
+    replace_buffer: String,
+    calendar: Option<calendar::Calendar>,
+    transfer: tools::Transfer,
 }
 
 impl Form {
@@ -108,6 +119,10 @@ impl Form {
     }
 
     fn changed(&self, key: Key) -> bool {
+        if key == Keywords && self.rules.keywords != KeywordMode::Replace {
+            return (!self.batch || self.selected.contains(&key))
+                && self.draft.get(&key).is_some_and(|v| !v.trim().is_empty());
+        }
         self.selected.contains(&key)
             || (!self.batch
                 && self.draft.get(&key).map_or("", String::as_str)
@@ -118,11 +133,38 @@ impl Form {
             .iter()
             .copied()
             .filter(|&k| self.changed(k))
-            .map(|k| {
+            .filter_map(|k| {
                 let s = self.draft.get(&k).map_or("", String::as_str).trim();
-                (k, s.to_owned())
+                (!self.rules.missing_only || !s.is_empty()).then(|| (k, s.to_owned()))
             })
             .collect()
+    }
+
+    fn set_keyword_mode(&mut self, next: KeywordMode) {
+        if (next == KeywordMode::Replace) != (self.rules.keywords == KeywordMode::Replace) {
+            std::mem::swap(
+                self.draft.entry(Keywords).or_default(),
+                &mut self.replace_buffer,
+            );
+            if !self.batch {
+                self.selected.remove(&Keywords);
+            }
+        }
+        self.rules.keywords = next;
+    }
+
+    pub fn rule_summary(&self, ui: &mut egui::Ui) {
+        if self.rules.missing_only {
+            ui.small(tr("Fill missing fields only"));
+        }
+        if self.rules.keywords != KeywordMode::Replace && self.changed(Keywords) {
+            let op = if self.rules.keywords == KeywordMode::Add {
+                "+"
+            } else {
+                "−"
+            };
+            ui.small(format!("{op} {}", tr("Keywords")));
+        }
     }
 
     pub fn tabs(&mut self, ui: &mut egui::Ui) {
@@ -153,12 +195,22 @@ impl Form {
     }
 
     pub fn body(&mut self, ui: &mut egui::Ui) {
+        if !self.private {
+            self.transfer_tools(ui);
+        }
         if self.batch {
-            crate::i18n::paragraph(
-                ui,
-                "Select fields to change. Leave a selected field blank to clear it.",
-                true,
-            );
+            ui.checkbox(&mut self.rules.missing_only, tr("Fill missing fields only"));
+            if self.rules.missing_only {
+                if self.rules.keywords == KeywordMode::Remove {
+                    self.set_keyword_mode(KeywordMode::Replace);
+                }
+            } else {
+                crate::i18n::paragraph(
+                    ui,
+                    "Select fields to change. Leave a selected field blank to clear it.",
+                    true,
+                );
+            }
         }
         if !self.batch && !self.conflicts.is_empty() {
             crate::i18n::paragraph(ui, "Some fields differ across metadata formats.", true);
@@ -202,6 +254,7 @@ impl Form {
                             ui.label(text)
                         };
                         if !self.batch
+                            && (key != Keywords || self.rules.keywords == KeywordMode::Replace)
                             && self.draft.get(&key) == self.original.get(&key)
                             && (self.conflicts.contains(&key)
                                 || (self.view == View::Advanced && self.missing.contains(&key)))
@@ -240,6 +293,10 @@ impl Form {
                     .inner;
                 if reset {
                     checked = false;
+                    if key == Keywords {
+                        self.set_keyword_mode(KeywordMode::Replace);
+                        self.replace_buffer.clear();
+                    }
                     self.draft
                         .insert(key, self.original.get(&key).cloned().unwrap_or_default());
                 } else if clear {
@@ -253,8 +310,29 @@ impl Form {
                 if self.batch && !checked {
                     return;
                 }
+                if key == Keywords {
+                    let mut mode = self.rules.keywords;
+                    ui.horizontal_wrapped(|ui| {
+                        ui.selectable_value(&mut mode, KeywordMode::Replace, tr("Replace"));
+                        ui.selectable_value(&mut mode, KeywordMode::Add, tr("Add"));
+                        if !self.rules.missing_only {
+                            ui.selectable_value(&mut mode, KeywordMode::Remove, tr("Remove"));
+                        }
+                    });
+                    self.set_keyword_mode(mode);
+                    if mode != KeywordMode::Replace
+                        && let Some(tags) = self.original.get(&Keywords)
+                    {
+                        ui.add(
+                            egui::Label::new(egui::RichText::new(tags).small().weak()).truncate(),
+                        )
+                        .on_hover_text(tags);
+                    }
+                }
                 let current = self.draft.entry(key).or_default();
-                if matches!(key, Rating | Orientation | Flash | Balance) {
+                if matches!(key, Taken | Digitized | Modified) {
+                    calendar::date_field(ui, title.id, current, &mut self.calendar);
+                } else if matches!(key, Rating | Orientation | Flash | Balance) {
                     let choices = match key {
                         Rating => &["", "0", "1", "2", "3", "4", "5"][..],
                         Orientation => &["", "1", "2", "3", "4", "5", "6", "7", "8"][..],
@@ -282,6 +360,9 @@ impl Form {
                             .margin(egui::Margin::symmetric(8, 6)),
                     )
                     .labelled_by(title.id);
+                    if key == Keywords && !self.private {
+                        tools::suggestions(ui, current);
+                    }
                 }
                 if key == Latitude {
                     ui.small(tr("Coordinates are in decimal degrees."));
@@ -292,7 +373,11 @@ impl Form {
                         "Editing orientation changes how the photo is displayed.",
                     ));
                 }
-                if dirty && current.trim().is_empty() {
+                if dirty
+                    && current.trim().is_empty()
+                    && !self.rules.missing_only
+                    && (key != Keywords || self.rules.keywords == KeywordMode::Replace)
+                {
                     ui.weak(tr("Removed"));
                 }
                 ui.add_space(2.);

@@ -2,7 +2,9 @@
 //! Retain revisions and display fields, never image buffers, between passes.
 mod comparison;
 mod editor;
+mod rules;
 pub(crate) use editor::PAIR;
+pub(crate) use rules::{KeywordMode, Rules, keyword_key};
 pub(super) mod packets;
 pub(crate) use comparison::{Field, Value};
 pub(super) mod rewrite;
@@ -158,10 +160,15 @@ pub(super) fn transform(data: &[u8], change: &Change) -> Result<(Vec<u8>, Summar
     prepare(data, change).map(|p| (p.bytes, p.summary))
 }
 
+#[cfg(test)]
 fn prepare(data: &[u8], change: &Change) -> Result<Prepared, String> {
+    prepare_with_rules(data, change, Rules::default())
+}
+
+fn prepare_with_rules(data: &[u8], change: &Change, rules: Rules) -> Result<Prepared, String> {
     change.validate()?;
     if let Change::Sync(edits) = change {
-        return editor::apply(data, edits);
+        return editor::apply(data, edits, rules);
     }
     let kind = Format::detect(data).ok_or(UNSUPPORTED)?;
     let mut summary = Summary::default();
@@ -224,6 +231,7 @@ pub(crate) struct Preview {
     pub(crate) writable: bool,
     revision: Revision,
     change: Arc<Change>,
+    rules: Rules,
 }
 fn source(path: &Path) -> Result<fs::Metadata, String> {
     if crate::archive::parent(path).is_some() {
@@ -243,6 +251,14 @@ pub(crate) fn preview(
     change: Arc<Change>,
     viewed: Option<&ImageMetadata>,
 ) -> Result<Preview, String> {
+    preview_with_rules(path, change, viewed, Rules::default())
+}
+pub(crate) fn preview_with_rules(
+    path: &Path,
+    change: Arc<Change>,
+    viewed: Option<&ImageMetadata>,
+    rules: Rules,
+) -> Result<Preview, String> {
     let meta = source(path)?;
     if let Some(viewed) = viewed {
         if path.canonicalize().map_err(io_error)? != viewed.path {
@@ -254,7 +270,7 @@ pub(crate) fn preview(
     let data = read_editable_bytes(path, &revision)?;
     let Prepared {
         summary, fields, ..
-    } = prepare(&data, &change)?;
+    } = prepare_with_rules(&data, &change, rules)?;
     Ok(Preview {
         path: path.to_owned(),
         summary,
@@ -262,6 +278,7 @@ pub(crate) fn preview(
         writable: !meta.permissions().readonly(),
         revision,
         change,
+        rules,
     })
 }
 
@@ -275,7 +292,7 @@ impl Preview {
             bytes: updated,
             summary: report,
             fields,
-        } = prepare(&original, &self.change)?;
+        } = prepare_with_rules(&original, &self.change, self.rules)?;
         if !self.summary.changed()
             || report.labels() != self.summary.labels()
             || fields != self.fields

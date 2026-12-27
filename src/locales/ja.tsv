@@ -980,3 +980,45 @@ Transpose	主対角線で反転
 Transverse	副対角線で反転
 Apply this value to matching fields	対応する項目にこの値を適用
 Some fields differ across metadata formats.	メタデータの形式によって値が異なる項目があります。
+Keep zoom and position	ズームと位置を維持
+Image changed on disk	ディスク上の画像が変更されました
+Reloading discards your current edits. Keep editing to save a separate copy.	再読み込みすると現在の編集内容は破棄されます。別のコピーを保存するには編集を続けてください。
+Reload	再読み込み
+Fill missing fields only	空の項目のみ入力
+Copy Metadata	メタデータをコピー
+Paste Metadata	メタデータをペースト
+Enter a value before saving a template.	テンプレートを保存する前に値を入力してください。
+Choose a different name.	別の名前を選んでください。
+Calendar	カレンダー
+Previous month	前の月
+Next month	次の月
+Mo Tu We Th Fr Sa Su	月 火 水 木 金 土 日
+Jump to date	日付に移動
+Missing capture date	撮影日なし
+Saved filters	保存したフィルター
+Save filter…	フィルターを保存…
+Saved filters changed. Try again.	保存したフィルターが変更されました。もう一度お試しください。
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	日付をクリックすると、指定の月に移動したり、撮影日のない写真を選択したりできます。フィルターを保存して他のフォルダーでも使えます。
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	テンプレートを保存したり、空欄だけを埋めたり、既存のキーワードを残して新しいキーワードを追加したりできます。
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	貼り付ける編集内容を選び、結果をプレビューします。まとめて適用し、1 回の操作で元に戻せます。
+Rotation and flips	回転と反転
+Filters	フィルター
+Blue marks pure black. Red marks pure white.	青は完全な黒、赤は完全な白を示します。
+Adjust the strength of the selected look.	選択した効果の強さを調整します。
+Change exposure by up to two stops.	露出を最大2段分変更します。
+Lighten or darken the whole photo.	写真全体を明るく、または暗くします。
+Increase or soften the difference between light and dark.	明暗の差を強めたり弱めたりします。
+Adjust dark areas while keeping pure black.	完全な黒を保ちながら暗い部分を調整します。
+Adjust bright areas while keeping pure white.	完全な白を保ちながら明るい部分を調整します。
+Set the brightest tones, including pure white.	純白を含む最も明るい色調を調整します。
+Set the darkest tones, including pure black.	純黒を含む最も暗い色調を調整します。
+Balance cool blue and warm amber tones.	涼しげな青と暖かみのある琥珀色のバランスを調整します。
+Correct a green or magenta cast.	緑やマゼンタの色かぶりを補正します。
+Change the intensity of all colors.	すべての色の鮮やかさを調整します。
+Adjust muted colors more than vivid ones.	鮮やかな色よりも淡い色を強く調整します。
+Bring out texture or soften fine contrast.	質感を際立たせたり、細部のコントラストを和らげたりします。
+Reduce or add atmospheric haze.	かすみを減らしたり加えたりします。
+Darken or lighten the edges of the photo.	写真の周辺部を暗く、または明るくします。
+Add fine, film-like texture.	フィルムのような細かい粒子を加えます。
+Make edges more distinct.	輪郭をくっきりさせます。
+Smooth grainy areas while preserving edges.	輪郭を保ちながらざらつきを抑えます。

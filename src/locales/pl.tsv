@@ -980,3 +980,45 @@ Transpose	Odbij względem głównej przekątnej
 Transverse	Odbij względem drugiej przekątnej
 Apply this value to matching fields	Zastosuj tę wartość do odpowiadających pól
 Some fields differ across metadata formats.	Niektóre pola mają różne wartości w zależności od formatu metadanych.
+Keep zoom and position	Zachowaj powiększenie i położenie
+Image changed on disk	Obraz zmieniono na dysku
+Reloading discards your current edits. Keep editing to save a separate copy.	Ponowne wczytanie odrzuci bieżące zmiany. Kontynuuj edycję, aby zapisać oddzielną kopię.
+Reload	Wczytaj ponownie
+Fill missing fields only	Wypełnij tylko puste pola
+Copy Metadata	Kopiuj metadane
+Paste Metadata	Wklej metadane
+Enter a value before saving a template.	Wprowadź wartość przed zapisaniem szablonu.
+Choose a different name.	Wybierz inną nazwę.
+Calendar	Kalendarz
+Previous month	Poprzedni miesiąc
+Next month	Następny miesiąc
+Mo Tu We Th Fr Sa Su	Pn Wt Śr Cz Pt Sb Nd
+Jump to date	Przejdź do daty
+Missing capture date	Brak daty wykonania
+Saved filters	Zapisane filtry
+Save filter…	Zapisz filtr…
+Saved filters changed. Try again.	Zapisane filtry uległy zmianie. Spróbuj ponownie.
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	Kliknij datę, aby przejść do miesiąca lub wybrać zdjęcia bez daty wykonania. Zapisz filtry do użycia w innych folderach.
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	Zapisz szablon, uzupełnij tylko puste pola lub dodaj słowa kluczowe bez zastępowania istniejących.
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	Wybierz zmiany do wklejenia i zobacz podgląd. Zastosuj je razem i cofnij w jednym kroku.
+Rotation and flips	Obrót i odbicie
+Filters	Filtry
+Blue marks pure black. Red marks pure white.	Kolor niebieski wskazuje czystą czerń, a czerwony czystą biel.
+Adjust the strength of the selected look.	Dostosuj intensywność wybranego efektu.
+Change exposure by up to two stops.	Zmień ekspozycję maksymalnie o dwa stopnie.
+Lighten or darken the whole photo.	Rozjaśnij lub przyciemnij całe zdjęcie.
+Increase or soften the difference between light and dark.	Zwiększ lub zmniejsz różnicę między światłem a cieniem.
+Adjust dark areas while keeping pure black.	Dostosuj ciemne obszary, zachowując czystą czerń.
+Adjust bright areas while keeping pure white.	Dostosuj jasne obszary, zachowując czystą biel.
+Set the brightest tones, including pure white.	Ustaw najjaśniejsze tony, w tym czystą biel.
+Set the darkest tones, including pure black.	Ustaw najciemniejsze tony, w tym czystą czerń.
+Balance cool blue and warm amber tones.	Zrównoważ chłodne błękity i ciepłe odcienie bursztynu.
+Correct a green or magenta cast.	Skoryguj zieloną lub purpurową dominantę barwną.
+Change the intensity of all colors.	Zmień intensywność wszystkich kolorów.
+Adjust muted colors more than vivid ones.	Dostosuj kolory stonowane silniej niż żywe.
+Bring out texture or soften fine contrast.	Podkreśl fakturę lub złagodź kontrast drobnych szczegółów.
+Reduce or add atmospheric haze.	Usuń lub dodaj zamglenie.
+Darken or lighten the edges of the photo.	Przyciemnij lub rozjaśnij brzegi zdjęcia.
+Add fine, film-like texture.	Dodaj drobne ziarno przypominające kliszę.
+Make edges more distinct.	Wyostrz kontury.
+Smooth grainy areas while preserving edges.	Wygładź ziarniste obszary, zachowując kontury.

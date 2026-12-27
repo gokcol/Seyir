@@ -980,3 +980,45 @@ Transpose	Speil om hoveddiagonalen
 Transverse	Speil om motsatt diagonal
 Apply this value to matching fields	Bruk denne verdien i tilsvarende felt
 Some fields differ across metadata formats.	Noen felt har ulike verdier i forskjellige metadataformater.
+Keep zoom and position	Behold zoom og posisjon
+Image changed on disk	Bildet er endret på disken
+Reloading discards your current edits. Keep editing to save a separate copy.	Hvis du laster inn på nytt, forkastes endringene dine. Fortsett å redigere for å lagre en egen kopi.
+Reload	Last inn på nytt
+Fill missing fields only	Fyll bare ut tomme felt
+Copy Metadata	Kopier metadata
+Paste Metadata	Lim inn metadata
+Enter a value before saving a template.	Angi en verdi før du lagrer en mal.
+Choose a different name.	Velg et annet navn.
+Calendar	Kalender
+Previous month	Forrige måned
+Next month	Neste måned
+Mo Tu We Th Fr Sa Su	Ma Ti On To Fr Lø Sø
+Jump to date	Gå til dato
+Missing capture date	Mangler opptaksdato
+Saved filters	Lagrede filtre
+Save filter…	Lagre filter…
+Saved filters changed. Try again.	Lagrede filtre er endret. Prøv igjen.
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	Klikk på en dato for å gå til en måned eller velge bilder uten opptaksdato. Lagre filtre for å bruke dem i andre mapper.
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	Lagre en mal, fyll bare ut tomme felt eller legg til nøkkelord uten å erstatte dem som finnes fra før.
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	Velg hvilke endringer du vil lime inn, og forhåndsvis resultatet. Bruk dem samlet og angre i ett trinn.
+Rotation and flips	Rotasjon og speilvending
+Filters	Filtre
+Blue marks pure black. Red marks pure white.	Blått markerer rent svart og rødt markerer rent hvitt.
+Adjust the strength of the selected look.	Juster styrken på den valgte effekten.
+Change exposure by up to two stops.	Endre eksponeringen med opptil to trinn.
+Lighten or darken the whole photo.	Gjør hele bildet lysere eller mørkere.
+Increase or soften the difference between light and dark.	Øk eller demp forskjellen mellom lys og mørke.
+Adjust dark areas while keeping pure black.	Juster mørke områder og bevar rent svart.
+Adjust bright areas while keeping pure white.	Juster lyse områder og bevar rent hvitt.
+Set the brightest tones, including pure white.	Still inn de lyseste tonene, inkludert rent hvitt.
+Set the darkest tones, including pure black.	Still inn de mørkeste tonene, inkludert rent svart.
+Balance cool blue and warm amber tones.	Balanser kjølige blåtoner og varme ravtoner.
+Correct a green or magenta cast.	Korriger fargestikk i grønt eller magenta.
+Change the intensity of all colors.	Endre styrken på alle fargene.
+Adjust muted colors more than vivid ones.	Juster duse farger mer enn sterke farger.
+Bring out texture or soften fine contrast.	Fremhev tekstur eller demp fine kontraster.
+Reduce or add atmospheric haze.	Reduser eller legg til dis.
+Darken or lighten the edges of the photo.	Gjør kantene på bildet mørkere eller lysere.
+Add fine, film-like texture.	Legg til fine filmkorn.
+Make edges more distinct.	Gjør konturer tydeligere.
+Smooth grainy areas while preserving edges.	Jevn ut kornete områder og bevar konturene.

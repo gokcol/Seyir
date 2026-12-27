@@ -11,6 +11,7 @@ pub(in crate::viewer) enum Action {
     Compare,
     Collage,
     Export,
+    Metadata,
     Mark,
     Manage(FileAction),
     Clear,
@@ -31,6 +32,11 @@ impl Grid {
         }
         let mut action = None;
         let width = ctx.content_rect().width();
+        let touch = crate::theme::touch(ctx);
+        let metadata = files
+            && width >= if touch { 550. } else { 460. }
+            && self.groups.dates.undated_selection(&self.selection);
+        let reserved = if metadata { 410. } else { 360. };
         egui::Area::new("grid-actions".into())
             .order(egui::Order::Middle)
             .anchor(egui::Align2::CENTER_BOTTOM, [0., -12.])
@@ -50,7 +56,7 @@ impl Grid {
                             ui.separator();
                             let mut add = |glyph, label, kind, primary: bool, available: bool| {
                                 let btn = ActionButton::new(glyph, label);
-                                let compact = !primary || btn.width(ui) > (width - 360.) / 3.;
+                                let compact = !primary || btn.width(ui) > (width - reserved) / 3.;
                                 if ui
                                     .add_enabled(available, btn.compact(compact).active(primary))
                                     .clicked()
@@ -67,6 +73,15 @@ impl Grid {
                                 add(Glyph::Grid, collage::WALL, Action::Collage, true, true);
                             }
                             add(Glyph::Export, "Batch export…", Action::Export, true, true);
+                            if metadata {
+                                add(
+                                    Glyph::Info,
+                                    "Metadata & Privacy",
+                                    Action::Metadata,
+                                    false,
+                                    true,
+                                );
+                            }
                             add(
                                 Glyph::Check,
                                 if all_picked { "Unpick" } else { "Pick" },
@@ -138,6 +153,9 @@ impl Viewer {
             }
             Action::Collage => self.collage_from(ctx, paths),
             Action::Export => self.batch_from(paths, true),
+            Action::Metadata => {
+                self.open_privacy(ctx, paths, None, super::super::privacy_panel::Mode::Edit)
+            }
             Action::Manage(kind) => self.manage_selection(kind, paths),
             Action::Compare => {
                 if (3..=6).contains(&paths.len()) {

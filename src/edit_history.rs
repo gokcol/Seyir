@@ -8,6 +8,7 @@ impl Operation {
     pub(super) fn label(&self) -> &'static str {
         match self {
             Self::Color(_) => "Light & Color",
+            Self::Filter { .. } => "Filters",
             Self::Rotate(_) => "Rotation",
             Self::Resize(_) => "Resize Image",
             Self::Flip(true) => "Flip Horizontal",

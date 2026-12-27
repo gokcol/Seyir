@@ -588,7 +588,7 @@ impl Viewer {
                 {
                     lines.push((
                         model.to_owned(),
-                        Some(MatchPhoto::Camera(tag, model.to_owned())),
+                        Some(MatchPhoto::Camera(tag.into(), model.to_owned())),
                     ));
                 }
                 let shot = ["Focal length", "Aperture", "Exposure", "ISO"]

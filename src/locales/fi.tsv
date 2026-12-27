@@ -980,3 +980,45 @@ Transpose	Peilaa päälävistäjän suhteen
 Transverse	Peilaa vastalävistäjän suhteen
 Apply this value to matching fields	Käytä tätä arvoa vastaavissa kentissä
 Some fields differ across metadata formats.	Joidenkin kenttien arvot vaihtelevat metatietomuodon mukaan.
+Keep zoom and position	Säilytä zoomaus ja sijainti
+Image changed on disk	Kuva on muuttunut levyllä
+Reloading discards your current edits. Keep editing to save a separate copy.	Uudelleenlataus hylkää nykyiset muokkaukset. Jatka muokkausta, jos haluat tallentaa erillisen kopion.
+Reload	Lataa uudelleen
+Fill missing fields only	Täytä vain tyhjät kentät
+Copy Metadata	Kopioi metatiedot
+Paste Metadata	Liitä metatiedot
+Enter a value before saving a template.	Anna arvo ennen mallin tallentamista.
+Choose a different name.	Valitse toinen nimi.
+Calendar	Kalenteri
+Previous month	Edellinen kuukausi
+Next month	Seuraava kuukausi
+Mo Tu We Th Fr Sa Su	Ma Ti Ke To Pe La Su
+Jump to date	Siirry päivämäärään
+Missing capture date	Kuvauspäivä puuttuu
+Saved filters	Tallennetut suodattimet
+Save filter…	Tallenna suodatin…
+Saved filters changed. Try again.	Tallennetut suodattimet ovat muuttuneet. Yritä uudelleen.
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	Siirry kuukauteen tai valitse kuvat, joilta puuttuu kuvauspäivä, napsauttamalla päivämäärää. Tallenna suodattimet muita kansioita varten.
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	Tallenna malli, täytä vain tyhjät kentät tai lisää avainsanoja korvaamatta aiempia.
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	Valitse liitettävät muokkaukset ja esikatsele tulosta. Voit ottaa ne käyttöön yhdessä ja kumota ne yhdellä kertaa.
+Rotation and flips	Kierto ja peilaus
+Filters	Suodattimet
+Blue marks pure black. Red marks pure white.	Sininen osoittaa puhtaan mustan ja punainen puhtaan valkoisen.
+Adjust the strength of the selected look.	Säädä valitun tehosteen voimakkuutta.
+Change exposure by up to two stops.	Muuta valotusta enintään kaksi aukkoaskelta.
+Lighten or darken the whole photo.	Vaalenna tai tummenna koko kuvaa.
+Increase or soften the difference between light and dark.	Lisää tai vähennä vaaleiden ja tummien sävyjen eroa.
+Adjust dark areas while keeping pure black.	Säädä tummia alueita ja säilytä puhdas musta.
+Adjust bright areas while keeping pure white.	Säädä vaaleita alueita ja säilytä puhdas valkoinen.
+Set the brightest tones, including pure white.	Säädä vaaleimpia sävyjä, myös puhdasta valkoista.
+Set the darkest tones, including pure black.	Säädä tummimpia sävyjä, myös puhdasta mustaa.
+Balance cool blue and warm amber tones.	Tasapainota viileitä sinisiä ja lämpimiä meripihkan sävyjä.
+Correct a green or magenta cast.	Korjaa vihreä tai magenta värivirhe.
+Change the intensity of all colors.	Muuta kaikkien värien voimakkuutta.
+Adjust muted colors more than vivid ones.	Säädä hillittyjä värejä enemmän kuin kirkkaita.
+Bring out texture or soften fine contrast.	Korosta pintakuvioita tai pehmennä pieniä kontrastieroja.
+Reduce or add atmospheric haze.	Vähennä tai lisää utua.
+Darken or lighten the edges of the photo.	Tummenna tai vaalenna kuvan reunoja.
+Add fine, film-like texture.	Lisää hienoa filmirakeisuutta.
+Make edges more distinct.	Selkeytä ääriviivoja.
+Smooth grainy areas while preserving edges.	Tasoita rakeisia alueita ja säilytä ääriviivat.

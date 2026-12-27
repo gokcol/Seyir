@@ -125,15 +125,16 @@ impl Cache {
             .then(|| self.state.epoch.load(SeqCst))
     }
     fn key(&self, path: &Path, edge: u32) -> Option<PathBuf> {
-        if crate::archive::parent(path).is_some() || !(1..=512).contains(&edge) {
-            return None;
-        }
-        let meta = path.metadata().ok()?;
-        if !meta.is_file() {
+        self.key_for(path, edge, super::external::local_stamp(path)?)
+    }
+
+    fn key_for(&self, path: &Path, edge: u32, stamp: crate::work::Stamp) -> Option<PathBuf> {
+        if !(1..=512).contains(&edge) {
             return None;
         }
         let mut hash = std::collections::hash_map::DefaultHasher::new();
-        (path, edge, meta.modified().ok()?, meta.len()).hash(&mut hash);
+        stamp.modified?;
+        (path, edge, stamp).hash(&mut hash);
         Some(
             self.root
                 .as_ref()?
@@ -195,6 +196,7 @@ impl Cache {
         self.load_with(path, edge, ticket, || None).ok()
     }
 
+    #[cfg(test)]
     pub(super) fn load_with(
         &self,
         path: &Path,
@@ -202,9 +204,31 @@ impl Cache {
         ticket: Option<usize>,
         cached: impl FnOnce() -> Option<Arc<decode::Decoded>>,
     ) -> Result<RgbaImage, Unavailable> {
-        preview(decode::online_only(path), || {
-            self.load_local(path, edge, ticket, cached)
-        })
+        self.load_stamped(path, edge, ticket, cached).1
+    }
+
+    pub(super) fn load_stamped(
+        &self,
+        path: &Path,
+        edge: u32,
+        ticket: Option<usize>,
+        cached: impl FnOnce() -> Option<Arc<decode::Decoded>>,
+    ) -> (Option<crate::work::Stamp>, Result<RgbaImage, Unavailable>) {
+        let meta = crate::archive::parent(path)
+            .is_none()
+            .then(|| path.metadata().ok())
+            .flatten();
+        let online = meta.as_ref().is_some_and(decode::online_metadata);
+        let stamp = meta
+            .as_ref()
+            .filter(|m| !online && m.is_file())
+            .map(crate::work::Stamp::new);
+        (
+            stamp,
+            preview(online, || {
+                self.load_local(path, edge, ticket, stamp, cached)
+            }),
+        )
     }
 
     fn load_local(
@@ -212,6 +236,7 @@ impl Cache {
         path: &Path,
         edge: u32,
         ticket: Option<usize>,
+        stamp: Option<crate::work::Stamp>,
         cached: impl FnOnce() -> Option<Arc<decode::Decoded>>,
     ) -> Option<RgbaImage> {
         let thumbnail = || {
@@ -229,7 +254,7 @@ impl Cache {
         let Some(ticket) = ticket.filter(|&t| Some(t) == self.ticket(false)) else {
             return thumbnail();
         };
-        let key = self.key(path, edge);
+        let key = stamp.and_then(|s| self.key_for(path, edge, s));
         if let Some(file) = &key
             && let Some(img) = Self::read(file, edge)
         {

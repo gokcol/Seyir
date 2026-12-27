@@ -980,3 +980,45 @@ Transpose	Κύρια διαγώνιος
 Transverse	Αντίθετη διαγώνιος
 Apply this value to matching fields	Εφαρμογή αυτής της τιμής στα αντίστοιχα πεδία
 Some fields differ across metadata formats.	Ορισμένα πεδία έχουν διαφορετικές τιμές στις διάφορες μορφές μεταδεδομένων.
+Keep zoom and position	Διατήρηση ζουμ και θέσης
+Image changed on disk	Η εικόνα άλλαξε στον δίσκο
+Reloading discards your current edits. Keep editing to save a separate copy.	Η επαναφόρτωση απορρίπτει τις τρέχουσες αλλαγές. Συνεχίστε την επεξεργασία για να αποθηκεύσετε ξεχωριστό αντίγραφο.
+Reload	Επαναφόρτωση
+Fill missing fields only	Συμπλήρωση μόνο κενών πεδίων
+Copy Metadata	Αντιγραφή μεταδεδομένων
+Paste Metadata	Επικόλληση μεταδεδομένων
+Enter a value before saving a template.	Εισαγάγετε μια τιμή πριν αποθηκεύσετε το πρότυπο.
+Choose a different name.	Επιλέξτε άλλο όνομα.
+Calendar	Ημερολόγιο
+Previous month	Προηγούμενος μήνας
+Next month	Επόμενος μήνας
+Mo Tu We Th Fr Sa Su	Δε Τρ Τε Πέ Πα Σά Κυ
+Jump to date	Μετάβαση σε ημερομηνία
+Missing capture date	Χωρίς ημερομηνία λήψης
+Saved filters	Αποθηκευμένα φίλτρα
+Save filter…	Αποθήκευση φίλτρου…
+Saved filters changed. Try again.	Τα αποθηκευμένα φίλτρα άλλαξαν. Δοκιμάστε ξανά.
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	Κάντε κλικ σε μια ημερομηνία για να μεταβείτε σε έναν μήνα ή να επιλέξετε φωτογραφίες χωρίς ημερομηνία λήψης. Αποθηκεύστε φίλτρα για άλλους φακέλους.
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	Αποθηκεύστε ένα πρότυπο, συμπληρώστε μόνο τα κενά πεδία ή προσθέστε λέξεις-κλειδιά χωρίς να αντικαταστήσετε τις υπάρχουσες.
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	Επιλέξτε τις αλλαγές που θα επικολλήσετε και δείτε το αποτέλεσμα σε προεπισκόπηση. Εφαρμόστε τες μαζί και αναιρέστε τες με μία κίνηση.
+Rotation and flips	Περιστροφή και αναστροφή
+Filters	Φίλτρα
+Blue marks pure black. Red marks pure white.	Το μπλε δείχνει το απόλυτο μαύρο και το κόκκινο το απόλυτο λευκό.
+Adjust the strength of the selected look.	Ρυθμίστε την ένταση του επιλεγμένου εφέ.
+Change exposure by up to two stops.	Αλλάξτε την έκθεση έως δύο στοπ.
+Lighten or darken the whole photo.	Φωτίστε ή σκουρύνετε ολόκληρη τη φωτογραφία.
+Increase or soften the difference between light and dark.	Αυξήστε ή μειώστε τη διαφορά ανάμεσα σε φως και σκιά.
+Adjust dark areas while keeping pure black.	Ρυθμίστε τις σκούρες περιοχές διατηρώντας το απόλυτο μαύρο.
+Adjust bright areas while keeping pure white.	Ρυθμίστε τις φωτεινές περιοχές διατηρώντας το απόλυτο λευκό.
+Set the brightest tones, including pure white.	Ρυθμίστε τους πιο φωτεινούς τόνους, μαζί με το απόλυτο λευκό.
+Set the darkest tones, including pure black.	Ρυθμίστε τους πιο σκούρους τόνους, μαζί με το απόλυτο μαύρο.
+Balance cool blue and warm amber tones.	Εξισορροπήστε τους ψυχρούς μπλε και τους θερμούς κεχριμπαρένιους τόνους.
+Correct a green or magenta cast.	Διορθώστε την πράσινη ή ματζέντα απόχρωση.
+Change the intensity of all colors.	Αλλάξτε την ένταση όλων των χρωμάτων.
+Adjust muted colors more than vivid ones.	Ρυθμίστε τα άτονα χρώματα περισσότερο από τα ζωηρά.
+Bring out texture or soften fine contrast.	Τονίστε την υφή ή μειώστε την αντίθεση στις λεπτομέρειες.
+Reduce or add atmospheric haze.	Μειώστε ή προσθέστε αχλύ.
+Darken or lighten the edges of the photo.	Σκουρύνετε ή φωτίστε τα άκρα της φωτογραφίας.
+Add fine, film-like texture.	Προσθέστε λεπτό κόκκο όπως στο φιλμ.
+Make edges more distinct.	Κάντε τα περιγράμματα πιο ευδιάκριτα.
+Smooth grainy areas while preserving edges.	Εξομαλύνετε τις περιοχές με κόκκο διατηρώντας τα περιγράμματα.

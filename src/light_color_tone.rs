@@ -3,6 +3,21 @@ use super::{Adjustments, luminance};
 use image::RgbaImage;
 
 impl Adjustments {
+    // A look and its manual slider overrides are rendered together. Without
+    // the look, transfer only the controls the user explicitly changed.
+    pub(in crate::viewer) fn overrides(self, look: Self) -> Self {
+        let mut out = Self::default();
+        macro_rules! changed {
+            ($($field:ident),+) => { $(if self.$field != look.$field { out.$field = self.$field; })+ };
+        }
+        changed!(
+            brightness, contrast, shadows, highlights, exposure, whites, blacks, dehaze, warmth,
+            tint, saturation, vibrance, clarity, sharpness, denoise, grain, glow, split_tone,
+            vignette
+        );
+        out
+    }
+
     pub(in crate::viewer) fn at_strength(self, percent: i32) -> Self {
         let scale = |value: i32| (value as f32 * percent as f32 / 100.).round() as i32;
         Self {

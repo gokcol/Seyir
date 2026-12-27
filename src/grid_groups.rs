@@ -1,7 +1,8 @@
 //! Build the filtered order once per scan. Hidden burst members cannot be
 //! accidentally selected by Select All, a marquee or batch file commands.
+use super::dates::Dates;
 use super::*;
-use chrono::{Datelike, NaiveDateTime};
+use chrono::Datelike;
 use std::collections::{BTreeMap, HashMap, HashSet};
 #[derive(Default)]
 pub(in crate::viewer) struct Groups {
@@ -13,18 +14,21 @@ pub(in crate::viewer) struct Groups {
     pub members: HashMap<usize, bool>,
     pub badges: HashMap<usize, (usize, bool)>,
     starts: BTreeMap<usize, String>,
+    pub(super) dates: Dates,
     pub rows: Vec<gallery::Row>,
     cols: usize,
     reverse: HashMap<usize, usize>,
 }
-fn date(e: &Entry) -> Option<NaiveDateTime> {
-    e.taken.or_else(|| {
-        e.modified
-            .map(|t| chrono::DateTime::<chrono::Local>::from(t).naive_local())
-    })
+// Only camera-local capture dates belong on this timeline. A scan's
+// modification date can be decades newer than the scene in the photo.
+fn order(e: &Entry) -> (bool, std::cmp::Reverse<Option<chrono::NaiveDateTime>>) {
+    let time = if e.online_only { None } else { e.taken };
+    (e.online_only, std::cmp::Reverse(time))
 }
 fn burst(a: &Entry, b: &Entry) -> bool {
-    a.path.parent() == b.path.parent()
+    !a.online_only
+        && !b.online_only
+        && a.path.parent() == b.path.parent()
         && a.taken
             .zip(b.taken)
             .is_some_and(|(x, y)| (x - y).num_seconds().abs() <= 2 && x.date() == y.date())
@@ -44,6 +48,7 @@ impl Groups {
         self.members.clear();
         self.rows.clear();
         self.starts.clear();
+        self.dates = Dates::default();
         self.reverse.clear();
         if !self.stacks && self.period == 0 {
             return;
@@ -51,8 +56,13 @@ impl Groups {
         let mut indices = matches
             .take()
             .unwrap_or_else(|| (0..entries.len()).collect());
-        indices.sort_by_cached_key(|&i| std::cmp::Reverse(date(&entries[i])));
-        let mut visible = Vec::new();
+        // Scans in Date Taken order (and any search within them) are
+        // usually ready. Don't allocate a second set of cached sort keys.
+        let key = |&i: &usize| order(&entries[i]);
+        if !indices.iter().is_sorted_by_key(key) {
+            indices.sort_by_key(key);
+        }
+        let mut visible = Vec::with_capacity(indices.len());
         let mut i = 0;
         let mut previous = None;
         while i < indices.len() {
@@ -65,27 +75,34 @@ impl Groups {
                 }
             }
             if self.period != 0 {
-                let key = date(first).map(|t| {
-                    (
-                        t.year(),
-                        if self.period < 3 { t.month() } else { 0 },
-                        if self.period == 1 { t.day() } else { 0 },
-                    )
-                });
+                self.dates.record(first, visible.len(), i - start);
+                let (online, std::cmp::Reverse(taken)) = order(first);
+                let key = (
+                    online,
+                    taken.map(|t| {
+                        (
+                            t.year(),
+                            if self.period < 3 { t.month() } else { 0 },
+                            if self.period == 1 { t.day() } else { 0 },
+                        )
+                    }),
+                );
                 if previous != Some(key) {
                     let title = match key {
-                        Some((y, 0, _)) => format!("{y}"),
-                        Some((y, m, 0)) => format!("{y}-{m:02}"),
-                        Some((y, m, d)) => format!("{y}-{m:02}-{d:02}"),
-                        None => "—".into(),
+                        (true, _) => "Online only".into(),
+                        (false, Some((y, 0, _))) => format!("{y}"),
+                        (false, Some((y, m, 0))) => format!("{y}-{m:02}"),
+                        (false, Some((y, m, d))) => format!("{y}-{m:02}-{d:02}"),
+                        (false, None) => "Missing capture date".into(),
                     };
                     self.starts.insert(visible.len(), title);
                     previous = Some(key);
                 }
             }
-            let expanded = indices[start..i]
-                .iter()
-                .any(|&j| self.expanded.contains(&entries[j].path));
+            let expanded = i - start > 1
+                && indices[start..i]
+                    .iter()
+                    .any(|&j| self.expanded.contains(&entries[j].path));
             if i - start > 1 {
                 let span = &mut indices[start..i];
                 if let Some(pos) = span

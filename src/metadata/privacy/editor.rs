@@ -102,11 +102,22 @@ fn comparison(before: &Sources, after: &Sources, edits: &Values) -> Vec<Field> {
     out
 }
 
-pub(super) fn apply(data: &[u8], edits: &Values) -> Result<super::Prepared, String> {
+pub(super) fn apply(
+    data: &[u8],
+    edits: &Values,
+    rules: super::Rules,
+) -> Result<super::Prepared, String> {
     let kind = Format::detect(data).ok_or(super::UNSUPPORTED)?;
     let before = headers::sources(data)?;
-    let edits = prepare(edits.clone(), &before)?;
+    let edits = prepare(rules.resolve(edits.clone(), &before)?, &before)?;
     let mut summary = Summary::default();
+    if edits.is_empty() {
+        return Ok(super::Prepared {
+            bytes: data.to_vec(),
+            summary,
+            fields: Some(comparison(&before, &before, &edits)),
+        });
+    }
     let mut result = rewrite::run(kind, data, &Change::Sync(edits.clone()), &mut summary)?;
     let layout = kind.inspect(&result)?;
     if let Some(reason) = layout.edit_note {

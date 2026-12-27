@@ -980,3 +980,45 @@ Transpose	Spiegel over de hoofddiagonaal
 Transverse	Spiegel over de nevendiagonaal
 Apply this value to matching fields	Deze waarde toepassen op overeenkomstige velden
 Some fields differ across metadata formats.	Sommige velden hebben per metagegevensindeling een andere waarde.
+Keep zoom and position	Zoom en positie behouden
+Image changed on disk	Afbeelding op schijf gewijzigd
+Reloading discards your current edits. Keep editing to save a separate copy.	Bij opnieuw laden gaan je huidige bewerkingen verloren. Bewerk verder om een aparte kopie op te slaan.
+Reload	Opnieuw laden
+Fill missing fields only	Alleen lege velden invullen
+Copy Metadata	Metagegevens kopiëren
+Paste Metadata	Metagegevens plakken
+Enter a value before saving a template.	Vul een waarde in voordat je een sjabloon opslaat.
+Choose a different name.	Kies een andere naam.
+Calendar	Kalender
+Previous month	Vorige maand
+Next month	Volgende maand
+Mo Tu We Th Fr Sa Su	Ma Di Wo Do Vr Za Zo
+Jump to date	Naar datum
+Missing capture date	Zonder opnamedatum
+Saved filters	Opgeslagen filters
+Save filter…	Filter opslaan…
+Saved filters changed. Try again.	Opgeslagen filters zijn gewijzigd. Probeer het opnieuw.
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	Klik op een datum om naar een maand te gaan of foto’s zonder opnamedatum te selecteren. Bewaar filters voor andere mappen.
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	Bewaar een sjabloon, vul alleen lege velden in of voeg trefwoorden toe met behoud van bestaande trefwoorden.
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	Kies de bewerkingen die je wilt plakken en bekijk het voorbeeld. Pas ze samen toe en maak ze in één stap ongedaan.
+Rotation and flips	Rotatie en spiegeling
+Filters	Filters
+Blue marks pure black. Red marks pure white.	Blauw markeert zuiver zwart en rood markeert zuiver wit.
+Adjust the strength of the selected look.	Pas de sterkte van het gekozen effect aan.
+Change exposure by up to two stops.	Wijzig de belichting met maximaal twee stops.
+Lighten or darken the whole photo.	Maak de hele foto lichter of donkerder.
+Increase or soften the difference between light and dark.	Vergroot of verklein het verschil tussen licht en donker.
+Adjust dark areas while keeping pure black.	Pas donkere delen aan met behoud van zuiver zwart.
+Adjust bright areas while keeping pure white.	Pas lichte delen aan met behoud van zuiver wit.
+Set the brightest tones, including pure white.	Stel de lichtste tinten in, inclusief zuiver wit.
+Set the darkest tones, including pure black.	Stel de donkerste tinten in, inclusief zuiver zwart.
+Balance cool blue and warm amber tones.	Breng koele blauwe en warme amberkleurige tinten in balans.
+Correct a green or magenta cast.	Corrigeer een groene of magenta kleurzweem.
+Change the intensity of all colors.	Wijzig de intensiteit van alle kleuren.
+Adjust muted colors more than vivid ones.	Pas gedempte kleuren sterker aan dan felle kleuren.
+Bring out texture or soften fine contrast.	Benadruk de textuur of verzacht fijne contrasten.
+Reduce or add atmospheric haze.	Verminder nevel of voeg die toe.
+Darken or lighten the edges of the photo.	Maak de randen van de foto donkerder of lichter.
+Add fine, film-like texture.	Voeg een fijne filmkorrel toe.
+Make edges more distinct.	Maak contouren duidelijker.
+Smooth grainy areas while preserving edges.	Verzacht korrelige delen met behoud van contouren.

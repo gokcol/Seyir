@@ -980,3 +980,45 @@ Transpose	Symétrie diagonale principale
 Transverse	Symétrie diagonale inverse
 Apply this value to matching fields	Appliquer cette valeur aux champs correspondants
 Some fields differ across metadata formats.	Certains champs ont des valeurs différentes selon le format des métadonnées.
+Keep zoom and position	Conserver le zoom et la position
+Image changed on disk	Image modifiée sur le disque
+Reloading discards your current edits. Keep editing to save a separate copy.	Le rechargement annulera vos modifications en cours. Poursuivez la retouche pour enregistrer une copie distincte.
+Reload	Recharger
+Fill missing fields only	Remplir uniquement les champs vides
+Copy Metadata	Copier les métadonnées
+Paste Metadata	Coller les métadonnées
+Enter a value before saving a template.	Saisissez une valeur avant d’enregistrer un modèle.
+Choose a different name.	Choisissez un autre nom.
+Calendar	Calendrier
+Previous month	Mois précédent
+Next month	Mois suivant
+Mo Tu We Th Fr Sa Su	Lu Ma Me Je Ve Sa Di
+Jump to date	Aller à une date
+Missing capture date	Sans date de prise de vue
+Saved filters	Filtres enregistrés
+Save filter…	Enregistrer le filtre…
+Saved filters changed. Try again.	Les filtres enregistrés ont changé. Réessayez.
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	Cliquez sur une date pour accéder à un mois ou sélectionner les photos sans date de prise de vue. Enregistrez vos filtres pour les réutiliser dans d’autres dossiers.
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	Enregistrez un modèle, remplissez uniquement les champs vides ou ajoutez des mots-clés en conservant les anciens.
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	Choisissez les retouches à coller et vérifiez l’aperçu. Appliquez-les ensemble et annulez-les en une seule étape.
+Rotation and flips	Rotation et symétrie
+Filters	Filtres
+Blue marks pure black. Red marks pure white.	Le bleu signale le noir pur et le rouge le blanc pur.
+Adjust the strength of the selected look.	Réglez l’intensité de l’effet choisi.
+Change exposure by up to two stops.	Modifiez l’exposition de deux diaphragmes au maximum.
+Lighten or darken the whole photo.	Éclaircissez ou assombrissez toute la photo.
+Increase or soften the difference between light and dark.	Accentuez ou atténuez l’écart entre les tons clairs et foncés.
+Adjust dark areas while keeping pure black.	Ajustez les zones sombres en préservant le noir pur.
+Adjust bright areas while keeping pure white.	Ajustez les zones claires en préservant le blanc pur.
+Set the brightest tones, including pure white.	Réglez les tons les plus clairs, y compris le blanc pur.
+Set the darkest tones, including pure black.	Réglez les tons les plus sombres, y compris le noir pur.
+Balance cool blue and warm amber tones.	Équilibrez les bleus froids et les tons ambrés chauds.
+Correct a green or magenta cast.	Corrigez une dominante verte ou magenta.
+Change the intensity of all colors.	Modifiez l’intensité de toutes les couleurs.
+Adjust muted colors more than vivid ones.	Ajustez davantage les couleurs ternes que les couleurs vives.
+Bring out texture or soften fine contrast.	Faites ressortir les textures ou adoucissez les contrastes fins.
+Reduce or add atmospheric haze.	Réduisez ou ajoutez un voile de brume.
+Darken or lighten the edges of the photo.	Assombrissez ou éclaircissez les bords de la photo.
+Add fine, film-like texture.	Ajoutez un grain fin de type argentique.
+Make edges more distinct.	Accentuez les contours.
+Smooth grainy areas while preserving edges.	Lissez les zones granuleuses en préservant les contours.

@@ -573,8 +573,11 @@ mod tests {
         let now = Instant::now();
         v.checkpoint(ctx, now);
         v.checkpoint(ctx, now + IDLE);
+        // The worker publishes the file before it finishes sweeping old drafts.
+        // Simulate process exit only after it releases its last journal handle.
         wait(v, ctx, |v| {
-            v.recovery.journal.current.lock().unwrap().is_some()
+            Arc::strong_count(&v.recovery.journal) == 1
+                && v.recovery.journal.current.lock().unwrap().is_some()
         });
         v.recovery.journal.path.get().unwrap().clone()
     }

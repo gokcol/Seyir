@@ -980,3 +980,45 @@ Transpose	สะท้อนตามแนวทแยงหลัก
 Transverse	สะท้อนตามแนวทแยงรอง
 Apply this value to matching fields	ใช้ค่านี้กับช่องที่ตรงกัน
 Some fields differ across metadata formats.	ค่าบางช่องแตกต่างกันตามรูปแบบข้อมูลเมตา
+Keep zoom and position	คงระดับการซูมและตำแหน่ง
+Image changed on disk	รูปภาพบนดิสก์มีการเปลี่ยนแปลง
+Reloading discards your current edits. Keep editing to save a separate copy.	การโหลดใหม่จะทิ้งการแก้ไขปัจจุบัน แก้ไขต่อเพื่อบันทึกสำเนาแยกต่างหาก
+Reload	โหลดใหม่
+Fill missing fields only	กรอกเฉพาะช่องที่ว่าง
+Copy Metadata	คัดลอกเมทาดาทา
+Paste Metadata	วางเมทาดาทา
+Enter a value before saving a template.	ป้อนค่าก่อนบันทึกแม่แบบ
+Choose a different name.	เลือกชื่ออื่น
+Calendar	ปฏิทิน
+Previous month	เดือนก่อนหน้า
+Next month	เดือนถัดไป
+Mo Tu We Th Fr Sa Su	จ อ พ พฤ ศ ส อา
+Jump to date	ไปยังวันที่
+Missing capture date	ไม่มีวันที่ถ่าย
+Saved filters	ตัวกรองที่บันทึกไว้
+Save filter…	บันทึกตัวกรอง…
+Saved filters changed. Try again.	ตัวกรองที่บันทึกไว้มีการเปลี่ยนแปลง โปรดลองอีกครั้ง
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	คลิกวันที่เพื่อไปยังเดือนที่ต้องการหรือเลือกรูปที่ไม่มีวันที่ถ่าย บันทึกตัวกรองไว้ใช้ซ้ำในโฟลเดอร์อื่นได้
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	บันทึกเทมเพลต กรอกเฉพาะช่องที่ว่าง หรือเพิ่มคำสำคัญโดยไม่แทนที่คำเดิม
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	เลือกการแก้ไขที่จะวางแล้วดูตัวอย่างผลลัพธ์ ใช้การแก้ไขพร้อมกันและเลิกทำได้ในขั้นตอนเดียว
+Rotation and flips	การหมุนและพลิก
+Filters	ฟิลเตอร์
+Blue marks pure black. Red marks pure white.	สีน้ำเงินแสดงส่วนที่ดำสนิท สีแดงแสดงส่วนที่ขาวล้วน
+Adjust the strength of the selected look.	ปรับความเข้มของเอฟเฟกต์ที่เลือก
+Change exposure by up to two stops.	ปรับการรับแสงได้สูงสุดสองสต็อป
+Lighten or darken the whole photo.	เพิ่มหรือลดความสว่างของทั้งภาพ
+Increase or soften the difference between light and dark.	เพิ่มหรือลดความแตกต่างระหว่างส่วนสว่างและส่วนมืด
+Adjust dark areas while keeping pure black.	ปรับส่วนมืดโดยคงสีดำสนิทไว้
+Adjust bright areas while keeping pure white.	ปรับส่วนสว่างโดยคงสีขาวล้วนไว้
+Set the brightest tones, including pure white.	ปรับโทนที่สว่างที่สุดรวมถึงสีขาวล้วน
+Set the darkest tones, including pure black.	ปรับโทนที่มืดที่สุดรวมถึงสีดำสนิท
+Balance cool blue and warm amber tones.	ปรับสมดุลระหว่างโทนสีฟ้าเย็นกับสีอำพันอุ่น
+Correct a green or magenta cast.	แก้สีเพี้ยนอมเขียวหรืออมม่วงแดง
+Change the intensity of all colors.	ปรับความเข้มของทุกสี
+Adjust muted colors more than vivid ones.	ปรับสีหม่นมากกว่าสีสด
+Bring out texture or soften fine contrast.	เน้นพื้นผิวหรือลดความต่างของโทนในรายละเอียดเล็ก ๆ
+Reduce or add atmospheric haze.	ลดหรือเพิ่มหมอกควันในภาพ
+Darken or lighten the edges of the photo.	ทำให้ขอบภาพมืดลงหรือสว่างขึ้น
+Add fine, film-like texture.	เพิ่มเกรนละเอียดแบบภาพฟิล์ม
+Make edges more distinct.	ทำให้เส้นขอบชัดขึ้น
+Smooth grainy areas while preserving edges.	ปรับส่วนที่เป็นเม็ดให้เรียบโดยรักษาเส้นขอบไว้

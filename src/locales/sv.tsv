@@ -980,3 +980,45 @@ Transpose	Spegla längs huvuddiagonalen
 Transverse	Spegla längs motsatt diagonal
 Apply this value to matching fields	Använd det här värdet i motsvarande fält
 Some fields differ across metadata formats.	Vissa fält har olika värden i olika metadataformat.
+Keep zoom and position	Behåll zoom och position
+Image changed on disk	Bilden har ändrats på disken
+Reloading discards your current edits. Keep editing to save a separate copy.	Om du läser in bilden igen försvinner dina ändringar. Fortsätt redigera för att spara en separat kopia.
+Reload	Läs in igen
+Fill missing fields only	Fyll bara i tomma fält
+Copy Metadata	Kopiera metadata
+Paste Metadata	Klistra in metadata
+Enter a value before saving a template.	Ange ett värde innan du sparar en mall.
+Choose a different name.	Välj ett annat namn.
+Calendar	Kalender
+Previous month	Föregående månad
+Next month	Nästa månad
+Mo Tu We Th Fr Sa Su	Må Ti On To Fr Lö Sö
+Jump to date	Gå till datum
+Missing capture date	Fotodatum saknas
+Saved filters	Sparade filter
+Save filter…	Spara filter…
+Saved filters changed. Try again.	Sparade filter har ändrats. Försök igen.
+Click a date to jump to a month or select photos with no capture date. Save filters to reuse in other folders.	Klicka på ett datum för att gå till en månad eller välja bilder utan fotodatum. Spara filter för att använda dem i andra mappar.
+Save a template, fill only missing fields or add keywords without replacing the ones already there.	Spara en mall, fyll bara i tomma fält eller lägg till nyckelord utan att ersätta de befintliga.
+Choose which edits to paste and preview the result. Apply them together in one undoable step.	Välj vilka ändringar du vill klistra in och förhandsgranska resultatet. Tillämpa dem tillsammans och ångra i ett steg.
+Rotation and flips	Rotation och spegelvändning
+Filters	Filter
+Blue marks pure black. Red marks pure white.	Blått markerar rent svart och rött markerar rent vitt.
+Adjust the strength of the selected look.	Justera styrkan på den valda effekten.
+Change exposure by up to two stops.	Ändra exponeringen med upp till två steg.
+Lighten or darken the whole photo.	Gör hela bilden ljusare eller mörkare.
+Increase or soften the difference between light and dark.	Öka eller minska skillnaden mellan ljust och mörkt.
+Adjust dark areas while keeping pure black.	Justera mörka områden och behåll rent svart.
+Adjust bright areas while keeping pure white.	Justera ljusa områden och behåll rent vitt.
+Set the brightest tones, including pure white.	Ställ in de ljusaste tonerna, även rent vitt.
+Set the darkest tones, including pure black.	Ställ in de mörkaste tonerna, även rent svart.
+Balance cool blue and warm amber tones.	Balansera kalla blå toner och varma bärnstenstoner.
+Correct a green or magenta cast.	Korrigera färgstick i grönt eller magenta.
+Change the intensity of all colors.	Ändra intensiteten hos alla färger.
+Adjust muted colors more than vivid ones.	Justera dämpade färger mer än starka färger.
+Bring out texture or soften fine contrast.	Framhäv strukturer eller dämpa fina kontraster.
+Reduce or add atmospheric haze.	Minska eller lägg till dis.
+Darken or lighten the edges of the photo.	Gör bildens kanter mörkare eller ljusare.
+Add fine, film-like texture.	Lägg till fin filmkornighet.
+Make edges more distinct.	Gör konturer tydligare.
+Smooth grainy areas while preserving edges.	Jämna ut korniga områden och bevara konturerna.

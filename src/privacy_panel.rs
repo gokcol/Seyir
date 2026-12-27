@@ -232,6 +232,7 @@ impl Dialog {
             return;
         }
         let change = Arc::new(self.change());
+        let rules = self.form.rules;
         let paths = self.paths.clone();
         let viewed = self.viewed.clone();
         let mut rows = std::mem::take(&mut self.rows);
@@ -265,7 +266,12 @@ impl Dialog {
                         }
                     }
                 } else {
-                    let result = privacy::preview(&path, Arc::clone(&change), viewed.as_ref());
+                    let result = privacy::preview_with_rules(
+                        &path,
+                        Arc::clone(&change),
+                        viewed.as_ref(),
+                        rules,
+                    );
                     rows.push(Item {
                         path,
                         result,
@@ -419,6 +425,9 @@ impl Dialog {
     fn review(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
             ui.strong(tr(self.mode.name()));
+            if self.mode == Mode::Edit {
+                self.form.rule_summary(ui);
+            }
             if self.mode == Mode::All {
                 if self.orientation {
                     ui.small(format!("✓ {}", tr("Keep orientation")));
@@ -658,7 +667,9 @@ impl Viewer {
             return;
         }
         self.stop_slideshow(ctx);
-        self.privacy = Some(Box::new(Dialog::new(paths, viewed, mode)));
+        let mut dialog = Dialog::new(paths, viewed, mode);
+        dialog.form.private = self.browse.private;
+        self.privacy = Some(Box::new(dialog));
     }
     fn after_privacy(&mut self, dialog: &Dialog) {
         let mut reload = false;
@@ -673,6 +684,7 @@ impl Viewer {
             }
         }
         if reload {
+            self.rebase_external();
             if ((dialog.mode == Mode::All && (!dialog.orientation || !dialog.profile))
                 || (dialog.mode == Mode::Edit
                     && dialog.form.edits().contains_key(&Key::Orientation)))
@@ -693,6 +705,17 @@ impl Viewer {
             return;
         };
         if dialog.poll() {
+            if dialog.mode == Mode::Edit
+                && dialog.rows.iter().any(|row| {
+                    row.saved.is_some()
+                        && row
+                            .result
+                            .as_ref()
+                            .is_ok_and(|p| p.summary.labels().contains(&Key::Keywords.label()))
+                })
+            {
+                dialog.form.remember_keywords(ctx);
+            }
             self.after_privacy(&dialog);
         }
         let waiting = self.picker.is_some();
