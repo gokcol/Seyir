@@ -4,6 +4,14 @@ use crate::i18n::tr;
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Response, Stroke, Ui, Vec2, Widget, vec2};
 
 #[derive(Clone, Copy)]
+enum Surface {
+    Standard,
+    Quiet,
+    Dashed,
+    Primary,
+}
+
+#[derive(Clone, Copy)]
 pub(crate) struct ActionButton<'a> {
     icon: Glyph,
     label: &'a str,
@@ -14,6 +22,7 @@ pub(crate) struct ActionButton<'a> {
     row: bool,
     dropdown: bool,
     illustrated: bool,
+    surface: Surface,
 }
 
 impl<'a> ActionButton<'a> {
@@ -32,6 +41,7 @@ impl<'a> ActionButton<'a> {
             row: false,
             dropdown: false,
             illustrated: false,
+            surface: Surface::Standard,
         }
     }
 
@@ -55,6 +65,21 @@ impl<'a> ActionButton<'a> {
 
     pub(crate) fn illustrated(mut self) -> Self {
         self.illustrated = true;
+        self
+    }
+
+    pub(crate) fn quiet(mut self) -> Self {
+        self.surface = Surface::Quiet;
+        self
+    }
+
+    pub(crate) fn dashed(mut self) -> Self {
+        self.surface = Surface::Dashed;
+        self
+    }
+
+    pub(crate) fn primary(mut self) -> Self {
+        self.surface = Surface::Primary;
         self
     }
 
@@ -191,6 +216,42 @@ impl Widget for ActionButton<'_> {
             } else {
                 v.window_stroke
             };
+            let (fill, stroke, tone) = match self.surface {
+                Surface::Dashed if !response.has_focus() && !strong && !hover => {
+                    let mut path = Vec::new();
+                    egui::epaint::tessellator::path::rounded_rectangle(
+                        &mut path,
+                        rect.shrink(0.5),
+                        8_f32.into(),
+                    );
+                    path.push(path[0]);
+                    let edge = v.window_stroke.color.lerp_to_gamma(tone, 0.54);
+                    ui.painter()
+                        .extend(egui::Shape::dashed_line(&path, (1., edge), 4., 3.));
+                    (Color32::TRANSPARENT, Stroke::NONE, tone)
+                }
+                Surface::Quiet if !response.has_focus() && !strong => (
+                    tone.gamma_multiply(0.10 * hover_level),
+                    Stroke::NONE,
+                    v.weak_text_color().lerp_to_gamma(tone, hover_level),
+                ),
+                Surface::Primary => {
+                    let accent = v.selection.stroke.color;
+                    let ink = v.window_fill();
+                    let weight = if down {
+                        0.38
+                    } else {
+                        0.12 + 0.15 * hover_level
+                    };
+                    let outline = if response.has_focus() {
+                        Stroke::new(2_f32, v.text_color())
+                    } else {
+                        Stroke::NONE
+                    };
+                    (accent.lerp_to_gamma(v.text_color(), weight), outline, ink)
+                }
+                _ => (fill, stroke, tone),
+            };
             ui.painter()
                 .rect(rect, 8, fill, stroke, egui::StrokeKind::Inside);
             let center = if self.compact && self.dropdown {
@@ -252,7 +313,11 @@ impl Widget for ActionButton<'_> {
                     text,
                     self.label,
                     12.5,
-                    if strong { tone } else { v.text_color() },
+                    if strong || matches!(self.surface, Surface::Primary | Surface::Dashed) {
+                        tone
+                    } else {
+                        v.text_color()
+                    },
                 );
             }
         }

@@ -292,13 +292,12 @@ impl CropSelection {
             let key = ui
                 .ctx()
                 .format_shortcut(&egui::KeyboardShortcut::new(modifiers, key));
-            let compact = redo || label == "Undo";
+            let button = ActionButton::new(icon, label).quiet();
+            let compact = redo || label == "Undo" || button.width(ui) + 48. > ui.available_width();
             if ui
                 .add_enabled(
                     self.can_step_area(redo),
-                    ActionButton::new(icon, label)
-                        .compact(compact)
-                        .key(if compact { &key } else { "" }),
+                    button.compact(compact).key(if compact { &key } else { "" }),
                 )
                 .clicked()
             {

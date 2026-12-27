@@ -75,6 +75,7 @@ pub(crate) enum Glyph {
     Text,
     More,
     List,
+    Stack,
     Covers,
     SortName,
     Rename,
@@ -362,6 +363,12 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
                 line(&[(-8., y), (x - 2., y)]);
                 painter.circle_stroke(pos(x, y), 1.9 * scale, stroke);
                 line(&[(x + 2., y), (8., y)]);
+            }
+        }
+        Glyph::Stack => {
+            line(&[(0., -8.), (8., -4.), (0., 0.), (-8., -4.), (0., -8.)]);
+            for y in [0., 4.] {
+                line(&[(-8., y), (0., y + 4.), (8., y)]);
             }
         }
         Glyph::List => {

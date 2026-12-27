@@ -277,159 +277,269 @@ impl CropSelection {
         }
     }
 
-    pub(super) fn actions(&mut self, ui: &mut egui::Ui, size: [u32; 2]) -> bool {
-        let mut crop = false;
+    /// Keep only the targets scrollable. The adjacent area commands have their
+    /// own space even when this row contains dozens of named selections.
+    pub(super) fn target_strip(
+        &mut self,
+        ui: &mut egui::Ui,
+        size: [u32; 2],
+        texture: egui::TextureId,
+        height: f32,
+    ) -> bool {
+        let width = ui.available_width();
+        ui.shrink_clip_rect(ui.available_rect_before_wrap());
         let reveal = self.reveal.take();
+        let preview = TargetPreview {
+            original: texture,
+            source: vec2(size[0] as f32, size[1] as f32),
+            size: self.frame(size).size,
+            angle: self.angle().to_radians(),
+            composed: self.toolbar.composed_texture(),
+        };
+        let mut crop = false;
         let mut choice = None;
-        let compact = ui.ctx().content_rect().height() < 500.;
-        let height = if compact { 30. } else { 42. };
         egui::ScrollArea::horizontal()
             .id_salt("edit-area-strip")
-            .auto_shrink([false, true])
-            .max_height(height + 6.)
+            .min_scrolled_width(0.)
+            .max_width(width)
+            .max_height(height)
+            .auto_shrink([true, false])
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+            .animated(false)
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.;
-                    if self.photo_crop.is_some() {
-                        crop = ui
-                            .add(ActionButton::new(Glyph::Crop, "Crop Image").active(true))
-                            .clicked();
-                    }
-                    for (idx, area) in self.areas.iter().enumerate() {
-                        let (_, name) = area.effect.description();
-                        let label = self.area_label(idx, &name);
-                        let font = egui::FontId::proportional(12.);
-                        let width = (ui
-                            .painter()
-                            .layout_no_wrap(label.clone(), font.clone(), Color32::WHITE)
-                            .size()
-                            .x
-                            + height
-                            + 20.)
-                            .clamp(105., 205.);
-                        let (rect, response) =
-                            ui.allocate_exact_size(vec2(width, height), egui::Sense::click());
-                        let selected = idx == self.active;
-                        response.widget_info(|| {
-                            egui::WidgetInfo::selected(
-                                egui::WidgetType::Button,
-                                true,
-                                selected,
-                                &label,
-                            )
+                ui.spacing_mut().item_spacing.x = 6.;
+                let start = ui.next_widget_position().x;
+                if self.photo_crop.is_some() {
+                    let button = ActionButton::new(Glyph::Crop, "Crop Image").active(true);
+                    let button = button.compact(button.width(ui) > width);
+                    crop = ui
+                        .add_sized(vec2(button.width(ui).min(width), height), button)
+                        .clicked();
+                }
+                for (idx, area) in self.areas.iter().enumerate() {
+                    let (_, name) = area.effect.description();
+                    let label = self.area_label(idx, &name);
+                    let selected = idx == self.active;
+                    let response = preview.chip(ui, area, &label, selected, vec2(width, height));
+                    if selected {
+                        // Observe unscrolled geometry so a resize or rename reveals
+                        // the active chip without fighting manual scrolling.
+                        let key = ui.id().with("active-target-bounds");
+                        let bounds = (
+                            idx,
+                            width,
+                            (response.rect.left() - start).round(),
+                            response.rect.width(),
+                        );
+                        let changed = ui.data_mut(|data| {
+                            let old = data.get_temp(key);
+                            data.insert_temp(key, bounds);
+                            old != Some(bounds)
                         });
-                        if reveal == Some(idx) {
+                        if reveal == Some(idx) || changed {
                             response.scroll_to_me(Some(egui::Align::Center));
                         }
-                        if response.clicked() {
-                            choice = Some(idx);
-                        }
-                        if ui.is_rect_visible(rect) {
-                            let v = ui.visuals();
-                            let accent = v.selection.stroke.color;
-                            let fill = if selected {
-                                v.selection.bg_fill
-                            } else if response.hovered() {
-                                v.widgets.hovered.bg_fill
-                            } else {
-                                v.faint_bg_color
-                            };
-                            ui.painter().rect_filled(rect, 7., fill);
-                            ui.painter().rect_stroke(
-                                rect,
-                                7.,
-                                if selected {
-                                    Stroke::new(1.5_f32, accent)
-                                } else {
-                                    v.widgets.noninteractive.bg_stroke
-                                },
-                                egui::StrokeKind::Inside,
-                            );
-                            let thumb = Rect::from_min_size(
-                                rect.min + Vec2::splat(4.),
-                                Vec2::splat(height - 8.),
-                            );
-                            let target = area.world_bounds(size);
-                            let aspect = target.aspect_ratio() * size[0] as f32 / size[1] as f32;
-                            let preview = Rect::from_center_size(
-                                thumb.center(),
-                                fit_aspect(thumb.size(), aspect),
-                            );
-                            let image_size = preview.size() / target.size();
-                            let image = Rect::from_min_size(
-                                preview.min - target.min.to_vec2() * image_size,
-                                image_size,
-                            );
-                            if area.effect.composite() && area.visible && area.effect.active() {
-                                if let Some(id) = self.toolbar.composed_texture() {
-                                    ui.painter().with_clip_rect(preview).image(
-                                        id,
-                                        image,
-                                        Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-                                        Color32::WHITE,
-                                    );
-                                }
-                            } else if area.effect.active() {
-                                area.effect.paint(
-                                    &ui.painter().with_clip_rect(thumb),
-                                    image,
-                                    from_image(image, area.fitted(size)),
-                                );
-                            } else {
-                                area.draw_outline(
-                                    &ui.painter().with_clip_rect(thumb),
-                                    from_image(image, area.fitted(size)),
-                                    Stroke::new(1.5_f32, accent),
-                                );
-                            }
-                            let ink = if area.visible {
-                                v.text_color()
-                            } else {
-                                v.weak_text_color()
-                            };
-                            if area.locked && !area.full {
-                                let badge = Rect::from_center_size(
-                                    pos2(rect.right() - 12., rect.center().y),
-                                    Vec2::splat(16.),
-                                );
-                                crate::viewer::panel_ui::glyph(
-                                    ui,
-                                    badge,
-                                    Glyph::Lock(true),
-                                    accent,
-                                );
-                            }
-                            let text = Rect::from_min_max(
-                                pos2(thumb.right() + 6., rect.top()),
-                                rect.right_bottom()
-                                    - vec2(if area.locked && !area.full { 23. } else { 5. }, 0.),
-                            );
-                            let galley =
-                                ui.painter().layout(label.clone(), font, ink, f32::INFINITY);
-                            ui.painter().with_clip_rect(text).galley(
-                                text.left_center() - vec2(0., galley.size().y * 0.5),
-                                galley,
-                                ink,
-                            );
-                            if !area.visible {
-                                ui.painter().line_segment(
-                                    [thumb.left_bottom(), thumb.right_top()],
-                                    (2., ink),
-                                );
-                            }
-                        }
-                        response.on_hover_text(format!(
-                            "{} · {}",
-                            label,
-                            tr(area.effect.shape.name())
-                        ));
                     }
-                });
+                    if response.clicked() {
+                        choice = Some(idx);
+                    }
+                    response
+                        .on_hover_cursor(CursorIcon::PointingHand)
+                        .on_hover_text(format!("{} · {}", label, tr(area.effect.shape.name())));
+                }
             });
         if let Some(idx) = choice {
             self.activate(idx);
         }
-        ui.add_space(4.);
         crop
+    }
+}
+
+struct TargetPreview {
+    original: egui::TextureId,
+    source: Vec2,
+    size: [u32; 2],
+    angle: f32,
+    composed: Option<egui::TextureId>,
+}
+
+impl TargetPreview {
+    fn chip(
+        &self,
+        ui: &mut egui::Ui,
+        area: &Area,
+        label: &str,
+        selected: bool,
+        space: Vec2,
+    ) -> egui::Response {
+        use crate::viewer::panel_ui::{clipped_text, glyph};
+        let locked = area.locked && !area.full;
+        let narrow = space.x < 110.;
+        let thumb_width = if narrow {
+            22.
+        } else if area.full {
+            34.
+        } else {
+            26.
+        };
+        let left = 5. + thumb_width + if narrow { 5. } else { 7. };
+        let right = if locked { 24. } else { 9. };
+        let text_width = ui
+            .painter()
+            .layout_no_wrap(
+                label.into(),
+                egui::FontId::proportional(12.5),
+                Color32::WHITE,
+            )
+            .size()
+            .x;
+        let width = (left + text_width + right)
+            .ceil()
+            .clamp(78., 205.)
+            .min(space.x);
+        let (rect, response) = ui.allocate_exact_size(vec2(width, space.y), egui::Sense::click());
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::WidgetType::Button,
+                response.enabled(),
+                selected,
+                label,
+            )
+        });
+        if !ui.is_rect_visible(rect) {
+            return response;
+        }
+
+        let v = ui.visuals();
+        let accent = area_inventory::scope_accent(v.dark_mode, area.full);
+        let surface = v.window_fill();
+        let (fill, border) = if selected || response.has_focus() {
+            (
+                surface.lerp_to_gamma(accent, 0.10),
+                Stroke::new(1.5_f32, surface.lerp_to_gamma(accent, 0.76)),
+            )
+        } else if response.hovered() {
+            (
+                surface.lerp_to_gamma(accent, 0.06),
+                Stroke::new(1_f32, surface.lerp_to_gamma(accent, 0.48)),
+            )
+        } else {
+            (surface, v.window_stroke)
+        };
+        ui.painter()
+            .rect(rect, 9, fill, border, egui::StrokeKind::Inside);
+        let thumb = Rect::from_center_size(
+            pos2(rect.left() + 5. + thumb_width * 0.5, rect.center().y),
+            vec2(thumb_width, (space.y - 10.).min(23.)),
+        );
+        self.thumbnail(ui, area, thumb, accent, fill);
+        let ink = if !area.visible {
+            v.weak_text_color()
+        } else if selected {
+            accent
+        } else {
+            v.text_color()
+        };
+        if !area.visible {
+            ui.painter()
+                .line_segment([thumb.left_bottom(), thumb.right_top()], (2., ink));
+        }
+        if locked {
+            let badge =
+                Rect::from_center_size(pos2(rect.right() - 13., rect.center().y), Vec2::splat(16.));
+            glyph(ui, badge, Glyph::Lock(true), accent);
+        }
+        let text = Rect::from_min_max(rect.min + vec2(left, 0.), rect.max - vec2(right, 0.));
+        clipped_text(ui, text, label, 12.5, ink);
+        response
+    }
+
+    fn thumbnail(&self, ui: &egui::Ui, area: &Area, thumb: Rect, accent: Color32, fill: Color32) {
+        let canvas = Rect::from_min_max(Pos2::ZERO, pos2(1., 1.));
+        let target = area.world_bounds(self.size).intersect(canvas);
+        if !target.is_positive() {
+            return;
+        }
+        let aspect = target.aspect_ratio() * self.size[0] as f32 / self.size[1] as f32;
+        let preview = Rect::from_center_size(thumb.center(), fit_aspect(thumb.size(), aspect));
+        let image_size = preview.size() / target.size();
+        let image =
+            Rect::from_min_size(preview.min - target.min.to_vec2() * image_size, image_size);
+        let painter = ui.painter().with_clip_rect(preview);
+        // The composition is already oriented. The source texture is not.
+        // Reuse both directly, including before the first preview is ready.
+        if self.composed.is_some() || self.angle == 0. {
+            egui::Image::new((self.composed.unwrap_or(self.original), preview.size()))
+                .uv(target)
+                .corner_radius(5)
+                .paint_at(ui, preview);
+        } else {
+            let source = self.source * (image.width() / self.size[0] as f32);
+            let mut mesh = egui::Mesh::with_texture(self.original);
+            mesh.add_rect_with_uv(
+                Rect::from_center_size(image.center(), source),
+                canvas,
+                Color32::WHITE,
+            );
+            mesh.rotate(egui::emath::Rot2::from_angle(self.angle), image.center());
+            painter.add(mesh);
+        }
+        let selection = from_image(image, area.fitted(self.size));
+        if !area.full && !area.effect.active() {
+            area.draw_outline(&painter, selection, Stroke::new(1.5_f32, accent));
+        } else if self.composed.is_none() && !area.effect.composite() && area.visible {
+            area.effect.paint(&painter, image, selection);
+        }
+        // Round the clipped corners of rotated textures and live overlays too.
+        ui.painter()
+            .rect_stroke(preview, 5, (2.5, fill), egui::StrokeKind::Outside);
+    }
+}
+
+#[test]
+fn target_chips_show_the_source_before_edits_and_distinguish_both_scopes() {
+    use crate::viewer::region_effect::Mode;
+    let texture = egui::TextureId::Managed(951);
+    for visuals in [egui::Visuals::light(), egui::Visuals::dark()] {
+        let ctx = egui::Context::default();
+        ctx.set_visuals(visuals);
+        let mut editor = CropSelection::new(0.);
+        let image = image::RgbaImage::new(96, 64);
+        editor.set_effect(RegionEffect::new(&ctx, &image, 0., Mode::Select).unwrap());
+        editor.start_full(false);
+        editor.add_area(false);
+        editor.areas[1].locked = true;
+        for active in [0, 1] {
+            editor.activate(active);
+            let out = ctx.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let row = Rect::from_min_size(ui.min_rect().min, vec2(460., 36.));
+                    let mut child = ui.new_child(
+                        egui::UiBuilder::new()
+                            .max_rect(row)
+                            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                    );
+                    assert!(!editor.target_strip(&mut child, [96, 64], texture, row.height()));
+                    assert!(child.min_rect().width() < row.width());
+                });
+            });
+            let thumbs = out
+                .shapes
+                .iter()
+                .filter(|s| s.shape.texture_id() == texture);
+            assert_eq!(thumbs.count(), 2);
+            let chips: Vec<_> = out
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    egui::Shape::Rect(r) if r.rect.height() == 36. => Some(r),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(chips.len(), 2);
+            let selected = chips[active].stroke;
+            assert!(selected.width > chips[1 - active].stroke.width);
+            assert_eq!(selected.color.b() > selected.color.r(), active == 0);
+        }
     }
 }

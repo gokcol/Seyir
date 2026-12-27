@@ -532,72 +532,55 @@ impl CropSelection {
         ui.label(egui::RichText::new(tr(hint)).weak());
     }
 
-    pub(super) fn selection_actions(&mut self, ui: &mut egui::Ui, size: [u32; 2]) {
+    pub(super) fn selection_actions(&mut self, ui: &mut egui::Ui) {
         let draft = self.drawing.as_ref().unwrap();
-        let wand = draft.tool == Tool::Wand;
-        let brush = draft.tool == Tool::Brush;
-        let polygon = draft.tool == Tool::Polygon;
-        let mode = draft.mode;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.;
-            if polygon {
-                self.history_buttons(ui, "Undo point");
-            } else if wand || brush {
-                self.history_buttons(ui, "Undo");
-            } else {
-                ui.strong(tr("Selection"));
+        let (undo, ready) = match draft.tool {
+            Tool::Polygon => (
+                Some("Undo point"),
+                Some(Shape::polygon(&draft.points).is_some()),
+            ),
+            Tool::Brush | Tool::Wand => (
+                Some("Undo"),
+                Some(
+                    draft.brushed.is_some()
+                        || (draft.tool == Tool::Wand && !draft.points.is_empty()),
+                ),
+            ),
+            _ => (None, None),
+        };
+        let (_, icon, label) = SelectionMode::ALL
+            .into_iter()
+            .find(|(item, _, _)| *item == draft.mode)
+            .unwrap();
+        let backspace =
+            draft.tool == Tool::Polygon && ui.input(|i| i.key_pressed(egui::Key::Backspace));
+        let empty = self.areas[self.active].effect.shape.empty();
+        let target = if empty {
+            tr("Empty selection").to_owned()
+        } else {
+            format!("{} {}", tr("Selected Area"), self.area_number(self.active))
+        };
+        let (accept, cancel) = self.draft_buttons(ui, undo, ready, |ui| {
+            if ui.available_width() < 20. {
+                return;
             }
-            ui.separator();
-            ui.add_enabled_ui(false, |ui| self.actions(ui, size));
-        });
-        ui.horizontal(|ui| {
-            let (_, icon, label) = SelectionMode::ALL
-                .into_iter()
-                .find(|(item, _, _)| *item == mode)
-                .unwrap();
             let (_, rect) = ui.allocate_space(Vec2::splat(20.));
             crate::viewer::panel_ui::glyph(ui, rect, icon, ui.visuals().selection.stroke.color);
-            ui.strong(tr(label));
-            ui.separator();
-            if self.areas[self.active].effect.shape.empty() {
-                ui.colored_label(ui.visuals().warn_fg_color, tr("Empty selection"));
+            let text = format!("{}  ·  {target}", tr(label));
+            let ink = if empty {
+                ui.visuals().warn_fg_color
             } else {
-                ui.label(format!(
-                    "{} {}",
-                    tr("Selected Area"),
-                    self.area_number(self.active)
-                ));
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if wand || brush {
-                    let draft = self.drawing.as_ref().unwrap();
-                    let ready = draft.brushed.is_some() || (wand && !draft.points.is_empty());
-                    if ui
-                        .add_enabled_ui(ready, |ui| dialog_button(ui, Glyph::Check, "Done", true))
-                        .inner
-                        .clicked()
-                        || (ready && ui.input(|i| i.key_pressed(egui::Key::Enter)))
-                    {
-                        self.stop_selection(false);
-                    }
-                } else if polygon {
-                    let valid = Shape::polygon(&self.drawing.as_ref().unwrap().points).is_some();
-                    if ui.input(|i| i.key_pressed(egui::Key::Backspace)) {
-                        self.step_area(ui.ctx(), false);
-                    } else if ui
-                        .add_enabled_ui(valid, |ui| dialog_button(ui, Glyph::Check, "Done", true))
-                        .inner
-                        .clicked()
-                        || (valid && ui.input(|i| i.key_pressed(egui::Key::Enter)))
-                    {
-                        self.stop_selection(false);
-                    }
-                }
-                if dialog_button(ui, Glyph::Close, "Cancel", false).clicked() {
-                    self.stop_selection(true);
-                }
-            });
+                ui.visuals().text_color()
+            };
+            ui.add(egui::Label::new(egui::RichText::new(text).color(ink)).truncate());
         });
+        if cancel {
+            self.stop_selection(true);
+        } else if backspace {
+            self.step_area(ui.ctx(), false);
+        } else if accept || (ready == Some(true) && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
+            self.stop_selection(false);
+        }
     }
 
     pub(super) fn start_selection(&mut self, mode: SelectionMode, tool: Tool) {

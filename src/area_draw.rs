@@ -205,25 +205,8 @@ impl CropSelection {
     }
 
     pub(super) fn pen_actions(&mut self, ui: &mut egui::Ui, size: [u32; 2]) {
-        ui.horizontal(|ui| {
-            self.history_buttons(ui, "Undo stroke");
-            ui.separator();
-            ui.add_enabled_ui(false, |ui| self.actions(ui, size));
-        });
-        let (accept, cancel) = ui
-            .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let accept = ui
-                    .add_enabled_ui(self.ink.as_ref().unwrap().pending(), |ui| {
-                        dialog_button(ui, Glyph::Check, "Done", true)
-                    })
-                    .inner
-                    .clicked();
-                (
-                    accept,
-                    dialog_button(ui, Glyph::Close, "Cancel", false).clicked(),
-                )
-            })
-            .inner;
+        let ready = self.ink.as_ref().unwrap().pending();
+        let (accept, cancel) = self.draft_buttons(ui, Some("Undo stroke"), Some(ready), |_| {});
         if cancel {
             self.ink = None;
         } else if accept && let Some((rect, pixels)) = self.ink.as_ref().unwrap().rasterize(size) {
@@ -331,6 +314,18 @@ mod tests {
                     _ => None,
                 })
             })
+        }
+        // The inventory also contains Undo and Redo (disabled while drawing).
+        // "Cancel" and "Undo" even share a translation in some languages.
+        fn tap_footer(&mut self, name: &str) {
+            self.frame(vec![]);
+            let out = self.frame(vec![]);
+            let panel = egui::containers::panel::PanelState::load(&self.ctx, "area-actions".into())
+                .unwrap()
+                .rect;
+            let point = command_position_in(&out, name, panel)
+                .unwrap_or_else(|| panic!("Missing {name} in footer"));
+            self.trace(&[point]);
         }
         fn tap(&mut self, name: &str) {
             let p = self.label(name).unwrap_or_else(|| panic!("Missing {name}"));
@@ -1718,7 +1713,7 @@ mod tests {
         for phase in [TouchPhase::Start, TouchPhase::End] {
             ed.frame(primary_touch(phase, p));
         }
-        ed.tap("Done");
+        ed.tap_footer("Done");
         assert!(ed.crop.drawing.is_none());
         assert_eq!(
             ed.crop.areas[0].rect,
@@ -1734,16 +1729,16 @@ mod tests {
         let b = a + vec2(0., 75.);
         ed.trace(&[b, b + vec2(50., 0.)]);
         assert!(ed.crop.areas[0].effect.shape != first);
-        ed.tap("Undo");
+        ed.tap_footer("Undo");
         assert!(ed.crop.areas[0].effect.shape == first);
-        ed.tap("Redo");
-        ed.tap("Done");
+        ed.tap_footer("Redo");
+        ed.tap_footer("Done");
         assert!(ed.crop.drawing.is_none());
         let after = ed.crop.areas[0].effect.shape.clone();
         assert!(!after.contains(ed.crop.areas[0].rect, to_image(photo, a + vec2(32., 0.))));
-        ed.tap("Undo");
+        ed.tap_footer("Undo");
         assert!(ed.crop.areas[0].effect.shape != after);
-        ed.tap("Redo");
+        ed.tap_footer("Redo");
         assert!(ed.crop.areas[0].effect.shape == after);
         ed.tap("Adjust");
         ed.tap("Light & Color");
@@ -2246,7 +2241,7 @@ mod tests {
                 SelectionMode::Intersect
             );
             assert!(ed.crop.drawing.as_ref().unwrap().tool == Tool::Polygon);
-            ed.tap(tr("Cancel"));
+            ed.tap_footer(tr("Cancel"));
             assert!(ed.crop.drawing.is_none());
             assert!(!ed.crop.can_step_area(false));
         }
@@ -2524,13 +2519,11 @@ mod tests {
         ed.frame(vec![Event::Text("Sea".into())]);
         ed.frame(vec![Event::Text("side".into())]);
         assert_eq!(ed.crop.areas[0].effect.description().1, "Seaside");
-        let strip = ed.label("1  Seaside").unwrap();
-        // The two fixed buttons at the leading edge remain available even
-        // while the thumbnails are scrolled.
-        ed.trace(&[pos2(24., strip.y)]);
+        assert!(ed.label("1  Seaside").is_some());
+        ed.tap_footer("Undo");
         assert_eq!(ed.crop.areas[0].effect.description().1, "Add Text");
         assert!(ed.crop.can_step_area(true));
-        ed.trace(&[pos2(60., strip.y)]);
+        ed.tap_footer("Redo");
         assert_eq!(ed.crop.areas[0].effect.description().1, "Seaside");
         ed.crop.step_area(&ed.ctx, false);
         ed.crop.step_area(&ed.ctx, false);

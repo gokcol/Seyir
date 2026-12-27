@@ -217,7 +217,7 @@ impl Menu {
 
 // Keep the two accents stable across the different workspace palettes.
 // The labels, shape and check mark also convey scope without using color.
-fn scope_accent(dark: bool, full: bool) -> Color32 {
+pub(super) fn scope_accent(dark: bool, full: bool) -> Color32 {
     match (dark, full) {
         (false, true) => Color32::from_rgb(29, 79, 152),
         (true, true) => Color32::from_rgb(151, 202, 255),
@@ -264,13 +264,11 @@ impl CropSelection {
         [self.can_step_area(false), self.can_step_area(true)]
     }
 
-    pub(super) fn inventory_button(&mut self, ui: &mut egui::Ui) -> bool {
+    pub(super) fn inventory_button(&mut self, ui: &mut egui::Ui, button: ActionButton<'_>) -> bool {
         let width = ui.ctx().content_rect().width();
         let dock = width >= DOCK_WIDTH;
         let open = self.inventory_visible(ui.ctx());
-        let button = ActionButton::new(Glyph::List, "Applied adjustments");
-        let compact = width < 700. || button.width(ui) > ui.available_width() * 0.32;
-        let response = ui.add_enabled(self.has_adjustments(), button.compact(compact).toggle(open));
+        let response = ui.add_enabled(self.has_adjustments(), button.toggle(open));
         if dock || open {
             if response.clicked() {
                 self.inventory_open = open.then_some(false);

@@ -12,7 +12,7 @@ The **Adjust** panel opens near its button and looks for space clear of your sel
 
 ### Save and reopen an editable photo
 
-1. Make changes in **Adjust Image**. Click **Apply** at the top of the tool panel or in the bottom strip. The **Applied adjustments** panel stays open after **Apply**, whether pinned or floating. Click a numbered step to reopen its settings on the original photo.
+1. Make changes in **Adjust Image**. Click **Apply** at the top of the tool panel or at the bottom right of the window. The **Applied adjustments** panel stays open after **Apply**, whether pinned or floating. Click a numbered step to reopen its settings on the original photo.
 2. Choose **File → Save Edit Project…** and give the file a name such as `Portrait.seyir`. The picker starts in **Pictures/Seyir Edits**. Change that location in **Settings → Interface → Default edit folder**, or choose another folder for this save.
 3. Use **File → Open → Edit Project** to reopen the file. The project includes the source pixels, inserted pictures, selections and adjustment settings. You can move it to another computer without the original photo.
 4. The panel appears when there are adjustments to show. It lists the full image first, then each selected area and any final crop. Hidden or disabled effects show **Off**. Click **×** to close the panel without changing the photo. Use **View → Applied adjustments** or right-click the photo and choose **Applied adjustments** to show or hide it. In a narrow editor window you can also open the list from the bottom strip.
@@ -26,8 +26,9 @@ A project preserves the current Adjust Image composition. Slider movements are g
 
 **Saved Edit → Save Editable Version** uses the same `.seyir` format for a copy linked to the original photo on this device. Open that photo and choose **Restore Editable Version**. While you work on that version, the command changes to **Re-edit Adjustments…** and opens your latest applied steps. **Apply** updates the working image. Choose **Save Editable Version** again to keep changes, including deletions, the next time you open the photo. Older `.areas` versions are still readable and convert to `.seyir` when you save them.
 
-## What’s new in Seyir 4.4.0 (build 94)
+## What’s new in Seyir 4.4.0 (build 95)
 
+- **Adjust Image** has two rows at the bottom. Select **Full Image** or an area in the upper row. Use **Add Area** to create a selection, or open **Areas** to switch between selections, duplicate one or remove it. When space is tight, the thumbnails scroll while **Cancel** and **Apply** stay at the bottom right.
 - **Re-edit Adjustments…** now keeps deleted steps out of the list after **Apply** when you return to a restored edit. Choose **Save Editable Version** before leaving the photo to keep the changes in a local `.seyir` project.
 - **Light & Color** shows **Saturation −100** first in its summary when that setting removes all color from the photo.
 - **Applied adjustments** stays open after **Apply**. Click any step to edit it again. Close the panel with **×** and bring it back from **View** or by right-clicking the photo. The panel hides when there are no adjustments.
@@ -200,7 +201,7 @@ Open **Edit Image → Edit Area** and draw a selection. The floating toolbar kee
 ## What’s new in Seyir 3.4.1 (build 57)
 
 - **Edit Area** gives the photo the space previously used by the fixed top controls. Open **Adjust** on the floating toolbar to choose an effect. Hover over Blur, Pixelate or Solid Fill to preview the result before clicking. **Select Area** holds the shapes and feathering. **Insert** holds photos, text, emoji, stickers, SVG, watermarks and the drawing pen.
-- Drag the dotted grip to place the toolbar. Double-click the grip to follow the selection again. Close the small panel to see more of the photo. Select a thumbnail below to return to that area's settings. The bottom strip keeps Undo, Redo, Cancel and Apply together.
+- Drag the dotted grip to place the toolbar. Double-click the grip to follow the selection again. Close the small panel to see more of the photo. Select a thumbnail below to return to that area's settings. The bottom row keeps Undo, Redo, Cancel and Apply together.
 - In **Edit Area**, combine shapes with **New**, **Add**, **Subtract** and **Intersect**. Use the floating toolbar to preview adjustments and **Highlight Selection** to see which pixels will change. Undo and redo individual edits before applying the whole group.
 - The interface, What’s New guide and offline emoji search now support Greek, Dutch, Swedish, Norwegian Bokmål, Finnish and English (GB). Choose your preference in **Settings → Interface → Language**.
 

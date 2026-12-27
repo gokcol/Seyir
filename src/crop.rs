@@ -8,6 +8,11 @@ mod area_color;
 mod area_draw;
 #[path = "area_editor.rs"]
 mod area_editor;
+#[path = "area_footer.rs"]
+mod area_footer;
+#[cfg(test)]
+#[path = "area_footer_tests.rs"]
+mod area_footer_tests;
 #[path = "area_history.rs"]
 mod area_history;
 #[path = "area_inspect.rs"]
@@ -885,33 +890,39 @@ impl CropSelection {
         self.reveal = Some(to);
     }
 
-    fn area_list(&mut self, ui: &mut egui::Ui) {
-        let count = self.area_number(self.areas.len() - 1);
-        let position = if self.full_image() {
-            count.to_string()
-        } else {
-            format!("{}/{count}", self.area_number(self.active))
-        };
-        let button = ui.add(ActionButton::new(Glyph::List, "Areas").key(&position));
+    fn area_list(&mut self, ui: &mut egui::Ui, button: ActionButton<'_>) {
+        let button = ui.add(button);
         egui::Popup::menu(&button)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
-                ui.set_width(345.);
+                ui.set_width((ui.ctx().content_rect().width() - 36.).min(360.));
+                ui.spacing_mut().item_spacing.x = 4.;
                 ui.horizontal(|ui| {
-                    ui.strong(tr("Areas"));
-                    if ui
-                        .add(ActionButton::new(Glyph::Copy, "Duplicate Area"))
-                        .clicked()
-                    {
+                    let previous = ActionButton::new(Glyph::Previous, "Previous Area")
+                        .compact(true)
+                        .quiet();
+                    let next = ActionButton::new(Glyph::Next, "Next Area")
+                        .compact(true)
+                        .quiet();
+                    let duplicate = ActionButton::new(Glyph::Copy, "Duplicate Area");
+                    let remove = ActionButton::new(Glyph::Trash, "Remove");
+                    let available = ui.available_width()
+                        - 2. * previous.width(ui)
+                        - 3. * ui.spacing().item_spacing.x;
+                    let count = self.areas.len();
+                    if ui.add_enabled(count > 1, previous).clicked() {
+                        self.activate((self.active + count - 1) % count);
+                    }
+                    if ui.add_enabled(count > 1, next).clicked() {
+                        self.activate((self.active + 1) % count);
+                    }
+                    let remove = remove.compact(duplicate.width(ui) + remove.width(ui) > available);
+                    let duplicate =
+                        duplicate.compact(duplicate.width(ui) + remove.width(ui) > available);
+                    if ui.add(duplicate).clicked() {
                         self.add_area(true);
                     }
-                    if ui
-                        .add_enabled(
-                            !self.full_image(),
-                            ActionButton::new(Glyph::Trash, "Remove"),
-                        )
-                        .clicked()
-                    {
+                    if ui.add_enabled(!self.full_image(), remove).clicked() {
                         self.remove_area();
                     }
                 });
@@ -961,7 +972,10 @@ impl CropSelection {
                                         self.toggle_lock(idx);
                                     }
                                     let label = self.area_label(idx, &label);
-                                    let width = ui.available_width() - 84.;
+                                    let arrow =
+                                        ActionButton::new(Glyph::Up, "Move up").compact(true);
+                                    let width = ui.available_width()
+                                        - 2. * (arrow.width(ui) + ui.spacing().item_spacing.x);
                                     if ui
                                         .allocate_ui(vec2(width, 30.), |ui| {
                                             ui.add(
@@ -976,10 +990,7 @@ impl CropSelection {
                                         ui.close();
                                     }
                                     if ui
-                                        .add_enabled(
-                                            !self.areas[idx].full && idx + 1 < n,
-                                            ActionButton::new(Glyph::Up, "Move up").compact(true),
-                                        )
+                                        .add_enabled(!self.areas[idx].full && idx + 1 < n, arrow)
                                         .clicked()
                                     {
                                         self.reorder(idx, idx + 1);
@@ -1026,7 +1037,6 @@ impl CropSelection {
         applying: bool,
     ) -> Option<CropAction> {
         let popup = egui::Popup::is_any_open(ctx);
-        let size_oriented = self.frame(size).size;
         let was_drawing = self.drawing.is_some();
         let was_inking = self.ink.is_some();
         let freeze = |ui: &mut egui::Ui| {
@@ -1037,128 +1047,7 @@ impl CropSelection {
                 ui.set_opacity(opacity);
             }
         };
-        let mut action = None;
-        egui::TopBottomPanel::bottom("area-actions")
-            .frame(theme::bar(
-                ctx,
-                if ctx.content_rect().height() < 500. {
-                    4
-                } else {
-                    8
-                },
-            ))
-            .show(ctx, |ui| {
-                freeze(ui);
-                if theme::smooth(ctx) {
-                    let t = ctx.animate_bool_with_time("area-controls-visible".into(), true, 0.13);
-                    ui.multiply_opacity(0.72 + 0.28 * t);
-                }
-                if self.drawing.is_some() || self.ink.is_some() {
-                    ui.set_min_height(
-                        ui.available_height()
-                            .min(ctx.content_rect().height() * 0.32),
-                    );
-                    if self.ink.is_some() {
-                        self.pen_actions(ui, size_oriented);
-                    } else {
-                        self.selection_actions(ui, size_oriented);
-                    }
-                    return;
-                }
-                // The first area already has a selection. Showing its thumbnail
-                // from the start avoids resizing the photo on the first effect.
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.;
-                    self.history_buttons(ui, "Undo");
-                    if self.inventory_button(ui) {
-                        action = Some(CropAction::CropPhoto);
-                    }
-                    ui.separator();
-                    if self.actions(ui, size_oriented) {
-                        action = Some(CropAction::CropPhoto);
-                    }
-                });
-                let (_, bounds) = self.pending_crop(size);
-                let compact = ui.available_width() < 940.;
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.;
-                    if self.modify.enabled
-                        && dialog_button(ui, Glyph::Check, "Done", true).clicked()
-                    {
-                        self.modify = Default::default();
-                    }
-                    self.area_list(ui);
-                    if ui
-                        .add(ActionButton::new(Glyph::Plus, "Add Area").active(true))
-                        .clicked()
-                    {
-                        self.add_area(false);
-                    }
-                    if ui
-                        .add(ActionButton::new(Glyph::Copy, "Duplicate Area").compact(compact))
-                        .clicked()
-                    {
-                        self.add_area(true);
-                    }
-                    if ui
-                        .add_enabled(
-                            !self.full_image(),
-                            ActionButton::new(Glyph::Trash, "Remove").compact(true),
-                        )
-                        .clicked()
-                    {
-                        self.remove_area();
-                    }
-                    let count = self.areas.len();
-                    if ui
-                        .add_enabled(
-                            count > 1,
-                            ActionButton::new(Glyph::Previous, "Previous Area").compact(true),
-                        )
-                        .clicked()
-                    {
-                        self.activate((self.active + count - 1) % count);
-                    }
-
-                    if ui
-                        .add_enabled(
-                            count > 1,
-                            ActionButton::new(Glyph::Next, "Next Area").compact(true),
-                        )
-                        .clicked()
-                    {
-                        self.activate((self.active + 1) % count);
-                    }
-                    self.clean = ui
-                        .add(ActionButton::new(Glyph::Image, "Clean preview").compact(true))
-                        .on_hover_text(tr("Clean preview"))
-                        .is_pointer_button_down_on();
-                    self.compare = ui
-                        .add(ActionButton::new(Glyph::Eye, "Hold to compare").compact(compact))
-                        .is_pointer_button_down_on();
-                    if ui
-                        .add_enabled(
-                            self.full_image() || !self.areas[self.active].locked,
-                            ActionButton::new(Glyph::Refresh, "Reset").compact(true),
-                        )
-                        .clicked()
-                    {
-                        self.reset_area(ctx);
-                    }
-                    if dialog_button(ui, Glyph::Close, "Cancel", false).clicked() {
-                        action = Some(CropAction::Cancel);
-                    }
-                    if ui
-                        .add_enabled_ui(bounds.is_some(), |ui| {
-                            dialog_button(ui, Glyph::Check, "Apply", true)
-                        })
-                        .inner
-                        .clicked()
-                    {
-                        action = bounds;
-                    }
-                });
-            });
+        let mut action = self.area_footer(ctx, texture, size, freeze);
         if self.inventory_panel(ctx, applying) {
             action = Some(CropAction::CropPhoto);
         }
