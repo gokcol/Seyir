@@ -295,6 +295,55 @@ fn navigating_to_a_neutral_target_preserves_the_redo_branch() {
 }
 
 #[test]
+fn project_revises_one_area_without_baking_in_the_global_or_later_steps() {
+    let ctx = egui::Context::default();
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("Calico.seyir");
+    let source = photo();
+    let mut edit = workspace(&ctx, &source);
+    edit.recover_color(&ctx, warm());
+    let global = edit.apply_areas(source.clone());
+    open_color(&mut edit, &ctx, false);
+    let area = &mut edit.areas[1];
+    area.name = "Calico".into();
+    area.rect = Rect::from_min_max(pos2(0.25, 0.25), pos2(0.75, 0.75));
+    area.effect.shape = Shape::Ellipse;
+    area.effect.set_color(&ctx, warm());
+    area.effect.add_step(&ctx, Mode::Sharpen);
+    let before = edit.apply_areas(source.clone());
+    editable::save_project(path.clone(), &source, &edit, false).unwrap();
+
+    let (base, mut reopened) = editable::open_project(&path, &ctx).unwrap();
+    reopened.reopen_adjustments();
+    assert_eq!(reopened.apply_areas(base.clone()), before);
+    reopened.areas[1].effect.select_step(&ctx, 0);
+    assert_eq!(reopened.changed_since_apply(), Some(false));
+    reopened.areas[1].effect.set_color(&ctx, grey());
+    assert_eq!(reopened.changed_since_apply(), Some(true));
+    editable::save_project(path.clone(), &base, &reopened, true).unwrap();
+    let (base, saved) = editable::open_project(&path, &ctx).unwrap();
+    assert_eq!(base, source);
+    assert!(saved.areas[0].effect.same_edit(&edit.areas[0].effect));
+    let local = &saved.areas[1];
+    assert_eq!(local.name, "Calico");
+    assert_eq!(local.rect, edit.areas[1].rect);
+    assert!(local.effect.shape == Shape::Ellipse);
+    assert_eq!(local.effect.color(), grey());
+    assert!(
+        local
+            .effect
+            .inventory()
+            .map(|(_, mode, _)| mode)
+            .eq([Mode::Color, Mode::Sharpen])
+    );
+    let after = saved.apply_areas(base);
+    assert_ne!(after[(48, 32)], before[(48, 32)]);
+    for p in [(0, 0), (24, 16), (90, 60)] {
+        assert_eq!(after[p], global[p]);
+    }
+}
+
+#[test]
 fn one_composition_preserves_independent_scopes_and_undo_redo() {
     let ctx = egui::Context::default();
     let source = photo();

@@ -148,7 +148,7 @@ impl Viewer {
                                     });
                             });
                         if let Some(p) = selected {
-                            self.open_paths(vec![p]);
+                            self.open_input(ui.ctx(), vec![p]);
                         }
                     }
                     if !self.favourites.folders().is_empty() {

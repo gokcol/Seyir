@@ -1863,18 +1863,6 @@ impl Viewer {
         self.collage = Some(editor);
     }
 
-    pub(super) fn open_input(&mut self, ctx: &egui::Context, paths: Vec<PathBuf>) {
-        self.stop_slideshow(ctx);
-        if let [path] = paths.as_slice()
-            && project::is_project(path)
-            && !path.is_dir()
-        {
-            self.open_project(ctx, path.clone());
-        } else {
-            self.open_paths(paths);
-        }
-    }
-
     pub(super) fn open_project(&mut self, ctx: &egui::Context, path: PathBuf) {
         // Existing collages and portable Adjust Image projects share the suffix.
         #[cfg(mac_app_store)]

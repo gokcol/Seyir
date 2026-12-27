@@ -482,7 +482,10 @@ impl Viewer {
             ctx.request_repaint_after(delay);
         }
     }
-    pub(super) fn open_paths(&mut self, paths: Vec<PathBuf>) {
+    pub(super) fn open_input(&mut self, ctx: &egui::Context, paths: Vec<PathBuf>) {
+        self.stop_slideshow(ctx);
+        // macOS can deliver a single document as both a launch argument
+        // and a Finder event. Deduplicate before deciding what to open.
         let mut seen = HashSet::new();
         let paths: Vec<_> = paths
             .into_iter()
@@ -499,11 +502,20 @@ impl Viewer {
                 self.open_folder(path);
                 return;
             }
+            if crate::crop::editable::project_extension(&path) {
+                self.open_project(ctx, path);
+                return;
+            }
             if !self.browse.scope.active() {
                 self.open_path(path);
                 return;
             }
             self.request_scope(Scope::default(), Some(path));
+        } else if paths
+            .iter()
+            .any(|p| crate::crop::editable::project_extension(p) && !p.is_dir())
+        {
+            self.report(Err(tr("Open one .seyir project at a time.").into()));
         } else if paths.iter().any(|p| crate::archive::is_archive(p)) {
             self.report(Err(tr("Open one archive at a time.").into()));
         } else if !paths.is_empty() {
@@ -1125,7 +1137,7 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(2));
             }
         };
-        v.open_paths(vec![archive.clone()]);
+        v.open_input(&ctx, vec![archive.clone()]);
         wait(&mut v);
         assert_eq!(v.image_position(), Some((1, 2)));
         assert_eq!(v.file.as_deref(), Some(archive.join("A.png").as_path()));
@@ -1317,7 +1329,7 @@ mod tests {
         let a = photo(dir.path(), "a.png", 20, 10);
         let b = photo(dir.path(), "b.png", 12, 13);
         let c = photo(dir.path(), "c.png", 4, 6);
-        v.open_paths(vec![a.clone(), b.clone(), a.clone(), c.clone()]);
+        v.open_input(&ctx, vec![a.clone(), b.clone(), a.clone(), c.clone()]);
         let wait = |v: &mut Viewer| {
             let start = Instant::now();
             while v.loading {
@@ -1395,7 +1407,7 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(2));
             }
         };
-        v.open_paths(vec![a.clone(), c.clone(), b.clone()]);
+        v.open_input(&ctx, vec![a.clone(), c.clone(), b.clone()]);
         settle(&mut v, 3);
         v.toggle_pick();
         v.open_file(b.clone());

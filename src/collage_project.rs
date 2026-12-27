@@ -36,11 +36,6 @@ pub(super) struct Opened {
     pub sources: tempfile::TempDir,
 }
 
-pub(super) fn is_project(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|s| s.eq_ignore_ascii_case("seyir"))
-}
-
 pub(super) fn read_filter<'de, D: Deserializer<'de>>(
     d: D,
 ) -> Result<Option<&'static str>, D::Error> {
@@ -142,7 +137,7 @@ pub(super) fn save(
     jpeg: bool,
     expected: Option<Revision>,
 ) -> Result<Document, String> {
-    if !is_project(&path) {
+    if !crate::crop::editable::project_extension(&path) {
         return Err("Choose a .seyir filename.".into());
     }
     if !valid(&plan) || plan.photos.iter().any(|p| archive::source(&p.path) == path) {

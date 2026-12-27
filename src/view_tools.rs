@@ -966,7 +966,7 @@ mod tests {
                 v.workspace(ctx);
             });
         };
-        v.open_paths(files.to_vec());
+        v.open_input(&ctx, files.to_vec());
         wait(&mut v);
         let layout = v.layout;
         press(&mut v, Key::G);

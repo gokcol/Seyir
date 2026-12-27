@@ -306,7 +306,7 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(2));
             }
         };
-        v.open_paths(paths.to_vec());
+        v.open_input(&ctx, paths.to_vec());
         wait(&mut v, 3);
         v.browse.set_picks(&paths, true).unwrap();
         v.toggle_grid();
@@ -337,7 +337,7 @@ mod tests {
             image::RgbaImage::new(5, 9).save(&p).unwrap();
             p
         });
-        v.open_paths(paths.to_vec());
+        v.open_input(&ctx, paths.to_vec());
         let before = Instant::now();
         while v.loading {
             v.receive(&ctx);

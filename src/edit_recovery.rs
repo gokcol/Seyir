@@ -558,7 +558,7 @@ mod tests {
         );
         v.recovery.root = Some(folder.join("recovery"));
         v.local.root = Some(folder.join("versions"));
-        v.open_paths(vec![path]);
+        v.open_input(ctx, vec![path]);
         wait(&mut v, ctx, |v| !v.loading);
         assert!(v.picture.is_some());
         v

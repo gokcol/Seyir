@@ -311,7 +311,7 @@ impl Viewer {
             } else if current {
                 self.open_thumbnail(path, outcome.origin);
             } else {
-                self.open_paths(vec![path]);
+                self.open_input(ui.ctx(), vec![path]);
             }
         }
     }

@@ -337,7 +337,7 @@ mod tests {
         );
         let file = folder.join("source.png");
         write(&file, 37);
-        v.open_paths(vec![file.clone()]);
+        v.open_input(&ctx, vec![file.clone()]);
         wait(&mut v, &ctx, |v| !v.loading && v.picture.is_some());
         assert_eq!(v.external.known, local_stamp(&file));
         (ctx, v, file)

@@ -1264,7 +1264,7 @@ mod tests {
             image::RgbaImage::new(44, 60).save(&path).unwrap();
             path
         });
-        v.open_paths(paths.to_vec());
+        v.open_input(&ctx, paths.to_vec());
         let start = Instant::now();
         while v.loading {
             v.receive(&ctx);

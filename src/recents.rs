@@ -264,8 +264,7 @@ impl super::Viewer {
             self.tools.recents = false;
         }
         if let Some(path) = selected {
-            self.stop_slideshow(ctx);
-            self.open_paths(vec![path]);
+            self.open_input(ctx, vec![path]);
         } else {
             self.request_thumbnails(missing);
         }

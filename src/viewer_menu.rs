@@ -768,8 +768,7 @@ impl Viewer {
             && let Some((_, path)) = menu.recent_items.iter().find(|(item, _)| item.id() == id)
         {
             let path = path.clone();
-            self.stop_slideshow(ctx);
-            self.open_paths(vec![path]);
+            self.open_input(ctx, vec![path]);
         }
     }
 }

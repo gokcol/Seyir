@@ -22,8 +22,9 @@ The **Adjust** panel opens near its button and looks for space clear of your sel
 
 A project preserves the current Adjust Image composition. Slider movements are grouped under their tool. Separate operations such as resizing or flipping start a new image for subsequent adjustments. Save the project first if you want to revisit the earlier steps. **Saved Edit → Save Editable Version** remains available for a local copy linked to the original photo on this device.
 
-## What’s new in Seyir 4.4.0 (build 89)
+## What’s new in Seyir 4.4.0 (build 90)
 
+- Opening a single project at startup works even when macOS sends the same file twice. Open one project at a time, separately from ordinary photos.
 - Save a portable **.seyir** edit project and reopen it to revisit any step in **Applied adjustments**. **Apply** is also available in the floating panel’s header.
 - Fine-tune the whole photo or a selection with **Levels**, **Curves**, **Equalize** and **Channel Mixer** in Light & Color.
 - Open **Edit Image → Adjust Image** to work on **Full Image** or **Selected Area**. The **Light & Color** shortcut opens the same workspace directly. The main toolbar and floating toolbar keep their familiar controls.

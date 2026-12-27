@@ -356,6 +356,69 @@ mod tests {
     }
 
     #[test]
+    fn startup_and_finder_open_the_same_project_once_in_the_editor() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("Calico.SEYIR");
+        drop(open(&ctx, &path));
+        // Launch Services can supply the same document as an argument and
+        // through application:openFiles: before the first window update.
+        let queue = crate::OpenQueue::default();
+        queue.lock().unwrap().extend([path.clone(), path.clone()]);
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            queue.clone(),
+        );
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut tick = |v: &mut Viewer| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1200., 760.),
+                    )),
+                    ..Default::default()
+                },
+                |ctx| eframe::App::update(v, ctx, &mut frame),
+            )
+        };
+        let _ = tick(&mut v);
+        assert!(
+            !v.loading && v.file.is_none(),
+            "Project sent to the image decoder"
+        );
+        wait(&mut v, &ctx);
+        let output = tick(&mut v);
+        assert!(queue.lock().unwrap().is_empty());
+        assert!(v.region_editor_open() && v.project_current() && v.collage.is_none());
+        assert_eq!(v.edit_project.as_ref().unwrap().path, path);
+        assert!(crate::crop::command_position(&output, "1. Black & White").is_some());
+        v.finish_preview_exit(&ctx, false);
+        let _ = tick(&mut v);
+        assert!(!v.editing_image && !v.error);
+    }
+
+    #[test]
+    fn a_mixed_project_batch_leaves_the_current_picture_alone() {
+        let ctx = egui::Context::default();
+        let folder = tempfile::tempdir().unwrap();
+        let project = folder.path().join("Photo.seyir");
+        let mut v = open(&ctx, &project);
+        let photo = folder.path().join("Photo.png");
+        RgbaImage::new(8, 8).save(&photo).unwrap();
+        for batch in [
+            vec![photo.clone(), project.clone()],
+            vec![project.clone(), photo],
+            vec![project, folder.path().join("Other.seyir")],
+        ] {
+            v.open_input(&ctx, batch);
+            assert_eq!(v.status, tr("Open one .seyir project at a time."));
+            assert!(v.project_current() && !v.loading && !v.editing_image && v.collage.is_none());
+        }
+    }
+
+    #[test]
     fn a_new_group_after_flip_saves_a_copy_and_undo_restores_project_identity() {
         let ctx = egui::Context::default();
         let folder = tempfile::tempdir().unwrap();

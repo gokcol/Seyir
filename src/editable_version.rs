@@ -21,7 +21,7 @@ const MAX_HEADER: usize = 16 * 1024 * 1024;
 const MAX_PROJECT: u64 = (LIMIT + MAX_HEADER + 1024 * 1024) as u64;
 const BAD: &str = "Invalid editable version";
 
-fn project_extension(path: &Path) -> bool {
+pub(crate) fn project_extension(path: &Path) -> bool {
     path.extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("seyir"))
 }

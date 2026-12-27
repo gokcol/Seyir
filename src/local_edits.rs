@@ -660,7 +660,7 @@ mod tests {
             Default::default(),
         );
         v.local.root = Some(path.parent().unwrap().join(DIRECTORY));
-        v.open_paths(vec![path.to_owned()]);
+        v.open_input(ctx, vec![path.to_owned()]);
         wait(&mut v, ctx);
         v
     }

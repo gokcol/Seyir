@@ -562,7 +562,7 @@ fn remaining_pass_keeps_order_excludes_decisions_and_supports_undo_and_compare()
         path
     });
     v.browse = Default::default();
-    v.open_paths(files.to_vec());
+    v.open_input(&ctx, files.to_vec());
     let wait = |v: &mut Viewer| {
         let start = std::time::Instant::now();
         while v.loading {

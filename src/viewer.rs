@@ -5841,8 +5841,7 @@ impl Viewer {
         });
         if let Some(path) = recent.flatten() {
             egui::Popup::close_all(ui.ctx());
-            self.stop_slideshow(ui.ctx());
-            self.open_paths(vec![path]);
+            self.open_input(ui.ctx(), vec![path]);
         }
     }
 
