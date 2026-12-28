@@ -10,47 +10,54 @@ pub(super) struct Stack {
 
 impl Mode {
     pub(super) fn stackable(self) -> bool {
-        !self.insert() && !matches!(self, Self::Select | Self::Heal)
+        !self.insert() && !matches!(self, Self::Select | Self::Heal | Self::DodgeBurn)
     }
 
     pub(super) fn offered(self, full: bool) -> bool {
         // This is menu eligibility only. Older editable versions can still
         // render adjustments that are now offered only on a selection.
         if full {
-            matches!(
-                self,
-                Self::Color
-                    | Self::Blur
-                    | Self::Pixelate
-                    | Self::Replace
-                    | Self::Mono
-                    | Self::Sharpen
-                    | Self::Heal
-            )
+            self.creative()
+                || self == Self::DodgeBurn
+                || matches!(
+                    self,
+                    Self::Color
+                        | Self::Blur
+                        | Self::Pixelate
+                        | Self::Replace
+                        | Self::Mono
+                        | Self::Sharpen
+                        | Self::Heal
+                )
         } else {
             self != Self::Select && !self.insert()
         }
     }
 }
 
+const MAX_STEPS: usize = 64;
+
 impl Stack {
     pub(super) fn valid(&self, current: Settings) -> bool {
-        if self.index > self.others.len() || self.others.len() >= TOOLS.len() {
+        if self.index > self.others.len() || self.others.len() >= MAX_STEPS {
             return false;
         }
-        let mut seen = vec![];
+        let mut stamp = false;
         std::iter::once(&current).chain(&self.others).all(|s| {
             if (!self.others.is_empty() && !s.mode.stackable())
                 || (s.disabled && s.mode == Mode::Select)
-                || seen.contains(&s.mode)
+                || (s.mode == Mode::Stamp && std::mem::replace(&mut stamp, true))
             {
                 return false;
             }
-            seen.push(s.mode);
+
             (0..=100).contains(&s.opacity)
                 && (0..=100).contains(&s.strength)
                 && (0..=100).contains(&s.tolerance)
                 && s.color.valid()
+                && s.detail.valid()
+                && s.range.valid()
+                && (s.range.off() || s.mode.supports_range())
                 && (-100..=100).contains(&s.shadows)
                 && (-100..=100).contains(&s.highlights)
         })
@@ -73,7 +80,9 @@ impl RegionEffect {
         }
         match s.mode {
             Mode::Select => false,
-            Mode::Heal => self.brush.active(),
+            Mode::Heal | Mode::DodgeBurn => self.brush.active(),
+            Mode::Balance => s.from.is_some(),
+            Mode::Grade | Mode::Hsl => !s.detail.neutral(),
             Mode::Stamp => self.stamp.active(),
             Mode::Color => !neutral_color(&s.color),
             Mode::Light => s.shadows != 0 || s.highlights != 0,
@@ -87,6 +96,9 @@ impl RegionEffect {
 
     pub(crate) fn composite(&self) -> bool {
         !self.stack.others.is_empty()
+            || self.mode().creative()
+            || self.mode() == Mode::DodgeBurn
+            || !self.settings.range.off()
             || (self.healing() && self.brush.confined)
             || matches!(
                 self.mode(),
@@ -100,6 +112,9 @@ impl RegionEffect {
     }
 
     pub(crate) fn color(&self) -> Adjustments {
+        if self.mode() == Mode::Color {
+            return self.settings.color;
+        }
         self.steps()
             .find(|s| s.mode == Mode::Color)
             .map_or_else(Adjustments::default, |s| s.color)
@@ -108,9 +123,16 @@ impl RegionEffect {
     pub(crate) fn pixel_detail(&self) -> bool {
         self.steps().any(|s| {
             self.enabled_step(s)
-                && (s.mode == Mode::Sharpen || (s.mode == Mode::Color && s.color.pixel_detail()))
+                && (matches!(
+                    s.mode,
+                    Mode::Sharpen | Mode::Dust | Mode::Smooth | Mode::Noise | Mode::Motion
+                ) || (s.mode == Mode::Color && s.color.pixel_detail()))
         })
     }
+    pub(crate) fn uses_range(&self) -> bool {
+        !self.settings.range.off()
+    }
+
     pub(crate) fn has_color(&self) -> bool {
         self.steps().any(|s| s.mode == Mode::Color)
     }
@@ -129,7 +151,13 @@ impl RegionEffect {
 
     fn color_prefix(&self) -> impl Iterator<Item = Settings> + '_ {
         self.steps()
-            .take_while(|s| s.mode != Mode::Color)
+            .take(if self.mode() == Mode::Color {
+                self.stack.index
+            } else {
+                self.steps()
+                    .position(|s| s.mode == Mode::Color)
+                    .unwrap_or(usize::MAX)
+            })
             .filter(|s| self.enabled_step(*s))
     }
 
@@ -139,12 +167,16 @@ impl RegionEffect {
             && self.mask == other.mask
             && self.rotation == other.rotation
             && self.feather == other.feather
+            && self.settings.range == other.settings.range
             && self.color_prefix().eq(other.color_prefix())
             && (!self.color_prefix().any(|s| s.mode == Mode::Stamp) || self.stamp == other.stamp)
     }
 
     pub(crate) fn select_color(&mut self, ctx: &egui::Context) {
         self.stop_picking();
+        if self.mode() == Mode::Color {
+            return;
+        }
         let index = self.steps().position(|s| s.mode == Mode::Color);
         if let Some(i) = index {
             if i != self.stack.index {
@@ -177,6 +209,7 @@ impl RegionEffect {
             && !self.stacked()
             && self.active()
             && self.settings.opacity == 100
+            && self.settings.range.off()
             && self.shape == Shape::Rectangle
             && self.feather == 0
             && self.rotation == 0.
@@ -219,7 +252,10 @@ impl RegionEffect {
             return sample;
         };
         let [x, y, w, h] = frame.bounds;
-        let mask = self.coverage(&frame);
+        let mut mask = self.coverage(&frame);
+        if !self.settings.range.off() {
+            mask = mask.restrict(&frame, image, self.settings.range);
+        }
         for j in 0..h {
             for i in 0..w {
                 let mut p = image[(x + i, y + j)];
@@ -232,8 +268,70 @@ impl RegionEffect {
         sample
     }
 
+    // Preserve the original range for both histograms and clipping warnings.
+    // A brightened shadow should not disappear from the after view.
+    pub(crate) fn guide_output(rendered: &RgbaImage, input: &RgbaImage) -> RgbaImage {
+        let mut result = rendered.clone();
+        for (out, selected) in result.pixels_mut().zip(input.pixels()) {
+            out[3] = out[3].min(selected[3]);
+        }
+        result
+    }
+
+    // Copy only portable parameters. Pasting appends after the last existing
+    // step, without replacing the receiving area's geometry, eraser or feather.
+    pub(crate) fn can_paste_stack(&self, effects: &Effects, full: bool) -> bool {
+        (self.mode() == Mode::Select || self.mode().stackable())
+            && self.stack.others.len()
+                + usize::from(self.mode() != Mode::Select)
+                + effects.1.others.len()
+                < MAX_STEPS
+            && effects.valid()
+            && std::iter::once(&effects.0)
+                .chain(&effects.1.others)
+                .all(|s| s.mode.offered(full))
+    }
+    pub(crate) fn append_stack(&mut self, ctx: &egui::Context, effects: &Effects, full: bool) {
+        if !self.can_paste_stack(effects, full) {
+            return;
+        }
+        let mut list = if self.mode() == Mode::Select {
+            vec![]
+        } else {
+            self.steps().collect()
+        };
+        let (before, after) = effects.1.others.split_at(effects.1.index);
+        list.extend_from_slice(before);
+        let active = list.len();
+        list.push(effects.0);
+        list.extend_from_slice(after);
+        self.update_steps(ctx, list, active);
+    }
+
+    pub(crate) fn requires_48(&self) -> bool {
+        let mut seen = Vec::new();
+        self.steps().any(|s| {
+            let advanced = s.mode.creative()
+                || s.mode == Mode::DodgeBurn
+                || !s.range.off()
+                || seen.contains(&s.mode);
+            seen.push(s.mode);
+            advanced
+        })
+    }
+    pub(crate) fn current_step(&self) -> usize {
+        self.stack.index
+    }
+
+    fn can_append(&self, mode: Mode) -> bool {
+        self.mode().stackable()
+            && mode.stackable()
+            && self.stack.others.len() + 1 < MAX_STEPS
+            && (mode != Mode::Stamp || !self.steps().any(|s| s.mode == mode))
+    }
+
     pub(crate) fn add_step(&mut self, ctx: &egui::Context, mode: Mode) {
-        if !self.mode().stackable() || !mode.stackable() || self.steps().any(|s| s.mode == mode) {
+        if !self.can_append(mode) {
             return;
         }
         self.stack.others.insert(self.stack.index, self.settings);
@@ -399,7 +497,7 @@ impl RegionEffect {
     pub(crate) fn inventory_note(&self, index: usize) -> Option<String> {
         let s = self.steps().nth(index)?;
         let hex = |[r, g, b]: [u8; 3]| format!("#{r:02X}{g:02X}{b:02X}");
-        match s.mode {
+        let note = match s.mode {
             Mode::Color => Some(s.color.inventory_note()),
             Mode::Replace => Some(format!(
                 "{} → {} · {} {}%",
@@ -409,10 +507,26 @@ impl RegionEffect {
                 s.tolerance
             )),
             Mode::Fill => Some(hex(s.fill)),
-            Mode::Blur | Mode::Pixelate | Mode::Sharpen | Mode::Spotlight => {
-                Some(format!("{} {}%", tr("Strength"), s.strength))
-            }
+            Mode::Hsl | Mode::Grade => s.color_summary(),
+            Mode::Duotone => Some(format!("{} → {}", hex(s.fill), hex(s.target))),
+            Mode::Balance => s.from.map(|c| format!("{} · {}%", hex(c), s.strength)),
+            Mode::Motion => Some(format!("{}° · {}%", s.detail.angle, s.strength)),
+            Mode::Dust
+            | Mode::Noise
+            | Mode::Smooth
+            | Mode::RedEye
+            | Mode::DodgeBurn
+            | Mode::Blur
+            | Mode::Pixelate
+            | Mode::Sharpen
+            | Mode::Spotlight => Some(format!("{} {}%", tr("Strength"), s.strength)),
             _ => None,
+        };
+        if s.range.off() {
+            note
+        } else {
+            let mask = tr("Range mask");
+            Some(note.map_or_else(|| mask.to_owned(), |s| format!("{mask} · {s}")))
         }
     }
 
@@ -485,13 +599,7 @@ impl RegionEffect {
         TOOLS
             .into_iter()
             .map(|(mode, _, _)| mode)
-            .filter(move |mode| {
-                mode.offered(full)
-                    && (!adding
-                        || (self.mode().stackable()
-                            && mode.stackable()
-                            && !self.steps().any(|s| s.mode == *mode)))
-            })
+            .filter(move |mode| mode.offered(full) && (!adding || self.can_append(*mode)))
     }
 
     pub(crate) fn can_add_step(&self, full: bool) -> bool {
@@ -514,12 +622,22 @@ impl RegionEffect {
         let mut changed = false;
         ui.separator();
         let count = list.len();
+        let modes: Vec<_> = list.iter().map(|s| s.mode).collect();
         for (i, s) in list.iter_mut().enumerate() {
             ui.push_id(("adjustment", i), |ui| {
                 ui.horizontal(|ui| {
-                    let (icon, label) = s.mode.tool();
+                    let (icon, key) = s.mode.tool();
+                    let repeated = modes.iter().filter(|m| **m == s.mode).nth(1).is_some();
+                    let numbered;
+                    let label = if repeated {
+                        let n = 1 + modes[..i].iter().filter(|m| **m == s.mode).count();
+                        numbered = format!("{n} · {}", tr(key));
+                        &numbered
+                    } else {
+                        tr(key)
+                    };
                     // Differentiate row actions from the area strip and other steps.
-                    let command = |key: &str| format!("{} · {}", tr(key), tr(label));
+                    let command = |key: &str| format!("{} · {}", tr(key), label);
                     let show = if s.disabled {
                         "Enable adjustment"
                     } else {
@@ -560,7 +678,7 @@ impl RegionEffect {
                             }
                         }
                         if ui
-                            .add(ActionButton::row(icon, tr(label)).toggle(i == index))
+                            .add(ActionButton::row(icon, label).toggle(i == index))
                             .clicked()
                         {
                             index = i;
@@ -866,7 +984,7 @@ mod tests {
     }
 
     #[test]
-    fn add_adjustment_respects_the_target_and_excludes_active_steps_and_healing() {
+    fn add_adjustment_allows_repeats_and_respects_the_target_and_brush_state() {
         let ctx = egui::Context::default();
         let mut e = RegionEffect::new(&ctx, &photo(), 0., Mode::Blur).unwrap();
         e.add_step(&ctx, Mode::Mono);
@@ -875,31 +993,33 @@ mod tests {
                 .map(|mode| mode.tool().1)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(
-            choices(&e, true),
-            ["Light & Color", "Pixelate", "Replace Color", "Sharpen"]
-        );
-        assert_eq!(
-            choices(&e, false),
-            [
+        for full in [true, false] {
+            let names = choices(&e, full);
+            for label in [
+                "Blur",
+                "Black & White",
                 "Light & Color",
-                "Pixelate",
-                "Shadows & Highlights",
-                "Replace Color",
+                "Motion Blur",
+                "Selective Color",
+                "Color Grading",
                 "Sharpen",
-                "Solid Fill",
-                "Clone Stamp",
-                "Color Pop",
-                "Spotlight",
-                "Make Transparent",
-            ]
-        );
-        for mode in [Mode::Color, Mode::Pixelate, Mode::Replace, Mode::Sharpen] {
-            assert!(e.can_add_step(true));
-            e.add_step(&ctx, mode);
+            ] {
+                assert!(names.contains(&label), "{label}");
+            }
+            for label in ["Solid Fill", "Clone Stamp", "Color Pop", "Make Transparent"] {
+                assert_eq!(names.contains(&label), !full);
+            }
+            for label in ["Dodge & Burn", "Healing Brush", "Add Text"] {
+                assert!(!names.contains(&label));
+            }
         }
-        assert!(!e.can_add_step(true));
-        assert!(e.can_add_step(false));
+        e.add_step(&ctx, Mode::Stamp);
+        assert!(!choices(&e, false).contains(&"Clone Stamp"));
+        for _ in 0..MAX_STEPS {
+            e.add_step(&ctx, Mode::Blur);
+        }
+        assert_eq!(e.steps().count(), MAX_STEPS);
+        assert!(!e.can_add_step(true) && !e.can_add_step(false));
     }
 
     #[test]
@@ -1067,7 +1187,6 @@ mod tests {
         e.settings.fill = [200, 50, 20];
         e.shape = Shape::Ellipse;
         e.add_step(&ctx, Mode::Mono);
-        e.add_step(&ctx, Mode::Mono);
         e.add_step(&ctx, Mode::Heal);
         assert_eq!(e.steps().count(), 2);
         let paint = |effect: &RegionEffect| {
@@ -1151,7 +1270,7 @@ mod tests {
             },
             Stack {
                 index: 0,
-                others: vec![e.settings],
+                others: vec![e.settings; MAX_STEPS],
             },
             Stack {
                 index: 0,

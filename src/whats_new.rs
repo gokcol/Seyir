@@ -19,19 +19,19 @@ pub(super) const WELCOME_WIDTH: f32 = 536.;
 // Keep the heading identical to the command, then show how it helps on a real photo.
 const HIGHLIGHTS: [(Glyph, &str, &str); 3] = [
     (
+        Glyph::Color,
+        "Selective Color",
+        "Adjust a single color or grade shadows, midtones and highlights.",
+    ),
+    (
+        Glyph::Light,
+        "Dodge & Burn",
+        "Paint light or shade on a photo or a selection.",
+    ),
+    (
         Glyph::Stack,
-        "Layers",
-        "Group areas and objects in Applied adjustments. Each keeps its own settings.",
-    ),
-    (
-        Glyph::Swap,
-        "Move to Layer",
-        "Drag an area to another layer or choose its destination from the menu.",
-    ),
-    (
-        Glyph::MoveLayer,
-        "Move Layer",
-        "Move the group together, hide it or adjust its opacity.",
+        "Blend mode",
+        "Repeat an effect, copy a stack or blend a layer with the photo.",
     ),
 ];
 

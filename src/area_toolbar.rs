@@ -40,6 +40,7 @@ pub(super) struct Toolbar {
     hover: Option<(usize, Mode, f64)>,
     pub(super) preview: Option<Vec<Area>>,
     panel: Panel,
+    last_panel: Panel,
     // Painting is an interaction, independent of the saved healing effect.
     paint_heal: bool,
     focus_tool: bool,
@@ -92,6 +93,7 @@ impl Toolbar {
         self.paint_heal = false;
         self.focus_tool = false;
         self.manual_panel = None;
+        self.last_panel = Panel::Closed;
         std::mem::take(&mut self.panel) != Panel::Closed
     }
 
@@ -736,6 +738,9 @@ impl CropSelection {
         let mut settings = false;
         let mut move_by = None;
         let opening = std::mem::take(&mut self.toolbar.focus_tool);
+        let entered_menu =
+            matches!(panel, Panel::Adjust | Panel::Add) && self.toolbar.last_panel != panel;
+        self.toolbar.last_panel = panel;
         // Leave the three rows of shape tools visible on short screens.
         let transfers = panel == Panel::Shape && !area.effect.shape.empty();
         let compact = transfers && space.height() < if theme::touch(ctx) { 300. } else { 240. };
@@ -924,8 +929,12 @@ impl CropSelection {
                             target = scope_tabs(ui, area.full);
                         }
                         let max_height = ui.available_height().max(35.);
-                        let key = (self.active, panel, label);
-                        egui::ScrollArea::vertical()
+                        let key = (self.active, panel, label, area.effect.current_step());
+                        let mut scroll = egui::ScrollArea::vertical();
+                        if entered_menu {
+                            scroll = scroll.vertical_scroll_offset(0.);
+                        }
+                        scroll
                             .id_salt(("area-tools", key))
                             .auto_shrink([false, true])
                             .min_scrolled_height(0.)

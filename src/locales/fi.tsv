@@ -1123,3 +1123,45 @@ Drag on the photo to move this layer.	Siirrä tasoa vetämällä kuvaa.
 Group areas and objects in Applied adjustments. Each keeps its own settings.	Ryhmitä alueet ja objektit käytetyissä säädöissä. Jokainen säilyttää omat asetuksensa.
 Drag an area to another layer or choose its destination from the menu.	Vedä alue toiselle tasolle tai valitse kohde valikosta.
 Move the group together, hide it or adjust its opacity.	Siirrä ryhmää, piilota se tai säädä sen peittävyyttä.
+Selective Color	Valikoiva väri (HSL)
+Color Grading	Värimäärittely
+Dust & Scratches	Pöly ja naarmut
+Skin Smoothing	Ihon tasoitus
+Motion Blur	Liike-epäterävyys
+Red-eye Correction	Punasilmäisyyden korjaus
+Duotone	Kaksivärisävy
+Negative	Negatiivi
+Dodge & Burn	Vaalenna ja tummenna
+Dodge	Vaalenna
+Burn	Tummenna
+Blend mode	Sekoitustila
+Normal	Normaali
+Multiply	Kerro
+Screen	Rasteri
+Overlay	Peittävä
+Soft Light	Pehmeä valo
+Difference	Erotus
+Range mask	Aluemaski
+Luminosity	Luminanssi
+Hue	Sävy
+Lightness	Vaaleus
+Orange	Oranssi
+Yellow	Keltainen
+Aqua	Turkoosi
+Purple	Violetti
+Magenta	Magenta
+Angle	Kulma
+Color Effects	Väritehosteet
+Blur & Privacy	Sumennus ja tietosuoja
+Retouch	Retusointi
+Creative	Luovat
+Copy adjustment stack	Kopioi säädöt
+Paste adjustment stack	Liitä säädöt
+Click a neutral grey or white part of the photo.	Napsauta kuvan neutraalin harmaata tai valkoista kohtaa.
+Adjust a single color or grade shadows, midtones and highlights.	Säädä yhtä väriä tai varjojen, keskisävyjen ja huippuvalojen värejä.
+Paint light or shade on a photo or a selection.	Vaalenna tai tummenna kuvaa tai valintaa siveltimellä.
+Repeat an effect, copy a stack or blend a layer with the photo.	Toista tehoste, kopioi säädöt tai sekoita taso kuvaan.
+Min	Min.
+Max	Maks.
+Swap	Vaihda
+White Balance	Valkotasapaino

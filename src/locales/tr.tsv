@@ -1123,3 +1123,45 @@ Drag on the photo to move this layer.	Katmanı taşımak için fotoğraf üzerin
 Group areas and objects in Applied adjustments. Each keeps its own settings.	Uygulanan ayarlarda alanları ve nesneleri gruplayın. Her biri kendi ayarlarını korur.
 Drag an area to another layer or choose its destination from the menu.	Alanı başka bir katmana sürükleyin veya hedefi menüden seçin.
 Move the group together, hide it or adjust its opacity.	Grubu birlikte taşıyın, gizleyin veya opaklığını ayarlayın.
+Selective Color	Seçici renk (HSL)
+Color Grading	Renk derecelendirme
+Dust & Scratches	Toz ve çizikler
+Skin Smoothing	Cilt yumuşatma
+Motion Blur	Hareket bulanıklığı
+Red-eye Correction	Kırmızı göz düzeltme
+Duotone	Çift ton
+Negative	Negatif
+Dodge & Burn	Soldur ve yak
+Dodge	Soldur
+Burn	Yak
+Blend mode	Karışım modu
+Normal	Normal
+Multiply	Çarp
+Screen	Ekran
+Overlay	Kaplama
+Soft Light	Yumuşak ışık
+Difference	Fark
+Range mask	Aralık maskesi
+Luminosity	Parlaklık
+Hue	Ton
+Lightness	Açıklık
+Orange	Turuncu
+Yellow	Sarı
+Aqua	Camgöbeği
+Purple	Mor
+Magenta	Macenta
+Angle	Açı
+Color Effects	Renk efektleri
+Blur & Privacy	Bulanıklık ve gizlilik
+Retouch	Rötuş
+Creative	Yaratıcı
+Copy adjustment stack	Ayar dizisini kopyala
+Paste adjustment stack	Ayar dizisini yapıştır
+Click a neutral grey or white part of the photo.	Fotoğrafta nötr gri veya beyaz bir noktaya tıklayın.
+Adjust a single color or grade shadows, midtones and highlights.	Tek bir rengi veya gölgeleri, orta ve açık tonları ayrı ayrı ayarlayın.
+Paint light or shade on a photo or a selection.	Fotoğrafı veya seçimi fırçayla aydınlatın ya da koyulaştırın.
+Repeat an effect, copy a stack or blend a layer with the photo.	Efektleri tekrarlayın, ayarları kopyalayın veya katmanı fotoğrafla karıştırın.
+Min	En az
+Max	En çok
+Swap	Değiştir
+White Balance	Beyaz dengesi

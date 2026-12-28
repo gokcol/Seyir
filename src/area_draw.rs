@@ -331,6 +331,37 @@ mod tests {
                 .unwrap_or_else(|| panic!("Missing {name} in footer"));
             self.trace(&[point]);
         }
+        fn tap_panel_item(&mut self, name: &str) {
+            self.frame(vec![]);
+            for delta in [0., 55., -45.] {
+                for _ in 0..if delta == 0. { 1 } else { 18 } {
+                    let panel = egui::AreaState::load(&self.ctx, "area-tool-panel".into())
+                        .unwrap()
+                        .rect();
+                    let out = if delta == 0. {
+                        self.frame(vec![])
+                    } else {
+                        self.scroll_panel(panel, delta)
+                    };
+                    if let Some(p) = command_position_in(&out, name, panel.shrink(17.)) {
+                        let top = command_position_in(&out, "Selected Area", panel)
+                            .or_else(|| command_position_in(&out, "Close tool panel", panel));
+                        if top.is_none_or(|t| p.y > t.y + 30.) {
+                            self.trace(&[p]);
+                            return;
+                        }
+                    }
+                }
+            }
+            panic!("missing {name} in scrolling panel at {:?}", self.screen);
+        }
+        fn choose_grouped(&mut self, group: &str, label: &str) {
+            let header = format!("{group} ▾");
+            if self.label(&format!("{group} ▴")).is_none() {
+                self.tap_panel_item(&header);
+            }
+            self.tap_panel_item(label);
+        }
         fn tap(&mut self, name: &str) {
             let p = self.label(name).unwrap_or_else(|| panic!("Missing {name}"));
             for phase in [TouchPhase::Start, TouchPhase::End] {
@@ -339,7 +370,7 @@ mod tests {
         }
         fn scroll_panel(&mut self, panel: Rect, delta: f32) -> egui::FullOutput {
             // Small trackpad events scroll immediately, without wheel inertia.
-            let mut events = vec![Event::PointerMoved(panel.center())];
+            let mut events = vec![Event::PointerMoved(panel.center_bottom() - vec2(0., 30.))];
             events.extend((0..5).map(|_| Event::MouseWheel {
                 unit: egui::MouseWheelUnit::Point,
                 delta: vec2(0., delta / 5.),
@@ -1514,9 +1545,9 @@ mod tests {
             ed.frame(vec![]);
             let original = ed.crop.areas[0].effect.clone();
             ed.tap("Add adjustment");
-            // The existing step is listed in the dock, but cannot be added twice.
+            // The group starts collapsed, including the repeatable fill step.
             assert!(command_position(&ed.frame(vec![]), "Solid Fill").is_none());
-            ed.tap("Color Pop");
+            ed.choose_grouped("Creative", "Color Pop");
             ed.frame(vec![]);
             assert_eq!(ed.crop.areas.len(), 1);
             assert!(ed.crop.areas[0].effect.mode() == Mode::Pop);
@@ -1541,7 +1572,7 @@ mod tests {
             theme::set_appearance(&ed.ctx, theme);
             theme::apply(&ed.ctx, crate::layout::Layout::StudioDesk);
             ed.tap("Add adjustment");
-            ed.tap("Black & White");
+            ed.choose_grouped("Color Effects", "Black & White");
             // The area strip also uses the composed texture for its thumbnail.
             // Check only the photo on the main canvas.
             let center = ed.photo().center();
@@ -1577,7 +1608,7 @@ mod tests {
     fn adjustment_list_can_hide_reorder_remove_and_undo_a_step() {
         let mut ed = Editor::new();
         ed.tap("Add adjustment");
-        ed.tap("Black & White");
+        ed.choose_grouped("Color Effects", "Black & White");
         let base = RgbaImage::from_pixel(400, 300, Rgba([201, 34, 102, 255]));
         let center = |ed: &Editor| ed.crop.apply_areas(base.clone())[(200, 150)];
         let grey = center(&ed);
@@ -1602,7 +1633,7 @@ mod tests {
     fn inserting_above_locked_adjustments_keeps_the_lock_on_the_original() {
         let mut ed = Editor::new();
         ed.tap("Add adjustment");
-        ed.tap("Color Pop");
+        ed.choose_grouped("Creative", "Color Pop");
         let center = ed.photo().center();
         ed.right_click(center);
         ed.tap("Lock Area");
@@ -1627,7 +1658,7 @@ mod tests {
         for tool in ["Add Text", "Healing Brush", "Paste Image"] {
             let mut ed = Editor::new();
             ed.tap("Add adjustment");
-            ed.tap("Color Pop");
+            ed.choose_grouped("Creative", "Color Pop");
             let original = ed.crop.areas[0].clone();
             assert!(original.effect.stacked());
             if tool == "Paste Image" {
@@ -1643,7 +1674,11 @@ mod tests {
                 } else {
                     "Insert"
                 });
-                ed.tap(tool);
+                if tool == "Healing Brush" {
+                    ed.choose_grouped("Retouch", tool);
+                } else {
+                    ed.tap(tool);
+                }
             }
             assert_eq!(ed.crop.active, 1, "{tool}");
             assert_eq!(ed.crop.areas.len(), 2);
@@ -1679,7 +1714,7 @@ mod tests {
             theme::set_appearance(&ed.ctx, theme);
             theme::apply(&ed.ctx, crate::layout::Layout::StudioDesk);
             ed.tap("Adjust");
-            ed.tap("Clone Stamp");
+            ed.choose_grouped("Retouch", "Clone Stamp");
             assert!(ed.label("Choose source").is_some());
             let photo = ed.photo();
             let bar = ed.label("Adjust");
@@ -1805,7 +1840,7 @@ mod tests {
     fn clone_stamp_touch_sample_and_drag_are_separate_undo_steps() {
         let mut ed = Editor::new();
         ed.tap("Adjust");
-        ed.tap("Clone Stamp");
+        ed.choose_grouped("Retouch", "Clone Stamp");
         assert!(ed.crop.areas[0].effect.stamping());
         let photo = ed.photo();
         let center = photo.center();
@@ -1914,7 +1949,7 @@ mod tests {
             ed.crop.areas[0].rect = selection;
             ed.crop.areas[0].effect.shape = Shape::Ellipse;
             ed.tap("Adjust");
-            ed.tap("Healing Brush");
+            ed.choose_grouped("Retouch", "Healing Brush");
             let outline = |ed: &mut Editor| {
                 let expected = from_image(ed.photo(), selection);
                 ed.frame(vec![Event::PointerGone]);
@@ -1957,7 +1992,7 @@ mod tests {
         ] {
             let mut ed = Editor::new();
             ed.tap("Adjust");
-            ed.tap("Healing Brush");
+            ed.choose_grouped("Retouch", "Healing Brush");
             let center = |ed: &mut Editor| from_image(ed.photo(), ed.crop.areas[0].rect).center();
             let p = center(&mut ed);
             ed.trace(&[p]);
@@ -2192,13 +2227,14 @@ mod tests {
                         &[
                             "Blur",
                             "Pixelate",
-                            "Shadows & Highlights",
                             "Light & Color",
-                            "Solid Fill",
-                            "Replace Color",
-                            "Black & White",
                             "Sharpen",
-                            "Healing Brush",
+                            "Light & Color ▾",
+                            "Color Effects ▾",
+                            "Retouch ▾",
+                            "Creative ▾",
+                            "Detail ▾",
+                            "Blur & Privacy ▾",
                         ][..],
                     ),
                 ] {
@@ -2246,8 +2282,8 @@ mod tests {
                         .copied()
                         .filter(|name| !visible(&out, name))
                         .collect();
-                    if screen.x < 700. && menu != "Select Area" {
-                        for _ in 0..10 {
+                    if menu != "Select Area" {
+                        for _ in 0..18 {
                             if remaining.is_empty() {
                                 break;
                             }
@@ -2260,7 +2296,7 @@ mod tests {
                     assert_eq!(ed.label("Apply"), Some(apply));
                     assert!(!ed.crop.can_step_area(false));
                 }
-                ed.tap("Sharpen");
+                ed.tap_panel_item("Sharpen");
                 assert!(
                     ed.crop.areas[0].effect.mode() == Mode::Sharpen,
                     "{screen:?}"
@@ -2276,7 +2312,7 @@ mod tests {
                         ed.scroll_panel(panel, 30.);
                     }
                 }
-                ed.tap("Shadows & Highlights");
+                ed.choose_grouped("Light & Color", "Shadows & Highlights");
                 assert!(ed.label("Shadows").is_some() && ed.label("Highlights").is_some());
                 assert_eq!(ed.photo(), photo);
                 ed.tap("Insert");
@@ -2413,7 +2449,7 @@ mod tests {
     fn edit_area_adjust_undo_redo_keeps_slider_drags_separate_from_tool_changes() {
         let mut ed = Editor::new();
         ed.tap("Adjust");
-        ed.tap("Shadows & Highlights");
+        ed.choose_grouped("Light & Color", "Shadows & Highlights");
         let neutral = ed.crop.areas[0].effect.history_copy();
         assert!(neutral.mode() == Mode::Light && !neutral.active());
         let y = ed.label("Shadows").unwrap().y;
@@ -2670,6 +2706,7 @@ mod tests {
     fn only_the_active_outline_persists_after_lift_and_focus_loss() {
         let mut ed = Editor::new();
         ed.crop.add_area(true);
+        ed.crop.toolbar.close_panel(); // Keep both target centres available for hit testing.
         for (idx, area) in ed.crop.areas.iter_mut().enumerate() {
             area.rect = Rect::from_center_size(pos2(0.25 + idx as f32 * 0.5, 0.5), vec2(0.3, 0.25));
             area.effect.shape = Shape::Ellipse;

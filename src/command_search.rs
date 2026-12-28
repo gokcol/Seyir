@@ -231,7 +231,16 @@ fn keyboard_search_filters_unavailable_actions_and_dispatches_the_right_editor()
         results(&v, &ctx, "Light Color Selected Area").first(),
         Some((Command::Area(region_effect::Mode::Color, _), _))
     ));
-    assert_eq!(results(&v, &ctx, "BLUR").len(), 1);
+    let blurs = results(&v, &ctx, "BLUR");
+    assert_eq!(blurs.len(), 2);
+    assert!(matches!(
+        blurs[0].0,
+        Command::Area(region_effect::Mode::Blur, _)
+    ));
+    assert!(matches!(
+        blurs[1].0,
+        Command::Area(region_effect::Mode::Motion, _)
+    ));
     let key = |key, modifiers| egui::Event::Key {
         key,
         physical_key: None,

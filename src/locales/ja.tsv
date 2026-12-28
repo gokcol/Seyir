@@ -1123,3 +1123,45 @@ Drag on the photo to move this layer.	写真上でドラッグしてレイヤー
 Group areas and objects in Applied adjustments. Each keeps its own settings.	「適用した調整」で領域やオブジェクトをグループ化できます。個別の設定は保持されます。
 Drag an area to another layer or choose its destination from the menu.	領域を別のレイヤーにドラッグするか、メニューから移動先を選びます。
 Move the group together, hide it or adjust its opacity.	グループを一緒に移動したり、非表示にしたり、不透明度を調整したりできます。
+Selective Color	特定色の調整
+Color Grading	カラーグレーディング
+Dust & Scratches	ダストとスクラッチ
+Skin Smoothing	肌を滑らかに
+Motion Blur	ぼかし（移動）
+Red-eye Correction	赤目補正
+Duotone	ダブルトーン
+Negative	ネガ反転
+Dodge & Burn	覆い焼きと焼き込み
+Dodge	覆い焼き
+Burn	焼き込み
+Blend mode	描画モード
+Normal	通常
+Multiply	乗算
+Screen	スクリーン
+Overlay	オーバーレイ
+Soft Light	ソフトライト
+Difference	差の絶対値
+Range mask	範囲マスク
+Luminosity	輝度
+Hue	色相
+Lightness	明度
+Orange	オレンジ
+Yellow	イエロー
+Aqua	アクア
+Purple	パープル
+Magenta	マゼンタ
+Angle	角度
+Color Effects	カラー効果
+Blur & Privacy	ぼかしとプライバシー
+Retouch	レタッチ
+Creative	クリエイティブ
+Copy adjustment stack	調整のセットをコピー
+Paste adjustment stack	調整のセットをペースト
+Click a neutral grey or white part of the photo.	写真の無彩色のグレーまたは白い部分をクリックしてください。
+Adjust a single color or grade shadows, midtones and highlights.	特定の色やシャドウ、中間調、ハイライトの色を調整できます。
+Paint light or shade on a photo or a selection.	ブラシで写真や選択範囲を明るくしたり暗くしたりできます。
+Repeat an effect, copy a stack or blend a layer with the photo.	効果の重ねがけ、調整のコピー、レイヤーと写真の合成ができます。
+Min	最小
+Max	最大
+Swap	入れ替え
+White Balance	ホワイトバランス

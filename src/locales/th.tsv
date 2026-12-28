@@ -1123,3 +1123,45 @@ Drag on the photo to move this layer.	ลากบนรูปภาพเพื
 Group areas and objects in Applied adjustments. Each keeps its own settings.	จัดกลุ่มพื้นที่และวัตถุในการปรับแต่งที่ใช้แล้ว แต่ละรายการจะเก็บการตั้งค่าของตนเองไว้
 Drag an area to another layer or choose its destination from the menu.	ลากพื้นที่ไปยังเลเยอร์อื่นหรือเลือกปลายทางจากเมนู
 Move the group together, hide it or adjust its opacity.	ย้ายหรือซ่อนทั้งกลุ่ม หรือปรับความทึบของกลุ่ม
+Selective Color	ปรับเฉพาะสี
+Color Grading	ปรับโทนสี
+Dust & Scratches	ฝุ่นและรอยขีดข่วน
+Skin Smoothing	ปรับผิวให้เรียบ
+Motion Blur	เบลอจากการเคลื่อนไหว
+Red-eye Correction	แก้ตาแดง
+Duotone	สองโทนสี
+Negative	ฟิล์มเนกาทีฟ
+Dodge & Burn	เพิ่มแสงและเงา
+Dodge	เพิ่มแสง
+Burn	เพิ่มเงา
+Blend mode	โหมดผสม
+Normal	ปกติ
+Multiply	คูณ
+Screen	สกรีน
+Overlay	ซ้อนทับ
+Soft Light	แสงนุ่ม
+Difference	ผลต่าง
+Range mask	มาสก์ช่วง
+Luminosity	ความส่องสว่าง
+Hue	เฉดสี
+Lightness	ความสว่าง
+Orange	ส้ม
+Yellow	เหลือง
+Aqua	ฟ้าอมเขียว
+Purple	ม่วง
+Magenta	ม่วงแดง
+Angle	มุม
+Color Effects	เอฟเฟกต์สี
+Blur & Privacy	เบลอและความเป็นส่วนตัว
+Retouch	รีทัช
+Creative	สร้างสรรค์
+Copy adjustment stack	คัดลอกชุดการปรับ
+Paste adjustment stack	วางชุดการปรับ
+Click a neutral grey or white part of the photo.	คลิกบริเวณสีเทากลางหรือสีขาวในภาพ
+Adjust a single color or grade shadows, midtones and highlights.	ปรับสีเดียวหรือปรับสีในส่วนเงา โทนกลาง และไฮไลต์
+Paint light or shade on a photo or a selection.	ใช้แปรงเพิ่มแสงหรือเงาในภาพหรือส่วนที่เลือก
+Repeat an effect, copy a stack or blend a layer with the photo.	ใช้เอฟเฟกต์ซ้ำ คัดลอกชุดการปรับ หรือผสมเลเยอร์กับภาพ
+Min	ต่ำสุด
+Max	สูงสุด
+Swap	สลับ
+White Balance	สมดุลแสงขาว

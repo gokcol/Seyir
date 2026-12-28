@@ -172,7 +172,7 @@ impl CropSelection {
             let mut input = base.clone();
             let (prior, start) = Self::input_before(&self.areas, self.active);
             Self::render_into(&prior[..start], &mut input, true);
-            let layer_base = (area.layer.opacity < 100).then(|| input.clone());
+            let layer_base = area.layer.needs_mix().then(|| input.clone());
             Self::render_into(&prior[start..], &mut input, true);
             self.stamp_preview = Some(Preview {
                 layer_base,
@@ -201,10 +201,10 @@ impl CropSelection {
                             .count();
                         let mut siblings = later[..count].to_vec();
                         for a in &mut siblings {
-                            std::sync::Arc::make_mut(&mut a.layer).opacity = 100;
+                            std::sync::Arc::make_mut(&mut a.layer).unblended();
                         }
                         Self::render_into(&siblings, image, true);
-                        layers::mix(base, image, area.layer.opacity);
+                        layers::mix(base, image, area.layer.opacity, area.layer.blend, None);
                         Self::render_into(&later[count..], image, true);
                     } else {
                         Self::render_into(later, image, true)

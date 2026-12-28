@@ -94,7 +94,7 @@ fn adjust_header_add_layer_keeps_the_old_area_and_stacks_effects_on_the_new_one(
     assert!(ed.crop.areas[1].effect.mode() == Mode::Select);
     ed.tap("Blur");
     ed.tap("Add adjustment");
-    ed.tap("Black & White");
+    ed.choose_grouped("Color Effects", "Black & White");
     assert_eq!(ed.crop.areas.len(), 2);
     assert_eq!(ed.crop.areas[1].effect.inventory().count(), 2);
     assert!(ed.crop.areas[1].effect.mode() == Mode::Mono);
@@ -389,4 +389,75 @@ fn layer_panel_narrow_touch_width_in_both_themes() {
         }
     }
     previous.activate();
+}
+
+#[test]
+fn creative_groups_open_all_new_tools_without_moving_the_photo() {
+    for (group, tool, mode) in [
+        ("Light & Color", "Selective Color", Mode::Hsl),
+        ("Light & Color", "White Balance", Mode::Balance),
+        ("Light & Color", "Color Grading", Mode::Grade),
+        ("Detail", "Dust & Scratches", Mode::Dust),
+        ("Detail", "Skin Smoothing", Mode::Smooth),
+        ("Detail", "Noise reduction", Mode::Noise),
+        ("Color Effects", "Negative", Mode::Invert),
+        ("Color Effects", "Duotone", Mode::Duotone),
+        ("Blur & Privacy", "Motion Blur", Mode::Motion),
+        ("Retouch", "Red-eye Correction", Mode::RedEye),
+        ("Retouch", "Dodge & Burn", Mode::DodgeBurn),
+    ] {
+        for touch in [false, true] {
+            let mut ed = Editor::new();
+            ed.screen = if touch {
+                vec2(680., 420.)
+            } else {
+                vec2(1320., 760.)
+            };
+            ed.ctx.set_visuals(if touch {
+                egui::Visuals::dark()
+            } else {
+                egui::Visuals::light()
+            });
+            ed.ctx.data_mut(|d| d.insert_temp("touch-ui".into(), touch));
+            ed.crop.inventory_open = Some(false);
+            ed.crop.toolbar.close_panel();
+            ed.frame(vec![]);
+            let before = ed.photo();
+            ed.tap("Adjust");
+            ed.choose_grouped(group, tool);
+            let after = ed.photo();
+            let panel = egui::AreaState::load(&ed.ctx, "area-tool-panel".into())
+                .unwrap()
+                .rect();
+            assert!(ed.canvas_bounds().contains_rect(panel), "{tool}: {panel:?}");
+            assert!(
+                ed.crop.areas[ed.crop.active].effect.mode() == mode,
+                "{tool} touch={touch}"
+            );
+            assert_eq!(before, after, "{tool}");
+        }
+    }
+}
+
+#[test]
+fn layer_panel_changes_blending_and_pastes_across_layers_with_undo() {
+    let mut ed = Editor::new();
+    ed.screen = vec2(1560., 1160.);
+    ed.tap("Add Layer");
+    ed.tap("Layer options");
+    ed.tap("Normal");
+    ed.tap("Multiply");
+    assert_eq!(ed.crop.areas[0].layer.blend, layers::BlendMode::Multiply);
+    ed.tap_footer("Undo");
+    assert_eq!(ed.crop.areas[0].layer.blend, layers::BlendMode::Normal);
+    ed.tap_footer("Redo");
+    assert_eq!(ed.crop.areas[0].layer.blend, layers::BlendMode::Multiply);
+    ed.tap("Copy adjustment stack");
+    let second = ed.label("Layer 2").unwrap();
+    let region = Rect::from_min_max(pos2(0., second.y), ed.screen.to_pos2());
+    let paste = command_position_in(&ed.frame(vec![]), "Paste adjustment stack", region).unwrap();
+    ed.trace(&[paste]);
+    assert!(ed.crop.areas[1].effect.mode() == Mode::Fill);
+    ed.tap_footer("Undo");
+    assert!(ed.crop.areas[1].effect.mode() == Mode::Select);
 }

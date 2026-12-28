@@ -5,11 +5,66 @@ use super::*;
 use image::RgbaImage;
 use std::{ops::Range, sync::Arc};
 
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) enum BlendMode {
+    #[default]
+    Normal,
+    Multiply,
+    Screen,
+    Overlay,
+    SoftLight,
+    Difference,
+}
+
+impl BlendMode {
+    pub(super) const ALL: [Self; 6] = [
+        Self::Normal,
+        Self::Multiply,
+        Self::Screen,
+        Self::Overlay,
+        Self::SoftLight,
+        Self::Difference,
+    ];
+    pub(super) fn label(self) -> &'static str {
+        tr(match self {
+            Self::Normal => "Normal",
+            Self::Multiply => "Multiply",
+            Self::Screen => "Screen",
+            Self::Overlay => "Overlay",
+            Self::SoftLight => "Soft Light",
+            Self::Difference => "Difference",
+        })
+    }
+    fn channel(self, base: u8, top: u8) -> u8 {
+        let (a, b) = (f32::from(base) / 255., f32::from(top) / 255.);
+        let c = match self {
+            Self::Normal => return top,
+            Self::Multiply => a * b,
+            Self::Screen => a + b - a * b,
+            Self::Overlay if a <= 0.5 => 2. * a * b,
+            Self::Overlay => 1. - 2. * (1. - a) * (1. - b),
+            Self::Difference => (a - b).abs(),
+            Self::SoftLight if b <= 0.5 => a - (1. - 2. * b) * a * (1. - a),
+            Self::SoftLight => {
+                let d = if a <= 0.25 {
+                    ((16. * a - 12.) * a + 4.) * a
+                } else {
+                    a.sqrt()
+                };
+                a + (2. * b - 1.) * (d - a)
+            }
+        };
+        (c * 255.).round() as u8
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Layer {
     pub(super) id: u32,
     pub(super) name: String,
     pub(super) opacity: u8,
+    #[serde(default)]
+    pub(super) blend: BlendMode,
     pub(super) visible: bool,
     pub(super) locked: bool,
 }
@@ -20,6 +75,7 @@ impl Default for Layer {
             id: 1,
             name: String::new(),
             opacity: 100,
+            blend: BlendMode::Normal,
             visible: true,
             locked: false,
         }
@@ -27,6 +83,15 @@ impl Default for Layer {
 }
 
 impl Layer {
+    pub(super) fn needs_mix(&self) -> bool {
+        self.opacity < 100 || self.blend != BlendMode::Normal
+    }
+
+    pub(super) fn unblended(&mut self) {
+        self.opacity = 100;
+        self.blend = BlendMode::Normal;
+    }
+
     pub(super) fn base() -> Arc<Self> {
         Arc::new(Self {
             id: 0,
@@ -49,6 +114,7 @@ pub(crate) enum LayerCommand {
     Select,
     Rename(String),
     Opacity(u8),
+    Blend(BlendMode),
     Visibility,
     Lock,
     UnlockPositions,
@@ -240,6 +306,7 @@ impl CropSelection {
                     .take(48)
                     .collect()
             }
+            Blend(mode) => layer.blend = mode,
             Opacity(value) => layer.opacity = value.min(100),
             _ if layer.locked => return,
             Transfer(dest) => {
@@ -383,10 +450,17 @@ impl CropSelection {
 
 // Interpolate in premultiplied alpha. A partially faded cutout must keep
 // the original colour rather than acquiring a black fringe.
-pub(super) fn mix(before: &RgbaImage, after: &mut RgbaImage, amount: u8) {
+pub(super) fn mix(
+    before: &RgbaImage,
+    after: &mut RgbaImage,
+    amount: u8,
+    mode: BlendMode,
+    coverage: Option<&image::GrayImage>,
+) {
     let t = u32::from(amount);
-    for (a, b) in before.pixels().zip(after.pixels_mut()) {
-        if a == b {
+    for (idx, (a, b)) in before.pixels().zip(after.pixels_mut()).enumerate() {
+        let mask = coverage.map_or(0, |c| u32::from(c.as_raw()[idx]));
+        if a == b && mask == 0 {
             continue;
         }
         let left = (100 - t) * u32::from(a[3]);
@@ -394,8 +468,32 @@ pub(super) fn mix(before: &RgbaImage, after: &mut RgbaImage, amount: u8) {
         let alpha = left + right;
         if alpha > 0 {
             for c in 0..3 {
-                b[c] =
-                    ((left * u32::from(a[c]) + right * u32::from(b[c]) + alpha / 2) / alpha) as u8;
+                let top = u32::from(b[c]);
+                let result = if mode == BlendMode::Normal || (mask == 0 && a.0[..3] == b.0[..3]) {
+                    top
+                } else {
+                    // Where the backdrop is translucent, retain the source contribution.
+                    // Recover foreground colour before blending. Otherwise even a
+                    // near-transparent feather would receive the entire blend.
+                    let fg = if mask > 0 && mask < 255 {
+                        // A translucent insert covers a larger fraction of the visible
+                        // colour over a partially transparent photo. Adjustments that
+                        // keep alpha simply interpolate over the original RGB.
+                        let fraction = if b[3] > a[3] {
+                            (mask as f32 / f32::from(b[3])).min(1.)
+                        } else {
+                            mask as f32 / 255.
+                        };
+                        let bg = f32::from(a[c]);
+                        let src = (bg + (f32::from(b[c]) - bg) / fraction).round() as u8;
+                        (bg + fraction * (f32::from(mode.channel(a[c], src)) - bg)).round() as u32
+                    } else {
+                        u32::from(mode.channel(a[c], b[c]))
+                    };
+                    let backdrop = u32::from(a[3]);
+                    (fg * backdrop + top * (255 - backdrop) + 127) / 255
+                };
+                b[c] = ((left * u32::from(a[c]) + right * result + alpha / 2) / alpha) as u8;
             }
         }
         b[3] = ((alpha + 50) / 100) as u8;
@@ -422,7 +520,7 @@ impl CropSelection {
             if !layer.visible || layer.opacity == 0 {
                 continue;
             }
-            if layer.opacity < 100 {
+            if layer.needs_mix() {
                 if !group.iter().any(|a| a.shown() && a.effect.active()) {
                     continue;
                 }
@@ -432,6 +530,8 @@ impl CropSelection {
                     backup = Some(image.clone())
                 }
             }
+            let mut coverage =
+                (layer.blend != BlendMode::Normal).then(|| image::GrayImage::new(size[0], size[1]));
             for area in group {
                 if cancelled() {
                     return;
@@ -443,17 +543,18 @@ impl CropSelection {
                     height,
                 }) = area.bounds(size)
                 {
-                    area.effect.apply_ordered(
+                    area.effect.apply_layer(
                         image,
                         [x, y, width, height],
-                        composite || layer.opacity < 100,
+                        composite || layer.needs_mix(),
+                        coverage.as_mut(),
                     );
                 }
             }
-            if layer.opacity < 100
+            if layer.needs_mix()
                 && let Some(base) = &backup
             {
-                mix(base, image, layer.opacity);
+                mix(base, image, layer.opacity, layer.blend, coverage.as_ref());
             }
         }
     }
@@ -463,13 +564,13 @@ impl CropSelection {
     pub(super) fn input_before(areas: &[Area], index: usize) -> (Vec<Area>, usize) {
         let mut prior = areas[..index].to_vec();
         let mut start = index;
-        if areas[index].layer.opacity < 100 {
+        if areas[index].layer.needs_mix() {
             for a in prior
                 .iter_mut()
                 .rev()
                 .take_while(|a| a.layer.id == areas[index].layer.id)
             {
-                Arc::make_mut(&mut a.layer).opacity = 100;
+                Arc::make_mut(&mut a.layer).unblended();
                 start -= 1;
             }
         }
@@ -533,6 +634,8 @@ mod tests {
             &RgbaImage::from_pixel(1, 1, Rgba([120, 60, 140, 255])),
             &mut transparent,
             50,
+            BlendMode::Normal,
+            None,
         );
         assert_eq!(transparent[(0, 0)].0, [120, 60, 140, 128]);
     }
@@ -639,6 +742,94 @@ mod tests {
         assert!(!e.can_move_layer(1));
         e.layer_command(1, UnlockPositions);
         assert!(e.can_move_layer(1));
+    }
+
+    #[test]
+    fn blend_modes_respect_the_layer_footprint_even_for_identical_colours() {
+        let (ctx, _, mut e) = sample();
+        let base = RgbaImage::from_pixel(48, 48, Rgba([64, 128, 192, 255]));
+        solid(&ctx, &mut e, [64, 128, 192, 255]);
+        for mode in BlendMode::ALL {
+            e.layer_command(0, Blend(mode));
+            let result = e.apply_areas(base.clone());
+            assert_eq!(result[(0, 0)], base[(0, 0)]);
+            let expected = match mode {
+                BlendMode::Normal => [64, 128, 192, 255],
+                BlendMode::Multiply => [16, 64, 145, 255],
+                BlendMode::Screen => [112, 192, 239, 255],
+                BlendMode::Overlay => [32, 128, 224, 255],
+                BlendMode::Difference => [0, 0, 0, 255],
+                BlendMode::SoftLight => [40, 128, 207, 255],
+            };
+            for (value, target) in result[(24, 24)].0.into_iter().zip(expected) {
+                assert!(value.abs_diff(target) <= 1, "{mode:?} {value} {target}");
+            }
+        }
+        e.layer_command(0, Blend(BlendMode::Difference));
+        e.layer_command(0, Opacity(50));
+        assert_eq!(e.apply_areas(base.clone())[(24, 24)].0, [32, 64, 96, 255]);
+        solid(&ctx, &mut e, [64, 128, 192, 128]);
+        let result = e.apply_areas(base.clone());
+        assert_eq!(result[(24, 24)].0, [48, 96, 144, 255]);
+        let mut doc = vec![];
+        editable::write(&mut doc, &base, &e).unwrap();
+        assert_eq!(&doc[..8], b"SEYAREA3");
+        let (reopened, editor) = editable::read(doc.as_slice(), &ctx).unwrap();
+        assert_eq!(editor.apply_areas(reopened), result);
+    }
+
+    #[test]
+    fn non_normal_blends_keep_cutout_colours_and_respect_translucent_inserts() {
+        let (ctx, _, mut e) = sample();
+        let base = RgbaImage::from_pixel(48, 48, Rgba([120, 120, 120, 128]));
+        solid(&ctx, &mut e, [120, 120, 120, 128]);
+        e.layer_command(0, Blend(BlendMode::Difference));
+        // Each side contributes 1/4, and their 1/4 overlap contributes black.
+        assert_eq!(e.apply_areas(base.clone())[(24, 24)].0, [80, 80, 80, 192]);
+        let mut cutout = RgbaImage::from_pixel(48, 48, Rgba([120, 120, 120, 64]));
+        mix(
+            &base,
+            &mut cutout,
+            100,
+            BlendMode::Multiply,
+            Some(&image::GrayImage::new(48, 48)),
+        );
+        assert_eq!(cutout[(24, 24)].0, [120, 120, 120, 64]);
+    }
+
+    #[test]
+    fn copy_stack_across_layers_preserves_the_destination_and_is_one_undo_step() {
+        use super::super::area_inventory::Target;
+        let (ctx, base, mut e) = sample();
+        let src = &mut e.areas[0].effect;
+        src.quick_tool(&ctx, Mode::Invert);
+        src.add_step(&ctx, Mode::Mono);
+        src.add_step(&ctx, Mode::Invert);
+        src.flip_step(1);
+        e.layer_command(0, New);
+        e.areas[1].effect.shape = Shape::Ellipse;
+        e.areas[1].effect.quick_tool(&ctx, Mode::Sharpen);
+        let dest = e.areas[1].clone();
+        e.revisit_inventory(&ctx, Target::CopyStack(0));
+        e.revisit_inventory(&ctx, Target::PasteStack(1));
+        let copied = &e.areas[1];
+        assert_eq!(copied.rect, dest.rect);
+        assert_eq!(copied.layer, dest.layer);
+        assert!(copied.effect.shape == Shape::Ellipse);
+        assert_eq!(copied.effect.inventory().count(), 4);
+        assert!(copied.effect.step_hidden(2));
+        assert_eq!(copied.effect.current_step(), 3);
+        let expected = e.apply_areas(base.clone());
+        e.step_area(&ctx, false);
+        assert!(e.areas[1].effect.same_edit(&dest.effect));
+        e.step_area(&ctx, true);
+        assert_eq!(e.areas[1].effect.inventory().count(), 4);
+        let mut doc = vec![];
+        editable::write(&mut doc, &base, &e).unwrap();
+        let (photo, reopened) = editable::read(doc.as_slice(), &ctx).unwrap();
+        assert_eq!(reopened.apply_areas(photo), expected);
+        assert_eq!(reopened.areas[1].effect.inventory().count(), 4);
+        assert!(reopened.areas[1].effect.step_hidden(2));
     }
 
     #[test]

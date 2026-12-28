@@ -2,7 +2,7 @@
 
 Seyir is a native image viewer for macOS and Windows. Open one image and use the arrow keys to browse its neighbors. **Show Folder Browser** opens the thumbnails and selects the image already on screen. In **Focus Mode** and **Floating Controls**, the browser starts hidden and opens from the folder icon on the floating toolbar. Drag the dotted grip or folder name to move the pane. Drag an edge or corner to resize it.
 
-In **Edit Image → Adjust Image**, choose **Full Image** or **Selected Area** before choosing a tool. **Full Image** offers Light & Color, Blur, Pixelate, Replace Color, Black & White, Sharpen and Healing Brush. Choose **Selected Area** for the full set of tools, including Solid Fill, Make Transparent and Clone Stamp.
+In **Edit Image → Adjust Image**, choose **Full Image** or **Selected Area** before choosing a tool. Both targets offer color, detail and retouching tools. Choose **Selected Area** for additional tools such as Solid Fill, Make Transparent and Clone Stamp.
 
 The subtitle under **Light & Color** or **Add adjustment** shows which target you’re editing. To switch targets, open **Adjust** again. Each target keeps its own settings.
 
@@ -25,6 +25,23 @@ The **Adjust** panel opens near its button and looks for space clear of your sel
 A project preserves the current Adjust Image composition. Slider movements are grouped under their tool. Separate operations such as resizing or flipping start a new image for subsequent adjustments. Save the project first if you want to revisit the earlier steps.
 
 **Saved Edit → Save Editable Version** uses the same `.seyir` format for a copy linked to the original photo on this device. Open that photo and choose **Restore Editable Version**. While you work on that version, the command changes to **Re-edit Adjustments…** and opens your latest applied steps. **Apply** updates the working image. Choose **Save Editable Version** again to keep changes, including deletions, the next time you open the photo. Older `.areas` versions are still readable and convert to `.seyir` when you save them.
+
+## What’s new in Seyir 4.8.0 (build 104)
+
+**Adjust Image** keeps Light & Color, Blur, Pixelate and Sharpen at the top. Expand a group to see more tools for the current target.
+
+- **Light & Color** — Use **Selective Color** to adjust hue, saturation and lightness in eight color ranges. With **White Balance**, click a neutral grey or white part of the photo. In **Color Grading**, drag the three wheels to tint shadows, midtones and highlights. Double-click a wheel to reset it.
+- **Detail** — Clean up isolated specks with **Dust & Scratches**, soften warm skin tones with **Skin Smoothing** or reduce noise across a larger area.
+- **Color Effects** — Choose shadow and highlight colors for **Duotone** or invert the colors with **Negative**.
+- **Blur & Privacy** — Set the direction and strength of **Motion Blur**.
+- **Retouch** — Paint light or shade with **Dodge & Burn**. Switch to **Move Area** to reposition a painted selection. For **Red-eye Correction**, select the pupils first to protect other red objects.
+- **Creative** — Choose a selection to see Color Pop, Spotlight and Solid Fill.
+
+Expand **Range mask** in a compatible adjustment to limit its effect by color, brightness or both. For example, select a sky, pick its blue, then adjust **Tolerance** to protect clouds. Each mask uses the image as it looks immediately before that step.
+
+Click **+** (**Add adjustment**) to use the same effect again with different settings. In **Applied adjustments**, use **Copy adjustment stack**, then **Paste adjustment stack** on another compatible area, even on a different layer. The pasted adjustments follow existing ones and keep the destination shape and feathering. Undo removes the entire paste in one step. Brushes, Clone Stamp and inserted objects keep their own placement.
+
+Choose **Layers → Layer options → Blend mode** to try Multiply, Screen, Overlay, Soft Light or Difference. Normal is the default. The layer opacity slider controls the combined result. Projects that use the new tools, masks, repeated adjustments or blend modes need Seyir 4.8 or later to reopen.
 
 ## What’s new in Seyir 4.7.0 (build 103)
 

@@ -1123,3 +1123,45 @@ Drag on the photo to move this layer.	在照片上拖动以移动此图层。
 Group areas and objects in Applied adjustments. Each keeps its own settings.	在“已应用的调整”中将区域和对象分组。各项设置独立保留。
 Drag an area to another layer or choose its destination from the menu.	将区域拖到其他图层，或从菜单中选择目标图层。
 Move the group together, hide it or adjust its opacity.	整体移动或隐藏组，或调整其不透明度。
+Selective Color	可选颜色
+Color Grading	颜色分级
+Dust & Scratches	蒙尘与划痕
+Skin Smoothing	皮肤平滑
+Motion Blur	动感模糊
+Red-eye Correction	红眼校正
+Duotone	双色调
+Negative	负片
+Dodge & Burn	减淡和加深
+Dodge	减淡
+Burn	加深
+Blend mode	混合模式
+Normal	正常
+Multiply	正片叠底
+Screen	滤色
+Overlay	叠加
+Soft Light	柔光
+Difference	差值
+Range mask	范围蒙版
+Luminosity	明度
+Hue	色相
+Lightness	亮度
+Orange	橙色
+Yellow	黄色
+Aqua	青色
+Purple	紫色
+Magenta	洋红
+Angle	角度
+Color Effects	颜色效果
+Blur & Privacy	模糊与隐私
+Retouch	修饰
+Creative	创意
+Copy adjustment stack	复制调整堆栈
+Paste adjustment stack	粘贴调整堆栈
+Click a neutral grey or white part of the photo.	点击照片中呈中性灰或白色的区域。
+Adjust a single color or grade shadows, midtones and highlights.	调整单一颜色，或分别调整阴影、中间调和高光的颜色。
+Paint light or shade on a photo or a selection.	用画笔减淡或加深照片或选区。
+Repeat an effect, copy a stack or blend a layer with the photo.	重复使用效果、复制调整堆栈，或将图层与照片混合。
+Min	最小
+Max	最大
+Swap	交换
+White Balance	白平衡

@@ -283,6 +283,22 @@ impl CropSelection {
                     }
                     if state.options == Some(l.id) {
                         ui.separator();
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(tr("Blend mode"));
+                            egui::ComboBox::from_id_salt(("blend", l.id))
+                                .selected_text(l.blend.label())
+                                .width(ui.available_width().clamp(96., 160.))
+                                .show_ui(ui, |ui| {
+                                    for mode in layers::BlendMode::ALL {
+                                        if ui
+                                            .selectable_label(mode == l.blend, mode.label())
+                                            .clicked()
+                                        {
+                                            action = Some(Blend(mode));
+                                        }
+                                    }
+                                });
+                        });
                         ui.horizontal(|ui| {
                             let save = icon(Glyph::Check, "Rename");
                             let width = (ui.available_width() - save.width(ui) - 12.).max(1.);

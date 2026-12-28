@@ -283,7 +283,12 @@ impl CropSelection {
         let preview = self.color.preview.get_or_insert_with(|| Preview::new(ctx));
         let previous = preview.last.as_ref();
         if previous.is_none_or(|p| {
-            p.active != active || p.guides != guides || !Area::same_visible(&p.areas, &self.areas)
+            p.active != active
+                || p.guides != guides
+                || !Area::same_visible(&p.areas, &self.areas)
+                || active.is_some_and(|i| {
+                    p.areas[i].effect.current_step() != self.areas[i].effect.current_step()
+                })
         }) {
             let mut request = Request {
                 analysis_id: previous.map_or(0, |p| p.analysis_id),
@@ -368,6 +373,7 @@ impl Request {
         let (a, b) = (&self.areas[i], &other.areas[i]);
         a.layer.id == b.layer.id
             && a.layer.opacity == b.layer.opacity
+            && a.layer.blend == b.layer.blend
             && a.rect == b.rect
             && a.full == b.full
             && a.effect.same_color_input(&b.effect)
@@ -437,13 +443,7 @@ impl Preview {
             if let Some(index) = job.active {
                 let a = &job.areas[index];
                 let rect = a.fitted([source.width(), source.height()]);
-                let sample = |image: &RgbaImage| {
-                    if a.full {
-                        image.clone()
-                    } else {
-                        a.effect.color_sample(image, rect)
-                    }
-                };
+                let whole = a.full && !a.effect.uses_range();
                 if input.as_ref().is_none_or(|(last, before)| {
                     *last != job.analysis_id || before.dimensions() != source.dimensions()
                 }) {
@@ -451,20 +451,29 @@ impl Preview {
                     let (prior, _) = CropSelection::input_before(&job.areas, index);
                     CropSelection::render_into(&prior, &mut before, true);
                     a.effect.color_input(&mut before, rect);
-                    let original = if a.full && !a.effect.stacked() {
+                    let original = if whole && !a.effect.stacked() {
                         job.source.as_ref().map(|p| &p.pixels)
                     } else {
                         None
                     };
-                    let selected = sample(&before);
+                    let selected = if whole {
+                        before
+                    } else {
+                        a.effect.color_sample(&before, rect)
+                    };
                     analysis = Some(Analysis::new(&selected, original));
                     input = Some((job.analysis_id, selected));
                 }
                 if job.guides != Guides::default() && !cancelled() {
-                    readout = Some(
-                        job.guides
-                            .measure(&input.as_ref().unwrap().1, &sample(&rendered)),
-                    );
+                    let selected = &input.as_ref().unwrap().1;
+                    let masked;
+                    let after = if whole {
+                        &rendered
+                    } else {
+                        masked = RegionEffect::guide_output(&rendered, selected);
+                        &masked
+                    };
+                    readout = Some(job.guides.measure(selected, after));
                 }
             } else {
                 input = None;

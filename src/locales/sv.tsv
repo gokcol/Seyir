@@ -1123,3 +1123,45 @@ Drag on the photo to move this layer.	Dra på fotot för att flytta lagret.
 Group areas and objects in Applied adjustments. Each keeps its own settings.	Gruppera områden och objekt i Tillämpade justeringar. Varje objekt behåller sina inställningar.
 Drag an area to another layer or choose its destination from the menu.	Dra ett område till ett annat lager eller välj målet i menyn.
 Move the group together, hide it or adjust its opacity.	Flytta eller dölj gruppen eller ändra dess opacitet.
+Selective Color	Selektiv färg (HSL)
+Color Grading	Färggradering
+Dust & Scratches	Damm och repor
+Skin Smoothing	Jämna ut hud
+Motion Blur	Rörelseoskärpa
+Red-eye Correction	Korrigera röda ögon
+Duotone	Duplex
+Negative	Negativ
+Dodge & Burn	Skugga och efterbelys
+Dodge	Skugga
+Burn	Efterbelys
+Blend mode	Blandningsläge
+Normal	Normal
+Multiply	Multiplicera
+Screen	Raster
+Overlay	Täcka över
+Soft Light	Mjukt ljus
+Difference	Differens
+Range mask	Intervallmask
+Luminosity	Luminans
+Hue	Nyans
+Lightness	Ljushet
+Orange	Orange
+Yellow	Gul
+Aqua	Turkos
+Purple	Lila
+Magenta	Magenta
+Angle	Vinkel
+Color Effects	Färgeffekter
+Blur & Privacy	Oskärpa och integritet
+Retouch	Retusch
+Creative	Kreativt
+Copy adjustment stack	Kopiera justeringar
+Paste adjustment stack	Klistra in justeringar
+Click a neutral grey or white part of the photo.	Klicka på ett neutralgrått eller vitt område i bilden.
+Adjust a single color or grade shadows, midtones and highlights.	Justera en färg eller färgsätt skuggor, mellantoner och högdagrar.
+Paint light or shade on a photo or a selection.	Gör bilden eller markeringen ljusare eller mörkare med penseln.
+Repeat an effect, copy a stack or blend a layer with the photo.	Upprepa en effekt, kopiera justeringar eller blanda ett lager med bilden.
+Min	Min
+Max	Max
+Swap	Byt
+White Balance	Vitbalans

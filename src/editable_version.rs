@@ -17,6 +17,8 @@ type Decoder<R> = flate2::bufread::ZlibDecoder<BufReader<R>>;
 const MAGIC: &[u8; 8] = b"SEYAREA1";
 // Refuse to flatten grouped edits silently in older versions of Seyir.
 const LAYERED: &[u8; 8] = b"SEYAREA2";
+// Older readers must never silently drop range masks or blend modes.
+const ADVANCED: &[u8; 8] = b"SEYAREA3";
 const LIMIT: usize = 512 * 1024 * 1024;
 const MAX_HEADER: usize = 16 * 1024 * 1024;
 // Include dimensions and zlib overhead for incompressible bitmap data.
@@ -30,7 +32,8 @@ pub(crate) fn project_extension(path: &Path) -> bool {
 
 fn signature(file: &mut impl Read) -> bool {
     let mut bytes = [0; 8];
-    file.read_exact(&mut bytes).is_ok() && (bytes == *MAGIC || bytes == *LAYERED)
+    file.read_exact(&mut bytes).is_ok()
+        && (bytes == *MAGIC || bytes == *LAYERED || bytes == *ADVANCED)
 }
 
 // Collages share this extension but use ZIP. Route by the eight-byte signature
@@ -220,7 +223,13 @@ fn write_document(
     if header.len() > MAX_HEADER {
         return Err(BAD.into());
     }
-    file.write_all(if plan.layers.is_empty() {
+    let advanced = editor
+        .areas
+        .iter()
+        .any(|a| a.layer.blend != layers::BlendMode::Normal || a.effect.requires_48());
+    file.write_all(if advanced {
+        ADVANCED
+    } else if plan.layers.is_empty() {
         MAGIC
     } else {
         LAYERED
@@ -267,7 +276,7 @@ pub(crate) fn read(file: impl Read, ctx: &egui::Context) -> Result<(RgbaImage, C
 fn read_plan<R: Read>(mut file: R, areas: bool) -> Result<(Plan, Decoder<R>)> {
     let mut magic = [0; 8];
     file.read_exact(&mut magic)?;
-    if magic != *MAGIC && magic != *LAYERED {
+    if magic != *MAGIC && magic != *LAYERED && magic != *ADVANCED {
         return Err(BAD.into());
     }
     let mut r = Decoder::new(BufReader::new(file));
@@ -278,7 +287,7 @@ fn read_plan<R: Read>(mut file: R, areas: bool) -> Result<(Plan, Decoder<R>)> {
     let mut buf = vec![0; len];
     r.read_exact(&mut buf)?;
     let plan: Plan = serde_json::from_slice(&buf)?;
-    if !plan.valid(areas) || (magic == *LAYERED) == plan.layers.is_empty() {
+    if !plan.valid(areas) || (magic != *ADVANCED && (magic == *LAYERED) == plan.layers.is_empty()) {
         return Err(BAD.into());
     }
     Ok((plan, r))
@@ -387,6 +396,30 @@ fn project_sample(ctx: &egui::Context) -> (RgbaImage, CropSelection) {
     );
     editor.areas[1].name = "Badge".into();
     (base, editor)
+}
+
+#[test]
+fn blended_repeated_adjustments_match_preview_apply_and_reopened_projects() {
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    let (base, mut editor) = project_sample(&ctx);
+    editor.areas[0].effect.add_step(&ctx, Mode::Invert);
+    editor.areas[0].effect.add_step(&ctx, Mode::Duotone);
+    editor.areas[0].effect.add_step(&ctx, Mode::Invert);
+    editor.layer_command(1, LayerCommand::Blend(layers::BlendMode::Screen));
+    let expected = editor.apply_areas(base.clone());
+    assert_ne!(expected, base);
+    assert_eq!(editor.render_areas(base.clone(), true), expected);
+    let path = save_project(dir.path().join("Creative"), &base, &editor, false).unwrap();
+    assert!(fs::read(&path).unwrap().starts_with(ADVANCED));
+    assert!(is_edit_project(&path));
+    let (original, mut edit) = open_project(&path, &egui::Context::default()).unwrap();
+    assert_eq!(base, original);
+    assert_eq!(edit.areas[0].effect.inventory().count(), 4);
+    assert_eq!(edit.areas[1].layer.blend, layers::BlendMode::Screen);
+    assert_eq!(edit.apply_areas(original.clone()), expected);
+    assert!(edit.areas[0].effect.delete_inventory_step(&ctx, 1));
+    assert_ne!(edit.apply_areas(original), expected);
 }
 
 #[test]

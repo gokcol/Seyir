@@ -138,6 +138,7 @@ impl Area {
                     && a.layer.id == b.layer.id
                     && a.layer.visible == b.layer.visible
                     && a.layer.opacity == b.layer.opacity
+                    && a.layer.blend == b.layer.blend
                     && (!a.shown() || (a.rect == b.rect && a.effect.same_edit(&b.effect)))
             })
     }
@@ -546,7 +547,7 @@ impl CropSelection {
 
     fn composite(&self) -> bool {
         self.areas.iter().any(|a| {
-            a.shown() && (a.layer.opacity < 100 || a.effect.composite()) && a.effect.active()
+            a.shown() && (a.layer.needs_mix() || a.effect.composite()) && a.effect.active()
         })
     }
 
@@ -1951,7 +1952,11 @@ pub(crate) fn command_position(out: &egui::FullOutput, label: &str) -> Option<Po
 }
 
 #[cfg(test)]
-fn command_position_in(out: &egui::FullOutput, label: &str, region: Rect) -> Option<Pos2> {
+pub(crate) fn command_position_in(
+    out: &egui::FullOutput,
+    label: &str,
+    region: Rect,
+) -> Option<Pos2> {
     let update = out.platform_output.accesskit_update.as_ref()?;
     update.nodes.iter().find_map(|(_, node)| {
         if node.label() != Some(label) || !node.supports_action(egui::accesskit::Action::Click) {

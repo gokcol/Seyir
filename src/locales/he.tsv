@@ -1123,3 +1123,45 @@ Drag on the photo to move this layer.	יש לגרור על גבי התמונה �
 Group areas and objects in Applied adjustments. Each keeps its own settings.	אפשר לקבץ אזורים ואובייקטים בחלונית ההתאמות שהוחלו. כל פריט שומר על הגדרותיו.
 Drag an area to another layer or choose its destination from the menu.	אפשר לגרור אזור לשכבה אחרת או לבחור את היעד בתפריט.
 Move the group together, hide it or adjust its opacity.	אפשר להזיז את הקבוצה כולה, להסתיר אותה או לשנות את האטימות שלה.
+Selective Color	צבע בררני
+Color Grading	דירוג צבעים
+Dust & Scratches	אבק ושריטות
+Skin Smoothing	החלקת עור
+Motion Blur	טשטוש תנועה
+Red-eye Correction	תיקון עיניים אדומות
+Duotone	שני גוונים
+Negative	תשליל
+Dodge & Burn	הבהרה והכהיה
+Dodge	הבהרה
+Burn	הכהיה
+Blend mode	מצב שילוב
+Normal	רגיל
+Multiply	הכפלה
+Screen	מסך
+Overlay	כיסוי
+Soft Light	אור רך
+Difference	הפרש
+Range mask	מסכת טווח
+Luminosity	בהירות
+Hue	גוון
+Lightness	בהירות
+Orange	כתום
+Yellow	צהוב
+Aqua	טורקיז
+Purple	סגול
+Magenta	מג׳נטה
+Angle	זווית
+Color Effects	אפקטים של צבע
+Blur & Privacy	טשטוש ופרטיות
+Retouch	ריטוש
+Creative	יצירתי
+Copy adjustment stack	העתקת ערימת התאמות
+Paste adjustment stack	הדבקת ערימת התאמות
+Click a neutral grey or white part of the photo.	יש ללחוץ על אזור אפור ניטרלי או לבן בתמונה.
+Adjust a single color or grade shadows, midtones and highlights.	אפשר לשנות צבע יחיד או את צבעי הצללים, גוני הביניים והאזורים הבהירים.
+Paint light or shade on a photo or a selection.	אפשר להבהיר או להכהות את התמונה או הבחירה במברשת.
+Repeat an effect, copy a stack or blend a layer with the photo.	אפשר לחזור על אפקט, להעתיק התאמות או לשלב שכבה בתמונה.
+Min	מינ׳
+Max	מקס׳
+Swap	החלפה
+White Balance	איזון לבן

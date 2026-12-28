@@ -1123,3 +1123,45 @@ Drag on the photo to move this layer.	اسحب على الصورة لتحريك 
 Group areas and objects in Applied adjustments. Each keeps its own settings.	اجمع المناطق والعناصر في التعديلات المطبقة. يحتفظ كل عنصر بإعداداته الخاصة.
 Drag an area to another layer or choose its destination from the menu.	اسحب المنطقة إلى طبقة أخرى أو اختر الوجهة من القائمة.
 Move the group together, hide it or adjust its opacity.	حرّك المجموعة بأكملها أو أخفها أو اضبط عتامتها.
+Selective Color	لون انتقائي
+Color Grading	تدرج الألوان
+Dust & Scratches	الغبار والخدوش
+Skin Smoothing	تنعيم البشرة
+Motion Blur	تمويه الحركة
+Red-eye Correction	تصحيح العين الحمراء
+Duotone	ثنائي اللون
+Negative	ألوان سالبة
+Dodge & Burn	تفتيح وتغميق
+Dodge	تفتيح
+Burn	تغميق
+Blend mode	وضع المزج
+Normal	عادي
+Multiply	ضرب
+Screen	شاشة
+Overlay	تراكب
+Soft Light	ضوء ناعم
+Difference	فرق
+Range mask	قناع النطاق
+Luminosity	السطوع
+Hue	درجة اللون
+Lightness	الإضاءة
+Orange	برتقالي
+Yellow	أصفر
+Aqua	فيروزي
+Purple	بنفسجي
+Magenta	أرجواني
+Angle	الزاوية
+Color Effects	تأثيرات لونية
+Blur & Privacy	التمويه والخصوصية
+Retouch	تنقيح
+Creative	إبداعي
+Copy adjustment stack	نسخ مجموعة التعديلات
+Paste adjustment stack	لصق مجموعة التعديلات
+Click a neutral grey or white part of the photo.	انقر على جزء رمادي محايد أو أبيض في الصورة.
+Adjust a single color or grade shadows, midtones and highlights.	اضبط لونًا واحدًا أو ألوان الظلال والدرجات المتوسطة والإضاءات.
+Paint light or shade on a photo or a selection.	استخدم الفرشاة لتفتيح الصورة أو التحديد أو تغميقهما.
+Repeat an effect, copy a stack or blend a layer with the photo.	كرّر تأثيرًا أو انسخ التعديلات أو امزج طبقة بالصورة.
+Min	الأدنى
+Max	الأقصى
+Swap	تبديل
+White Balance	توازن اللون الأبيض

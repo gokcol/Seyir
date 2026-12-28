@@ -111,7 +111,7 @@ impl CropSelection {
         let current = &self.areas[self.active];
         if let Some(effect) = current.effect.before_picker() {
             let mut layer = current.layer.clone();
-            Arc::make_mut(&mut layer).opacity = 100;
+            Arc::make_mut(&mut layer).unblended();
             before.push(Area {
                 layer,
                 effect,
@@ -155,7 +155,7 @@ fn direct(areas: &[Area], angle: f32) -> Option<Adjustments> {
     let Some(first) = visible.next() else {
         return Some(Adjustments::default());
     };
-    if first.layer.opacity != 100
+    if first.layer.needs_mix()
         || visible.next().is_some()
         || first.rect != Rect::from_min_max(Pos2::ZERO, pos2(1., 1.))
     {

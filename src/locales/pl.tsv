@@ -1123,3 +1123,45 @@ Drag on the photo to move this layer.	Przeciągnij na zdjęciu, aby przesunąć 
 Group areas and objects in Applied adjustments. Each keeps its own settings.	Grupuj obszary i obiekty w zastosowanych korektach. Każdy zachowa własne ustawienia.
 Drag an area to another layer or choose its destination from the menu.	Przeciągnij obszar na inną warstwę lub wybierz cel z menu.
 Move the group together, hide it or adjust its opacity.	Przesuń grupę, ukryj ją lub zmień jej krycie.
+Selective Color	Kolor selektywny (HSL)
+Color Grading	Gradacja kolorów
+Dust & Scratches	Kurz i rysy
+Skin Smoothing	Wygładzanie skóry
+Motion Blur	Rozmycie ruchu
+Red-eye Correction	Korekcja czerwonych oczu
+Duotone	Duotonia
+Negative	Negatyw
+Dodge & Burn	Rozjaśnianie i przyciemnianie
+Dodge	Rozjaśnij
+Burn	Przyciemnij
+Blend mode	Tryb mieszania
+Normal	Zwykły
+Multiply	Mnożenie
+Screen	Ekran
+Overlay	Nakładka
+Soft Light	Łagodne światło
+Difference	Różnica
+Range mask	Maska zakresu
+Luminosity	Luminancja
+Hue	Barwa
+Lightness	Jasność
+Orange	Pomarańczowy
+Yellow	Żółty
+Aqua	Turkusowy
+Purple	Fioletowy
+Magenta	Magenta
+Angle	Kąt
+Color Effects	Efekty kolorów
+Blur & Privacy	Rozmycie i prywatność
+Retouch	Retusz
+Creative	Kreatywne
+Copy adjustment stack	Kopiuj zestaw korekt
+Paste adjustment stack	Wklej zestaw korekt
+Click a neutral grey or white part of the photo.	Kliknij neutralnie szary lub biały obszar zdjęcia.
+Adjust a single color or grade shadows, midtones and highlights.	Zmień jeden kolor lub osobno kolory cieni, półtonów i świateł.
+Paint light or shade on a photo or a selection.	Rozjaśnij lub przyciemnij zdjęcie albo zaznaczenie pędzlem.
+Repeat an effect, copy a stack or blend a layer with the photo.	Powtórz efekt, skopiuj korekty lub zmieszaj warstwę ze zdjęciem.
+Min	Min.
+Max	Maks.
+Swap	Zamień
+White Balance	Balans bieli

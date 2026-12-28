@@ -491,7 +491,7 @@ pub(super) fn scope_header(
     (action, hover, hold)
 }
 
-pub(super) fn add_adjustment(ui: &mut Ui, area: &Area, number: usize) -> bool {
+pub(super) fn add_adjustment(ui: &mut Ui, area: &Area, number: usize, buttons: usize) -> bool {
     let name = if area.full {
         tr("Full Image").to_string()
     } else {
@@ -503,7 +503,12 @@ pub(super) fn add_adjustment(ui: &mut Ui, area: &Area, number: usize) -> bool {
         label: &label,
         caption: Some(tr("Add adjustment")),
     };
-    if add.width(ui) > ui.available_width() {
+    let reserve = buttons as f32
+        * (ActionButton::new(Glyph::Copy, "Copy adjustment stack")
+            .compact(true)
+            .width(ui)
+            + 2.);
+    if add.width(ui) + reserve + 6. > ui.available_width() {
         add.caption = None;
     }
     ui.add_space(3.);

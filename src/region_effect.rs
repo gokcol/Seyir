@@ -4,6 +4,8 @@
 mod adjustments;
 #[path = "area_shape.rs"]
 mod area_shape;
+#[path = "area_creative.rs"]
+mod creative;
 #[path = "area_emoji.rs"]
 mod emoji;
 #[path = "healing.rs"]
@@ -45,9 +47,20 @@ pub(crate) enum Mode {
     Mono,
     Sharpen,
     Fill,
+    Hsl,
+    Balance,
+    Grade,
+    Dust,
+    Smooth,
+    Motion,
+    RedEye,
+    Duotone,
+    Invert,
+    DodgeBurn,
+    Noise,
 }
 
-pub(super) const TOOLS: [(Mode, Glyph, &str); 18] = [
+pub(super) const TOOLS: [(Mode, Glyph, &str); 29] = [
     (Mode::Color, Glyph::Color, "Light & Color"),
     (Mode::Blur, Glyph::Blur, "Blur"),
     (Mode::Pixelate, Glyph::Pixelate, "Pixelate"),
@@ -66,6 +79,17 @@ pub(super) const TOOLS: [(Mode, Glyph, &str); 18] = [
     (Mode::Pop, Glyph::ColorPop, "Color Pop"),
     (Mode::Spotlight, Glyph::Spotlight, "Spotlight"),
     (Mode::Transparent, Glyph::Transparency, "Make Transparent"),
+    (Mode::Hsl, Glyph::Color, "Selective Color"),
+    (Mode::Balance, Glyph::ReplaceColor, "White Balance"),
+    (Mode::Grade, Glyph::ColorPop, "Color Grading"),
+    (Mode::Dust, Glyph::Enhance, "Dust & Scratches"),
+    (Mode::Smooth, Glyph::Smile, "Skin Smoothing"),
+    (Mode::Motion, Glyph::Blur, "Motion Blur"),
+    (Mode::RedEye, Glyph::Eye, "Red-eye Correction"),
+    (Mode::Duotone, Glyph::Greyscale, "Duotone"),
+    (Mode::Invert, Glyph::Swap, "Negative"),
+    (Mode::DodgeBurn, Glyph::Light, "Dodge & Burn"),
+    (Mode::Noise, Glyph::Detail, "Noise reduction"),
 ];
 impl Mode {
     pub(crate) fn tool(self) -> (Glyph, &'static str) {
@@ -104,6 +128,10 @@ struct Settings {
     target: [u8; 3],
     fill: [u8; 3],
     tolerance: i32,
+    #[serde(default, skip_serializing_if = "creative::Details::neutral")]
+    detail: creative::Details,
+    #[serde(default, skip_serializing_if = "creative::Range::off")]
+    range: creative::Range,
 }
 
 fn neutral_color(values: &Adjustments) -> bool {
@@ -142,6 +170,8 @@ impl Default for Settings {
             target: [54, 126, 228],
             fill: [20, 25, 33],
             tolerance: 15,
+            detail: Default::default(),
+            range: Default::default(),
         }
     }
 }
@@ -241,7 +271,18 @@ impl Settings {
             }
             // The composition renderer must see the current selection and
             // stack input for spatial effects, even for a single Color step.
-            Mode::Color => RgbaImage::new(1, 1),
+            Mode::Color
+            | Mode::Hsl
+            | Mode::Grade
+            | Mode::Balance
+            | Mode::Smooth
+            | Mode::Dust
+            | Mode::RedEye
+            | Mode::Motion
+            | Mode::Duotone
+            | Mode::Invert
+            | Mode::DodgeBurn
+            | Mode::Noise => RgbaImage::new(1, 1),
             Mode::Light => {
                 let mut result = source.clone();
                 for pixel in result.pixels_mut() {
@@ -336,6 +377,11 @@ impl Watermark {
     }
 }
 
+fn mark_coverage(coverage: &mut image::GrayImage, x: u32, y: u32, amount: u8) {
+    let old = &mut coverage[(x, y)][0];
+    *old = (255 - ((255 - u32::from(*old)) * (255 - u32::from(amount)) + 127) / 255) as u8;
+}
+
 impl PastedImage {
     fn tiles(&self, rect: Rect) -> impl Iterator<Item = Rect> {
         let cell = rect.size() / 3.;
@@ -380,6 +426,7 @@ impl PastedImage {
         frame: &Placement,
         mask: &Coverage,
         tiled: bool,
+        mut coverage: Option<&mut image::GrayImage>,
     ) {
         // Undo the frame turn and then the independent item turn before
         // sampling once from the original, including after crop and resize.
@@ -422,6 +469,9 @@ impl PastedImage {
                     / 25500;
                 if alpha == 0 {
                     continue;
+                }
+                if let Some(c) = coverage.as_deref_mut() {
+                    mark_coverage(c, x + col, y + row, alpha as u8);
                 }
                 // Round source-over once, keeping opaque destinations fully opaque.
                 let dst = &mut image[(x + col, y + row)];
@@ -473,6 +523,7 @@ pub(crate) struct RegionEffect {
     svg: Option<PastedImage>,
     sticker: Option<(usize, PastedImage)>,
     picking: bool,
+    sampling_range: bool,
     paste_error: Option<String>,
     texture: egui::TextureHandle,
 }
@@ -514,8 +565,9 @@ impl Effects {
 
 impl RegionEffect {
     pub(crate) fn accepts_effects(&self) -> bool {
-        self.steps()
-            .all(|s| !s.mode.insert() && !matches!(s.mode, Mode::Stamp | Mode::Heal))
+        self.steps().all(|s| {
+            !s.mode.insert() && !matches!(s.mode, Mode::Stamp | Mode::Heal | Mode::DodgeBurn)
+        })
     }
     pub(crate) fn effects(&self) -> Option<Effects> {
         (self.accepts_effects() && self.mode() != Mode::Select).then(|| {
@@ -577,6 +629,7 @@ impl RegionEffect {
             || record.feather > 100
             || !record.mask.valid()
             || !record.brush.valid()
+            || (s.mode.brush() && !record.brush.consistent(s.mode == Mode::DodgeBurn))
             || record.overlay.is_some() != pixels.is_some()
             || record.shape.contours().iter().any(|ring| {
                 ring.len() < 3
@@ -665,7 +718,7 @@ impl RegionEffect {
         let mut copy = self.clone();
         copy.clipped = None;
         copy.paste_error = None;
-        copy.picking = false;
+        copy.stop_picking();
         copy
     }
 
@@ -735,7 +788,8 @@ impl RegionEffect {
             markup: String::new(),
             svg: None,
             sticker: None,
-            picking: false,
+            picking: mode == Mode::Balance,
+            sampling_range: false,
             paste_error: None,
             texture,
         })
@@ -753,7 +807,8 @@ impl RegionEffect {
     pub(crate) fn choose_tool(&mut self, ctx: &egui::Context, mode: Mode, full: bool) {
         // Full-image brushes get their own area after this choice. Remember
         // the original target so reopening their settings cannot change it.
-        if mode == Mode::Heal && !self.healing() && !self.brush.active() {
+        if mode.brush() && mode != self.mode() {
+            self.brush = Default::default();
             self.brush.confined = !full;
         }
         if mode == Mode::Color && (self.mode().stackable() || self.mode() == Mode::Select) {
@@ -778,7 +833,10 @@ impl RegionEffect {
         }
         // The full-image slot stays available even if the first action is a
         // brush stroke. Its locked geometry isn't suitable for local tools.
-        if (full && !mode.stackable()) || ((full || mode == Mode::Color) && self.active()) {
+        if (full && !mode.stackable())
+            || ((full || mode == Mode::Color || mode == Mode::DodgeBurn || self.healing())
+                && self.active())
+        {
             return Some(self.split_selection());
         }
         self.separate_stack()
@@ -807,7 +865,13 @@ impl RegionEffect {
             Settings {
                 mode,
                 disabled: false,
-                ..self.settings
+                ..if mode != self.mode()
+                    && (mode.creative() || self.mode().creative() || !self.settings.range.off())
+                {
+                    Settings::default()
+                } else {
+                    self.settings
+                }
             },
         );
     }
@@ -833,9 +897,11 @@ impl RegionEffect {
         self.paste = Some(Self::new_overlay(ctx, pixels));
         self.stack = Default::default();
         self.stamp = Default::default();
+        self.settings.range = Default::default();
         self.settings.mode = Mode::Paste;
         self.settings.disabled = false;
         self.picking = false;
+        self.sampling_range = false;
         self.paste_error = None;
         true
     }
@@ -977,7 +1043,7 @@ impl RegionEffect {
         let mask = self.coverage(&frame);
         let mut pixels = RgbaImage::new(w, h);
         if let Some(paste) = self.overlay() {
-            paste.composite(&mut pixels, [0, 0], &frame, &mask, self.tiled());
+            paste.composite(&mut pixels, [0, 0], &frame, &mask, self.tiled(), None);
         } else {
             for (i, j, pixel) in pixels.enumerate_pixels_mut() {
                 let fx = (x + i) as u64 * 2 + 1;
@@ -1098,6 +1164,7 @@ impl RegionEffect {
         fresh.rotation = 0.;
         fresh.item_only = false;
         fresh.clipped = None;
+        fresh.stop_picking();
         fresh.paste = None;
         fresh.sticker = None;
         fresh.label = Lettering::default();
@@ -1105,13 +1172,12 @@ impl RegionEffect {
         fresh.text = None;
         fresh.svg = None;
         fresh.markup.clear();
-        fresh.picking = false;
         fresh.paste_error = None;
         fresh
     }
 
     pub(crate) fn healing(&self) -> bool {
-        self.settings.mode == Mode::Heal
+        self.settings.mode.brush()
     }
     pub(crate) fn unrestricted_healing(&self) -> bool {
         self.healing() && !self.brush.confined
@@ -1124,11 +1190,12 @@ impl RegionEffect {
     }
     pub(crate) fn stroke_at(&mut self, point: egui::Pos2, start: bool, rect: Rect) {
         let frame = self.brush.confined.then_some((rect, self.rotation));
-        self.brush.dab(point, start, frame);
+        let burn = (self.mode() == Mode::DodgeBurn).then_some(self.settings.detail.burn);
+        self.brush.dab(point, start, frame, burn);
     }
     #[cfg(test)]
     pub(crate) fn stroke(&mut self, point: egui::Pos2, start: bool) {
-        self.brush.dab(point, start, None);
+        self.brush.dab(point, start, None, None);
     }
     pub(crate) fn picking(&self) -> bool {
         self.picking
@@ -1136,17 +1203,18 @@ impl RegionEffect {
 
     pub(crate) fn stop_picking(&mut self) {
         self.picking = false;
+        self.sampling_range = false;
     }
 
     pub(crate) fn pick(&mut self, ctx: &egui::Context, color: [u8; 3]) {
-        self.picking = false;
-        self.change(
-            ctx,
-            Settings {
-                from: Some(color),
-                ..self.settings
-            },
-        );
+        let mut next = self.settings;
+        if self.sampling_range {
+            next.range.sample = Some(color);
+        } else {
+            next.from = Some(color);
+        }
+        self.stop_picking();
+        self.change(ctx, next);
     }
 
     // Save only visible parts of the insert. A crop may be hiding private
@@ -1159,7 +1227,7 @@ impl RegionEffect {
         let mut pixels = RgbaImage::new(w, h);
         let frame = Placement::new([0, 0, w, h], 0., [w, h]);
         let mask = self.coverage(&frame);
-        overlay.composite(&mut pixels, [0, 0], &frame, &mask, false);
+        overlay.composite(&mut pixels, [0, 0], &frame, &mask, false, None);
         pixels
     }
 
@@ -1208,7 +1276,9 @@ impl RegionEffect {
         }
         self.inputs.clear();
         self.paste_error = None;
-        self.picking = settings.mode == Mode::Replace && settings.from.is_none();
+        self.sampling_range = false;
+        self.picking =
+            matches!(settings.mode, Mode::Replace | Mode::Balance) && settings.from.is_none();
         self.clipped = None;
         if settings.mode.insert() || self.composite() {
             return;
@@ -1252,6 +1322,7 @@ impl RegionEffect {
         let mut next = self.settings;
         let defaults = Settings::default();
         next.opacity = 100;
+        next.range = Default::default();
         match self.mode() {
             Mode::Color => next.color = Adjustments::default(),
             Mode::Select => self.feather = 0,
@@ -1270,7 +1341,12 @@ impl RegionEffect {
                 next.tolerance = defaults.tolerance;
             }
             Mode::Stamp => self.stamp.size = stamp::Stamp::default().size,
-            Mode::Heal => self.brush.size = healing::Brush::default().size,
+            Mode::Heal | Mode::DodgeBurn => {
+                self.brush.size = healing::Brush::default().size;
+                next.strength = defaults.strength;
+                next.detail = Default::default();
+            }
+            mode if mode.creative() => next = Settings { mode, ..defaults },
             mode => {
                 if let Some(overlay) = self.overlay_mut() {
                     overlay.opacity = if mode == Mode::Watermark { 30 } else { 100 };
@@ -1372,17 +1448,28 @@ impl RegionEffect {
                     }
                 }
                 Tool(mode) => {
-                    let button = button.toggle(mode == current);
-                    let response = ui.add(if matches!(mode, Mode::Heal | Mode::Stamp) {
-                        button.illustrated()
-                    } else {
-                        button
-                    });
+                    let button = button.toggle(!adding && mode == current);
+                    let response = ui.add(
+                        if matches!(mode, Mode::Heal | Mode::DodgeBurn | Mode::Stamp) {
+                            button.illustrated()
+                        } else {
+                            button
+                        },
+                    );
                     if response.clicked() {
                         selected = Some(mode);
                     } else if !insert
-                        && mode != current
-                        && !matches!(mode, Mode::Heal | Mode::Replace | Mode::Stamp)
+                        && (adding || mode != current)
+                        && !matches!(
+                            mode,
+                            Mode::Heal
+                                | Mode::DodgeBurn
+                                | Mode::Replace
+                                | Mode::Balance
+                                | Mode::Stamp
+                                | Mode::Grade
+                                | Mode::Hsl
+                        )
                         && response.hovered()
                         && !ui.input(|i| i.pointer.any_down())
                         && !egui::Popup::is_any_open(ui.ctx())
@@ -1394,27 +1481,51 @@ impl RegionEffect {
         };
         // A short panel already scrolls. Keep pairs aligned where possible
         // and let longer translations borrow space from a shorter neighbour.
-        let available = (ui.available_width() - ui.spacing().item_spacing.x).floor();
-        let mut entries = entries.into_iter().peekable();
-        while let Some(entry) = entries.next() {
-            let width = |entry| {
-                let (icon, name) = label(entry);
-                ActionButton::new(icon, name).width(ui)
+        let mut rows = |ui: &mut egui::Ui, entries: Vec<Entry>| {
+            let available = (ui.available_width() - ui.spacing().item_spacing.x).floor();
+            let mut entries = entries.into_iter().peekable();
+            while let Some(entry) = entries.next() {
+                let width = |entry| {
+                    let (icon, name) = label(entry);
+                    ActionButton::new(icon, name).width(ui)
+                };
+                let first = width(entry);
+                if let Some(next) = entries.next_if(|&next| first + width(next) <= available) {
+                    let left = (available * 0.5)
+                        .floor()
+                        .max(first)
+                        .min(available - width(next));
+                    ui.horizontal_top(|ui| {
+                        let layout = egui::Layout::top_down_justified(egui::Align::LEFT);
+                        for (item, w) in [(entry, left), (next, available - left)] {
+                            ui.allocate_ui_with_layout(egui::vec2(w, 0.), layout, |ui| {
+                                tile(ui, item)
+                            });
+                        }
+                    });
+                } else {
+                    tile(ui, entry);
+                }
+            }
+        };
+        if insert {
+            rows(ui, entries);
+        } else {
+            // Keep the four quick commands in place, including in a short panel.
+            let tools = |modes: &[Mode]| {
+                modes
+                    .iter()
+                    .filter(|mode| entries.iter().any(|e| matches!(e,Tool(m) if m==*mode)))
+                    .copied()
+                    .map(Tool)
+                    .collect::<Vec<_>>()
             };
-            let first = width(entry);
-            if let Some(next) = entries.next_if(|&next| first + width(next) <= available) {
-                let left = (available * 0.5)
-                    .floor()
-                    .max(first)
-                    .min(available - width(next));
-                ui.horizontal_top(|ui| {
-                    let layout = egui::Layout::top_down_justified(egui::Align::LEFT);
-                    for (item, w) in [(entry, left), (next, available - left)] {
-                        ui.allocate_ui_with_layout(egui::vec2(w, 0.), layout, |ui| tile(ui, item));
-                    }
-                });
-            } else {
-                tile(ui, entry);
+            rows(ui, tools(&creative::QUICK));
+            for &(title, icon, modes) in creative::GROUPS {
+                let items = tools(modes);
+                if !items.is_empty() {
+                    creative::group(ui, title, icon, adding, |ui| rows(ui, items));
+                }
             }
         }
         if !insert
@@ -1509,13 +1620,21 @@ impl RegionEffect {
             if !full {
                 self.feather_control(ui);
             }
-        } else if next.mode == Mode::Heal {
+        } else if next.mode.brush() {
+            if next.mode == Mode::DodgeBurn {
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut next.detail.burn, false, tr("Dodge"));
+                    ui.selectable_value(&mut next.detail.burn, true, tr("Burn"));
+                });
+                slider(ui, "Strength", &mut next.strength, 0);
+            }
             ui.horizontal_wrapped(|ui| {
                 ui.label(tr("Brush size"));
+                let width = (ui.available_size_before_wrap().x - 68.).clamp(74., 180.);
                 let brush = theme::adjustment_slider(
                     ui,
                     egui::Slider::new(&mut self.brush.size, 3..=100),
-                    180.,
+                    width,
                 );
                 if theme::repeat_click(ui, &brush) {
                     self.brush.size = 24;
@@ -1531,16 +1650,28 @@ impl RegionEffect {
                     action = Some(CropAction::UndoStroke);
                 }
             });
+        } else if next.mode.creative() {
+            let mut primary = self.picking && !self.sampling_range;
+            let previous = primary;
+            next.creative_controls(ui, &mut primary);
+            if previous != primary {
+                self.picking = primary;
+                self.sampling_range = false;
+            }
         } else if next.mode == Mode::Light {
             slider(ui, "Shadows", &mut next.shadows, -100);
             slider(ui, "Highlights", &mut next.highlights, -100);
         } else if next.mode == Mode::Replace {
             ui.horizontal_wrapped(|ui| {
                 if ui
-                    .add(ActionButton::new(Glyph::Color, "Pick Color").toggle(self.picking))
+                    .add(
+                        ActionButton::new(Glyph::Color, "Pick Color")
+                            .toggle(self.picking && !self.sampling_range),
+                    )
                     .clicked()
                 {
-                    self.picking = !self.picking;
+                    self.picking = self.sampling_range || !self.picking;
+                    self.sampling_range = false;
                 }
                 if let Some(source) = &mut next.from {
                     crate::theme::color_picker(ui, source);
@@ -1690,6 +1821,10 @@ impl RegionEffect {
         if !next.mode.insert() && next.mode != Mode::Select {
             slider(ui, "Opacity", &mut next.opacity, 0);
         }
+        if next.mode.supports_range() {
+            next.range
+                .controls(ui, &mut self.sampling_range, &mut self.picking);
+        }
         self.change(ui.ctx(), next);
         if self.mode().stackable() {
             self.adjustment_controls(ui);
@@ -1786,26 +1921,37 @@ impl RegionEffect {
 
     fn apply_healing(&self, image: &mut RgbaImage, rect: [u32; 4]) {
         if !self.brush.confined {
-            self.brush.apply(image);
+            self.brush
+                .paint(image, None, |_, _| 255, self.settings.strength);
             return;
         }
         let frame = Placement::new(rect, self.rotation, [image.width(), image.height()]);
         let [x, y, w, h] = frame.bounds;
         let mask = self.coverage(&frame);
-        self.brush.apply_masked(image, Some(&frame), |i, j| {
-            if (x..x + w).contains(&i) && (y..y + h).contains(&j) {
-                mask.at(i - x, j - y)
-            } else {
-                0
-            }
-        });
+        self.brush.paint(
+            image,
+            Some(&frame),
+            |i, j| {
+                if (x..x + w).contains(&i) && (y..y + h).contains(&j) {
+                    mask.at(i - x, j - y)
+                } else {
+                    0
+                }
+            },
+            self.settings.strength,
+        );
     }
 
-    pub(crate) fn apply_ordered(
+    pub(crate) fn apply_ordered(&self, image: &mut RgbaImage, bounds: [u32; 4], composite: bool) {
+        self.apply_layer(image, bounds, composite, None);
+    }
+
+    pub(crate) fn apply_layer(
         &self,
         image: &mut RgbaImage,
         [x, y, w, h]: [u32; 4],
         composite: bool,
+        mut coverage: Option<&mut image::GrayImage>,
     ) {
         if !self.active() {
             return;
@@ -1827,17 +1973,18 @@ impl RegionEffect {
         let mask = self.coverage(&frame);
         if self.settings.mode.insert() {
             if let Some(paste) = self.overlay() {
-                paste.composite(image, [x, y], &frame, &mask, self.tiled());
+                paste.composite(image, [x, y], &frame, &mask, self.tiled(), coverage);
             }
             return;
         }
         for settings in self.steps().filter(|s| self.enabled_step(*s)) {
-            self.apply_step(
+            self.render_step(
                 image,
                 &frame,
                 &mask,
                 settings,
                 composite || self.composite(),
+                coverage.as_deref_mut(),
             );
         }
     }
@@ -1850,7 +1997,48 @@ impl RegionEffect {
         settings: Settings,
         composite: bool,
     ) {
+        self.render_step(image, frame, mask, settings, composite, None);
+    }
+
+    fn render_step(
+        &self,
+        image: &mut RgbaImage,
+        frame: &Placement,
+        mask: &Coverage,
+        settings: Settings,
+        composite: bool,
+        coverage: Option<&mut image::GrayImage>,
+    ) {
         let [x, y, w, h] = frame.bounds;
+        let restricted;
+        let mask = if settings.range.off() {
+            mask
+        } else {
+            restricted = mask.restrict(frame, image, settings.range);
+            &restricted
+        };
+        if let Some(c) = coverage
+            && !matches!(
+                settings.mode,
+                Mode::Transparent
+                    | Mode::Pop
+                    | Mode::Spotlight
+                    | Mode::Replace
+                    | Mode::Stamp
+                    | Mode::RedEye
+                    | Mode::Dust
+                    | Mode::Smooth
+            )
+        {
+            for j in 0..h {
+                for i in 0..w {
+                    mark_coverage(c, x + i, y + j, settings.weight(mask.at(i, j)));
+                }
+            }
+        }
+        if settings.mode.creative() {
+            return settings.apply_creative(image, frame, mask);
+        }
         match settings.mode {
             Mode::Stamp => return self.stamp.apply(image, frame, mask, settings),
             Mode::Pop | Mode::Spotlight | Mode::Transparent => {
@@ -2006,7 +2194,7 @@ mod tests {
             language.activate();
             theme::install_ui_font(&ctx, false);
             for (insert, full) in [(false, false), (false, true), (true, false)] {
-                for height in [138., 800.] {
+                for height in [138., 1900.] {
                     let input = egui::RawInput {
                         screen_rect: Some(Rect::from_min_size(
                             egui::Pos2::ZERO,
@@ -2022,6 +2210,11 @@ mod tests {
                                 .max_height(height)
                                 .show(ui, |ui| {
                                     assert!(ui.available_width() <= 278.);
+                                    for (name, _, _) in creative::GROUPS {
+                                        let id =
+                                            ui.make_persistent_id(("adjust-group", name, false));
+                                        ui.data_mut(|d| d.insert_temp(id, height > 1000.));
+                                    }
                                     let mut rect = Rect::EVERYTHING;
                                     effect.tool_menu(
                                         ui,
@@ -2043,7 +2236,7 @@ mod tests {
                         }
                     }
                     assert!(!labels.is_empty());
-                    if height == 800. {
+                    if height > 1000. {
                         for (mode, _, name) in TOOLS {
                             if mode.insert() == insert {
                                 let local = matches!(

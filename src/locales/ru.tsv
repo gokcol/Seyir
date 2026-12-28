@@ -1123,3 +1123,45 @@ Drag on the photo to move this layer.	Перетащите слой на фот�
 Group areas and objects in Applied adjustments. Each keeps its own settings.	Группируйте области и объекты в списке применённых коррекций. У каждого сохраняются свои настройки.
 Drag an area to another layer or choose its destination from the menu.	Перетащите область на другой слой или выберите его в меню.
 Move the group together, hide it or adjust its opacity.	Перемещайте группу, скрывайте её или меняйте её непрозрачность.
+Selective Color	Выборочный цвет (HSL)
+Color Grading	Цветокоррекция
+Dust & Scratches	Пыль и царапины
+Skin Smoothing	Сглаживание кожи
+Motion Blur	Размытие в движении
+Red-eye Correction	Коррекция красных глаз
+Duotone	Дуплекс
+Negative	Негатив
+Dodge & Burn	Осветление и затемнение
+Dodge	Осветлить
+Burn	Затемнить
+Blend mode	Режим наложения
+Normal	Обычный
+Multiply	Умножение
+Screen	Экран
+Overlay	Перекрытие
+Soft Light	Мягкий свет
+Difference	Разница
+Range mask	Маска диапазона
+Luminosity	Яркость
+Hue	Оттенок
+Lightness	Светлота
+Orange	Оранжевый
+Yellow	Жёлтый
+Aqua	Бирюзовый
+Purple	Фиолетовый
+Magenta	Пурпурный
+Angle	Угол
+Color Effects	Цветовые эффекты
+Blur & Privacy	Размытие и приватность
+Retouch	Ретушь
+Creative	Творческие
+Copy adjustment stack	Копировать набор коррекций
+Paste adjustment stack	Вставить набор коррекций
+Click a neutral grey or white part of the photo.	Нажмите на нейтрально-серый или белый участок снимка.
+Adjust a single color or grade shadows, midtones and highlights.	Настройте один цвет или оттенки теней, средних тонов и светов.
+Paint light or shade on a photo or a selection.	Осветлите или затемните снимок или выделенную область кистью.
+Repeat an effect, copy a stack or blend a layer with the photo.	Повторите эффект, скопируйте коррекции или наложите слой на снимок.
+Min	Мин.
+Max	Макс.
+Swap	Поменять
+White Balance	Баланс белого

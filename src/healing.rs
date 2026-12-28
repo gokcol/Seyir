@@ -9,6 +9,9 @@ struct Stroke {
     // at a different placement, including after moving an existing area.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     frame: Option<(Rect, f32)>,
+    // None is legacy healing, false lightens, true darkens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    burn: Option<bool>,
     radius: f32,
     points: Vec<Pos2>,
 }
@@ -72,10 +75,11 @@ impl Brush {
         }
     }
 
-    pub fn dab(&mut self, pos: Pos2, start: bool, frame: Option<(Rect, f32)>) {
+    pub fn dab(&mut self, pos: Pos2, start: bool, frame: Option<(Rect, f32)>, burn: Option<bool>) {
         if start || self.strokes.is_empty() {
             self.strokes.push(Stroke {
                 frame,
+                burn,
                 radius: self.radius(),
                 points: Vec::new(),
             });
@@ -87,19 +91,26 @@ impl Brush {
         }
     }
 
-    pub fn apply(&self, pixels: &mut RgbaImage) {
-        self.apply_masked(pixels, None, |_, _| 255);
+    pub(super) fn consistent(&self, light: bool) -> bool {
+        self.strokes.iter().all(|s| s.burn.is_some() == light)
     }
 
-    pub(super) fn apply_masked(
+    pub fn apply(&self, pixels: &mut RgbaImage) {
+        self.paint(pixels, None, |_, _| 255, 50);
+    }
+
+    pub(super) fn paint(
         &self,
         pixels: &mut RgbaImage,
         target: Option<&Placement>,
         coverage: impl Fn(u32, u32) -> u8,
+        strength: i32,
     ) {
         let size = [pixels.width(), pixels.height()];
         let dims = vec2(pixels.width() as f32, pixels.height() as f32);
+        let mut brush = Vec::new();
         for stroke in &self.strokes {
+            let mut bounds = [size[0], size[1], 0, 0];
             let original = stroke.frame.and_then(|(rect, angle)| {
                 let crate::crop::CropAction::Apply {
                     x,
@@ -126,6 +137,29 @@ impl Brush {
                 let n = ((to - from).length() / (radius * 0.6)).ceil().max(1.) as usize;
                 for i in 1..=n {
                     let center = from + (to - from) * (i as f32 / n as f32);
+                    if stroke.burn.is_some() {
+                        // One continuous stroke has one exposure, independent of event frequency.
+                        if brush.is_empty() {
+                            brush.resize(pixels.len() / 4, 0u8);
+                        }
+                        let lo = (center - Vec2::splat(radius)).floor().max(Vec2::ZERO);
+                        let hi = (center + Vec2::splat(radius + 1.)).ceil().min(dims);
+                        bounds[0] = bounds[0].min(lo.x as u32);
+                        bounds[1] = bounds[1].min(lo.y as u32);
+                        bounds[2] = bounds[2].max(hi.x as u32);
+                        bounds[3] = bounds[3].max(hi.y as u32);
+                        for y in lo.y as u32..hi.y as u32 {
+                            for x in lo.x as u32..hi.x as u32 {
+                                let f = (1.
+                                    - (vec2(x as f32, y as f32) - center).length_sq()
+                                        / (radius * radius))
+                                    .max(0.);
+                                let v = &mut brush[y as usize * size[0] as usize + x as usize];
+                                *v = (*v).max((255. * f * f).round() as u8);
+                            }
+                        }
+                        continue;
+                    }
                     heal(
                         pixels,
                         center.x as i32,
@@ -136,6 +170,25 @@ impl Brush {
                     );
                 }
                 prev = Some(to);
+            }
+            if let Some(burn) = stroke.burn {
+                for y in bounds[1]..bounds[3] {
+                    for x in bounds[0]..bounds[2] {
+                        let ink =
+                            std::mem::take(&mut brush[y as usize * size[0] as usize + x as usize]);
+                        let pixel = &mut pixels[(x, y)];
+                        if ink == 0 || pixel[3] == 0 {
+                            continue;
+                        }
+                        let amount = f32::from(ink) * f32::from(coverage(x, y)) * strength as f32
+                            / (255. * 255. * 100.);
+                        let gain = (if burn { -amount } else { amount }).exp2();
+                        for v in &mut pixel.0[..3] {
+                            let a = f32::from(*v);
+                            *v = (a * gain * 255. / (255. + a * (gain - 1.))).round() as u8;
+                        }
+                    }
+                }
             }
         }
     }
@@ -249,9 +302,9 @@ fn edit_area_healing_repairs_spots_and_strokes_with_soft_edges() {
     image[(0, 0)] = Rgba([255, 255, 255, 255]);
     image[(50, 49)] = Rgba([10, 10, 10, 0]);
     let mut brush = Brush::default();
-    brush.dab(eframe::egui::pos2(0.3, 0.5), true, None);
-    brush.dab(eframe::egui::pos2(0.7, 0.5), false, None);
-    brush.dab(Pos2::ZERO, true, None);
+    brush.dab(eframe::egui::pos2(0.3, 0.5), true, None, None);
+    brush.dab(eframe::egui::pos2(0.7, 0.5), false, None, None);
+    brush.dab(Pos2::ZERO, true, None, None);
     let mut output = image.clone();
     brush.apply(&mut output);
     assert_eq!(output[(0, 0)], base);

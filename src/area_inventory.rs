@@ -86,6 +86,8 @@ pub(crate) enum Target {
     Layer(usize, LayerCommand),
     Step(usize, usize, Command),
     Add(usize),
+    CopyStack(usize),
+    PasteStack(usize),
     Lock(usize),
     Visibility(usize, Option<usize>),
     Crop,
@@ -501,7 +503,7 @@ impl CropSelection {
                         let (icon, label) = mode.tool();
                         (icon, tr(label).to_owned())
                     };
-                    let selected = active && mode == area.effect.mode();
+                    let selected = active && index == area.effect.current_step();
                     let label = format!("{number}. {tool}");
                     let step = Step {
                         area: idx,
@@ -534,8 +536,49 @@ impl CropSelection {
                         .show(&response, id, &step, &self.areas, press, dock)
                         .or(choice.take());
                 }
-                if dock && can_add && soft::add_adjustment(ui, area, area_number) {
-                    choice = Some(Target::Add(idx));
+                if dock && area.shown() {
+                    let copy = first.is_some() && area.effect.accepts_effects();
+                    let paste = self
+                        .effects
+                        .as_ref()
+                        .is_some_and(|e| area.effect.can_paste_stack(e, area.full));
+                    if can_add || copy || paste {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 2.;
+                            if can_add
+                                && soft::add_adjustment(
+                                    ui,
+                                    area,
+                                    area_number,
+                                    usize::from(copy) + usize::from(paste),
+                                )
+                            {
+                                choice = Some(Target::Add(idx));
+                            }
+                            if copy
+                                && ui
+                                    .add(
+                                        ActionButton::new(Glyph::Copy, "Copy adjustment stack")
+                                            .compact(true)
+                                            .quiet(),
+                                    )
+                                    .clicked()
+                            {
+                                choice = Some(Target::CopyStack(idx));
+                            }
+                            if paste
+                                && ui
+                                    .add(
+                                        ActionButton::new(Glyph::Paste, "Paste adjustment stack")
+                                            .compact(true)
+                                            .quiet(),
+                                    )
+                                    .clicked()
+                            {
+                                choice = Some(Target::PasteStack(idx));
+                            }
+                        });
+                    }
                 }
                 choice
             })
@@ -581,7 +624,10 @@ impl CropSelection {
         // however, must be undoable from the first frame of the editor.
         let change = !matches!(
             choice,
-            Target::Step(_, _, Command::Edit) | Target::Add(_) | Target::Crop
+            Target::Step(_, _, Command::Edit)
+                | Target::Add(_)
+                | Target::CopyStack(_)
+                | Target::Crop
         );
         if change {
             self.begin_history();
@@ -622,6 +668,22 @@ impl CropSelection {
                 }
                 self.layer_command(idx, command);
                 self.toolbar.clear_preview();
+                ctx.request_repaint();
+                false
+            }
+            Target::CopyStack(idx) => {
+                self.effects = self.areas[idx].effect.effects();
+                ctx.request_repaint();
+                false
+            }
+            Target::PasteStack(idx) => {
+                self.activate(idx);
+                let area = &mut self.areas[idx];
+                if let Some(e) = &self.effects {
+                    area.effect.append_stack(ctx, e, area.full);
+                    area.look = None;
+                    self.toolbar.for_effect(&area.effect);
+                }
                 ctx.request_repaint();
                 false
             }

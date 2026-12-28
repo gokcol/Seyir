@@ -1179,7 +1179,28 @@ mod tests {
             )
         };
         frame(v, vec![]);
-        let out = frame(v, vec![]);
+        let mut out = frame(v, vec![]);
+        if v.region_editor_open() && matches!(label, "Shadows & Highlights" | "Light & Color ▾") {
+            // The compact editor scrolls groups below the two rows of quick tools.
+            for _ in 0..12 {
+                let panel = egui::AreaState::load(ctx, "area-tool-panel".into())
+                    .unwrap()
+                    .rect();
+                if crate::crop::command_position_in(&out, label, panel.shrink(16.)).is_some() {
+                    break;
+                }
+                let mut events = vec![egui::Event::PointerMoved(
+                    panel.center_bottom() - egui::vec2(0., 30.),
+                )];
+                events.extend((0..5).map(|_| egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0., -5.),
+                    modifiers: egui::Modifiers::NONE,
+                }));
+                frame(v, events);
+                out = frame(v, vec![]);
+            }
+        }
         let mut matches = out.shapes.iter().filter_map(|s| match &s.shape {
             egui::Shape::Text(t) if t.galley.job.text == label => {
                 Some(t.pos + t.galley.size() * 0.5)
@@ -2367,6 +2388,9 @@ mod tests {
 
     fn choose_area_adjustment(v: &mut Viewer, ctx: &egui::Context, label: &str) {
         click_dialog(v, ctx, Viewer::show_crop, "Adjust");
+        if label == "Shadows & Highlights" {
+            click_dialog(v, ctx, Viewer::show_crop, "Light & Color ▾");
+        }
         click_dialog(v, ctx, Viewer::show_crop, label);
     }
 

@@ -1123,3 +1123,45 @@ Drag on the photo to move this layer.	Kéo trên ảnh để di chuyển lớp n
 Group areas and objects in Applied adjustments. Each keeps its own settings.	Nhóm vùng và đối tượng trong các điều chỉnh đã áp dụng. Mỗi mục giữ nguyên thiết lập riêng.
 Drag an area to another layer or choose its destination from the menu.	Kéo vùng sang lớp khác hoặc chọn lớp đích trong trình đơn.
 Move the group together, hide it or adjust its opacity.	Di chuyển cả nhóm, ẩn nhóm hoặc chỉnh độ đục.
+Selective Color	Màu chọn lọc (HSL)
+Color Grading	Phân cấp màu
+Dust & Scratches	Bụi và vết xước
+Skin Smoothing	Làm mịn da
+Motion Blur	Nhòe chuyển động
+Red-eye Correction	Sửa mắt đỏ
+Duotone	Hai tông màu
+Negative	Âm bản
+Dodge & Burn	Làm sáng và tối
+Dodge	Làm sáng
+Burn	Làm tối
+Blend mode	Chế độ hòa trộn
+Normal	Bình thường
+Multiply	Nhân
+Screen	Lọc sáng
+Overlay	Phủ
+Soft Light	Ánh sáng dịu
+Difference	Chênh lệch
+Range mask	Mặt nạ phạm vi
+Luminosity	Độ chói
+Hue	Sắc độ
+Lightness	Độ sáng
+Orange	Cam
+Yellow	Vàng
+Aqua	Xanh ngọc
+Purple	Tím
+Magenta	Đỏ tía
+Angle	Góc
+Color Effects	Hiệu ứng màu
+Blur & Privacy	Làm mờ và riêng tư
+Retouch	Chỉnh sửa
+Creative	Sáng tạo
+Copy adjustment stack	Sao chép nhóm điều chỉnh
+Paste adjustment stack	Dán nhóm điều chỉnh
+Click a neutral grey or white part of the photo.	Nhấp vào vùng xám trung tính hoặc trắng trên ảnh.
+Adjust a single color or grade shadows, midtones and highlights.	Chỉnh một màu hoặc màu của vùng tối, trung gian và vùng sáng.
+Paint light or shade on a photo or a selection.	Dùng cọ để làm sáng hoặc tối ảnh hay vùng chọn.
+Repeat an effect, copy a stack or blend a layer with the photo.	Lặp lại hiệu ứng, sao chép điều chỉnh hoặc hòa trộn lớp với ảnh.
+Min	Thấp nhất
+Max	Cao nhất
+Swap	Hoán đổi
+White Balance	Cân bằng trắng
