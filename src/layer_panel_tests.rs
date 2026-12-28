@@ -15,12 +15,174 @@ fn drag(ed: &mut Editor, from: Pos2, to: Pos2) {
     ed.frame(vec![]);
 }
 
+fn adjust_header(ed: &mut Editor) -> (Rect, Pos2) {
+    ed.frame(vec![]);
+    let out = ed.frame(vec![]);
+    let panel = egui::AreaState::load(&ed.ctx, "area-tool-panel".into())
+        .unwrap()
+        .rect();
+    let add = command_position_in(&out, tr("Add Layer"), panel).unwrap();
+    let close = command_position_in(&out, tr("Close tool panel"), panel).unwrap();
+    assert!((add.y - close.y).abs() < 1. && close.x - add.x >= 32.);
+    assert!(
+        ed.canvas_bounds().contains_rect(panel),
+        "{:?} canvas {:?}, panel {panel:?}, add {add:?}, close {close:?}",
+        crate::i18n::current(),
+        ed.canvas_bounds()
+    );
+    (panel, add)
+}
+
+#[test]
+fn adjust_header_add_layer_keeps_the_old_area_and_stacks_effects_on_the_new_one() {
+    let mut ed = Editor::new();
+    ed.screen = vec2(1720., 1060.);
+    ed.crop.inventory_open = Some(false);
+    let original = ed.crop.areas[0].clone();
+    ed.tap("Adjust");
+    let (_, add) = adjust_header(&mut ed);
+    ed.trace(&[add]);
+    assert_eq!(ed.crop.layer_starts().count(), 2);
+    assert_eq!(ed.crop.active, 1);
+    assert!(ed.crop.inventory_visible(&ed.ctx));
+    assert!(ed.crop.areas[1].effect.mode() == Mode::Select);
+    ed.tap("Blur");
+    ed.tap("Add adjustment");
+    ed.tap("Black & White");
+    assert_eq!(ed.crop.areas.len(), 2);
+    assert_eq!(ed.crop.areas[1].effect.inventory().count(), 2);
+    assert!(ed.crop.areas[1].effect.mode() == Mode::Mono);
+    assert!(ed.crop.areas[0].effect.same_edit(&original.effect));
+    assert_eq!(ed.crop.areas[0].rect, original.rect);
+    ed.tap_footer("Undo");
+    assert!(ed.crop.areas[1].effect.mode() == Mode::Blur);
+    ed.tap_footer("Undo");
+    assert!(ed.crop.areas[1].effect.mode() == Mode::Select);
+    ed.tap_footer("Undo");
+    assert_eq!(ed.crop.areas.len(), 1);
+    ed.tap_footer("Redo");
+    assert_eq!(ed.crop.layer_starts().count(), 2);
+}
+
+#[test]
+fn adjust_header_add_layer_works_before_the_first_full_image_edit() {
+    let mut ed = Editor::new();
+    ed.crop.areas[0].effect = ed.crop.areas[0].effect.fresh();
+    ed.crop.start_full(false);
+    assert!(!ed.crop.inventory_visible(&ed.ctx));
+    let (_, add) = adjust_header(&mut ed);
+    ed.trace(&[add]);
+    assert!(ed.crop.areas[0].full);
+    assert_eq!(ed.crop.active, 1);
+    assert!(!ed.crop.full_image());
+    assert!(ed.label("Layer 1").is_some());
+    ed.tap_footer("Undo");
+    assert!(ed.crop.full_image());
+    assert_eq!(ed.crop.areas.len(), 1);
+}
+
+#[test]
+fn adjust_header_add_layer_stays_visible_on_short_touch_screens() {
+    let before = crate::i18n::current();
+    for dark in [false, true] {
+        for &lang in crate::i18n::Language::ALL {
+            lang.activate();
+            let mut ed = Editor::new();
+            theme::install_ui_font(&ed.ctx, false);
+            ed.ctx.set_visuals(if dark {
+                egui::Visuals::dark()
+            } else {
+                egui::Visuals::light()
+            });
+            ed.ctx.data_mut(|d| d.insert_temp("touch-ui".into(), true));
+            ed.screen = vec2(680., 420.);
+            ed.crop.toolbar.open_adjust(false);
+            let (panel, add) = adjust_header(&mut ed);
+            ed.scroll_panel(panel, -130.);
+            assert_eq!(adjust_header(&mut ed).1, add);
+            ed.trace(&[add]);
+            assert_eq!(ed.crop.layer_starts().count(), 2, "{lang:?}");
+            assert!(!ed.crop.inventory_visible(&ed.ctx));
+        }
+    }
+    before.activate();
+}
+
+#[test]
+fn compact_inventory_plus_opens_the_requested_stack_without_creating_a_layer() {
+    let mut ed = inventory_sample();
+    ed.screen = vec2(680., 560.);
+    ed.ctx.data_mut(|d| d.insert_temp("touch-ui".into(), true));
+    let local = ed.crop.areas[1].clone();
+    ed.tap("Applied adjustments");
+    ed.tap("Add adjustment · Full Image");
+    assert!(ed.crop.full_image());
+    assert!(!ed.crop.can_step_area(false));
+    assert!(!egui::Popup::is_any_open(&ed.ctx));
+    ed.tap("Pixelate");
+    assert_eq!(ed.crop.areas[0].effect.inventory().count(), 3);
+    assert_eq!(ed.crop.areas.len(), 2);
+    assert!(ed.crop.areas[1].effect.same_edit(&local.effect));
+    ed.tap_footer("Undo");
+    assert_eq!(ed.crop.changed_since_apply(), Some(false));
+}
+
+#[test]
+fn inventory_add_targets_an_inactive_area_and_drag_reorders_only_its_effects() {
+    let mut ed = inventory_sample();
+    ed.screen = vec2(1600., 1080.);
+    let base = RgbaImage::from_pixel(400, 300, Rgba([201, 34, 102, 255]));
+    let global = ed.crop.areas[0].clone();
+    let local = ed.crop.areas[1].clone();
+    ed.tap("1. Blur");
+    ed.tap("Add adjustment · Selected Area 1");
+    assert_eq!(ed.crop.active, 1);
+    assert!(!ed.crop.can_step_area(false));
+    ed.tap("Sharpen");
+    assert_eq!(ed.crop.areas[1].effect.inventory().count(), 3);
+    ed.tap("Disable adjustment · 5. Sharpen");
+    let before = ed.crop.apply_areas(base.clone());
+    let first = ed.label("3. Solid Fill").unwrap();
+    let other = ed.label("1. Blur").unwrap();
+    drag(&mut ed, first, other);
+    assert_eq!(ed.crop.apply_areas(base.clone()), before);
+    let last = ed.label("5. Sharpen").unwrap();
+    drag(&mut ed, first, last);
+    assert!(ed.label("3. Black & White").is_some());
+    assert!(ed.label("Enable adjustment · 4. Sharpen").is_some());
+    assert!(ed.label("5. Solid Fill").is_some());
+    assert!(ed.crop.areas[1].effect.mode() == Mode::Fill);
+    assert!(ed.crop.areas[1].locked);
+    assert_eq!(ed.crop.areas[1].rect, local.rect);
+    assert!(ed.crop.areas[0].effect.same_edit(&global.effect));
+    let after = ed.crop.apply_areas(base.clone());
+    assert_ne!(before, after);
+    ed.tap_footer("Undo");
+    assert_eq!(ed.crop.apply_areas(base.clone()), before);
+    ed.tap_footer("Redo");
+    assert_eq!(ed.crop.apply_areas(base.clone()), after);
+    let mut file = vec![];
+    editable::write(&mut file, &base, &ed.crop).unwrap();
+    let (_, saved) = editable::read(&file[..], &ed.ctx).unwrap();
+    assert!(saved.areas[1].effect.same_edit(&ed.crop.areas[1].effect));
+    assert_eq!(saved.apply_areas(base.clone()), after);
+    let first = ed.label("3. Black & White").unwrap();
+    let last = ed.label("5. Solid Fill").unwrap();
+    drag(&mut ed, last, first);
+    assert_eq!(ed.crop.apply_areas(base), before);
+    ed.tap("Add adjustment · Full Image");
+    ed.tap("Pixelate");
+    assert!(ed.crop.full_image());
+    assert_eq!(ed.crop.areas[0].effect.inventory().count(), 3);
+    assert!(ed.crop.areas[1].effect.step_hidden(2));
+}
+
 #[test]
 fn layer_panel_touch_move_with_undo_and_esc() {
     let mut ed = Editor::new();
     ed.screen = vec2(1450., 1024.);
     assert!(ed.label("Layer 1").is_none());
-    ed.tap("New Layer");
+    ed.tap("Add Layer");
     assert_eq!(ed.crop.layer_starts().count(), 2);
     assert_eq!(ed.crop.active, 1);
     ed.tap("Add Area");
@@ -67,7 +229,7 @@ fn layer_panel_drag_transfers_an_area_without_changing_the_frame() {
     ed.screen = vec2(1440., 1050.);
     ed.crop.add_area(false);
     ed.crop.areas[1].name = "Drag me".into();
-    ed.tap("New Layer");
+    ed.tap("Add Layer");
     let rect = ed.crop.areas[1].rect;
     let from = ed.label("Drag me · Rectangle").unwrap();
     let to = ed.label("Layer 2").unwrap();
@@ -86,7 +248,7 @@ fn layer_panel_step_menu_transfer_and_undo() {
     let mut ed = Editor::new();
     ed.screen = vec2(1440., 1050.);
     ed.crop.add_area(false);
-    ed.tap("New Layer");
+    ed.tap("Add Layer");
     let anchor = ed.label("1. Solid Fill").unwrap();
     ed.right_click(anchor);
     ed.tap("Move to Layer");
@@ -103,7 +265,7 @@ fn layer_panel_step_menu_transfer_and_undo() {
 fn layer_panel_undo_dismisses_the_open_destination_list() {
     let mut ed = Editor::new();
     ed.screen = vec2(1440., 1050.);
-    ed.tap("New Layer");
+    ed.tap("Add Layer");
     let anchor = ed.label("1. Solid Fill").unwrap();
     ed.right_click(anchor);
     ed.tap("Move to Layer");
@@ -158,7 +320,7 @@ fn layer_panel_narrow_touch_width_in_both_themes() {
             assert!(panel.width() <= 214., "{lang:?} expanded to {panel:?}");
             for key in [
                 "Layers",
-                "New Layer",
+                "Add Layer",
                 "Move Layer",
                 "Layer options",
                 "Move to Layer",

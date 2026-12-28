@@ -2523,7 +2523,9 @@ impl PresetMenu {
     pub(crate) fn show(&mut self, ui: &mut egui::Ui, effect: &mut RegionEffect) -> bool {
         const FILE: &str = "selection-presets.json";
         let mut applied = false;
-        ui.collapsing(tr("Selection presets"), |ui| {
+        let title = tr("Selection presets");
+        let size = crate::theme::caption_size(ui, title, 13., ui.available_width() - 32.);
+        ui.collapsing(egui::RichText::new(title).size(size), |ui| {
             let items = self.items.get_or_insert_with(|| {
                 let mut rows: Vec<(String, Effects)> =
                     super::remember::load(FILE).unwrap_or_default();

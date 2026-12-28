@@ -16,7 +16,7 @@ The **Adjust** panel opens near its button and looks for space clear of your sel
 2. Choose **File → Save Edit Project…** and give the file a name such as `Portrait.seyir`. The picker starts in **Pictures/Seyir Edits**. Change that location in **Settings → Interface → Default edit folder**, or choose another folder for this save.
 3. Use **File → Open → Edit Project** to reopen the file. The project includes the source pixels, inserted pictures, selections and adjustment settings. You can move it to another computer without the original photo.
 4. The panel appears when there are adjustments to show. It lists the full image first, then each selected area and any final crop. Hidden or disabled effects show **Off**. Click **×** to close the panel without changing the photo. Use **View → Applied adjustments** or right-click the photo and choose **Applied adjustments** to show or hide it. In a narrow editor window you can also open the list from the bottom strip.
-5. Select an adjustment to reveal **Up**, **Down** and **Delete** beneath it. You can also right-click or long-press the step. Reordering stays within **Full Image** or the individual **Selected Area**. Use **Undo** or **Redo** to review a change.
+5. Use **Add adjustment** under an area to combine effects. Click a numbered effect to edit its settings, or use its eye to turn it off and back on. Drag an effect up or down within the same area to change the order. Effects run from top to bottom. You can also select an effect for **Up**, **Down** and **Delete**, or right-click or long-press it. Use **Undo** or **Redo** to review a change.
 6. Saving a project locks each selection’s position and shape. You can keep adjusting its effects. Click the padlock beside the area name to move or reshape it. Saving locks it again.
 7. Click **Apply** and save the project again to keep your changes. Use **File → Save As…** to export the finished picture for sharing.
 
@@ -26,10 +26,11 @@ A project preserves the current Adjust Image composition. Slider movements are g
 
 **Saved Edit → Save Editable Version** uses the same `.seyir` format for a copy linked to the original photo on this device. Open that photo and choose **Restore Editable Version**. While you work on that version, the command changes to **Re-edit Adjustments…** and opens your latest applied steps. **Apply** updates the working image. Choose **Save Editable Version** again to keep changes, including deletions, the next time you open the photo. Older `.areas` versions are still readable and convert to `.seyir` when you save them.
 
-## What’s new in Seyir 4.7.0 (build 101)
+## What’s new in Seyir 4.7.0 (build 102)
 
 - **Adjust Image** starts with one layer for your areas and inserted objects. **Full Image** adjustments always run first. Each area and object keeps its own settings.
-- In the **Applied adjustments** panel on the right, click **Layers** to see the controls or **New Layer** to start a layer with a fresh selection. Select an item in a layer before adding another area to that layer.
+- Click **Add Layer** at the top of **Adjust Image** or in the **Applied adjustments** panel on the right. This starts a layer with a fresh selection. Use **Layers** to see the controls. To add another area to the same layer, select an item in it and click **Add Area**.
+- To combine effects on one selection, choose an effect such as **Blur**, then click **+** (**Add adjustment**) in its settings and choose **Black & White**. Both effects follow the selection when you move it.
 - Drag an area or object heading onto another layer, or choose **Move to Layer** and select a destination. Moving keeps the item’s position, mask and effects. Moving the last item out removes the empty layer.
 - Use the eye to hide a layer or the slider to fade all its items together. The padlock protects positions and layer membership. Choose **Move Layer**, drag on the photo, then click **Done** or press **Esc**. For a reopened project, choose **Layer options → Unlock positions** first.
 - **Layer options** also lets you rename, reorder or delete a layer. Seyir applies layers from top to bottom, so later layers can cover earlier ones. Use **Undo** or **Redo** to revisit changes.

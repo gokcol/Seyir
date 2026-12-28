@@ -59,6 +59,11 @@ impl Toolbar {
         self.manual_panel = None;
     }
 
+    pub(super) fn open_add(&mut self) {
+        self.clear_preview();
+        self.panel = Panel::Add;
+    }
+
     pub(super) fn settings_open(&self) -> bool {
         self.panel == Panel::Settings
     }
@@ -679,6 +684,8 @@ impl CropSelection {
         } else {
             None
         };
+        let can_add_layer = self.areas.len() < layers::MAX_TARGETS;
+        let mut add_layer = false;
         let area = &mut self.areas[self.active];
         let original_rect = area.rect;
         let color = panel == Panel::Settings && area.effect.mode() == Mode::Color;
@@ -760,9 +767,21 @@ impl CropSelection {
                                 1
                             };
                             let gap = ui.spacing().item_spacing.x;
-                            let reserve = count as f32 * (button.width(ui) + gap)
+                            let mut reserve = count as f32 * (button.width(ui) + gap)
                                 + if editing { apply_width + gap } else { 0. };
-                            if !editing || ui.available_width() - reserve > 137. {
+                            // Keep Add Layer outside the scrolling tools and separate
+                            // from the Full Image / Selected Area switch.
+                            let layer_button = (panel == Panel::Adjust).then(|| {
+                                let button = area_inventory::add_layer_button();
+                                let compact =
+                                    ui.available_width() - reserve - button.width(ui) < 96.;
+                                let button = button.compact(compact);
+                                reserve += button.width(ui) + gap;
+                                button
+                            });
+                            if (!editing && layer_button.is_none())
+                                || ui.available_width() - reserve > 137.
+                            {
                                 let (_, rect) = ui.allocate_space(Vec2::splat(18.));
                                 panel_ui::glyph(
                                     ui,
@@ -833,6 +852,9 @@ impl CropSelection {
                                                 .compact(true),
                                         )
                                         .clicked();
+                                    if let Some(button) = layer_button {
+                                        add_layer = ui.add_enabled(can_add_layer, button).clicked();
+                                    }
                                     if editing {
                                         action = apply_changes(ui, apply_width, pending);
                                     }
@@ -1025,6 +1047,10 @@ impl CropSelection {
         if color && let Some(p) = &mut self.color.palette {
             p.panel = panel_rect;
         }
+        if add_layer {
+            self.add_layer_from_adjust(ctx);
+            return None;
+        }
         if let Some(full) = target {
             self.change_scope(ctx, full);
             return None;
@@ -1033,7 +1059,7 @@ impl CropSelection {
             area.effect.stop_picking();
             self.toolbar.close_panel();
         } else if action == Some(CropAction::AddAdjustment) {
-            self.toolbar.panel = Panel::Add;
+            self.toolbar.open_add();
             action = None;
         } else if panel == Panel::Settings && area.effect.mode() == Mode::Select {
             self.toolbar.panel = Panel::Adjust;

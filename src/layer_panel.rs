@@ -1,4 +1,4 @@
-//! Layer controls live entirely inside the existing adjustment panel.
+//! Layer management in the Applied adjustments panel.
 use super::*;
 use egui::{RichText, StrokeKind, Ui};
 use std::collections::HashSet;
@@ -34,7 +34,7 @@ impl CropSelection {
         let state = &mut self.inventory_menu.layers;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.;
-            let new = ActionButton::new(Glyph::Plus, "New Layer").dashed();
+            let new = add_layer_button();
             let n = count.max(1).to_string();
             let layers = ActionButton::new(Glyph::Stack, "Layers").quiet().key(&n);
             let compact = new.width(ui) + layers.width(ui) + 3. > ui.available_width();
@@ -59,7 +59,7 @@ impl CropSelection {
                 state.options = None;
             }
             if ui
-                .add_enabled(self.areas.len() < 1024, new.compact(small))
+                .add_enabled(self.areas.len() < layers::MAX_TARGETS, new.compact(small))
                 .clicked()
             {
                 choice = Some(Target::Layer(self.active, LayerCommand::New));

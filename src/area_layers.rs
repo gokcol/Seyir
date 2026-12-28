@@ -80,6 +80,9 @@ pub(super) struct Movement {
     start: Option<(Pos2, Vec<Rect>)>,
 }
 
+// The document limit includes the fixed Full Image target, if present.
+pub(super) const MAX_TARGETS: usize = 1024;
+
 impl CropSelection {
     pub(super) fn layer_range(&self, index: usize) -> Range<usize> {
         let id = self.areas[index].layer.id;
@@ -200,6 +203,9 @@ impl CropSelection {
             return;
         }
         if matches!(cmd, New) {
+            if self.areas.len() >= MAX_TARGETS {
+                return;
+            }
             let header = self.next_layer();
             self.add_area(false);
             let new = self.areas.remove(self.active);

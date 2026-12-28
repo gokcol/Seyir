@@ -339,8 +339,34 @@ impl RegionEffect {
         else {
             return false;
         };
+        self.move_inventory_step_to(ctx, index, dest)
+    }
+
+    // Move through visible rows in a single transaction. Unfinished tools
+    // (e.g. a color replacement waiting for a sample) keep their exact slots.
+    pub(crate) fn move_inventory_step_to(
+        &mut self,
+        ctx: &egui::Context,
+        index: usize,
+        dest: usize,
+    ) -> bool {
+        let rows: Vec<_> = self.recorded_steps().map(|(i, _)| i).collect();
+        let (Ok(from), Ok(to)) = (rows.binary_search(&index), rows.binary_search(&dest)) else {
+            return false;
+        };
+        if from == to {
+            return false;
+        }
         let mut list: Vec<_> = self.steps().collect();
-        list.swap(index, dest);
+        if from < to {
+            for pair in rows[from..=to].windows(2) {
+                list.swap(pair[0], pair[1]);
+            }
+        } else {
+            for pair in rows[to..=from].windows(2).rev() {
+                list.swap(pair[0], pair[1]);
+            }
+        }
         self.update_steps(ctx, list, dest);
         true
     }
@@ -972,6 +998,22 @@ mod tests {
                 (3, "Sharpen", false)
             ]
         );
+        // A long drag moves only recorded settings. Neutral Color and
+        // incomplete Replace remain in the same slots until they get input.
+        assert!(!e.move_inventory_step_to(&ctx, 0, 4));
+        assert!(!e.move_inventory_step_to(&ctx, 1, 2));
+        assert!(!e.move_inventory_step_to(&ctx, 0, 0));
+        assert!(e.move_inventory_step_to(&ctx, 0, 3));
+        assert_eq!(
+            rows(&e),
+            [
+                (0, "Black & White", true),
+                (2, "Sharpen", false),
+                (3, "Solid Fill", true)
+            ]
+        );
+        assert!(e.move_inventory_step_to(&ctx, 3, 0));
+        assert!(e.same_edit(&before));
         assert!(!e.move_inventory_step(&ctx, 0, true));
         assert!(!e.move_inventory_step(&ctx, 3, false));
         assert!(!e.move_inventory_step(&ctx, 1, false));

@@ -153,7 +153,7 @@ impl Plan {
         });
         layers_valid
             && self.angle.is_finite()
-            && self.areas.len() <= 1024
+            && self.areas.len() <= layers::MAX_TARGETS
             && areas != self.areas.is_empty()
             && self.active < self.areas.len().max(1)
             && self.trim.is_none_or(valid_rect)

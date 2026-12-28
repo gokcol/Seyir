@@ -11,6 +11,10 @@ const DOCK_WIDTH: f32 = 860.;
 const PANEL_ID: &str = "adjustment-inventory";
 const DEFAULT_WIDTH: f32 = 320.;
 
+pub(super) fn add_layer_button() -> ActionButton<'static> {
+    ActionButton::new(Glyph::AddLayer, "Add Layer").dashed()
+}
+
 fn can_dock(ctx: &egui::Context) -> bool {
     ctx.content_rect().width() >= DOCK_WIDTH && ctx.available_rect().width() >= 560.
 }
@@ -81,6 +85,7 @@ impl Floating {
 pub(crate) enum Target {
     Layer(usize, LayerCommand),
     Step(usize, usize, Command),
+    Add(usize),
     Lock(usize),
     Visibility(usize, Option<usize>),
     Crop,
@@ -93,6 +98,7 @@ pub(crate) enum Command {
     Edit,
     Up,
     Down,
+    MoveTo(usize),
     Remove,
 }
 
@@ -432,6 +438,9 @@ impl CropSelection {
     ) -> Option<Target> {
         let area = &self.areas[idx];
         let can_transfer = layers && self.areas.len() > 1 + usize::from(self.areas[0].full);
+        let can_add = area.shown()
+            && (area.effect.mode() == crate::viewer::region_effect::Mode::Select
+                || area.effect.can_add_step(area.full));
         let mut steps = area.effect.inventory().peekable();
         let first = steps.peek().map(|step| step.0);
         // Keep the target visible even before the first adjustment. An
@@ -461,7 +470,11 @@ impl CropSelection {
                     area_number,
                     active,
                     idx,
-                    can_transfer,
+                    soft::ScopeControls {
+                        can_transfer,
+                        // Preserve vertical space in the compact footer popup.
+                        inline_add: can_add && !dock,
+                    },
                     &mut self.inventory_menu.layers,
                 );
                 if can_transfer
@@ -521,6 +534,9 @@ impl CropSelection {
                         .show(&response, id, &step, &self.areas, press, dock)
                         .or(choice.take());
                 }
+                if dock && can_add && soft::add_adjustment(ui, area, area_number) {
+                    choice = Some(Target::Add(idx));
+                }
                 choice
             })
             .inner
@@ -563,7 +579,10 @@ impl CropSelection {
     pub(crate) fn revisit_inventory(&mut self, ctx: &egui::Context, choice: Target) {
         // Selecting an existing tool is navigation. Management commands,
         // however, must be undoable from the first frame of the editor.
-        let change = !matches!(choice, Target::Step(_, _, Command::Edit) | Target::Crop);
+        let change = !matches!(
+            choice,
+            Target::Step(_, _, Command::Edit) | Target::Add(_) | Target::Crop
+        );
         if change {
             self.begin_history();
         }
@@ -573,6 +592,18 @@ impl CropSelection {
         if change {
             self.record_history(ctx);
         }
+    }
+
+    // The floating Adjust header is also reachable before the first edit.
+    // Show the new group on a wide canvas. On small screens keep the
+    // destination list in the footer popup so it doesn't cover the photo.
+    pub(super) fn add_layer_from_adjust(&mut self, ctx: &egui::Context) {
+        self.perform_inventory(ctx, Target::Layer(self.active, LayerCommand::New));
+        if ctx.content_rect().width() >= DOCK_WIDTH {
+            self.inventory_open = Some(true);
+            self.inventory_menu.opened_empty = !self.has_adjustments();
+        }
+        self.toolbar.open_adjust(false);
     }
 
     fn perform_inventory(&mut self, ctx: &egui::Context, choice: Target) -> bool {
@@ -594,6 +625,16 @@ impl CropSelection {
                 ctx.request_repaint();
                 false
             }
+            Target::Add(idx) => {
+                self.activate(idx);
+                if self.areas[idx].effect.mode() == crate::viewer::region_effect::Mode::Select {
+                    self.toolbar.open_adjust(false);
+                } else {
+                    self.toolbar.open_add();
+                }
+                ctx.request_repaint();
+                false
+            }
             Target::Step(idx, step, command) => {
                 self.activate(idx);
                 let area = &mut self.areas[idx];
@@ -602,6 +643,9 @@ impl CropSelection {
                     Command::Up | Command::Down => {
                         area.effect
                             .move_inventory_step(ctx, step, matches!(command, Command::Up));
+                    }
+                    Command::MoveTo(dest) => {
+                        area.effect.move_inventory_step_to(ctx, step, dest);
                     }
                     Command::Remove => {
                         area.effect.delete_inventory_step(ctx, step);

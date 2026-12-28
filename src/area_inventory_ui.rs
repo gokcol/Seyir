@@ -307,15 +307,21 @@ fn eye(ui: &mut Ui, on: bool, label: &str) -> (bool, bool) {
     (response.clicked() && !long, down && long)
 }
 
+pub(super) struct ScopeControls {
+    pub(super) can_transfer: bool,
+    pub(super) inline_add: bool,
+}
+
 pub(super) fn scope_header(
     ui: &mut Ui,
     area: &Area,
     number: usize,
     active: bool,
     idx: usize,
-    layers: bool,
+    buttons: ScopeControls,
     state: &mut panel::State,
 ) -> (Option<Target>, bool, bool) {
+    let layers = buttons.can_transfer;
     let (icon, title) = if area.full {
         (Glyph::Image, tr("Full Image").to_owned())
     } else {
@@ -327,11 +333,21 @@ pub(super) fn scope_header(
     let accent = ui.visuals().selection.stroke.color;
     let surface = ui.visuals().window_fill();
     ui.add_space(3.);
-    let stacked = layers
-        && !area.full
-        && ui.available_width() < if theme::touch(ui.ctx()) { 252. } else { 205. };
+    let action_width = if theme::touch(ui.ctx()) { 40. } else { 28. };
     let transfer = layers && !area.full && !area.layer.locked;
+    let extra = usize::from(transfer) + usize::from(buttons.inline_add);
+    let stacked = !area.full
+        && extra > 0
+        && ui.available_width() < 115. + (2 + extra) as f32 * (action_width + 4.);
     let mut controls = |ui: &mut Ui, lock: Button<'_>, select: bool| {
+        let add = buttons.inline_add
+            && ui
+                .add(Button {
+                    icon: Glyph::Plus,
+                    label: &format!("{} · {title}", tr("Add adjustment")),
+                    caption: None,
+                })
+                .clicked();
         if transfer
             && ui
                 .add(Button {
@@ -346,7 +362,9 @@ pub(super) fn scope_header(
         let lock_clicked = !area.full && ui.add_enabled(!area.layer.locked, lock).clicked();
         let (toggle, hold) = eye(ui, area.visible, &title);
         (
-            if toggle {
+            if add {
+                Some(Target::Add(idx))
+            } else if toggle {
                 Some(Target::Visibility(idx, None))
             } else if select {
                 Some(Target::Layer(idx, LayerCommand::Select))
@@ -384,17 +402,7 @@ pub(super) fn scope_header(
             label: tr(area.lock_label()),
             caption: Some(tr(if area.locked { "Locked" } else { "Unlocked" })),
         };
-        let mut width = ui.available_width()
-            - Button {
-                icon: Glyph::Eye,
-                label: "",
-                caption: None,
-            }
-            .width(ui)
-            - 4.;
-        if transfer {
-            width -= (if theme::touch(ui.ctx()) { 40. } else { 28. }) + 4.;
-        }
+        let mut width = ui.available_width() - (1 + extra) as f32 * (action_width + 4.);
         if !area.full {
             // Keep the heading in the same place when the lock toggles.
             let longest =
@@ -483,7 +491,63 @@ pub(super) fn scope_header(
     (action, hover, hold)
 }
 
+pub(super) fn add_adjustment(ui: &mut Ui, area: &Area, number: usize) -> bool {
+    let name = if area.full {
+        tr("Full Image").to_string()
+    } else {
+        format!("{} {number}", tr("Selected Area"))
+    };
+    let label = format!("{} · {name}", tr("Add adjustment"));
+    let mut add = Button {
+        icon: Glyph::Plus,
+        label: &label,
+        caption: Some(tr("Add adjustment")),
+    };
+    if add.width(ui) > ui.available_width() {
+        add.caption = None;
+    }
+    ui.add_space(3.);
+    ui.add(add).clicked()
+}
+
+// A tool can only move in its own selection. This is a separate drag
+// payload from the area heading that transfers an object between layers.
+struct DragStep {
+    area: usize,
+    index: usize,
+}
+
 impl Step<'_> {
+    fn draggable(&self, ui: &Ui) -> bool {
+        !(self.first && self.last || theme::touch(ui.ctx()) || ui.input(|i| i.any_touches()))
+    }
+
+    fn reorder(&self, ui: &Ui, row: &Response) -> Option<Target> {
+        if !row.enabled() || !self.draggable(ui) {
+            return None;
+        }
+        row.dnd_set_drag_payload(DragStep {
+            area: self.area,
+            index: self.index,
+        });
+        let drag = row.dnd_hover_payload::<DragStep>()?;
+        if drag.area != self.area || drag.index == self.index {
+            return None;
+        }
+        let y = if drag.index < self.index {
+            row.rect.bottom()
+        } else {
+            row.rect.top()
+        };
+        let color = ui.visuals().selection.stroke.color;
+        let start = pos2(row.rect.left() + 4., y);
+        ui.painter().circle_filled(start, 3., color);
+        ui.painter()
+            .line_segment([start, pos2(row.rect.right(), y)], Stroke::new(2., color));
+        row.dnd_release_payload::<DragStep>()
+            .map(|d| Target::Step(self.area, d.index, Command::MoveTo(self.index)))
+    }
+
     pub(super) fn card(
         &self,
         ui: &mut Ui,
@@ -526,6 +590,7 @@ impl Step<'_> {
                     });
                     ui.add_space(3.);
                 }
+                choice = self.reorder(ui, &response).or(choice);
                 (response, choice, hold)
             })
             .inner
@@ -542,7 +607,11 @@ impl Step<'_> {
             + 1.;
         let (r, response) = ui.allocate_exact_size(
             vec2((ui.available_width() - spare).max(1.), 46.),
-            Sense::click(),
+            if self.draggable(ui) {
+                Sense::click_and_drag()
+            } else {
+                Sense::click()
+            },
         );
         response.widget_info(|| {
             WidgetInfo::selected(
@@ -668,7 +737,14 @@ impl Step<'_> {
             13.,
             if self.off { muted } else { v.text_color() },
         );
-        let response = response.on_hover_cursor(CursorIcon::PointingHand);
+        let response = if self.draggable(ui) {
+            if response.dragged() {
+                ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+            }
+            response.on_hover_cursor(CursorIcon::Grab)
+        } else {
+            response.on_hover_cursor(CursorIcon::PointingHand)
+        };
         if let Some(note) = note {
             response.on_hover_text(format!("{}\n{note}", self.label))
         } else {
