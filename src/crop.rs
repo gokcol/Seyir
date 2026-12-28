@@ -1318,7 +1318,7 @@ impl CropSelection {
         };
         if response.clicked_by(Primary) {
             if accepts(pos) {
-                area.effect.stroke(to_image(image, pos), true);
+                area.effect.stroke_at(to_image(image, pos), true, area.rect);
             }
         } else if response.dragged_by(Primary) || response.drag_stopped_by(Primary) {
             // Only start inside the shape. Keep the path when crossing an edge
@@ -1328,11 +1328,13 @@ impl CropSelection {
                 if !accepts(start) {
                     return;
                 }
-                area.effect.stroke(to_image(image, start), true);
+                area.effect
+                    .stroke_at(to_image(image, start), true, area.rect);
             } else if !continuing {
                 return;
             }
-            area.effect.stroke(to_image(image, pos), false);
+            area.effect
+                .stroke_at(to_image(image, pos), false, area.rect);
             self.heal_drag = !response.drag_stopped_by(Primary);
         }
     }
@@ -1389,7 +1391,7 @@ impl CropSelection {
             && self
                 .areas
                 .get(self.active)
-                .is_some_and(|a| a.visible && a.effect.healing());
+                .is_some_and(|a| self.toolbar.painting_heal(a));
         let stamping = !self.modify.enabled
             && self.drawing.is_none()
             && self.ink.is_none()
@@ -1457,7 +1459,12 @@ impl CropSelection {
             {
                 self.sample = Some(to_image(image, pos));
             }
-        } else if self.full_image() {
+        } else if self.full_image()
+            || self
+                .areas
+                .get(self.active)
+                .is_some_and(|a| a.effect.unrestricted_healing())
+        {
             // A full-image adjustment has no draggable border. A deliberate
             // click on a local shape can still reactivate its settings.
             if interaction.clicked()
@@ -1745,7 +1752,7 @@ impl CropSelection {
                     );
                     active.draw_outline(painter, rect, Stroke::new(1.25_f32, Color32::WHITE));
                 }
-                if active.effect.healing() && !self.modify.enabled {
+                if self.toolbar.painting_heal(active) && !self.modify.enabled {
                     if let Some(pointer) = interaction.hover_pos()
                         && (active.effect.unrestricted_healing()
                             || active.contains(frame.size, to_image(image, pointer)))

@@ -279,7 +279,9 @@ pub(crate) fn read_draft(
     let template = RegionEffect::new(ctx, pixels, plan.angle, Mode::Select)?;
     for (visible, rect, saved, has_image) in plan.areas {
         let img = has_image.then(|| bitmap(&mut r, &mut budget)).transpose()?;
-        let effect = template.restore_effect(ctx, saved, img)?;
+        let mut effect = template.restore_effect(ctx, saved, img)?;
+        // Build 99 stored confined strokes in image coordinates only.
+        effect.bind_healing(rect);
         let full = plan.full && editor.areas.is_empty();
         if full
             && (rect != Rect::from_min_max(Pos2::ZERO, pos2(1., 1.))
@@ -384,6 +386,45 @@ fn healing_uses_the_rotated_selection_in_preview_apply_and_reopened_projects() {
     assert!(area.contains([200, 200], pos2(0.405, 0.28)));
     assert!(!area.contains([200, 200], pos2(0.39, 0.275)));
     assert_eq!(reopened.apply_areas(original), expected);
+}
+
+#[test]
+fn healing_moves_with_the_area_across_saves_including_build_99_strokes() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let bg = image::Rgba([120, 135, 150, 255]);
+    let spot = image::Rgba([0, 0, 0, 255]);
+    let mut base = RgbaImage::from_pixel(200, 200, bg);
+    for x in [50, 100, 120, 150, 170] {
+        base[(x, 100)] = spot;
+    }
+    let mut editor = CropSelection::new(0.);
+    editor.set_effect(RegionEffect::new(&ctx, &base, 0., Mode::Select).unwrap());
+    let a = &mut editor.areas[0];
+    a.rect = Rect::from_center_size(pos2(0.25, 0.5), vec2(0.4, 0.4));
+    a.effect.choose_tool(&ctx, Mode::Heal, false);
+    // Build 99 has no recorded frame.
+    a.effect.stroke(pos2(0.25, 0.5), true);
+    let path = save_project(dir.path().join("Moved"), &base, &editor, false).unwrap();
+    let (_, mut edit) = open_project(&path, &ctx).unwrap();
+    let a = &mut edit.areas[0];
+    a.locked = false;
+    a.rect = a.rect.translate(vec2(0.25, 0.));
+    a.effect.stroke_at(pos2(0.6, 0.5), true, a.rect);
+    let mut expected = base.clone();
+    expected[(100, 100)] = bg;
+    expected[(120, 100)] = bg;
+    assert_eq!(edit.apply_areas(base.clone()), expected);
+    save_project(path.clone(), &base, &edit, true).unwrap();
+    let (_, mut restored) = open_project(&path, &ctx).unwrap();
+    assert_eq!(restored.apply_areas(base.clone()), expected);
+    let a = &mut restored.areas[0];
+    a.locked = false;
+    a.rect = a.rect.translate(vec2(0.25, 0.));
+    let mut expected = base.clone();
+    expected[(150, 100)] = bg;
+    expected[(170, 100)] = bg;
+    assert_eq!(restored.apply_areas(base), expected);
 }
 
 #[test]

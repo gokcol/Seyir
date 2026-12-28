@@ -1,9 +1,14 @@
 //! Local patch healing. Strokes use image-relative coordinates and are replayed at export resolution.
-use eframe::egui::{Pos2, Vec2, vec2};
+use super::Placement;
+use eframe::egui::{Pos2, Rect, Vec2, vec2};
 use image::RgbaImage;
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Stroke {
+    // Keep the original points immutable. Each stroke can have been painted
+    // at a different placement, including after moving an existing area.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    frame: Option<(Rect, f32)>,
     radius: f32,
     points: Vec<Pos2>,
 }
@@ -33,7 +38,13 @@ impl Brush {
     pub(super) fn valid(&self) -> bool {
         (3..=100).contains(&self.size)
             && self.strokes.iter().all(|s| {
-                (0.001..=0.11).contains(&s.radius)
+                s.frame.is_none_or(|(rect, angle)| {
+                    self.confined
+                        && rect.is_positive()
+                        && rect.is_finite()
+                        && Rect::from_min_max(Pos2::ZERO, Pos2::new(1., 1.)).contains_rect(rect)
+                        && angle.is_finite()
+                }) && (0.001..=0.11).contains(&s.radius)
                     && s.points.iter().all(|p| {
                         p.is_finite() && (0.0..=1.).contains(&p.x) && (0.0..=1.).contains(&p.y)
                     })
@@ -53,9 +64,18 @@ impl Brush {
     pub fn radius(&self) -> f32 {
         self.size as f32 / 1000.
     }
-    pub fn dab(&mut self, pos: Pos2, start: bool) {
+    pub(super) fn bind_existing(&mut self, rect: Rect, rotation: f32) {
+        if self.confined {
+            for stroke in &mut self.strokes {
+                stroke.frame.get_or_insert((rect, rotation));
+            }
+        }
+    }
+
+    pub fn dab(&mut self, pos: Pos2, start: bool, frame: Option<(Rect, f32)>) {
         if start || self.strokes.is_empty() {
             self.strokes.push(Stroke {
+                frame,
                 radius: self.radius(),
                 points: Vec::new(),
             });
@@ -68,16 +88,40 @@ impl Brush {
     }
 
     pub fn apply(&self, pixels: &mut RgbaImage) {
-        self.apply_masked(pixels, |_, _| 255);
+        self.apply_masked(pixels, None, |_, _| 255);
     }
 
-    pub(super) fn apply_masked(&self, pixels: &mut RgbaImage, coverage: impl Fn(u32, u32) -> u8) {
+    pub(super) fn apply_masked(
+        &self,
+        pixels: &mut RgbaImage,
+        target: Option<&Placement>,
+        coverage: impl Fn(u32, u32) -> u8,
+    ) {
+        let size = [pixels.width(), pixels.height()];
         let dims = vec2(pixels.width() as f32, pixels.height() as f32);
         for stroke in &self.strokes {
+            let original = stroke.frame.and_then(|(rect, angle)| {
+                let crate::crop::CropAction::Apply {
+                    x,
+                    y,
+                    width,
+                    height,
+                } = crate::crop::pixel_bounds(rect, size)?
+                else {
+                    return None;
+                };
+                Some(Placement::new([x, y, width, height], angle, size))
+            });
+            let moved = target.zip(original.as_ref()).filter(|(a, b)| a != b);
             let radius = (stroke.radius * dims.min_elem()).max(1.);
             let mut prev: Option<Vec2> = None;
             for p in &stroke.points {
-                let to = (p.to_vec2() * dims).min(dims - Vec2::splat(1.));
+                let mut to = (p.to_vec2() * dims).min(dims - Vec2::splat(1.));
+                if let Some((new, old)) = moved {
+                    // Bound interpolation work even when a tiny area is enlarged.
+                    // Keep off-canvas dabs outside, away from the edge pixels.
+                    to = new.map_from(old, to).clamp(-dims, dims * 2.);
+                }
                 let from = prev.unwrap_or(to);
                 let n = ((to - from).length() / (radius * 0.6)).ceil().max(1.) as usize;
                 for i in 1..=n {
@@ -205,9 +249,9 @@ fn edit_area_healing_repairs_spots_and_strokes_with_soft_edges() {
     image[(0, 0)] = Rgba([255, 255, 255, 255]);
     image[(50, 49)] = Rgba([10, 10, 10, 0]);
     let mut brush = Brush::default();
-    brush.dab(eframe::egui::pos2(0.3, 0.5), true);
-    brush.dab(eframe::egui::pos2(0.7, 0.5), false);
-    brush.dab(Pos2::ZERO, true);
+    brush.dab(eframe::egui::pos2(0.3, 0.5), true, None);
+    brush.dab(eframe::egui::pos2(0.7, 0.5), false, None);
+    brush.dab(Pos2::ZERO, true, None);
     let mut output = image.clone();
     brush.apply(&mut output);
     assert_eq!(output[(0, 0)], base);

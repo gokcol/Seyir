@@ -194,7 +194,7 @@ impl CropSelection {
         }
 
         let mut points = area.vertices(size);
-        if points.is_empty() || !area.visible || area.effect.healing() {
+        if points.is_empty() || !area.visible || area.effect.unrestricted_healing() {
             self.vertex = None;
             return false;
         }

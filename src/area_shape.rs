@@ -5,6 +5,7 @@ use resvg::tiny_skia::{self, FillRule, Mask, PathBuilder, Transform};
 
 /// Rotate in pixels, before converting back to normalized image coordinates.
 /// The frame can extend beyond the photo. Only allocate the visible pixels.
+#[derive(PartialEq)]
 pub(super) struct Placement {
     pub(super) bounds: [u32; 4],
     pub(super) size: Vec2,
@@ -35,6 +36,18 @@ impl Placement {
     pub(super) fn project(&self, point: Vec2) -> Vec2 {
         let local = (point - Vec2::splat(0.5)) * self.size;
         self.center + self.axes * local.x - self.axes.rot90() * local.y
+    }
+
+    // Remap an image-space brush point through the old and new selection.
+    pub(super) fn map_from(&self, old: &Self, point: Vec2) -> Vec2 {
+        let origin = |p: &Self| vec2(p.bounds[0] as f32, p.bounds[1] as f32) + p.center;
+        let delta = point - origin(old);
+        if self.size == old.size && self.axes == old.axes {
+            return point + (origin(self) - origin(old));
+        }
+        let local = vec2(delta.dot(old.axes), -delta.dot(old.axes.rot90())) / old.size;
+        let scaled = local * self.size;
+        origin(self) + self.axes * scaled.x - self.axes.rot90() * scaled.y
     }
 
     pub(super) fn local(&self, col: u32, row: u32) -> Vec2 {

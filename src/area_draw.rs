@@ -1944,6 +1944,54 @@ mod tests {
     }
 
     #[test]
+    fn healing_move_exit_and_panel_reselection_never_paint_during_a_drag() {
+        for exit in [
+            "Move Area",
+            "Close tool panel",
+            "Escape",
+            "1. Healing Brush",
+        ] {
+            let mut ed = Editor::new();
+            ed.tap("Adjust");
+            ed.tap("Healing Brush");
+            let center = |ed: &mut Editor| from_image(ed.photo(), ed.crop.areas[0].rect).center();
+            let p = center(&mut ed);
+            ed.trace(&[p]);
+            let healed = ed.crop.areas[0].clone();
+            assert!(healed.effect.active());
+            if exit == "Escape" {
+                ed.frame(vec![Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }]);
+            } else {
+                ed.tap(exit);
+            }
+            let p = center(&mut ed);
+            let delta = vec2(72., 36.);
+            ed.trace(&[p, p + delta * 0.5, p + delta]);
+            let moved = ed.crop.areas[0].rect;
+            assert_ne!(moved, healed.rect, "{exit}");
+            assert!(ed.crop.areas[0].effect.same_edit(&healed.effect), "{exit}");
+            ed.crop.step_area(&ed.ctx, false);
+            assert_eq!(ed.crop.areas[0].rect, healed.rect, "{exit}");
+            ed.crop.step_area(&ed.ctx, true);
+            assert_eq!(ed.crop.areas[0].rect, moved, "{exit}");
+            ed.tap("1. Healing Brush");
+            ed.tap("Paint");
+            let p = center(&mut ed);
+            ed.trace(&[p, p + vec2(24., 12.)]);
+            assert_eq!(ed.crop.areas[0].rect, moved, "{exit}");
+            assert!(!ed.crop.areas[0].effect.same_edit(&healed.effect), "{exit}");
+            ed.tap("Undo stroke");
+            assert!(ed.crop.areas[0].effect.same_edit(&healed.effect), "{exit}");
+        }
+    }
+
+    #[test]
     fn healing_panel_follows_its_button_instead_of_avoiding_the_whole_photo() {
         for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
             for screen in [vec2(810., 720.), vec2(680., 420.), vec2(1200., 800.)] {

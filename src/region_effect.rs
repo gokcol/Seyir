@@ -1119,8 +1119,16 @@ impl RegionEffect {
     pub(crate) fn brush_radius(&self) -> f32 {
         self.brush.radius()
     }
+    pub(crate) fn bind_healing(&mut self, rect: Rect) {
+        self.brush.bind_existing(rect, self.rotation);
+    }
+    pub(crate) fn stroke_at(&mut self, point: egui::Pos2, start: bool, rect: Rect) {
+        let frame = self.brush.confined.then_some((rect, self.rotation));
+        self.brush.dab(point, start, frame);
+    }
+    #[cfg(test)]
     pub(crate) fn stroke(&mut self, point: egui::Pos2, start: bool) {
-        self.brush.dab(point, start);
+        self.brush.dab(point, start, None);
     }
     pub(crate) fn picking(&self) -> bool {
         self.picking
@@ -1784,7 +1792,7 @@ impl RegionEffect {
         let frame = Placement::new(rect, self.rotation, [image.width(), image.height()]);
         let [x, y, w, h] = frame.bounds;
         let mask = self.coverage(&frame);
-        self.brush.apply_masked(image, |i, j| {
+        self.brush.apply_masked(image, Some(&frame), |i, j| {
             if (x..x + w).contains(&i) && (y..y + h).contains(&j) {
                 mask.at(i - x, j - y)
             } else {

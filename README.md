@@ -26,10 +26,10 @@ A project preserves the current Adjust Image composition. Slider movements are g
 
 **Saved Edit → Save Editable Version** uses the same `.seyir` format for a copy linked to the original photo on this device. Open that photo and choose **Restore Editable Version**. While you work on that version, the command changes to **Re-edit Adjustments…** and opens your latest applied steps. **Apply** updates the working image. Choose **Save Editable Version** again to keep changes, including deletions, the next time you open the photo. Older `.areas` versions are still readable and convert to `.seyir` when you save them.
 
-## What’s new in Seyir 4.6.0 (build 99)
+## What’s new in Seyir 4.6.0 (build 100)
 
 - In **Adjust Image**, right-click or long-press where selections overlap. Hover over an entry in **Overlapping areas** to trace its outline, then select it. Hidden areas stay out of the list. Selecting a locked area keeps its position locked.
-- **Healing Brush** keeps the selection outline visible while you paint and when you return to the brush from **Applied adjustments**. Strokes respect the edges and cutouts of the selection. Choose **Full Image** to heal anywhere on the photo.
+- **Healing Brush** keeps the selection outline visible and respects edges and cutouts. Choose **Move Area**, close the brush panel or press **Esc** to reposition the selection with its strokes. Choose **Paint** to resume healing. When you return to an unlocked area from **Applied adjustments**, you can drag it straight away.
 - In **Collage → Background**, choose a solid color, a two-color gradient or a blurred photo. Try a swatch sampled from the photos, or choose **Use selected photo** to change the blur source. The background follows that frame if you rearrange the photos.
 - Set **Corners** for rectangular frames. In **Frame style**, adjust shadow strength and softness, then use **Apply to all** for matching borders and shadows.
 - Open **Saved designs**, enter a name and choose **Save design**. Start a new collage with the design or apply it to an existing set that fits. Empty frames remember their framing for photos added later. Designs save the layout, canvas, background, spacing, borders, shadows and framing locally. Photos, captions and watermarks stay in your project.

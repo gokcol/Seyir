@@ -40,6 +40,8 @@ pub(super) struct Toolbar {
     hover: Option<(usize, Mode, f64)>,
     pub(super) preview: Option<Vec<Area>>,
     panel: Panel,
+    // Painting is an interaction, independent of the saved healing effect.
+    paint_heal: bool,
     focus_tool: bool,
     manual: Option<Pos2>,
     manual_panel: Option<Rect>,
@@ -61,6 +63,13 @@ impl Toolbar {
         self.panel == Panel::Settings
     }
 
+    pub(super) fn painting_heal(&self, area: &Area) -> bool {
+        self.settings_open()
+            && area.visible
+            && area.effect.healing()
+            && (self.paint_heal || area.locked || area.effect.unrestricted_healing())
+    }
+
     pub(super) fn carry_preview(&mut self, previous: &Self) {
         self.composition = previous.composition.clone();
     }
@@ -75,6 +84,7 @@ impl Toolbar {
     }
 
     pub(super) fn close_panel(&mut self) -> bool {
+        self.paint_heal = false;
         self.focus_tool = false;
         self.manual_panel = None;
         std::mem::take(&mut self.panel) != Panel::Closed
@@ -280,6 +290,10 @@ fn apply_changes(ui: &mut egui::Ui, width: f32, pending: Option<CropAction>) -> 
 }
 
 fn scope_tabs(ui: &mut egui::Ui, full: bool) -> Option<bool> {
+    paired_tabs(ui, full, [scope_label(true), scope_label(false)])
+}
+
+fn paired_tabs(ui: &mut egui::Ui, first: bool, labels: [&str; 2]) -> Option<bool> {
     let mut changed = None;
     let styles = ui.visuals();
     let soft = styles.window_fill.lerp_to_gamma(styles.text_color(), 0.065);
@@ -291,9 +305,8 @@ fn scope_tabs(ui: &mut egui::Ui, full: bool) -> Option<bool> {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.;
                 let width = (ui.available_width() - 2.) * 0.5;
-                for target in [true, false] {
-                    let selected = target == full;
-                    let label = scope_label(target);
+                for (target, label) in [true, false].into_iter().zip(labels) {
+                    let selected = target == first;
                     let ink = if selected {
                         ui.visuals().selection.stroke.color
                     } else {
@@ -925,6 +938,32 @@ impl CropSelection {
                                         }
                                     }
                                     Panel::Settings => {
+                                        if area.effect.healing()
+                                            && !area.effect.unrestricted_healing()
+                                        {
+                                            let move_label = if area.locked {
+                                                "Unlock Area"
+                                            } else {
+                                                "Move Area"
+                                            };
+                                            if let Some(paint) = paired_tabs(
+                                                ui,
+                                                self.toolbar.paint_heal || area.locked,
+                                                [tr("Paint"), tr(move_label)],
+                                            ) {
+                                                if !paint {
+                                                    area.locked = false;
+                                                }
+                                                self.toolbar.paint_heal = paint;
+                                                self.heal_drag = false;
+                                                self.modify = Default::default();
+                                            }
+                                            if !self.toolbar.paint_heal && !area.locked {
+                                                ui.label(tr(
+                                                    "Drag to move. Drag a corner to resize.",
+                                                ));
+                                            }
+                                        }
                                         if color {
                                             let palette = self.color.palette.get_or_insert_with(
                                                 crate::viewer::light_color::Session::new,
@@ -989,6 +1028,9 @@ impl CropSelection {
         if let Some(effect) = preserved {
             self.keep_adjustments(effect, original_rect);
             self.toolbar.focus_tool = true;
+        }
+        if settings {
+            self.toolbar.paint_heal = self.areas[self.active].effect.healing();
         }
         if let Some(tool) = selection_tool {
             self.start_selection(SelectionMode::New, tool);
