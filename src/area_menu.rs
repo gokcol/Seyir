@@ -177,7 +177,7 @@ impl SelectionMenu {
                 clicked = Some(command);
             }
         };
-        if !area.locked {
+        if !area.fixed() {
             item(ui, Command::Modify);
         }
         item(ui, Command::Focus(focused));
@@ -193,19 +193,23 @@ impl SelectionMenu {
                 item(ui, Command::ApplyAll);
             }
         }
-        if paste && !area.locked && area.effect.accepts_effects() {
+        if paste && !area.fixed() && area.effect.accepts_effects() {
             item(ui, Command::PasteEffects);
         }
         item(ui, Command::Duplicate);
-        item(ui, Command::Lock(area.locked));
-        if !area.locked {
+        if !area.layer.locked {
+            item(ui, Command::Lock(area.locked));
+        }
+        if !area.fixed() {
             item(ui, Command::Invert);
         }
         if area.effect.can_make_transparent() {
             item(ui, Command::Transparent);
         }
         ui.separator();
-        item(ui, Command::Remove);
+        if !area.layer.locked {
+            item(ui, Command::Remove);
+        }
         clicked
     }
 }
@@ -367,95 +371,92 @@ impl CropSelection {
             .areas
             .iter()
             .enumerate()
-            .any(|(i, a)| i != index && !a.locked && a.effect.accepts_effects());
+            .any(|(i, a)| i != index && !a.fixed() && a.effect.accepts_effects());
         let mut chosen = None;
         let mut hovered = None;
-        let clicked = Popup::menu(response)
-            .id(id)
-            .open_memory(None)
-            .at_position(anchor)
-            .close_behavior(if held || self.menu.holding {
-                egui::PopupCloseBehavior::IgnoreClicks
-            } else {
-                egui::PopupCloseBehavior::CloseOnClickOutside
-            })
-            .frame(theme::menu_frame(ui.style()))
-            .style(theme::menu_style)
-            .show(|ui| {
-                let mut available = (ctx.content_rect().height() - 28.).max(40.);
-                let overlaps = self.menu.hits.len() > 1;
-                if overlaps {
-                    // Scroll the list independently so common commands remain
-                    // reachable even with dozens of targets in a short window.
-                    ui.set_width(254_f32.min((ctx.content_rect().width() - 28.).max(1.)));
-                    let top = ui.next_widget_position().y;
-                    ui.weak(format!(
-                        "{} · {}",
-                        tr("Overlapping areas"),
-                        self.menu.hits.len()
-                    ));
-                    let height = if theme::touch(ctx) { 40. } else { 30. };
-                    let mut scroll = egui::ScrollArea::vertical()
-                        .id_salt("overlap-targets")
-                        .min_scrolled_height(height)
-                        .max_height(
-                            (available * 0.32).min(4. * (height + ui.spacing().item_spacing.y)),
-                        );
-                    if !open {
-                        scroll = scroll.vertical_scroll_offset(0.);
-                    }
-                    scroll.show_rows(ui, height, self.menu.hits.len(), |ui, range| {
-                        for &i in &self.menu.hits[range] {
-                            let Some(area) = self.areas.get(i) else {
-                                continue;
-                            };
-                            let (_, effect) = area.effect.description();
-                            let mut label = self.area_label(i, &effect);
-                            if !area.name.trim().is_empty() {
-                                label.push_str(" · ");
-                                label.push_str(&effect);
-                            }
-                            let button = ActionButton::row(
-                                area_toolbar::shape_icon(&area.effect.shape),
-                                &label,
-                            )
-                            .active(i == index)
-                            .key(if area.locked {
-                                tr("Locked")
-                            } else {
-                                ""
-                            });
-                            let row = ui.add_sized(vec2(ui.available_width(), height), button);
-                            if row.hovered() || row.has_focus() {
-                                hovered = Some(i);
-                            }
-                            if row.clicked() {
-                                chosen = Some(i);
-                            }
-                        }
-                    });
-                    ui.separator();
-                    available -= (ui.next_widget_position().y - top).max(0.);
-                }
-                let menu = |ui: &mut egui::Ui| {
-                    self.menu.commands(
-                        ui,
-                        &self.areas[index],
-                        self.effects.is_some(),
-                        all,
-                        self.view.focused(),
-                    )
-                };
-                if available >= 480. && !theme::touch(ctx) {
-                    menu(ui)
+        let clicked =
+            Popup::menu(response)
+                .id(id)
+                .open_memory(None)
+                .at_position(anchor)
+                .close_behavior(if held || self.menu.holding {
+                    egui::PopupCloseBehavior::IgnoreClicks
                 } else {
-                    egui::ScrollArea::vertical()
-                        .max_height(available.max(40.))
-                        .show(ui, menu)
-                        .inner
-                }
-            })
-            .and_then(|menu| menu.inner);
+                    egui::PopupCloseBehavior::CloseOnClickOutside
+                })
+                .frame(theme::menu_frame(ui.style()))
+                .style(theme::menu_style)
+                .show(|ui| {
+                    let mut available = (ctx.content_rect().height() - 28.).max(40.);
+                    let overlaps = self.menu.hits.len() > 1;
+                    if overlaps {
+                        // Scroll the list independently so common commands remain
+                        // reachable even with dozens of targets in a short window.
+                        ui.set_width(254_f32.min((ctx.content_rect().width() - 28.).max(1.)));
+                        let top = ui.next_widget_position().y;
+                        ui.weak(format!(
+                            "{} · {}",
+                            tr("Overlapping areas"),
+                            self.menu.hits.len()
+                        ));
+                        let height = if theme::touch(ctx) { 40. } else { 30. };
+                        let mut scroll = egui::ScrollArea::vertical()
+                            .id_salt("overlap-targets")
+                            .min_scrolled_height(height)
+                            .max_height(
+                                (available * 0.32).min(4. * (height + ui.spacing().item_spacing.y)),
+                            );
+                        if !open {
+                            scroll = scroll.vertical_scroll_offset(0.);
+                        }
+                        scroll.show_rows(ui, height, self.menu.hits.len(), |ui, range| {
+                            for &i in &self.menu.hits[range] {
+                                let Some(area) = self.areas.get(i) else {
+                                    continue;
+                                };
+                                let (_, effect) = area.effect.description();
+                                let mut label = self.area_label(i, &effect);
+                                if !area.name.trim().is_empty() {
+                                    label.push_str(" · ");
+                                    label.push_str(&effect);
+                                }
+                                let button = ActionButton::row(
+                                    area_toolbar::shape_icon(&area.effect.shape),
+                                    &label,
+                                )
+                                .active(i == index)
+                                .key(if area.fixed() { tr("Locked") } else { "" });
+                                let row = ui.add_sized(vec2(ui.available_width(), height), button);
+                                if row.hovered() || row.has_focus() {
+                                    hovered = Some(i);
+                                }
+                                if row.clicked() {
+                                    chosen = Some(i);
+                                }
+                            }
+                        });
+                        ui.separator();
+                        available -= (ui.next_widget_position().y - top).max(0.);
+                    }
+                    let menu = |ui: &mut egui::Ui| {
+                        self.menu.commands(
+                            ui,
+                            &self.areas[index],
+                            self.effects.is_some(),
+                            all,
+                            self.view.focused(),
+                        )
+                    };
+                    if available >= 480. && !theme::touch(ctx) {
+                        menu(ui)
+                    } else {
+                        egui::ScrollArea::vertical()
+                            .max_height(available.max(40.))
+                            .show(ui, menu)
+                            .inner
+                    }
+                })
+                .and_then(|menu| menu.inner);
         if let Some(i) = chosen {
             Popup::close_id(ctx, id);
             self.activate(i);
@@ -481,7 +482,7 @@ impl CropSelection {
             Command::CopyEffects => self.effects = self.areas[index].effect.effects(),
             Command::PasteEffects => {
                 if let Some(e) = &self.effects
-                    && !self.areas[index].locked
+                    && !self.areas[index].fixed()
                 {
                     self.areas[index].effect.paste_effects(ctx, e);
                     self.toolbar.for_effect(&self.areas[index].effect);

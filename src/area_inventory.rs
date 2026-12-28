@@ -2,6 +2,8 @@
 //! Read the same areas and steps as render_into / apply_ordered so a changed
 //! order, undo, or reopened document can never leave stale entries behind.
 use super::*;
+#[path = "layer_panel.rs"]
+mod panel;
 #[path = "area_inventory_ui.rs"]
 mod soft;
 
@@ -75,8 +77,9 @@ impl Floating {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) enum Target {
+    Layer(usize, LayerCommand),
     Step(usize, usize, Command),
     Lock(usize),
     Visibility(usize, Option<usize>),
@@ -95,6 +98,8 @@ pub(crate) enum Command {
 
 #[derive(Default)]
 pub(super) struct Menu {
+    layers: panel::State,
+    opened_empty: bool,
     touch: area_menu::TouchHold,
     target: Option<(egui::Id, Pos2)>,
     holding: bool,
@@ -140,15 +145,28 @@ impl Step<'_> {
 }
 
 impl Menu {
+    // Rows are addressed by their current index. A move or Undo can put a
+    // different item at that index while the destination list is open.
+    pub(super) fn clear_targets(&mut self) {
+        self.layers.transfer = None;
+        self.layers.options = None;
+        self.target = None;
+        self.holding = false;
+        self.hovered = None;
+        self.held = None;
+        self.preview = None;
+    }
+
     fn show(
         &mut self,
         row: &egui::Response,
         id: egui::Id,
         step: &Step<'_>,
-        area: &Area,
+        areas: &[Area],
         press: Option<Pos2>,
         dock: bool,
     ) -> Option<Target> {
+        let area = &areas[step.area];
         let ctx = &row.ctx;
         if !row.enabled() {
             return None;
@@ -195,7 +213,7 @@ impl Menu {
                 ui.add(egui::Label::new(egui::RichText::new(step.label).strong()).truncate());
                 ui.separator();
                 let action = step.menu_commands(ui);
-                if !area.full {
+                if !area.full && !area.layer.locked {
                     ui.separator();
                     if ui
                         .add(ActionButton::row(
@@ -205,6 +223,17 @@ impl Menu {
                         .clicked()
                     {
                         return Some(Target::Lock(step.area));
+                    }
+                    if areas.iter().filter(|a| !a.full).nth(1).is_some()
+                        && ui
+                            .add(ActionButton::row(Glyph::Swap, tr("Move to Layer")))
+                            .clicked()
+                    {
+                        self.layers.expanded = true;
+                        self.layers.transfer = Some(step.area);
+                        self.layers.collapsed.remove(&area.layer.id);
+                        self.target = None;
+                        ui.close();
                     }
                 }
                 action
@@ -232,7 +261,8 @@ pub(super) fn scope_accent(dark: bool, full: bool) -> Color32 {
 
 impl CropSelection {
     pub(crate) fn has_adjustments(&self) -> bool {
-        self.photo_crop.is_some()
+        self.custom_layers()
+            || self.photo_crop.is_some()
             || self
                 .areas
                 .iter()
@@ -242,7 +272,7 @@ impl CropSelection {
     pub(crate) fn inventory_visible(&self, ctx: &egui::Context) -> bool {
         self.inventory_open
             .unwrap_or(ctx.content_rect().width() >= DOCK_WIDTH)
-            && self.has_adjustments()
+            && (self.has_adjustments() || self.inventory_menu.opened_empty && self.is_area_editor())
     }
 
     // A brush before the first stroke or a slider passing through zero
@@ -271,10 +301,14 @@ impl CropSelection {
     pub(super) fn inventory_button(&mut self, ui: &mut egui::Ui, button: ActionButton<'_>) -> bool {
         let width = ui.ctx().content_rect().width();
         let dock = width >= DOCK_WIDTH;
+        if self.has_adjustments() {
+            self.inventory_menu.opened_empty = false;
+        }
         let open = self.inventory_visible(ui.ctx());
-        let response = ui.add_enabled(self.has_adjustments(), button.toggle(open));
+        let response = ui.add(button.toggle(open));
         if dock || open {
             if response.clicked() {
+                self.inventory_menu.opened_empty = !open && !self.has_adjustments();
                 self.inventory_open = open.then_some(false);
             }
             response.on_hover_text(tr(if open {
@@ -394,8 +428,10 @@ impl CropSelection {
         number: &mut usize,
         press: Option<Pos2>,
         dock: bool,
+        layers: bool,
     ) -> Option<Target> {
         let area = &self.areas[idx];
+        let can_transfer = layers && self.areas.len() > 1 + usize::from(self.areas[0].full);
         let mut steps = area.effect.inventory().peekable();
         let first = steps.peek().map(|step| step.0);
         // Keep the target visible even before the first adjustment. An
@@ -419,8 +455,22 @@ impl CropSelection {
             .show(ui, |ui| {
                 ui.visuals_mut().selection.stroke.color = accent;
                 ui.spacing_mut().item_spacing.y = 0.;
-                let (mut choice, hover, hold) =
-                    soft::scope_header(ui, area, area_number, active, idx);
+                let (mut choice, hover, hold) = soft::scope_header(
+                    ui,
+                    area,
+                    area_number,
+                    active,
+                    idx,
+                    can_transfer,
+                    &mut self.inventory_menu.layers,
+                );
+                if can_transfer
+                    && !area.full
+                    && !area.layer.locked
+                    && self.inventory_menu.layers.transfer == Some(idx)
+                {
+                    choice = Self::transfer_list(&self.areas, ui, idx).or(choice.take());
+                }
                 if hover && !area.full {
                     self.inventory_menu.hovered = Some(idx);
                 }
@@ -447,7 +497,7 @@ impl CropSelection {
                         tool: &tool,
                         icon,
                         number: *number,
-                        off: !enabled || !area.visible,
+                        off: !enabled || !area.shown(),
                         first: Some(index) == first,
                         last: steps.peek().is_none(),
                     };
@@ -464,12 +514,12 @@ impl CropSelection {
                     if response.clicked() && !self.inventory_menu.holding {
                         choice = Some(Target::Step(idx, index, Command::Edit));
                     }
-                    choice = action.or(choice);
+                    choice = action.or(choice.take());
                     let id = ui.make_persistent_id(("step-menu", idx, index, mode as u8));
                     choice = self
                         .inventory_menu
-                        .show(&response, id, &step, area, press, dock)
-                        .or(choice);
+                        .show(&response, id, &step, &self.areas, press, dock)
+                        .or(choice.take());
                 }
                 choice
             })
@@ -489,11 +539,9 @@ impl CropSelection {
             .show(ui, |ui| {
                 let mut number = 0;
                 let press = self.inventory_menu.touch.long_press(ui, ui.clip_rect());
-                for idx in 0..self.areas.len() {
-                    if let Some(target) = self.inventory_group(ui, idx, &mut number, press, dock) {
-                        choice = Some(target);
-                    }
-                }
+                choice = self
+                    .layer_list(ui, &mut number, press, dock)
+                    .or(choice.take());
                 if self.photo_crop.is_some() {
                     ui.add_space(5.);
                     let label = format!("{}. {}", number + 1, tr("Crop Image"));
@@ -502,7 +550,11 @@ impl CropSelection {
                     }
                 }
             });
-        if choice.is_some() && !dock && !matches!(choice, Some(Target::Visibility(..))) {
+        if choice.is_some()
+            && !dock
+            && (!matches!(choice, Some(Target::Visibility(..) | Target::Layer(..)))
+                || matches!(choice, Some(Target::Layer(_, LayerCommand::Move))))
+        {
             ui.close();
         }
         choice
@@ -525,6 +577,23 @@ impl CropSelection {
 
     fn perform_inventory(&mut self, ctx: &egui::Context, choice: Target) -> bool {
         match choice {
+            Target::Layer(idx, command) => {
+                if matches!(command, LayerCommand::New | LayerCommand::Transfer(_)) {
+                    self.inventory_menu.layers.expanded = true;
+                    self.inventory_menu.layers.collapsed.clear();
+                    self.inventory_menu.layers.reveal = true;
+                }
+                self.inventory_menu.layers.transfer = None;
+                self.inventory_menu.layers.options = None;
+                if matches!(command, LayerCommand::Move) && ctx.content_rect().width() >= DOCK_WIDTH
+                {
+                    self.inventory_open = Some(true);
+                }
+                self.layer_command(idx, command);
+                self.toolbar.clear_preview();
+                ctx.request_repaint();
+                false
+            }
             Target::Step(idx, step, command) => {
                 self.activate(idx);
                 let area = &mut self.areas[idx];
@@ -563,6 +632,7 @@ impl CropSelection {
             }
             Target::Crop => true,
             Target::Hide => {
+                self.inventory_menu.opened_empty = false;
                 self.inventory_open = Some(false);
                 ctx.request_repaint();
                 false
@@ -651,7 +721,7 @@ impl CropSelection {
         else {
             return;
         };
-        if !a.has_selection() || self.inventory_menu.held.is_some() {
+        if !a.layer.visible || !a.has_selection() || self.inventory_menu.held.is_some() {
             return;
         }
         let p = ui.painter().with_clip_rect(image.intersect(ui.clip_rect()));

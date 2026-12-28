@@ -19,19 +19,19 @@ pub(super) const WELCOME_WIDTH: f32 = 536.;
 // Keep the heading identical to the command, then show how it helps on a real photo.
 const HIGHLIGHTS: [(Glyph, &str, &str); 3] = [
     (
-        Glyph::List,
-        "Overlapping areas",
-        "Right-click or press and hold where areas overlap. Choose the one you want to edit.",
+        Glyph::Stack,
+        "Layers",
+        "Group areas and objects in Applied adjustments. Each keeps its own settings.",
     ),
     (
-        Glyph::Color,
-        "Background",
-        "Try a gradient, a blurred photo or colors from your collage.",
+        Glyph::Swap,
+        "Move to Layer",
+        "Drag an area to another layer or choose its destination from the menu.",
     ),
     (
-        Glyph::Grid,
-        "Saved designs",
-        "Reuse the layout, spacing and framing with new photos.",
+        Glyph::MoveLayer,
+        "Move Layer",
+        "Move the group together, hide it or adjust its opacity.",
     ),
 ];
 

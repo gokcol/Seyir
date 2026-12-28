@@ -212,7 +212,7 @@ impl CropSelection {
         } else if accept && let Some((rect, pixels)) = self.ink.as_ref().unwrap().rasterize(size) {
             self.ink = None;
             let target = &self.areas[self.active];
-            if target.locked || target.effect.active() || target.effect.stacked() {
+            if target.fixed() || target.effect.active() || target.effect.stacked() {
                 self.add_area(false);
             }
             let area = &mut self.areas[self.active];
@@ -232,6 +232,10 @@ mod tests {
     };
     use egui::{Event, TouchPhase};
     use image::{Rgba, RgbaImage};
+
+    mod panel_tests {
+        include!("layer_panel_tests.rs");
+    }
 
     struct Editor {
         ctx: egui::Context,

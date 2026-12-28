@@ -4,7 +4,7 @@ use crate::viewer::region_effect::Shape;
 
 impl Area {
     pub(super) fn contains(&self, size: [u32; 2], p: Pos2) -> bool {
-        self.visible
+        self.shown()
             && self.has_selection()
             && self
                 .effect
@@ -53,7 +53,7 @@ impl CropSelection {
         size: [u32; 2],
     ) -> bool {
         let area = &mut self.areas[self.active];
-        if area.locked {
+        if area.fixed() {
             return false;
         }
         let limit = if area.effect.paste_ratio().is_some() || area.effect.rotation != 0. {
@@ -194,7 +194,7 @@ impl CropSelection {
         }
 
         let mut points = area.vertices(size);
-        if points.is_empty() || !area.visible || area.effect.unrestricted_healing() {
+        if points.is_empty() || !area.shown() || area.effect.unrestricted_healing() {
             self.vertex = None;
             return false;
         }
@@ -372,7 +372,7 @@ impl TargetPreview {
         space: Vec2,
     ) -> egui::Response {
         use crate::viewer::panel_ui::{clipped_text, glyph};
-        let locked = area.locked && !area.full;
+        let locked = area.fixed() && !area.full;
         let narrow = space.x < 110.;
         let thumb_width = if narrow {
             22.
@@ -432,14 +432,14 @@ impl TargetPreview {
             vec2(thumb_width, (space.y - 10.).min(23.)),
         );
         self.thumbnail(ui, area, thumb, accent, fill);
-        let ink = if !area.visible {
+        let ink = if !area.shown() {
             v.weak_text_color()
         } else if selected {
             accent
         } else {
             v.text_color()
         };
-        if !area.visible {
+        if !area.shown() {
             ui.painter()
                 .line_segment([thumb.left_bottom(), thumb.right_top()], (2., ink));
         }
@@ -486,7 +486,7 @@ impl TargetPreview {
         let selection = from_image(image, area.fitted(self.size));
         if !area.full && !area.effect.active() {
             area.draw_outline(&painter, selection, Stroke::new(1.5_f32, accent));
-        } else if self.composed.is_none() && !area.effect.composite() && area.visible {
+        } else if self.composed.is_none() && !area.effect.composite() && area.shown() {
             area.effect.paint(&painter, image, selection);
         }
         // Round the clipped corners of rotated textures and live overlays too.

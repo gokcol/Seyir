@@ -168,7 +168,7 @@ impl CropSelection {
     pub(super) fn apply_all_effects(&mut self, ctx: &egui::Context) {
         if let Some(e) = self.areas[self.active].effect.effects() {
             for (i, area) in self.areas.iter_mut().enumerate() {
-                if i != self.active && !area.locked {
+                if i != self.active && !area.fixed() {
                     area.effect.paste_effects(ctx, &e);
                 }
             }
@@ -194,8 +194,8 @@ impl CropSelection {
         let Some(area) = self.areas.get_mut(self.active) else {
             return;
         };
-        if area.locked
-            || !area.visible
+        if area.fixed()
+            || !area.shown()
             || area.effect.unrestricted_healing()
             || area.effect.picking()
         {
@@ -231,7 +231,7 @@ impl CropSelection {
         size: [u32; 2],
     ) {
         let area = &mut self.areas[self.active];
-        if area.locked || !area.visible || area.effect.unrestricted_healing() {
+        if area.fixed() || !area.shown() || area.effect.unrestricted_healing() {
             self.modify = Modify::default();
             return;
         }

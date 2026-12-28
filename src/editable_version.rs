@@ -15,6 +15,8 @@ use std::{
 type Result<T, E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
 type Decoder<R> = flate2::bufread::ZlibDecoder<BufReader<R>>;
 const MAGIC: &[u8; 8] = b"SEYAREA1";
+// Refuse to flatten grouped edits silently in older versions of Seyir.
+const LAYERED: &[u8; 8] = b"SEYAREA2";
 const LIMIT: usize = 512 * 1024 * 1024;
 const MAX_HEADER: usize = 16 * 1024 * 1024;
 // Include dimensions and zlib overhead for incompressible bitmap data.
@@ -28,7 +30,7 @@ pub(crate) fn project_extension(path: &Path) -> bool {
 
 fn signature(file: &mut impl Read) -> bool {
     let mut bytes = [0; 8];
-    file.read_exact(&mut bytes).is_ok() && bytes == *MAGIC
+    file.read_exact(&mut bytes).is_ok() && (bytes == *MAGIC || bytes == *LAYERED)
 }
 
 // Collages share this extension but use ZIP. Route by the eight-byte signature
@@ -114,6 +116,8 @@ pub(crate) fn save_project(
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Plan {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    layers: Vec<(usize, std::sync::Arc<Layer>)>,
     #[serde(default)]
     full: bool,
     #[serde(default)]
@@ -132,7 +136,23 @@ impl Plan {
     fn valid(&self, areas: bool) -> bool {
         let bounds = Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)).expand(0.0001);
         let valid_rect = |r: Rect| r.is_positive() && bounds.contains_rect(r);
-        self.angle.is_finite()
+        let mut ids = std::collections::HashSet::new();
+        let mut start = None;
+        let layers_valid = self.layers.iter().all(|(index, layer)| {
+            let valid = *index < self.areas.len()
+                && start.map_or(*index == usize::from(self.full), |previous| {
+                    *index > previous
+                })
+                && layer.id != 0
+                && ids.insert(layer.id)
+                && layer.opacity <= 100
+                && layer.name.chars().count() <= 48
+                && !layer.name.chars().any(char::is_control);
+            start = Some(*index);
+            valid
+        });
+        layers_valid
+            && self.angle.is_finite()
             && self.areas.len() <= 1024
             && areas != self.areas.is_empty()
             && self.active < self.areas.len().max(1)
@@ -164,6 +184,14 @@ fn write_document(
 ) -> Result<()> {
     let mut images = Vec::new();
     let mut plan = Plan {
+        layers: if editor.custom_layers() {
+            editor
+                .layer_starts()
+                .map(|i| (i, editor.areas[i].layer.clone()))
+                .collect()
+        } else {
+            Vec::new()
+        },
         full: editor.areas.first().is_some_and(|a| a.full),
         looks: editor.areas.iter().map(|a| a.look).collect(),
         names: editor.areas.iter().map(|a| a.name.clone()).collect(),
@@ -192,7 +220,11 @@ fn write_document(
     if header.len() > MAX_HEADER {
         return Err(BAD.into());
     }
-    file.write_all(MAGIC)?;
+    file.write_all(if plan.layers.is_empty() {
+        MAGIC
+    } else {
+        LAYERED
+    })?;
     let mut out = flate2::write::ZlibEncoder::new(file, flate2::Compression::fast());
     out.write_all(&(header.len() as u32).to_le_bytes())?;
     out.write_all(&header)?;
@@ -233,7 +265,9 @@ pub(crate) fn read(file: impl Read, ctx: &egui::Context) -> Result<(RgbaImage, C
 }
 
 fn read_plan<R: Read>(mut file: R, areas: bool) -> Result<(Plan, Decoder<R>)> {
-    if !signature(&mut file) {
+    let mut magic = [0; 8];
+    file.read_exact(&mut magic)?;
+    if magic != *MAGIC && magic != *LAYERED {
         return Err(BAD.into());
     }
     let mut r = Decoder::new(BufReader::new(file));
@@ -244,7 +278,7 @@ fn read_plan<R: Read>(mut file: R, areas: bool) -> Result<(Plan, Decoder<R>)> {
     let mut buf = vec![0; len];
     r.read_exact(&mut buf)?;
     let plan: Plan = serde_json::from_slice(&buf)?;
-    if !plan.valid(areas) {
+    if !plan.valid(areas) || (magic == *LAYERED) == plan.layers.is_empty() {
         return Err(BAD.into());
     }
     Ok((plan, r))
@@ -277,7 +311,12 @@ pub(crate) fn read_draft(
         return Ok((base, editor));
     }
     let template = RegionEffect::new(ctx, pixels, plan.angle, Mode::Select)?;
+    let mut layers = plan.layers.into_iter().peekable();
+    let mut current = std::sync::Arc::<Layer>::default();
     for (visible, rect, saved, has_image) in plan.areas {
+        if let Some((_, group)) = layers.next_if(|(idx, _)| *idx == editor.areas.len()) {
+            current = group;
+        }
         let img = has_image.then(|| bitmap(&mut r, &mut budget)).transpose()?;
         let mut effect = template.restore_effect(ctx, saved, img)?;
         // Build 99 stored confined strokes in image coordinates only.
@@ -294,6 +333,7 @@ pub(crate) fn read_draft(
             return Err(BAD.into());
         }
         editor.areas.push(Area {
+            layer: if full { Layer::base() } else { current.clone() },
             full,
             look: plan
                 .looks
@@ -347,6 +387,54 @@ fn project_sample(ctx: &egui::Context) -> (RgbaImage, CropSelection) {
     );
     editor.areas[1].name = "Badge".into();
     (base, editor)
+}
+
+#[test]
+fn layered_projects_reject_ambiguous_groups_and_invalid_properties() {
+    use std::sync::Arc;
+    let (base, mut editor) = project_sample(&egui::Context::default());
+    editor.layer_command(1, LayerCommand::New);
+    let mut file = vec![];
+    write(&mut file, &base, &editor).unwrap();
+    let (mut plan, _) = read_plan(file.as_slice(), true).unwrap();
+    assert_eq!(plan.layers.len(), 2);
+    let original = plan.layers.clone();
+    let (first, second) = (original[0].0, original[1].0);
+    assert_eq!((first, second), (1, 2));
+    for (i, start) in [(0, 0), (0, second), (1, first), (1, plan.areas.len())] {
+        plan.layers.clone_from(&original);
+        plan.layers[i].0 = start;
+        assert!(!plan.valid(true));
+    }
+    plan.layers.clone_from(&original);
+    let layer = &original[1].1;
+    for bad in [
+        Layer {
+            id: 0,
+            ..(**layer).clone()
+        },
+        Layer {
+            id: original[0].1.id,
+            ..(**layer).clone()
+        },
+        Layer {
+            opacity: 101,
+            ..(**layer).clone()
+        },
+        Layer {
+            name: "a\nb".into(),
+            ..(**layer).clone()
+        },
+        Layer {
+            name: "a".repeat(49),
+            ..(**layer).clone()
+        },
+    ] {
+        plan.layers[1].1 = Arc::new(bad);
+        assert!(!plan.valid(true));
+    }
+    file[..8].copy_from_slice(MAGIC);
+    assert!(read_plan(file.as_slice(), true).is_err());
 }
 
 #[test]
@@ -659,6 +747,7 @@ fn rotated_edit_document_preserves_overlap_order_hidden_areas_and_crop() {
         }
         effect.rotation = i as f32 * 7.5;
         editor.areas.push(Area {
+            layer: Default::default(),
             full: false,
             look: None,
             rect: Rect::from_center_size(

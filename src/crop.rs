@@ -19,6 +19,9 @@ mod area_history;
 mod area_inspect;
 #[path = "area_inventory.rs"]
 mod area_inventory;
+#[path = "area_layers.rs"]
+mod layers;
+use layers::{Layer, LayerCommand};
 #[path = "area_menu.rs"]
 mod area_menu;
 #[path = "area_modify.rs"]
@@ -108,6 +111,7 @@ impl Preset {
 
 #[derive(Clone)]
 struct Area {
+    layer: std::sync::Arc<Layer>,
     // The optional full-image base is always first. Its geometry is fixed.
     full: bool,
     look: Option<crate::viewer::light_color::Look>,
@@ -131,7 +135,10 @@ impl Area {
         a.len() == b.len()
             && a.iter().zip(b).all(|(a, b)| {
                 a.visible == b.visible
-                    && (!a.visible || (a.rect == b.rect && a.effect.same_edit(&b.effect)))
+                    && a.layer.id == b.layer.id
+                    && a.layer.visible == b.layer.visible
+                    && a.layer.opacity == b.layer.opacity
+                    && (!a.shown() || (a.rect == b.rect && a.effect.same_edit(&b.effect)))
             })
     }
 
@@ -152,7 +159,7 @@ impl Area {
     }
 
     fn bounds(&self, size: [u32; 2]) -> Option<CropAction> {
-        if !self.visible || !self.effect.active() {
+        if !self.shown() || !self.effect.active() {
             return None;
         }
         pixel_bounds(self.fitted(size), size)
@@ -182,6 +189,7 @@ pub(crate) struct CropSelection {
     history: area_history::History,
     pub(crate) inventory_open: Option<bool>,
     inventory_menu: area_inventory::Menu,
+    layer_move: Option<layers::Movement>,
     active: usize,
     drawing: Option<SelectionDraft>,
     heal_drag: bool,
@@ -271,6 +279,7 @@ impl CropSelection {
             // Auto until the user opens or hides the panel. No panel for an empty list.
             inventory_open: None,
             inventory_menu: Default::default(),
+            layer_move: None,
             active: 0,
             drawing: None,
             heal_drag: false,
@@ -345,7 +354,9 @@ impl CropSelection {
         self.modify = Default::default();
         self.effects = None;
         self.toolbar.for_effect(&effect);
+        self.layer_move = None;
         self.areas = vec![Area {
+            layer: Default::default(),
             full: false,
             look: None,
             name: String::new(),
@@ -370,6 +381,8 @@ impl CropSelection {
     }
 
     fn activate(&mut self, index: usize) {
+        self.inventory_menu.clear_targets();
+        self.layer_move = None;
         self.heal_drag = false;
         self.modify = Default::default();
         self.sample = None;
@@ -389,7 +402,7 @@ impl CropSelection {
         self.modify = Default::default();
         self.drag = None;
         self.vertex = None;
-        if !self.areas[index].full {
+        if !self.areas[index].full && !self.areas[index].layer.locked {
             self.areas[index].locked = !self.areas[index].locked;
         }
     }
@@ -420,8 +433,7 @@ impl CropSelection {
             rect = Rect::from_min_size(min, rect.size());
         }
         next.rect = rect;
-        self.areas.push(next);
-        self.activate(self.areas.len() - 1);
+        self.insert_in_layer(next);
     }
 
     fn reset_area(&mut self, ctx: &egui::Context) {
@@ -445,11 +457,12 @@ impl CropSelection {
     }
 
     fn remove_area(&mut self) {
-        if self.full_image() {
+        if self.full_image() || self.areas[self.active].layer.locked {
             return;
         }
         if self.areas.len() == 1 {
             self.areas[0] = Area {
+                layer: Default::default(),
                 full: false,
                 look: None,
                 name: String::new(),
@@ -462,8 +475,7 @@ impl CropSelection {
             self.areas.remove(self.active);
             self.active = self.active.min(self.areas.len() - 1);
         }
-        self.toolbar.for_effect(&self.areas[self.active].effect);
-        self.drag = None;
+        self.activate(self.active);
     }
 
     pub(crate) fn pick_color(&mut self, ctx: &egui::Context, source: &image::RgbaImage) {
@@ -514,7 +526,7 @@ impl CropSelection {
         for idx in 0..self.areas.len() {
             let (prior, remaining) = self.areas.split_at_mut(idx);
             let area = &mut remaining[0];
-            if !area.visible {
+            if !area.shown() {
                 continue;
             }
             let target = area.fitted(size);
@@ -524,7 +536,7 @@ impl CropSelection {
                 prior
                     .iter()
                     .filter(|a| {
-                        a.visible && a.effect.active() && a.world_bounds(size).intersects(world)
+                        a.shown() && a.effect.active() && a.world_bounds(size).intersects(world)
                     })
                     .map(|a| (a.fitted(size), &a.effect)),
             );
@@ -533,25 +545,9 @@ impl CropSelection {
     }
 
     fn composite(&self) -> bool {
-        self.areas
-            .iter()
-            .any(|a| a.visible && a.effect.composite() && a.effect.active())
-    }
-
-    fn render_into(areas: &[Area], image: &mut image::RgbaImage, composite: bool) {
-        let size = [image.width(), image.height()];
-        for area in areas {
-            if let Some(CropAction::Apply {
-                x,
-                y,
-                width,
-                height,
-            }) = area.bounds(size)
-            {
-                area.effect
-                    .apply_ordered(image, [x, y, width, height], composite);
-            }
-        }
+        self.areas.iter().any(|a| {
+            a.shown() && (a.layer.opacity < 100 || a.effect.composite()) && a.effect.active()
+        })
     }
 
     fn render_areas(&self, mut image: image::RgbaImage, composite: bool) -> image::RgbaImage {
@@ -585,6 +581,7 @@ impl CropSelection {
         let mut insert = std::mem::replace(
             area,
             Area {
+                layer: area.layer.clone(),
                 full: area.full,
                 look: area.look,
                 effect,
@@ -597,8 +594,7 @@ impl CropSelection {
         insert.full = false;
         insert.look = None;
         insert.locked = false;
-        self.areas.push(insert);
-        self.activate(self.areas.len() - 1);
+        self.insert_in_layer(insert);
     }
 
     pub(crate) fn paste(&mut self, ctx: &egui::Context, result: Result<image::RgbaImage, String>) {
@@ -606,7 +602,11 @@ impl CropSelection {
             return;
         }
         self.begin_history();
-        if result.is_ok() && self.full_image() {
+        if result.is_ok()
+            && (self.full_image()
+                || self.areas[self.active].layer.locked
+                || !self.areas[self.active].layer.visible)
+        {
             self.add_area(false);
         }
         if result.is_ok()
@@ -744,7 +744,15 @@ impl CropSelection {
             .areas
             .iter()
             .find_map(|a| a.bounds(size))
-            .or_else(|| self.photo_crop.and_then(|r| pixel_bounds(r, size)));
+            .or_else(|| self.photo_crop.and_then(|r| pixel_bounds(r, size)))
+            .or_else(|| {
+                self.custom_layers().then_some(CropAction::Apply {
+                    x: 0,
+                    y: 0,
+                    width: size[0],
+                    height: size[1],
+                })
+            });
         (apply.is_some(), apply)
     }
 
@@ -888,7 +896,7 @@ impl CropSelection {
     }
 
     fn reorder(&mut self, from: usize, to: usize) {
-        if self.areas[from].full || self.areas[to].full {
+        if !self.can_reorder(from, to) {
             return;
         }
         self.activate(from);
@@ -929,7 +937,13 @@ impl CropSelection {
                     if ui.add(duplicate).clicked() {
                         self.add_area(true);
                     }
-                    if ui.add_enabled(!self.full_image(), remove).clicked() {
+                    if ui
+                        .add_enabled(
+                            !self.full_image() && !self.areas[self.active].layer.locked,
+                            remove,
+                        )
+                        .clicked()
+                    {
                         self.remove_area();
                     }
                 });
@@ -966,7 +980,7 @@ impl CropSelection {
                                     let area = &self.areas[idx];
                                     if ui
                                         .add_enabled(
-                                            !area.full,
+                                            !area.full && !area.layer.locked,
                                             ActionButton::new(
                                                 Glyph::Lock(area.locked),
                                                 area.lock_label(),
@@ -997,14 +1011,14 @@ impl CropSelection {
                                         ui.close();
                                     }
                                     if ui
-                                        .add_enabled(!self.areas[idx].full && idx + 1 < n, arrow)
+                                        .add_enabled(self.can_reorder(idx, idx + 1), arrow)
                                         .clicked()
                                     {
                                         self.reorder(idx, idx + 1);
                                     }
                                     if ui
                                         .add_enabled(
-                                            idx > 0 && !self.areas[idx - 1].full,
+                                            idx > 0 && self.can_reorder(idx, idx - 1),
                                             ActionButton::new(Glyph::Down, "Move down")
                                                 .compact(true),
                                         )
@@ -1135,6 +1149,9 @@ impl CropSelection {
             return None;
         }
         if escape {
+            if self.layer_move.take().is_some() {
+                return None;
+            }
             if self.modify.enabled {
                 self.modify = Default::default();
                 return None;
@@ -1275,7 +1292,7 @@ impl CropSelection {
                     .iter()
                     .enumerate()
                     .filter(|(idx, area)| {
-                        *idx != self.active && area.visible && !area.effect.unrestricted_healing()
+                        *idx != self.active && area.shown() && !area.effect.unrestricted_healing()
                     })
                     .map(|(_, area)| area.world_bounds(frame.size)),
             );
@@ -1355,7 +1372,9 @@ impl CropSelection {
             ui.set_clip_rect(ui.clip_rect().intersect(stage));
         }
         let image = self.view.photo(stage, fit);
-        self.nudge(ui, frame);
+        if self.layer_move.is_none() {
+            self.nudge(ui, frame);
+        }
         let mut selection = self.current_selection(frame);
         let interaction = ui.interact(
             image.intersect(stage),
@@ -1402,7 +1421,7 @@ impl CropSelection {
             && self
                 .areas
                 .get(self.active)
-                .is_some_and(|a| a.visible && a.effect.stamping());
+                .is_some_and(|a| a.shown() && a.effect.stamping());
         let inspecting = self.color_input(ui, stage);
         let (menu_open, mut action) = if inspecting {
             (true, None)
@@ -1431,6 +1450,10 @@ impl CropSelection {
         }
         if menu_open || navigating {
             // The menu or view owns the complete gesture, including finger-up.
+        } else if self.layer_move.is_some() {
+            if ui.is_enabled() && !self.clean && !self.compare {
+                self.move_layer_input(ui, &interaction, image);
+            }
         } else if self.modify.enabled
             && !self.clean
             && !self.compare
@@ -1508,14 +1531,14 @@ impl CropSelection {
                 && (interaction.clicked()
                     || interaction.drag_started_by(egui::PointerButton::Primary))
                 && let Some(pos) = origin.or(pointer)
-                && (self.areas[self.active].locked
+                && (self.areas[self.active].fixed()
                     || selection.is_none_or(|r| corner_at(r, image, pos, angle).is_none()))
                 && let Some(idx) = self.areas.iter().rposition(|a| {
-                    (interaction.clicked() || !a.locked)
+                    (interaction.clicked() || !a.fixed())
                         && a.contains(frame.size, to_image(image, pos))
                 })
                 && (interaction.clicked()
-                    || self.areas[self.active].locked
+                    || self.areas[self.active].fixed()
                     || !self.areas[self.active].contains(frame.size, to_image(image, pos)))
             {
                 if self.active != idx {
@@ -1530,7 +1553,7 @@ impl CropSelection {
                 self.zoom_click(ui, stage, fit, image, frame.size, pos);
             }
             if interaction.drag_started_by(egui::PointerButton::Primary)
-                && !self.areas.get(self.active).is_some_and(|a| a.locked)
+                && !self.areas.get(self.active).is_some_and(|a| a.fixed())
                 && frame.limit.is_positive()
                 && let Some(origin) = origin
             {
@@ -1616,7 +1639,7 @@ impl CropSelection {
                 }
             }
 
-            if !self.areas.get(self.active).is_some_and(|a| a.locked)
+            if !self.areas.get(self.active).is_some_and(|a| a.fixed())
                 && let Some(pos) = interaction.hover_pos()
             {
                 let cursor = match selection {
@@ -1678,6 +1701,10 @@ impl CropSelection {
                 interaction.hover_pos(),
                 stamp_pointer,
             );
+            if self.layer_move.is_some() && !self.clean {
+                self.paint_layer_bounds(ui, image, frame.size);
+                return action;
+            }
             self.hover_outline(ui, image, frame.size, false);
             if !self.clean && self.paint_color_guides(ui, stage, image, texture, source_size) {
                 return action;
@@ -1739,7 +1766,7 @@ impl CropSelection {
                     return action;
                 }
                 let active = &self.areas[self.active];
-                if !active.visible {
+                if !active.shown() {
                     return action;
                 }
                 // Keep the selected shape visible while painting and when
@@ -1767,7 +1794,7 @@ impl CropSelection {
                     }
                     return action;
                 }
-                if !active.has_selection() || active.locked {
+                if !active.has_selection() || active.fixed() {
                     return action;
                 }
                 if self.modify.enabled {

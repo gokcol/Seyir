@@ -190,7 +190,7 @@ impl CropSelection {
             self.modify.last = None
         }
         let a = &mut self.areas[self.active];
-        if a.locked || !a.visible || a.effect.unrestricted_healing() {
+        if a.fixed() || !a.shown() || a.effect.unrestricted_healing() {
             self.modify.last = None;
             return;
         }

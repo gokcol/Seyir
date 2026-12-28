@@ -65,7 +65,7 @@ impl Toolbar {
 
     pub(super) fn painting_heal(&self, area: &Area) -> bool {
         self.settings_open()
-            && area.visible
+            && area.shown()
             && area.effect.healing()
             && (self.paint_heal || area.locked || area.effect.unrestricted_healing())
     }
@@ -381,6 +381,7 @@ impl CropSelection {
         let area = &self.areas[self.active];
         let ctx = ui.ctx();
         if !ui.is_enabled()
+            || self.layer_move.is_some()
             || self.drag.is_some()
             || self.vertex.is_some()
             || self.trim_editor.is_some()
@@ -399,7 +400,7 @@ impl CropSelection {
         let frame = from_image(image, area.world_bounds(size));
         let knob = area.knob(image, size).1;
         let draft = self.drawing.is_some() || self.ink.is_some();
-        let visible = area.visible;
+        let visible = area.shown();
         let full = area.full;
         let has_selection = area.has_selection();
         let (name, initial) = if draft {
@@ -472,7 +473,17 @@ impl CropSelection {
                                     }
                                 });
                             } else if !visible {
-                                if ui.add(ActionButton::new(Glyph::Eye, "Show Area")).clicked() {
+                                if !self.areas[self.active].layer.visible {
+                                    if ui
+                                        .add(ActionButton::new(Glyph::Eye, "Show Layer"))
+                                        .clicked()
+                                    {
+                                        self.layer_command(self.active, LayerCommand::Visibility);
+                                    }
+                                } else if ui
+                                    .add(ActionButton::new(Glyph::Eye, "Show Area"))
+                                    .clicked()
+                                {
                                     self.areas[self.active].visible = true;
                                 }
                             } else {
@@ -557,7 +568,7 @@ impl CropSelection {
 
     fn quick_buttons(&mut self, ui: &mut egui::Ui) -> (Option<CropAction>, Option<Pos2>) {
         let full = self.full_image();
-        let locked = !full && self.areas[self.active].locked;
+        let locked = !full && self.areas[self.active].fixed();
         let effect = &mut self.areas[self.active].effect;
         let mut action = None;
         let mut opener = None;
@@ -643,7 +654,7 @@ impl CropSelection {
         // Full Image can route selection commands to a saved, locked area.
         // New starts a separate selection. Combining shapes needs an unlock.
         if let Some(CropAction::Select(mode)) = action
-            && self.areas[self.active].locked
+            && self.areas[self.active].fixed()
         {
             if mode == SelectionMode::New {
                 self.add_area(false);
@@ -894,6 +905,10 @@ impl CropSelection {
                                             action = self.menu.transfer_buttons(ui, false);
                                             close |= action.is_some();
                                         }
+                                        if area.layer.locked {
+                                            ui.label(tr("Unlock Layer"));
+                                            return;
+                                        }
                                         if area.locked {
                                             if ui
                                                 .add(ActionButton::row(
@@ -939,6 +954,7 @@ impl CropSelection {
                                     }
                                     Panel::Settings => {
                                         if area.effect.healing()
+                                            && !area.layer.locked
                                             && !area.effect.unrestricted_healing()
                                         {
                                             let move_label = if area.locked {
@@ -1003,7 +1019,7 @@ impl CropSelection {
         }
         // Some insert tools normally fit their frame to the new content.
         // A locked frame must keep its geometry even when its effect changes.
-        if area.locked {
+        if area.fixed() {
             area.rect = original_rect;
         }
         if color && let Some(p) = &mut self.color.palette {
@@ -1102,7 +1118,7 @@ impl CropSelection {
         }
         let color = self.palette_open()
             || self.areas.iter().any(|a| {
-                a.visible && (a.effect.has_color() || a.effect.pixel_detail()) && a.effect.active()
+                a.shown() && (a.effect.has_color() || a.effect.pixel_detail()) && a.effect.active()
             });
         if color && (ui.is_enabled() || self.toolbar.composition.is_none()) {
             if let Some(frame) = self.color_preview(ui.ctx()) {
@@ -1125,7 +1141,7 @@ impl CropSelection {
         } else {
             self.toolbar.composition = None;
             self.prepare_areas(ui.ctx(), size);
-            for area in self.areas.iter().filter(|a| a.visible && a.effect.active()) {
+            for area in self.areas.iter().filter(|a| a.shown() && a.effect.active()) {
                 area.effect
                     .paint(ui.painter(), image, from_image(image, area.fitted(size)));
             }
@@ -1133,7 +1149,7 @@ impl CropSelection {
         if let Some(preview) = &mut self.toolbar.preview {
             std::mem::swap(preview, &mut self.areas);
         }
-        if !self.clean && self.ink.is_none() {
+        if !self.clean && self.ink.is_none() && self.layer_move.is_none() {
             if let Some(area_stamp_ui::Pointer::Preview { local, .. }) = stamp {
                 self.paint_stamp_preview(ui, image, local);
             }
@@ -1209,7 +1225,7 @@ impl CropSelection {
     fn selection_tint(&mut self, ui: &egui::Ui, image: Rect, size: [u32; 2]) {
         let area = &self.areas[self.active];
         let shape = &area.effect.shape;
-        if !area.visible || !area.has_selection() {
+        if !area.shown() || !area.has_selection() {
             return;
         }
         let draft = self.drawing.as_ref();

@@ -42,12 +42,7 @@ impl Composition {
         let (send, replies) = mpsc::sync_channel(1);
         let worker = Latest::cancellable(move |areas: Arc<[Area]>, cancelled| {
             let result = canvas::oriented_pixels(&original.pixels, angle).map(|mut pixels| {
-                for area in areas.iter() {
-                    if cancelled() {
-                        break;
-                    }
-                    CropSelection::render_into(std::slice::from_ref(area), &mut pixels, true);
-                }
+                CropSelection::render_until(&areas, &mut pixels, true, &cancelled);
                 let preview = (picker && !cancelled()).then(|| {
                     let edge = pixels.width().max(pixels.height()).min(1280);
                     let proxy = crate::viewer::scaled(&pixels, edge);
@@ -112,15 +107,18 @@ impl CropSelection {
         let Some(source) = self.color.source.as_ref() else {
             return;
         };
-        let mut before = self.areas[..self.active].to_vec();
+        let (mut before, _) = Self::input_before(&self.areas, self.active);
         let current = &self.areas[self.active];
         if let Some(effect) = current.effect.before_picker() {
+            let mut layer = current.layer.clone();
+            Arc::make_mut(&mut layer).opacity = 100;
             before.push(Area {
+                layer,
                 effect,
                 ..current.clone()
             });
         }
-        if !before.iter().any(|a| a.visible && a.effect.active()) {
+        if !before.iter().any(|a| a.shown() && a.effect.active()) {
             self.color.picker = None;
             return;
         }
@@ -153,11 +151,14 @@ fn direct(areas: &[Area], angle: f32) -> Option<Adjustments> {
     if angle != 0. {
         return None;
     }
-    let mut visible = areas.iter().filter(|a| a.visible && a.effect.active());
+    let mut visible = areas.iter().filter(|a| a.shown() && a.effect.active());
     let Some(first) = visible.next() else {
         return Some(Adjustments::default());
     };
-    if visible.next().is_some() || first.rect != Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)) {
+    if first.layer.opacity != 100
+        || visible.next().is_some()
+        || first.rect != Rect::from_min_max(Pos2::ZERO, pos2(1., 1.))
+    {
         return None;
     }
     first.effect.plain_color()

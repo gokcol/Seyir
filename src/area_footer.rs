@@ -130,17 +130,12 @@ impl CropSelection {
         let menu = ActionButton::new(Glyph::List, "Areas")
             .key(&count_text)
             .quiet();
-        let controls = 1
-            + usize::from(count > 0)
-            + usize::from(self.modify.enabled)
-            + usize::from(reset_above);
+        let finish = self.modify.enabled || self.layer_move.is_some();
+        let controls = 1 + usize::from(count > 0) + usize::from(finish) + usize::from(reset_above);
         let reserved = controls as f32 * (icon + gap);
         let mut spare = ui.available_width() - reserved - 128.;
         let add = fit(ui, add, &mut spare);
-        let done = self
-            .modify
-            .enabled
-            .then(|| fit(ui, ActionButton::new(Glyph::Check, "Done"), &mut spare));
+        let done = finish.then(|| fit(ui, ActionButton::new(Glyph::Check, "Done"), &mut spare));
         let menu = (count > 0).then(|| fit(ui, menu, &mut spare));
         let trailing = done.map_or(0., |b| b.width(ui) + gap)
             + menu.map_or(0., |b| b.width(ui) + gap)
@@ -160,6 +155,7 @@ impl CropSelection {
             && ui.add(done).clicked()
         {
             self.modify = Default::default();
+            self.layer_move = None;
         }
         if reset_above {
             self.reset_button(ui);
@@ -171,7 +167,7 @@ impl CropSelection {
     }
 
     fn reset_button(&mut self, ui: &mut egui::Ui) {
-        let enabled = self.full_image() || !self.areas[self.active].locked;
+        let enabled = self.full_image() || !self.areas[self.active].fixed();
         if ui
             .add_enabled(
                 enabled,

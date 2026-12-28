@@ -14,6 +14,7 @@ pub(super) struct Preview {
     areas: Vec<Area>,
     active: usize,
     input: StampPreview,
+    layer_base: Option<image::RgbaImage>,
     last: Option<(Pos2, Vec2, bool)>,
     tile: Option<(egui::TextureHandle, Rect)>,
 }
@@ -169,8 +170,12 @@ impl CropSelection {
                 return;
             };
             let mut input = base.clone();
-            Self::render_into(&self.areas[..self.active], &mut input, true);
+            let (prior, start) = Self::input_before(&self.areas, self.active);
+            Self::render_into(&prior[..start], &mut input, true);
+            let layer_base = (area.layer.opacity < 100).then(|| input.clone());
+            Self::render_into(&prior[start..], &mut input, true);
             self.stamp_preview = Some(Preview {
+                layer_base,
                 input: StampPreview::new(&area.effect, input, [x, y, width, height]),
                 areas: self.areas.clone(),
                 active: self.active,
@@ -187,8 +192,24 @@ impl CropSelection {
             let pixels = cache.input.dab(
                 &area.effect,
                 local,
-                later.iter().any(|a| a.visible && a.effect.active()),
-                |image| Self::render_into(later, image, true),
+                cache.layer_base.is_some() || later.iter().any(|a| a.shown() && a.effect.active()),
+                |image| {
+                    if let Some(base) = &cache.layer_base {
+                        let count = later
+                            .iter()
+                            .take_while(|a| a.layer.id == area.layer.id)
+                            .count();
+                        let mut siblings = later[..count].to_vec();
+                        for a in &mut siblings {
+                            std::sync::Arc::make_mut(&mut a.layer).opacity = 100;
+                        }
+                        Self::render_into(&siblings, image, true);
+                        layers::mix(base, image, area.layer.opacity);
+                        Self::render_into(&later[count..], image, true);
+                    } else {
+                        Self::render_into(later, image, true)
+                    }
+                },
             );
             // Upload only the brush footprint. Transparent padding prevents
             // filtering the outermost texels across the edge of the brush.

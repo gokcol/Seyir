@@ -1104,3 +1104,21 @@ Softness	柔らかさ
 Right-click or press and hold where areas overlap. Choose the one you want to edit.	領域が重なる部分を右クリックまたは長押しして、編集する領域を選びます。
 Try a gradient, a blurred photo or colors from your collage.	グラデーション、ぼかした写真、コラージュの写真から抽出した色を試せます。
 Reuse the layout, spacing and framing with new photos.	レイアウト、間隔、構図を新しい写真に再利用できます。
+Layer	レイヤー
+Layers	レイヤー
+New Layer	新規レイヤー
+Layer opacity	レイヤーの不透明度
+Layer options	レイヤーのオプション
+Show Layer	レイヤーを表示
+Hide Layer	レイヤーを非表示
+Lock Layer	レイヤーをロック
+Unlock Layer	レイヤーのロックを解除
+Move Layer	レイヤーを移動
+Move to Layer	別のレイヤーへ移動
+Unlock positions	位置のロックを解除
+Delete Layer	レイヤーを削除
+Delete this layer and everything in it?	このレイヤーとその内容をすべて削除しますか？
+Drag on the photo to move this layer.	写真上でドラッグしてレイヤーを移動します。
+Group areas and objects in Applied adjustments. Each keeps its own settings.	「適用した調整」で領域やオブジェクトをグループ化できます。個別の設定は保持されます。
+Drag an area to another layer or choose its destination from the menu.	領域を別のレイヤーにドラッグするか、メニューから移動先を選びます。
+Move the group together, hide it or adjust its opacity.	グループを一緒に移動したり、非表示にしたり、不透明度を調整したりできます。

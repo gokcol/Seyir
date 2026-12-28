@@ -1104,3 +1104,21 @@ Softness	ความนุ่มนวล
 Right-click or press and hold where areas overlap. Choose the one you want to edit.	คลิกขวาหรือกดค้างตรงที่พื้นที่ซ้อนกัน แล้วเลือกพื้นที่ที่ต้องการแก้ไข
 Try a gradient, a blurred photo or colors from your collage.	ลองใช้สีไล่ระดับ ภาพเบลอ หรือสีจากภาพในคอลลาจ
 Reuse the layout, spacing and framing with new photos.	ใช้เค้าโครง ระยะห่าง และการจัดกรอบเดิมกับภาพใหม่
+Layer	เลเยอร์
+Layers	เลเยอร์
+New Layer	เลเยอร์ใหม่
+Layer opacity	ความทึบของเลเยอร์
+Layer options	ตัวเลือกเลเยอร์
+Show Layer	แสดงเลเยอร์
+Hide Layer	ซ่อนเลเยอร์
+Lock Layer	ล็อกเลเยอร์
+Unlock Layer	ปลดล็อกเลเยอร์
+Move Layer	ย้ายเลเยอร์
+Move to Layer	ย้ายไปยังเลเยอร์
+Unlock positions	ปลดล็อกตำแหน่ง
+Delete Layer	ลบเลเยอร์
+Delete this layer and everything in it?	ลบเลเยอร์นี้และเนื้อหาทั้งหมดหรือไม่
+Drag on the photo to move this layer.	ลากบนรูปภาพเพื่อย้ายเลเยอร์นี้
+Group areas and objects in Applied adjustments. Each keeps its own settings.	จัดกลุ่มพื้นที่และวัตถุในการปรับแต่งที่ใช้แล้ว แต่ละรายการจะเก็บการตั้งค่าของตนเองไว้
+Drag an area to another layer or choose its destination from the menu.	ลากพื้นที่ไปยังเลเยอร์อื่นหรือเลือกปลายทางจากเมนู
+Move the group together, hide it or adjust its opacity.	ย้ายหรือซ่อนทั้งกลุ่ม หรือปรับความทึบของกลุ่ม

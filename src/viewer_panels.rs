@@ -28,6 +28,7 @@ pub(crate) enum Glyph {
     Export,
     Close,
     Crop,
+    MoveLayer,
     Resize,
     Percent,
     Interface,
@@ -589,6 +590,14 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
             line(&[(-6., 7.), (6., -7.)]);
             for offset in [-4.5, 4.5] {
                 painter.circle_stroke(pos(offset, offset), 2.4 * scale, stroke);
+            }
+        }
+        Glyph::MoveLayer => {
+            line(&[(-8., 0.), (8., 0.)]);
+            line(&[(0., -8.), (0., 8.)]);
+            for d in [-1., 1.] {
+                line(&[(d * 5., -3.), (d * 8., 0.), (d * 5., 3.)]);
+                line(&[(-3., d * 5.), (0., d * 8.), (3., d * 5.)]);
             }
         }
         Glyph::Resize => {

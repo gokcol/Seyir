@@ -15,7 +15,8 @@ struct Snapshot {
 
 impl Snapshot {
     fn same_area(a: &Area, b: &Area) -> bool {
-        a.full == b.full
+        a.layer == b.layer
+            && a.full == b.full
             && a.name == b.name
             && a.locked == b.locked
             && a.rect == b.rect
@@ -40,6 +41,7 @@ impl Snapshot {
                         return Arc::clone(old);
                     }
                     Arc::new(Area {
+                        layer: a.layer.clone(),
                         full: a.full,
                         look: a.look,
                         name: a.name.clone(),
@@ -144,11 +146,14 @@ impl CropSelection {
 
     pub(super) fn changed_since_apply(&self) -> Option<bool> {
         let base = self.history.reopened.as_ref()?;
-        let relevant = |a: &&Area| a.effect.inventory().next().is_some();
+        let relevant = |a: &&Area| {
+            a.effect.inventory().next().is_some() || (!a.full && *a.layer != Layer::default())
+        };
         let mut previous = base.areas.iter().map(Arc::as_ref).filter(relevant);
         let changed = self.areas.iter().filter(relevant).any(|b| {
             previous.next().is_none_or(|a| {
-                a.full != b.full
+                a.layer != b.layer
+                    || a.full != b.full
                     || a.visible != b.visible
                     || a.locked != b.locked
                     || a.rect != b.rect
@@ -255,9 +260,11 @@ impl CropSelection {
             history.undo.pop_back().unwrap()
         };
         self.toolbar.clear_preview();
+        self.inventory_menu.clear_targets();
         self.areas.clear();
         self.areas
             .extend(state.areas.iter().map(|a| a.as_ref().clone()));
+        self.layer_move = None;
         self.active = state.active;
         self.photo_crop = state.photo_crop;
         self.drawing.clone_from(&state.drawing);
@@ -273,6 +280,8 @@ impl CropSelection {
         self.compare = false;
         history.typing = None;
         history.current = Some(state);
+        self.color.last_local = (!self.full_image()).then_some(self.active);
+        self.toolbar.for_effect(&self.areas[self.active].effect);
         ctx.request_repaint();
     }
 

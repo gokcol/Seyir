@@ -26,6 +26,15 @@ A project preserves the current Adjust Image composition. Slider movements are g
 
 **Saved Edit → Save Editable Version** uses the same `.seyir` format for a copy linked to the original photo on this device. Open that photo and choose **Restore Editable Version**. While you work on that version, the command changes to **Re-edit Adjustments…** and opens your latest applied steps. **Apply** updates the working image. Choose **Save Editable Version** again to keep changes, including deletions, the next time you open the photo. Older `.areas` versions are still readable and convert to `.seyir` when you save them.
 
+## What’s new in Seyir 4.7.0 (build 101)
+
+- **Adjust Image** starts with one layer for your areas and inserted objects. **Full Image** adjustments always run first. Each area and object keeps its own settings.
+- In the **Applied adjustments** panel on the right, click **Layers** to see the controls or **New Layer** to start a layer with a fresh selection. Select an item in a layer before adding another area to that layer.
+- Drag an area or object heading onto another layer, or choose **Move to Layer** and select a destination. Moving keeps the item’s position, mask and effects. Moving the last item out removes the empty layer.
+- Use the eye to hide a layer or the slider to fade all its items together. The padlock protects positions and layer membership. Choose **Move Layer**, drag on the photo, then click **Done** or press **Esc**. For a reopened project, choose **Layer options → Unlock positions** first.
+- **Layer options** also lets you rename, reorder or delete a layer. Seyir applies layers from top to bottom, so later layers can cover earlier ones. Use **Undo** or **Redo** to revisit changes.
+- Save as a `.seyir` project to keep layers editable. Earlier projects open as a single layer. Projects with custom layers require Seyir 4.7 or later. Export a JPEG or PNG to share the finished image.
+
 ## What’s new in Seyir 4.6.0 (build 100)
 
 - In **Adjust Image**, right-click or long-press where selections overlap. Hover over an entry in **Overlapping areas** to trace its outline, then select it. Hidden areas stay out of the list. Selecting a locked area keeps its position locked.

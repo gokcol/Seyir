@@ -313,6 +313,8 @@ pub(super) fn scope_header(
     number: usize,
     active: bool,
     idx: usize,
+    layers: bool,
+    state: &mut panel::State,
 ) -> (Option<Target>, bool, bool) {
     let (icon, title) = if area.full {
         (Glyph::Image, tr("Full Image").to_owned())
@@ -325,6 +327,35 @@ pub(super) fn scope_header(
     let accent = ui.visuals().selection.stroke.color;
     let surface = ui.visuals().window_fill();
     ui.add_space(3.);
+    let stacked = layers
+        && !area.full
+        && ui.available_width() < if theme::touch(ui.ctx()) { 252. } else { 205. };
+    let transfer = layers && !area.full && !area.layer.locked;
+    let mut controls = |ui: &mut Ui, lock: Button<'_>, select: bool| {
+        if transfer
+            && ui
+                .add(Button {
+                    icon: Glyph::Swap,
+                    label: tr("Move to Layer"),
+                    caption: None,
+                })
+                .clicked()
+        {
+            state.transfer = (state.transfer != Some(idx)).then_some(idx);
+        }
+        let lock_clicked = !area.full && ui.add_enabled(!area.layer.locked, lock).clicked();
+        let (toggle, hold) = eye(ui, area.visible, &title);
+        (
+            if toggle {
+                Some(Target::Visibility(idx, None))
+            } else if select {
+                Some(Target::Layer(idx, LayerCommand::Select))
+            } else {
+                lock_clicked.then_some(Target::Lock(idx))
+            },
+            hold,
+        )
+    };
     let row = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.;
         let side = if ui.available_width() < 205. {
@@ -361,6 +392,9 @@ pub(super) fn scope_header(
             }
             .width(ui)
             - 4.;
+        if transfer {
+            width -= (if theme::touch(ui.ctx()) { 40. } else { 28. }) + 4.;
+        }
         if !area.full {
             // Keep the heading in the same place when the lock toggles.
             let longest =
@@ -370,7 +404,11 @@ pub(super) fn scope_header(
             }
             width -= lock.width(ui) + ui.spacing().item_spacing.x;
         }
-        ui.vertical(|ui| {
+        if stacked {
+            width = ui.available_width();
+            lock.caption = None;
+        }
+        let title_row = ui.vertical(|ui| {
             ui.set_width(width.max(1.));
             ui.spacing_mut().item_spacing.y = 1.;
             let size = theme::caption_size(ui, &title, 13.5, width);
@@ -397,21 +435,52 @@ pub(super) fn scope_header(
                 .on_hover_text(subtitle);
             }
         });
-        let lock_clicked = !area.full && ui.add(lock).clicked();
-        let (toggle, hold) = eye(ui, area.visible, &title);
-        (
-            if toggle {
-                Some(Target::Visibility(idx, None))
-            } else {
-                lock_clicked.then_some(Target::Lock(idx))
-            },
-            hold,
-        )
+        let mut select = false;
+        if layers && !area.full {
+            let grip = ui.interact(
+                tile.union(title_row.response.rect),
+                ui.id().with(("layer-item", idx)),
+                Sense::click_and_drag(),
+            );
+            select = grip.clicked();
+            if !area.layer.locked {
+                grip.dnd_set_drag_payload(panel::DragItem(idx));
+                grip.on_hover_cursor(CursorIcon::Grab)
+                    .on_hover_text(tr("Move to Layer"));
+            }
+        }
+        if stacked {
+            (
+                select.then_some(Target::Layer(idx, LayerCommand::Select)),
+                false,
+            )
+        } else {
+            controls(ui, lock, select)
+        }
     });
+    let (mut action, mut hold) = row.inner;
+    let mut hover = row.response.contains_pointer();
+    if stacked {
+        let buttons = ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.;
+            controls(
+                ui,
+                Button {
+                    icon: Glyph::Lock(area.locked),
+                    label: tr(area.lock_label()),
+                    caption: None,
+                },
+                false,
+            )
+        });
+        action = buttons.inner.0.or(action);
+        hover |= buttons.response.contains_pointer();
+        hold |= buttons.inner.1;
+    }
     ui.add_space(8.);
     line(ui, group_rule(ui), 4.);
     ui.add_space(4.);
-    (row.inner.0, row.response.contains_pointer(), row.inner.1)
+    (action, hover, hold)
 }
 
 impl Step<'_> {
@@ -453,7 +522,7 @@ impl Step<'_> {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 3.;
                         ui.add_space(3.);
-                        choice = self.inline_commands(ui).or(choice);
+                        choice = self.inline_commands(ui).or(choice.take());
                     });
                     ui.add_space(3.);
                 }

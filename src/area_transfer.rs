@@ -35,7 +35,7 @@ fn copy_preview(pixels: &RgbaImage, dark: bool) -> egui::ColorImage {
 impl CropSelection {
     pub(crate) fn can_extract(&self) -> bool {
         self.accepts_paste()
-            && self.areas[self.active].visible
+            && self.areas[self.active].shown()
             && !self.areas[self.active].effect.unrestricted_healing()
             && !self.areas[self.active].effect.shape.empty()
     }
@@ -89,7 +89,8 @@ impl CropSelection {
         self.begin_history();
         let mut effect = self.areas[self.active].effect.fresh();
         effect.paste(ctx, Ok(pixels));
-        self.areas.push(Area {
+        self.insert_in_layer(Area {
+            layer: Default::default(),
             full: false,
             look: None,
             name: String::new(),
@@ -98,7 +99,6 @@ impl CropSelection {
             rect,
             effect,
         });
-        self.activate(self.areas.len() - 1);
         self.record_history(ctx);
     }
 

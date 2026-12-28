@@ -31,6 +31,7 @@ impl Area {
     fn make_full(&mut self) {
         self.rect = Rect::from_min_max(Pos2::ZERO, pos2(1., 1.));
         self.full = true;
+        self.layer = Layer::base();
         self.locked = true;
     }
 }
@@ -104,7 +105,7 @@ impl CropSelection {
         } else {
             let allowed = |a: &Area| {
                 !a.full
-                    && a.visible
+                    && a.shown()
                     && !a.effect.unrestricted_healing()
                     && !a.effect.mode().insert()
             };
@@ -157,7 +158,7 @@ impl CropSelection {
     }
 
     pub(crate) fn global_color(&self) -> Option<(Adjustments, Option<Adjustments>)> {
-        let a = self.areas.first().filter(|a| a.full && a.visible)?;
+        let a = self.areas.first().filter(|a| a.full && a.shown())?;
         let values = a.effect.plain_color()?;
         Some((
             values,
@@ -195,7 +196,7 @@ impl CropSelection {
             && self
                 .areas
                 .get(self.active)
-                .is_some_and(|a| a.visible && a.effect.mode() == Mode::Color)
+                .is_some_and(|a| a.shown() && a.effect.mode() == Mode::Color)
     }
 
     pub(super) fn color_input(&mut self, ui: &egui::Ui, stage: Rect) -> bool {
@@ -343,12 +344,7 @@ impl Request {
         cancelled: &dyn Fn() -> bool,
     ) -> Option<Frame> {
         let mut full = canvas::oriented_pixels(source, self.angle).ok()?;
-        for area in &self.areas {
-            if cancelled() {
-                return None;
-            }
-            CropSelection::render_into(std::slice::from_ref(area), &mut full, true);
-        }
+        CropSelection::render_until(&self.areas, &mut full, true, cancelled);
         if cancelled() {
             return None;
         }
@@ -370,7 +366,9 @@ impl Request {
             return false;
         }
         let (a, b) = (&self.areas[i], &other.areas[i]);
-        a.rect == b.rect
+        a.layer.id == b.layer.id
+            && a.layer.opacity == b.layer.opacity
+            && a.rect == b.rect
             && a.full == b.full
             && a.effect.same_color_input(&b.effect)
             && Area::same_visible(&self.areas[..i], &other.areas[..i])
@@ -409,7 +407,7 @@ impl Preview {
             let global = first.full
                 && job.areas[1..]
                     .iter()
-                    .all(|a| !a.visible || !a.effect.active())
+                    .all(|a| !a.shown() || !a.effect.active())
                 && !first.effect.stacked()
                 && first.effect.mode() == Mode::Color;
             let source = if global && let Some(photo) = &job.source {
@@ -450,7 +448,8 @@ impl Preview {
                     *last != job.analysis_id || before.dimensions() != source.dimensions()
                 }) {
                     let mut before = source.clone();
-                    CropSelection::render_into(&job.areas[..index], &mut before, true);
+                    let (prior, _) = CropSelection::input_before(&job.areas, index);
+                    CropSelection::render_into(&prior, &mut before, true);
                     a.effect.color_input(&mut before, rect);
                     let original = if a.full && !a.effect.stacked() {
                         job.source.as_ref().map(|p| &p.pixels)
@@ -500,7 +499,7 @@ impl Preview {
             if !job
                 .areas
                 .iter()
-                .any(|a| a.visible && a.effect.pixel_detail())
+                .any(|a| a.shown() && a.effect.pixel_detail())
                 || photo.pixels.width().max(photo.pixels.height()) <= edge
             {
                 return;

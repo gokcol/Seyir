@@ -1104,3 +1104,21 @@ Softness	Pehmeys
 Right-click or press and hold where areas overlap. Choose the one you want to edit.	Napsauta hiiren kakkospainikkeella tai paina pitkään kohtaa, jossa alueet ovat päällekkäin. Valitse muokattava alue.
 Try a gradient, a blurred photo or colors from your collage.	Kokeile liukuväriä, sumennettua kuvaa tai kollaasin värejä.
 Reuse the layout, spacing and framing with new photos.	Käytä samaa asettelua, välistystä ja rajausta uusille kuville.
+Layer	Taso
+Layers	Tasot
+New Layer	Uusi taso
+Layer opacity	Tason peittävyys
+Layer options	Tason asetukset
+Show Layer	Näytä taso
+Hide Layer	Piilota taso
+Lock Layer	Lukitse taso
+Unlock Layer	Avaa tason lukitus
+Move Layer	Siirrä tasoa
+Move to Layer	Siirrä tasolle
+Unlock positions	Avaa sijaintien lukitus
+Delete Layer	Poista taso
+Delete this layer and everything in it?	Poistetaanko tämä taso ja sen koko sisältö?
+Drag on the photo to move this layer.	Siirrä tasoa vetämällä kuvaa.
+Group areas and objects in Applied adjustments. Each keeps its own settings.	Ryhmitä alueet ja objektit käytetyissä säädöissä. Jokainen säilyttää omat asetuksensa.
+Drag an area to another layer or choose its destination from the menu.	Vedä alue toiselle tasolle tai valitse kohde valikosta.
+Move the group together, hide it or adjust its opacity.	Siirrä ryhmää, piilota se tai säädä sen peittävyyttä.

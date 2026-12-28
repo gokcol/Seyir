@@ -584,7 +584,7 @@ impl CropSelection {
     }
 
     pub(super) fn start_selection(&mut self, mode: SelectionMode, tool: Tool) {
-        if self.areas.get(self.active).is_some_and(|a| a.locked) {
+        if self.areas.get(self.active).is_some_and(|a| a.fixed()) {
             return;
         }
         let area = &mut self.areas[self.active];
