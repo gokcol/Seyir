@@ -516,6 +516,9 @@ impl CropSelection {
         let mut backup: Option<RgbaImage> = None;
         let size = [image.width(), image.height()];
         for group in areas.chunk_by(|a, b| a.layer.id == b.layer.id) {
+            if cancelled() {
+                return;
+            }
             let layer = &group[0].layer;
             if !layer.visible || layer.opacity == 0 {
                 continue;

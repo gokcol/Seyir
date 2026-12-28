@@ -1165,3 +1165,6 @@ Min	最小
 Max	最大
 Swap	交换
 White Balance	白平衡
+Search for Curves, file size or EXIF to find the right tool.	搜索曲线、文件大小或 EXIF，找到所需的工具。
+Hover over a group to see its tools. Floating panels leave more room for your selection.	将指针悬停在分组上即可查看工具。浮动面板为选区留出更多空间。
+After an interruption, reopen the same .seyir project to recover your changes.	如果编辑意外中断，请重新打开同一个 .seyir 项目以恢复更改。

@@ -106,6 +106,7 @@ pub(crate) enum Command {
 
 #[derive(Default)]
 pub(super) struct Menu {
+    pub(super) floating_rect: Option<Rect>,
     layers: panel::State,
     opened_empty: bool,
     touch: area_menu::TouchHold,
@@ -340,6 +341,7 @@ impl CropSelection {
     }
 
     pub(super) fn inventory_panel(&mut self, ctx: &egui::Context, applying: bool) -> bool {
+        self.inventory_menu.floating_rect = None;
         if !self.inventory_visible(ctx) {
             return false;
         }
@@ -402,7 +404,7 @@ impl CropSelection {
                 pos.x = pos.x.min(bounds.right() - size.x - 52.).max(bounds.left());
             }
             let frame = theme::floating(ctx).inner_margin(egui::Margin::symmetric(12, 10));
-            return egui::Area::new(Floating::id())
+            let shown = egui::Area::new(Floating::id())
                 .order(egui::Order::Middle)
                 .fixed_pos(pos)
                 .default_size(size)
@@ -417,8 +419,9 @@ impl CropSelection {
                             content(ui)
                         })
                         .inner
-                })
-                .inner;
+                });
+            self.inventory_menu.floating_rect = Some(shown.response.rect);
+            return shown.inner;
         }
         egui::SidePanel::right(PANEL_ID)
             .frame(theme::bar(ctx, 10))

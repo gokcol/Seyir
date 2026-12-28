@@ -1456,6 +1456,25 @@ impl RegionEffect {
                             button
                         },
                     );
+                    let tip = match mode {
+                        Mode::Balance => Some("Click a neutral grey or white part of the photo."),
+                        Mode::Hsl | Mode::Grade => {
+                            Some("Adjust a single color or grade shadows, midtones and highlights.")
+                        }
+                        Mode::Noise => Some("Smooth grainy areas while preserving edges."),
+                        Mode::Text => Some(
+                            "Drag text to move. Drag a corner to resize or the round handle to rotate.",
+                        ),
+                        Mode::Color => Some(
+                            "Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.",
+                        ),
+                        _ => None,
+                    };
+                    if let Some(tip) = tip
+                        && !theme::touch(ui.ctx())
+                    {
+                        response.clone().on_hover_text(tr(tip));
+                    }
                     if response.clicked() {
                         selected = Some(mode);
                     } else if !insert
@@ -1517,14 +1536,15 @@ impl RegionEffect {
                     .iter()
                     .filter(|mode| entries.iter().any(|e| matches!(e,Tool(m) if m==*mode)))
                     .copied()
-                    .map(Tool)
                     .collect::<Vec<_>>()
             };
-            rows(ui, tools(&creative::QUICK));
+            rows(ui, tools(&creative::QUICK).into_iter().map(Tool).collect());
             for &(title, icon, modes) in creative::GROUPS {
                 let items = tools(modes);
                 if !items.is_empty() {
-                    creative::group(ui, title, icon, adding, |ui| rows(ui, items));
+                    creative::group(ui, title, icon, adding, &items, |ui| {
+                        rows(ui, items.iter().copied().map(Tool).collect())
+                    });
                 }
             }
         }

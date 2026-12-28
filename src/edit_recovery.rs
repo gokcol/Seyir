@@ -93,6 +93,10 @@ pub(super) fn cleanup(root: &Path) {
     sweep(root, 0, 0, None);
 }
 
+pub(super) fn find_project(root: &Path, doc: &edit_project::Document) -> Option<Draft> {
+    sweep(root, 0, 0, Some(&doc.draft_prefix()))
+}
+
 // Reuse the saved-version fingerprint. Don't scan a large decoded image for
 // its checksum if no interrupted edit exists for this path.
 pub(super) fn find(
@@ -149,6 +153,8 @@ impl Journal {
 struct Save {
     root: PathBuf,
     path: PathBuf,
+    // Only an area composition made on the saved project base can omit pixels.
+    project: Option<(String, bool)>,
     original: Arc<Decoded>,
     base: Arc<Decoded>,
     stage: Stage,
@@ -184,6 +190,11 @@ impl Save {
         }
         fs::create_dir_all(&self.root)?;
         let path = journal.path.get_or_init(|| {
+            if let Some((prefix, _)) = &self.project {
+                return self
+                    .root
+                    .join(format!("{prefix}{:016x}.draft", fastrand::u64(..)));
+            }
             let p = local_edits::location(&self.root, &self.path, &self.original);
             self.root.join(format!(
                 "{}-{:016x}.draft",
@@ -197,7 +208,10 @@ impl Save {
         let mut temp = tempfile::Builder::new()
             .suffix(".part")
             .tempfile_in(&self.root)?;
-        let pixels = !Arc::ptr_eq(&self.base, &self.original);
+        let pixels = self.project.as_ref().map_or_else(
+            || !Arc::ptr_eq(&self.base, &self.original),
+            |(_, reuse_base)| !reuse_base,
+        );
         let header = serde_json::to_vec(&Header {
             stage: self.stage,
             pixels,
@@ -290,6 +304,7 @@ fn read(file: &mut File, ctx: &egui::Context, source: &Decoded, max_side: u32) -
 }
 
 struct Stamp {
+    picture: Weak<Decoded>,
     base: Weak<Decoded>,
     stage: Stage,
     angle: f32,
@@ -341,8 +356,10 @@ impl Viewer {
         {
             return;
         }
+        let project = self.edit_project.as_ref().filter(|_| self.file.is_none());
+        let path = self.file.as_ref().or_else(|| project.map(|doc| &doc.path));
         let (Some(path), Some(original), Some((picture, _))) =
-            (&self.file, &self.original, &self.picture)
+            (path, &self.original, &self.picture)
         else {
             return;
         };
@@ -372,7 +389,8 @@ impl Viewer {
             if changed && ready.is_none() {
                 return;
             }
-            if (changed || dirty && selection.reopened()) && selection.is_area_editor() {
+            if (changed || dirty && (selection.reopened() || applied)) && selection.is_area_editor()
+            {
                 stage = Stage::Area;
                 base = &crop.preview;
                 angle = selection.angle();
@@ -391,12 +409,14 @@ impl Viewer {
         }
         let r = &mut self.recovery;
         if !r.stamp.as_ref().is_some_and(|s| {
-            s.base.as_ptr() == Arc::as_ptr(base)
+            s.picture.as_ptr() == Arc::as_ptr(picture)
+                && s.base.as_ptr() == Arc::as_ptr(base)
                 && s.stage == stage
                 && s.angle == angle
                 && s.revision == revision
         }) {
             r.stamp = Some(Stamp {
+                picture: Arc::downgrade(picture),
                 base: Arc::downgrade(base),
                 stage,
                 angle,
@@ -414,6 +434,12 @@ impl Viewer {
         let job = Save {
             root: r.root.clone().unwrap(),
             path: path.clone(),
+            project: project.map(|doc| {
+                (
+                    doc.draft_prefix(),
+                    stage == Stage::Area && session.is_some_and(|s| doc.same_group(s)),
+                )
+            }),
             original: original.clone(),
             base: base.clone(),
             stage,
@@ -445,8 +471,19 @@ impl Viewer {
         if !self.can_recover() {
             return;
         }
-        let (Some(source), Some(mut draft)) = (self.original.clone(), self.recovery.offer.take())
-        else {
+        if self.saved_project_changed() {
+            self.report(Err(tr(edit_project::CHANGED).into()));
+            return;
+        }
+        let source = if self.file.is_none() && self.project_current() {
+            self.edit_history
+                .editable
+                .as_ref()
+                .map(|(_, session)| session.preview.clone())
+        } else {
+            self.original.clone()
+        };
+        let (Some(source), Some(mut draft)) = (source, self.recovery.offer.take()) else {
             return;
         };
         self.stop_slideshow(ctx);
@@ -471,7 +508,16 @@ impl Viewer {
         if !self.can_recover() {
             return;
         }
+        // Loading a draft runs off the UI thread. The saved project may
+        // have been replaced between choosing Recover and receiving it.
+        if self.saved_project_changed() {
+            self.report(Err(tr(edit_project::CHANGED).into()));
+            return;
+        }
         let Some(restored) = restored else {
+            if self.file.is_none() && self.project_current() {
+                self.reedit(ctx);
+            }
             self.report(Err(tr(FAILED).to_string()));
             return;
         };
@@ -483,6 +529,17 @@ impl Viewer {
             editor,
             stage,
         } = *restored;
+        if loaded.is_none() && stage == Stage::Area && self.file.is_none() && self.project_current()
+        {
+            self.reedit(ctx);
+            if let Some(session) = &mut self.crop {
+                let mut recovered = editor;
+                recovered.recover_project(&session.selection);
+                session.selection = recovered;
+            }
+            ctx.request_repaint();
+            return;
+        }
         if let Some(loaded) = loaded {
             self.receive_image_edit(ctx, Ok(loaded), false);
         }
@@ -537,9 +594,15 @@ impl Viewer {
                             && let Some(draft) = self.recovery.offer.take()
                         {
                             draft.remove();
+                            if self.file.is_none() && self.project_current() {
+                                self.reedit(ctx);
+                            }
                         }
                         if panel_ui::close_button(ui).clicked() {
                             self.recovery.offer = None;
+                            if self.file.is_none() && self.project_current() {
+                                self.reedit(ctx);
+                            }
                         }
                     });
                 });
@@ -601,6 +664,152 @@ mod tests {
             .clone()
     }
 
+    fn open_project(ctx: &egui::Context, path: &Path, private: bool) -> Viewer {
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        v.browse.private = private;
+        v.recovery.root = Some(path.parent().unwrap().join("recovery"));
+        v.open_edit_project(ctx, path.to_owned());
+        wait(&mut v, ctx, |v| v.edit_project.is_some());
+        assert!(v.project_current());
+        v
+    }
+
+    fn project_fixture(ctx: &egui::Context, path: &Path) -> RgbaImage {
+        let base = RgbaImage::from_fn(120, 96, |x, y| image::Rgba([x as u8, y as u8, 216, 255]));
+        let mut edit = CropSelection::new(0.);
+        edit.set_effect(region_effect::RegionEffect::new(ctx, &base, 0., Mode::Color).unwrap());
+        edit.start_full(true);
+        edit.recover_color(ctx, Adjustments::local([0, 12, 0, 0, 0]));
+        editable::save_project(path.to_owned(), &base, &edit, false).unwrap();
+        base
+    }
+
+    fn change_project(v: &mut Viewer, ctx: &egui::Context) {
+        let edit = &mut v.crop.as_mut().unwrap().selection;
+        edit.recover_color(ctx, Adjustments::local([0, 53, 0, 0, 0]));
+        assert!(edit.pending_crop([120, 96]).0);
+    }
+
+    #[test]
+    fn project_recovery_is_explicit_undoable_and_keeps_the_unflattened_base() {
+        let ctx = egui::Context::default();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Clouds.seyir");
+        let base = project_fixture(&ctx, &path);
+        let saved = fs::read(&path).unwrap();
+        let mut v = open_project(&ctx, &path, false);
+        let before = v.picture.as_ref().unwrap().0.pixels.clone();
+        change_project(&mut v, &ctx);
+        let after = v.crop.as_ref().unwrap().selection.apply_areas(base.clone());
+        assert_ne!(before, after);
+        let draft = save(&mut v, &ctx);
+        assert!(draft.metadata().unwrap().len() < 4096);
+        assert!(open_project(&ctx, &path, false).recovery.offer.is_none());
+        drop(v);
+        let mut v = open_project(&ctx, &path, false);
+        assert!(v.recovery.offer.is_some() && v.crop.is_none());
+        assert_eq!(v.picture.as_ref().unwrap().0.pixels, before);
+        v.recover(&ctx);
+        wait(&mut v, &ctx, |v| v.crop.is_some());
+        let crop = v.crop.as_mut().unwrap();
+        assert_eq!(crop.preview.pixels, base);
+        assert_eq!(crop.selection.apply_areas(base.clone()), after);
+        assert!(crop.selection.pending_crop([120, 96]).0);
+        crop.selection.step_area(&ctx, false);
+        assert_eq!(crop.selection.apply_areas(base.clone()), before);
+        assert!(!crop.selection.pending_crop([120, 96]).0);
+        crop.selection.step_area(&ctx, true);
+        assert_eq!(crop.selection.apply_areas(base.clone()), after);
+        assert_eq!(fs::read(&path).unwrap(), saved);
+        image_edit::click_dialog(&mut v, &ctx, Viewer::show_crop, tr("Apply all changes"));
+        wait(&mut v, &ctx, |v| !v.editing_image);
+        assert!(v.can_save_project() && v.image_changed());
+        assert_eq!(v.picture.as_ref().unwrap().0.pixels, after);
+        v.save_edit_project(&ctx, path.clone());
+        wait(&mut v, &ctx, |v| !v.saving_image);
+        assert!(v.project_current() && !draft.exists());
+        let (original, edit) = editable::open_project(&path, &ctx).unwrap();
+        assert_eq!(original, base);
+        assert_eq!(edit.apply_areas(original), after);
+    }
+
+    #[test]
+    fn recovery_after_apply_keeps_the_project_editable() {
+        let ctx = egui::Context::default();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Applied.seyir");
+        let base = project_fixture(&ctx, &path);
+        let mut v = open_project(&ctx, &path, false);
+        let before = v.picture.as_ref().unwrap().0.pixels.clone();
+        change_project(&mut v, &ctx);
+        image_edit::click_dialog(&mut v, &ctx, Viewer::show_crop, tr("Apply all changes"));
+        wait(&mut v, &ctx, |v| !v.editing_image);
+        let applied = v.picture.as_ref().unwrap().0.pixels.clone();
+        assert_ne!(applied, before);
+        save(&mut v, &ctx);
+        drop(v);
+
+        let mut v = open_project(&ctx, &path, false);
+        assert!(v.recovery.offer.is_some());
+        v.recover(&ctx);
+        wait(&mut v, &ctx, |v| v.crop.is_some());
+        let crop = v.crop.as_mut().unwrap();
+        assert_eq!(crop.preview.pixels, base);
+        assert_eq!(crop.selection.apply_areas(base.clone()), applied);
+        crop.selection.step_area(&ctx, false);
+        assert_eq!(crop.selection.apply_areas(base), before);
+    }
+
+    #[test]
+    fn recovery_rechecks_the_project_when_the_worker_returns() {
+        let ctx = egui::Context::default();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Moved.seyir");
+        project_fixture(&ctx, &path);
+        let mut v = open_project(&ctx, &path, false);
+        change_project(&mut v, &ctx);
+        let draft = save(&mut v, &ctx);
+        drop(v);
+        let mut v = open_project(&ctx, &path, false);
+        v.recover(&ctx);
+        assert!(v.editing_image);
+        fs::rename(&path, dir.path().join("previous.seyir")).unwrap();
+        wait(&mut v, &ctx, |v| !v.editing_image);
+        assert!(v.error && v.crop.is_none() && draft.exists());
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn private_or_replaced_projects_never_load_the_old_draft() {
+        let ctx = egui::Context::default();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Tree.seyir");
+        project_fixture(&ctx, &path);
+        let mut v = open_project(&ctx, &path, false);
+        change_project(&mut v, &ctx);
+        let draft = save(&mut v, &ctx);
+        drop(v);
+        let mut private = open_project(&ctx, &path, true);
+        assert!(private.recovery.offer.is_none());
+        change_project(&mut private, &ctx);
+        private.checkpoint(&ctx, Instant::now());
+        assert!(private.recovery.stamp.is_none() && draft.exists());
+        drop(private);
+        let mut offered = open_project(&ctx, &path, false);
+        assert!(offered.recovery.offer.is_some());
+        // Even a byte-for-byte replacement can have a different revision.
+        fs::rename(&path, dir.path().join("previous.seyir")).unwrap();
+        project_fixture(&ctx, &path);
+        offered.recover(&ctx);
+        assert!(offered.error && offered.crop.is_none());
+        drop(offered);
+        let v = open_project(&ctx, &path, false);
+        assert!(v.recovery.offer.is_none() && v.crop.is_some());
+    }
+
     #[test]
     fn interruption_recovers_the_editable_selection_and_preserves_the_original() {
         let ctx = egui::Context::default();
@@ -657,6 +866,7 @@ mod tests {
         let pending = Save {
             root: root.clone(),
             path: v.file.clone().unwrap(),
+            project: None,
             original: v.original.clone().unwrap(),
             base: v.original.clone().unwrap(),
             editor: CropSelection::new(20.),

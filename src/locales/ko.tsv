@@ -1165,3 +1165,6 @@ Min	최소
 Max	최대
 Swap	교체
 White Balance	화이트 밸런스
+Search for Curves, file size or EXIF to find the right tool.	곡선, 파일 용량 또는 EXIF를 검색해 원하는 도구를 찾으세요.
+Hover over a group to see its tools. Floating panels leave more room for your selection.	그룹 위에 포인터를 올리면 도구가 표시됩니다. 플로팅 패널이 선택 영역에 더 많은 공간을 확보합니다.
+After an interruption, reopen the same .seyir project to recover your changes.	작업이 중단되면 같은 .seyir 프로젝트를 다시 열어 변경 사항을 복구하세요.

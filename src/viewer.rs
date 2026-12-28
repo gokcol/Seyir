@@ -189,7 +189,16 @@ enum Reply {
     Sent(Result<String, String>),
 }
 
+// A decode has to pass the on-disk revision check before its texture can
+// be reused. Weak tickets keep queued opens from retaining old GPU images.
+struct DisplayTexture {
+    source: std::sync::Weak<Decoded>,
+    handle: egui::TextureHandle,
+    opaque: bool,
+}
+
 struct Loaded {
+    reused: Option<egui::TextureHandle>,
     stamp: Option<work::Stamp>,
     image: Arc<Decoded>,
     preview: Option<RgbaImage>,
@@ -197,7 +206,25 @@ struct Loaded {
 }
 
 impl Loaded {
-    fn from_file(image: Arc<Decoded>, max_side: u32, stamp: Option<work::Stamp>) -> Self {
+    fn from_file(
+        image: Arc<Decoded>,
+        max_side: u32,
+        stamp: Option<work::Stamp>,
+        tickets: &[std::sync::Weak<DisplayTexture>],
+    ) -> Self {
+        if let Some(cached) = tickets
+            .iter()
+            .filter_map(std::sync::Weak::upgrade)
+            .find(|item| std::ptr::eq(item.source.as_ptr(), Arc::as_ptr(&image)))
+        {
+            return Self {
+                image,
+                stamp,
+                preview: None,
+                opaque: cached.opaque,
+                reused: Some(cached.handle.clone()),
+            };
+        }
         let mut loaded = Self::new(image, max_side);
         loaded.stamp = stamp;
         let view = loaded.preview.as_ref().unwrap_or(&loaded.image.pixels);
@@ -212,13 +239,14 @@ impl Loaded {
             image,
             preview,
             stamp: None,
+            reused: None,
             opaque: false,
         }
     }
 }
 
 enum ImageRequest {
-    Open(u64, PathBuf),
+    Open(u64, PathBuf, Vec<std::sync::Weak<DisplayTexture>>),
     CheckFolderPreview(u64, PathBuf),
 }
 
@@ -617,7 +645,7 @@ pub struct Viewer {
     crop: Option<image_edit::CropSession>,
     perspective: Option<perspective::Session>,
     max_texture_side: u32,
-    textures: VecDeque<(std::sync::Weak<Decoded>, egui::TextureHandle)>,
+    textures: VecDeque<Arc<DisplayTexture>>,
     thumbnails: ThumbnailCache,
     external: external::Watch,
     canvas: Canvas,
@@ -694,7 +722,7 @@ impl Viewer {
             let post = post(tx.clone(), ctx.clone());
             let cache = cache.clone();
             Latest::cancellable(move |request: ImageRequest, cancelled| {
-                let (token, path) = match request {
+                let (token, path, tickets) = match request {
                     ImageRequest::CheckFolderPreview(token, path) => {
                         // A folder visit isn't an explicit request to download
                         // its first (or remembered) photo. Probe off the UI thread.
@@ -704,7 +732,7 @@ impl Viewer {
                         }
                         return;
                     }
-                    ImageRequest::Open(token, path) => (token, path),
+                    ImageRequest::Open(token, path, tickets) => (token, path, tickets),
                 };
                 let mut stamp = None;
                 let mut monitor = None;
@@ -725,7 +753,8 @@ impl Viewer {
                     }
                 });
                 if !cancelled() {
-                    let loaded = result.map(|image| Loaded::from_file(image, max_side, stamp));
+                    let loaded =
+                        result.map(|image| Loaded::from_file(image, max_side, stamp, &tickets));
                     if !cancelled() {
                         post(Reply::Image(token, loaded));
                     }
@@ -1385,16 +1414,22 @@ impl Viewer {
     fn texture(&mut self, ctx: &egui::Context, loaded: &Loaded) -> egui::TextureHandle {
         // Texture reuse must not retain a full-size photo after the decode
         // cache, editor and undo history have all released it.
-        self.textures.retain(|(weak, _)| weak.strong_count() != 0);
+        self.textures
+            .retain(|entry| entry.source.strong_count() != 0);
         let key = Arc::downgrade(&loaded.image);
         if let Some(index) = self
             .textures
             .iter()
-            .position(|(candidate, _)| candidate.ptr_eq(&key))
-            && let Some((image, texture)) = self.textures.remove(index)
+            .position(|entry| entry.source.ptr_eq(&key))
+            && let Some(entry) = self.textures.remove(index)
         {
-            self.textures.push_back((image, texture.clone()));
+            let texture = entry.handle.clone();
+            self.textures.push_back(entry);
             return texture;
+        }
+        if let Some(texture) = &loaded.reused {
+            // An unrelated edit may have evicted this entry in transit.
+            return texture.clone();
         }
         let pixels = loaded.preview.as_ref().unwrap_or(&loaded.image.pixels);
         let texture = load_texture(ctx, "Seyir image", pixels);
@@ -1405,13 +1440,17 @@ impl Viewer {
                 || self
                     .textures
                     .iter()
-                    .map(|(_, texture)| texture.byte_size())
+                    .map(|entry| entry.handle.byte_size())
                     .sum::<usize>()
                     + bytes
                     > BUDGET)
                 && self.textures.pop_front().is_some()
             {}
-            self.textures.push_back((key, texture.clone()));
+            self.textures.push_back(Arc::new(DisplayTexture {
+                source: key,
+                handle: texture.clone(),
+                opaque: loaded.opaque,
+            }));
         }
         texture
     }
@@ -1668,8 +1707,11 @@ impl Viewer {
         self.reset_view_feedback();
         self.preload_forward = forward;
         self.nearby.submit(Vec::new());
-        self.decode
-            .submit(ImageRequest::Open(self.image_request, path));
+        self.decode.submit(ImageRequest::Open(
+            self.image_request,
+            path,
+            self.textures.iter().map(Arc::downgrade).collect(),
+        ));
         if self.info.visible || self.tools.info {
             self.read_info();
         } else {
@@ -6254,6 +6296,38 @@ mod tests {
         v.receive(&ctx);
         assert!(!v.loading && v.file.is_none());
         assert_eq!(v.entries.len(), 1);
+    }
+
+    #[test]
+    fn revisiting_a_photo_skips_resampling_only_for_the_exact_decoded_image() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let photo = || {
+            Arc::new(Decoded {
+                pixels: RgbaImage::from_pixel(180, 100, image::Rgba([180, 90, 45, 255])),
+                format: "PNG".into(),
+            })
+        };
+        let first = Loaded::from_file(photo(), 40, None, &[]);
+        assert!(first.preview.is_some() && first.opaque);
+        let id = v.texture(&ctx, &first).id();
+        let tickets = v.textures.iter().map(Arc::downgrade).collect::<Vec<_>>();
+        let repeat = Loaded::from_file(first.image.clone(), 40, None, &tickets);
+        assert!(repeat.preview.is_none() && repeat.opaque);
+        v.textures.clear();
+        assert_eq!(v.texture(&ctx, &repeat).id(), id);
+        assert!(
+            Loaded::from_file(first.image.clone(), 40, None, &tickets)
+                .preview
+                .is_some()
+        );
+        let _ = v.texture(&ctx, &first);
+        let tickets = v.textures.iter().map(Arc::downgrade).collect::<Vec<_>>();
+        let replacement = Loaded::from_file(photo(), 40, None, &tickets);
+        assert!(replacement.preview.is_some() && replacement.reused.is_none());
     }
 
     #[test]

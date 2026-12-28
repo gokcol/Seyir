@@ -140,6 +140,16 @@ impl CropSelection {
         self.toolbar.for_effect(&self.areas[self.active].effect);
     }
 
+    pub(crate) fn recover_project(&mut self, saved: &Self) {
+        // Preserve the on-disk composition as the Apply/Cancel baseline.
+        // Undoing the recovery must also restore the last saved layer stack.
+        self.history.reopened = Some(Snapshot::capture(saved));
+        self.history.edits.undo.push_back(Snapshot::capture(saved));
+        self.history.edits.current = Some(Snapshot::capture(self));
+        self.inventory_open = saved.inventory_open;
+        self.toolbar.for_effect(&self.areas[self.active].effect);
+    }
+
     pub(crate) fn reopened(&self) -> bool {
         self.history.reopened.is_some()
     }

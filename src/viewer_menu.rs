@@ -41,6 +41,7 @@ enum Command {
     Redo,
     Copy,
     CopySharing,
+    Metadata,
     CopyResized,
     Crop,
     Perspective,
@@ -99,7 +100,12 @@ impl Command {
     }
 
     fn label(self, viewer: &Viewer, ctx: &egui::Context) -> &'static str {
-        crate::i18n::native(match self {
+        crate::i18n::native(self.source_label(viewer, ctx))
+    }
+
+    fn source_label(self, viewer: &Viewer, ctx: &egui::Context) -> &'static str {
+        match self {
+            Self::Metadata => "Metadata & Privacy",
             Self::Tool(tool) => tool.label(viewer),
             Self::Pick => {
                 if viewer.picked() {
@@ -201,7 +207,7 @@ impl Command {
             Self::Settings => "Settings…",
             #[cfg(windows)]
             Self::HideMenu => "Hide Menu Bar",
-        })
+        }
     }
 
     fn shortcut(self) -> Option<Accelerator> {
@@ -258,6 +264,14 @@ impl Command {
             Self::SaveProject => v.can_save_project(),
             Self::Print => picture && !v.printing,
             Self::Manage(action) => v.can_manage_file(action),
+            Self::Metadata => {
+                picture
+                    && !show
+                    && !v.in_archive()
+                    && v.file.is_some()
+                    && v.can_transform_image()
+                    && v.privacy.is_none()
+            }
             Self::Undo | Self::Redo if v.region_editor_open() => {
                 !editing_text
                     && v.area_history_available(ctx)
@@ -311,6 +325,11 @@ impl Command {
         egui::Popup::close_all(ctx);
         match self {
             Self::Open(target) => v.pick(target.picker()),
+            Self::Metadata => {
+                if let Some(path) = v.file.clone() {
+                    v.open_privacy(ctx, vec![path], None, super::privacy_panel::Mode::Edit);
+                }
+            }
             Self::Recover => v.recover_collage(ctx),
             Self::PasteImage => v.paste_image(ctx),
             Self::Tool(tool) => tool.run(v, ctx),

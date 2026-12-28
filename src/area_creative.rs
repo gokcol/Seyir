@@ -643,6 +643,7 @@ pub(super) fn group(
     title: &'static str,
     icon: Glyph,
     adding: bool,
+    available: &[Mode],
     show: impl FnOnce(&mut Ui),
 ) {
     let id = ui.make_persistent_id(("adjust-group", title, adding));
@@ -650,7 +651,32 @@ pub(super) fn group(
     let name = tr(title);
     let label = format!("{name} {}", if open { "▴" } else { "▾" });
     let result = ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
-        let r = ui.add(ActionButton::row(icon, &label).quiet().toggle(open));
+        let count = available.len().to_string();
+        let mut r = ui.add(
+            ActionButton::row(icon, &label)
+                .key(&count)
+                .quiet()
+                .toggle(open),
+        );
+        if !open && !theme::touch(ui.ctx()) {
+            r = r.on_hover_ui(|ui| {
+                ui.set_max_width(240.);
+                ui.strong(name);
+                for &mode in available {
+                    let (glyph, text) = mode.tool();
+                    ui.horizontal(|ui| {
+                        let (rect, _) = ui.allocate_exact_size(vec2(16., 16.), Sense::hover());
+                        super::super::panel_ui::glyph(
+                            ui,
+                            rect,
+                            glyph,
+                            ui.visuals().selection.stroke.color,
+                        );
+                        ui.label(tr(text));
+                    });
+                }
+            });
+        }
         if r.clicked() {
             open = !open;
             ui.data_mut(|d| d.insert_temp(id, open));
@@ -658,10 +684,12 @@ pub(super) fn group(
         if open {
             ui.push_id(id, |ui| {
                 let color = ui.visuals().selection.stroke.color;
+                let base = ui.visuals().window_fill();
                 egui::Frame::new()
                     .inner_margin(5)
                     .corner_radius(9)
-                    .fill(color.gamma_multiply(0.055))
+                    .fill(base.lerp_to_gamma(color, 0.055))
+                    .stroke(Stroke::new(1., base.lerp_to_gamma(color, 0.15)))
                     .show(ui, |ui| show(ui));
             });
         }

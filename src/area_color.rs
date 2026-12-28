@@ -348,6 +348,9 @@ impl Request {
         edge: u32,
         cancelled: &dyn Fn() -> bool,
     ) -> Option<Frame> {
+        if cancelled() {
+            return None;
+        }
         let mut full = canvas::oriented_pixels(source, self.angle).ok()?;
         CropSelection::render_until(&self.areas, &mut full, true, cancelled);
         if cancelled() {
@@ -407,6 +410,7 @@ impl Preview {
         let mut input: Option<(u64, RgbaImage)> = None;
         let mut large = None;
         let mut maps = PreviewMaps::default();
+        let mut last_frame: Option<std::time::Instant> = None;
         let worker = Latest::cancellable(move |job: Arc<Request>, cancelled| {
             let first = &job.areas[0];
             // Retain the larger Light & Color proxy for a simple global edit.
@@ -437,7 +441,16 @@ impl Preview {
                 maps.render(source, values)
             } else {
                 let mut rendered = source.clone();
-                CropSelection::render_into(&job.areas, &mut rendered, true);
+                // Skip superseded layers during a drag. Always finish the
+                // first frame and allow periodic progress even if input never stops.
+                let skippable = last_frame
+                    .is_some_and(|time| time.elapsed() < std::time::Duration::from_millis(100));
+                CropSelection::render_until(&job.areas, &mut rendered, true, &|| {
+                    skippable && cancelled()
+                });
+                if skippable && cancelled() {
+                    return;
+                }
                 rendered
             };
             if let Some(index) = job.active {
@@ -497,6 +510,7 @@ impl Preview {
                 })
                 .is_ok()
             {
+                last_frame = Some(std::time::Instant::now());
                 ctx.request_repaint();
             }
             // The cheap frame tracks the drag. At rest, filter the original

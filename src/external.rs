@@ -118,7 +118,8 @@ impl Probe {
                         Ok(image) if local_stamp(&path) == Some(stamp) => {
                             *failed = None;
                             result.stamp = Some(stamp);
-                            result.photo = Some(Loaded::from_file(image, max_side, Some(stamp)));
+                            result.photo =
+                                Some(Loaded::from_file(image, max_side, Some(stamp), &[]));
                         }
                         Err(_) => *failed = Some((self.generation, stamp, Instant::now())),
                         _ => {}

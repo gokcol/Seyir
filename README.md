@@ -26,6 +26,16 @@ A project preserves the current Adjust Image composition. Slider movements are g
 
 **Saved Edit → Save Editable Version** uses the same `.seyir` format for a copy linked to the original photo on this device. Open that photo and choose **Restore Editable Version**. While you work on that version, the command changes to **Re-edit Adjustments…** and opens your latest applied steps. **Apply** updates the working image. Choose **Save Editable Version** again to keep changes, including deletions, the next time you open the photo. Older `.areas` versions are still readable and convert to `.seyir` when you save them.
 
+## What’s new in Seyir 5.0.0 (build 105)
+
+- **Browse** — Returning to a photo can reuse its display texture after checking that the file is unchanged. When memory runs low Seyir releases older decoded photos first. While dragging a slider, the preview can skip outdated work between layers. Apply still renders every visible adjustment at full resolution.
+- **Adjust Image** — The floating tools make room for the detached **Applied adjustments** panel and your selection when space allows. Drag a panel to choose a position and double-click its grip to return to automatic placement.
+- **Recover edits** — After an unexpected exit, reopen the same saved `.seyir` project and choose **Recover edits**. You can undo a recovered group of adjustments to compare it with the saved project. **Discard** removes the draft. **×** continues with the saved project and leaves the draft on disk. Private browsing skips recovery.
+- **Tool groups** — The number beside a group shows how many tools are available for the current target. Hover over a closed group to see the list or tap to expand it. Target switches use a subtle transition when motion is enabled.
+- **Find a command…** — Open search from the start screen or press **⌘K** on Mac or **Ctrl+K** on Windows. Try **Curves** to find the RGB histogram inside Light & Color, **file size** for Resize Image, or **EXIF** to open Metadata & Privacy. Results show available commands and shortcuts. Use ↑ and ↓ to choose a command and Enter to open it.
+
+Seyir 5.0 uses the same editable project format as 4.8. Saving the project remains a separate action from recovering a draft or exporting a picture.
+
 ## What’s new in Seyir 4.8.0 (build 104)
 
 **Adjust Image** keeps Light & Color, Blur, Pixelate and Sharpen at the top. Expand a group to see more tools for the current target.

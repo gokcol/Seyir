@@ -48,7 +48,7 @@ impl ImageMetadata {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Revision {
     len: u64,
     modified: Option<SystemTime>,

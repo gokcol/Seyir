@@ -106,7 +106,7 @@ impl Inspection {
                     }
                     ctx.request_repaint();
                 }
-                cache.lock().unwrap().release_images();
+                cache.lock().unwrap().trim_images(0);
             });
         Self {
             jobs,

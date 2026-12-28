@@ -1165,3 +1165,6 @@ Min	Min.
 Max	Maks.
 Swap	Vaihda
 White Balance	Valkotasapaino
+Search for Curves, file size or EXIF to find the right tool.	Löydät oikean työkalun hakemalla sanoilla Käyrät, tiedostokoko tai EXIF.
+Hover over a group to see its tools. Floating panels leave more room for your selection.	Näet ryhmän työkalut viemällä osoittimen sen päälle. Kelluvat paneelit jättävät enemmän tilaa valinnalle.
+After an interruption, reopen the same .seyir project to recover your changes.	Jos työ keskeytyy, avaa sama .seyir-projekti uudelleen palauttaaksesi muutokset.

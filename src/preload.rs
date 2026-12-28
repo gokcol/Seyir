@@ -64,11 +64,18 @@ pub(super) fn worker(cache: Arc<Mutex<ImageCache>>) -> Latest<Vec<PathBuf>> {
             return;
         }
         let (depth, mut spare) = budget(memory_mib());
-        if depth == 0 {
-            if let Ok(mut cache) = cache.lock() {
-                cache.release_images();
-            }
-            return;
+        // Shrink the resident working set too. Reducing the number of
+        // future decodes alone leaves yesterday's high-water mark in memory.
+        let limit = match depth {
+            0 => 0,
+            1 => 48 * MIB,
+            2 => 96 * MIB,
+            _ => usize::MAX,
+        };
+        if limit != usize::MAX
+            && let Ok(mut state) = cache.lock()
+        {
+            state.trim_images(limit);
         }
         for path in paths.into_iter().take(depth) {
             if cancelled() {
@@ -83,6 +90,11 @@ pub(super) fn worker(cache: Arc<Mutex<ImageCache>>) -> Latest<Vec<PathBuf>> {
             {
                 spare -= bytes;
                 let _ = ImageCache::load(&cache, &path);
+                if limit != usize::MAX
+                    && let Ok(mut state) = cache.lock()
+                {
+                    state.trim_images(limit);
+                }
             }
         }
     })

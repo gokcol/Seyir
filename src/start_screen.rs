@@ -50,7 +50,11 @@ impl Viewer {
         let shortcuts = !self.browse.private
             && (!self.recents.paths().is_empty() || !self.favourites.folders().is_empty())
             && available.y >= 304.;
-        let height = if shortcuts { 288. } else { 240. };
+        let mut height = if shortcuts { 288. } else { 240. };
+        let search = available.y >= height + 62.;
+        if search {
+            height += 42.;
+        }
         ui.add_space(((available.y - height) * 0.5 - 14.).max(0.));
         let width = available.x.min(388.);
         let (area, _) = ui.allocate_exact_size(vec2(width, 103.), egui::Sense::hover());
@@ -110,6 +114,23 @@ impl Viewer {
         );
         ui.add_space(5.);
         ui.label(RichText::new(tr("or drop it here")).weak().size(13.));
+        if search {
+            ui.add_space(8.);
+            let key = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
+                egui::Modifiers::COMMAND,
+                egui::Key::K,
+            ));
+            if ui
+                .add(
+                    ActionButton::new(Glyph::Keyboard, "Find a command…")
+                        .quiet()
+                        .key(&key),
+                )
+                .clicked()
+            {
+                self.tools.search = Some(Default::default());
+            }
+        }
         if shortcuts {
             ui.add_space(11.);
             ui.allocate_ui_with_layout(
@@ -194,6 +215,12 @@ mod tests {
                         egui::CentralPanel::default()
                             .show(ctx, |ui| ui.vertical_centered(|ui| v.welcome(ui)));
                     },
+                );
+                assert!(
+                    out.shapes
+                        .iter()
+                        .any(|s| matches!(&s.shape, egui::Shape::Text(t)
+                    if t.galley.text()==tr("Find a command…")))
                 );
                 let mut history = false;
                 let mut actions = 0;

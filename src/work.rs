@@ -170,9 +170,12 @@ pub struct ImageCache {
 }
 
 impl ImageCache {
-    pub(crate) fn release_images(&mut self) {
-        self.entries.clear();
-        self.bytes = 0;
+    pub(crate) fn trim_images(&mut self, limit: usize) {
+        while self.bytes > limit
+            && let Some(item) = self.entries.pop_front()
+        {
+            self.bytes -= item.image.pixels.as_raw().len();
+        }
     }
     const BUDGET: usize = 144 * 1024 * 1024;
 
@@ -243,7 +246,7 @@ impl ImageCache {
         let bytes = image.pixels.as_raw().len();
         if bytes > Self::BUDGET {
             if let Ok(mut state) = cache.lock() {
-                state.release_images();
+                state.trim_images(0);
             }
         } else if let Ok(mut cache) = cache.lock() {
             if let Some(index) = cache.entries.iter().position(|item| item.path == path)
@@ -511,6 +514,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn pressure_trims_the_least_recent_photos_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = Mutex::new(ImageCache::default());
+        let paths = ["1.png", "2.png", "3.png"].map(|name| dir.path().join(name));
+        for path in &paths {
+            image::RgbaImage::new(10, 10).save(path).unwrap();
+            ImageCache::load(&cache, path).unwrap();
+        }
+        ImageCache::load(&cache, &paths[0]).unwrap();
+        cache.lock().unwrap().trim_images(800);
+        assert!(ImageCache::cached(&cache, &paths[1]).is_none());
+        assert!(ImageCache::cached(&cache, &paths[0]).is_some());
+        assert!(ImageCache::cached(&cache, &paths[2]).is_some());
+        assert_eq!(cache.lock().unwrap().bytes, 800);
+    }
+
+    #[test]
     fn preload_and_open_share_one_decode_and_low_memory_releases_cached_images() {
         let dir = tempfile::tempdir().unwrap();
         let photo = dir.path().join("sample.png");
@@ -529,7 +549,7 @@ mod tests {
         assert!(images.iter().all(|image| Arc::ptr_eq(image, &images[0])));
         let mut cache = cache.lock().unwrap();
         assert_eq!(cache.entries.len(), 1);
-        cache.release_images();
+        cache.trim_images(0);
         assert_eq!(cache.bytes, 0);
         assert!(cache.entries.is_empty());
         assert_eq!(images[0].pixels.dimensions(), (384, 192));

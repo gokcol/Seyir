@@ -1165,3 +1165,6 @@ Min	ต่ำสุด
 Max	สูงสุด
 Swap	สลับ
 White Balance	สมดุลแสงขาว
+Search for Curves, file size or EXIF to find the right tool.	ค้นหา เส้นโค้ง ขนาดไฟล์ หรือ EXIF เพื่อหาเครื่องมือที่ต้องการ
+Hover over a group to see its tools. Floating panels leave more room for your selection.	วางตัวชี้เหนือกลุ่มเพื่อดูเครื่องมือ แผงลอยจะเว้นพื้นที่ให้บริเวณที่เลือกมากขึ้น
+After an interruption, reopen the same .seyir project to recover your changes.	หากการทำงานหยุดชะงัก ให้เปิดโปรเจกต์ .seyir เดิมอีกครั้งเพื่อกู้คืนการเปลี่ยนแปลง

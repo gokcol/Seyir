@@ -40,6 +40,7 @@ pub(super) struct Opened {
     document: Document,
     result: Arc<Decoded>,
     editor: Box<CropSession>,
+    offer: Option<super::recovery::Draft>,
 }
 
 fn revision(path: &Path) -> Option<Revision> {
@@ -50,7 +51,20 @@ fn revision(path: &Path) -> Option<Revision> {
 }
 
 impl Document {
-    fn same_group(&self, session: &CropSession) -> bool {
+    // Two saves can look identical but have different hidden layers. Bind
+    // recovery to the actual project revision, not its flattened preview.
+    pub(super) fn draft_prefix(&self) -> String {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut hash = DefaultHasher::new();
+        self.revision.hash(&mut hash);
+        format!(
+            "project-{:016x}-{:016x}-",
+            super::local_edits::fingerprint(&self.path),
+            hash.finish()
+        )
+    }
+
+    pub(super) fn same_group(&self, session: &CropSession) -> bool {
         std::ptr::eq(self.base.as_ptr(), Arc::as_ptr(&session.preview))
     }
 }
@@ -86,6 +100,7 @@ fn load(ctx: &egui::Context, path: PathBuf, max_side: u32) -> Result<Opened, Str
         },
         result,
         editor: Box::new(CropSession::restored(base, texture, selection)),
+        offer: None,
     })
 }
 
@@ -103,7 +118,7 @@ impl Viewer {
         self.can_reedit() && self.picker.is_none() && self.slideshow.is_none()
     }
 
-    // Only check the filesystem when leaving, never on each frame.
+    // Check the filesystem when leaving or recovering, never on each frame.
     pub(super) fn saved_project_changed(&self) -> bool {
         self.project_current()
             && self
@@ -240,6 +255,7 @@ impl Viewer {
                     self.report(Err(tr(CHANGED).into()));
                     return;
                 };
+                self.recovery.reset();
                 self.report(Ok(format!(
                     "{} · {}",
                     tr("Edit project saved"),
@@ -270,13 +286,17 @@ impl Viewer {
         let send = post(self.sender.clone(), ctx.clone());
         let ctx = ctx.clone();
         let language = crate::i18n::current();
+        let recovery = self.recovery.root.clone().filter(|_| !self.browse.private);
         self.editing_image = true;
         std::thread::spawn(move || {
             language.activate();
-            send(Reply::OpenedProject(
-                token,
-                load(&ctx, path, max_side).map(Box::new),
-            ));
+            let opened = load(&ctx, path, max_side).map(|mut opened| {
+                if let Some(root) = recovery {
+                    opened.offer = super::recovery::find_project(&root, &opened.document);
+                }
+                Box::new(opened)
+            });
+            send(Reply::OpenedProject(token, opened));
         });
     }
 
@@ -301,11 +321,17 @@ impl Viewer {
                     document,
                     result,
                     editor,
+                    offer,
                 } = *opened;
                 self.show_paste(ctx, result.clone());
                 self.edit_project = Some(document);
                 self.edit_history.editable = Some((Arc::downgrade(&result), editor));
-                self.reedit(ctx);
+                if offer.is_some() && !self.browse.private {
+                    // Show the saved image first. Never silently apply a draft.
+                    self.recovery.offer = offer;
+                } else {
+                    self.reedit(ctx);
+                }
             }
             Err(e) => self.report(Err(e)),
         }

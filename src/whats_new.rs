@@ -19,19 +19,19 @@ pub(super) const WELCOME_WIDTH: f32 = 536.;
 // Keep the heading identical to the command, then show how it helps on a real photo.
 const HIGHLIGHTS: [(Glyph, &str, &str); 3] = [
     (
-        Glyph::Color,
-        "Selective Color",
-        "Adjust a single color or grade shadows, midtones and highlights.",
-    ),
-    (
-        Glyph::Light,
-        "Dodge & Burn",
-        "Paint light or shade on a photo or a selection.",
+        Glyph::Keyboard,
+        "Find a command…",
+        "Search for Curves, file size or EXIF to find the right tool.",
     ),
     (
         Glyph::Stack,
-        "Blend mode",
-        "Repeat an effect, copy a stack or blend a layer with the photo.",
+        "Adjust Image",
+        "Hover over a group to see its tools. Floating panels leave more room for your selection.",
+    ),
+    (
+        Glyph::Undo,
+        "Recover edits",
+        "After an interruption, reopen the same .seyir project to recover your changes.",
     ),
 ];
 

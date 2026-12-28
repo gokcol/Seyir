@@ -625,6 +625,32 @@ mod tests {
     }
 
     #[test]
+    fn floating_adjustments_leave_the_full_image_tools_accessible() {
+        for visuals in [egui::Visuals::light(), egui::Visuals::dark()] {
+            let mut ed = inventory_sample();
+            ed.ctx.set_visuals(visuals);
+            ed.tap("Float panel");
+            ed.tap("1. Blur");
+            for width in [1320., 1080.] {
+                ed.screen = vec2(width, 760.);
+                for _ in 0..3 {
+                    ed.frame(vec![]);
+                }
+                let rect = |name: &'static str| {
+                    egui::AreaState::load(&ed.ctx, name.into()).unwrap().rect()
+                };
+                let list = rect("floating-adjustments");
+                let tools = rect("area-tool-panel");
+                let bar = rect("area-context-tools");
+                assert!(
+                    !list.intersects(tools) && !list.intersects(bar) && !tools.intersects(bar),
+                    "{width}: {list:?} {tools:?} {bar:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn inventory_floating_list_keeps_its_position_and_edits_after_resizing() {
         let mut ed = inventory_sample();
         let floating = |ed: &mut Editor| {

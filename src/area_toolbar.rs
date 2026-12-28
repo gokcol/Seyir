@@ -171,6 +171,119 @@ fn around(bounds: Rect, obstacle: Rect) -> [Rect; 4] {
     ]
 }
 
+// A detached or automatically floating inventory doesn't reserve canvas
+// width. Place automatic tools in the remaining space. Manual positions
+// belong to the user and are never pushed around by a neighbouring panel.
+fn clear_bar(stage: Rect, wanted: Rect, inventory: Rect, focus: Option<Rect>) -> Pos2 {
+    let blocked = inventory.expand(GAP);
+    if !wanted.intersects(blocked) {
+        return wanted.min;
+    }
+    around(stage, blocked)
+        .into_iter()
+        .filter(|room| room.width() >= wanted.width() && room.height() >= wanted.height())
+        .map(|room| {
+            let at = wanted
+                .min
+                .clamp(room.min, (room.max - wanted.size()).max(room.min));
+            let rect = Rect::from_min_size(at, wanted.size());
+            (
+                focus.is_some_and(|f| f.intersects(rect)),
+                at.distance(wanted.min),
+                at,
+            )
+        })
+        .min_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)))
+        .map_or(wanted.min, |(_, _, pos)| pos)
+}
+
+fn clear_panel(
+    stage: Rect,
+    bar: Rect,
+    wanted: (Rect, bool),
+    inventory: Rect,
+    focus: Option<(Rect, Pos2)>,
+    row: f32,
+) -> (Rect, bool) {
+    let (panel, up) = wanted;
+    let blocked = inventory.expand(GAP);
+    if !panel.intersects(blocked) {
+        return wanted;
+    }
+    let anchor = if up {
+        panel.center_bottom()
+    } else {
+        panel.center_top()
+    };
+    let mut best = None;
+    let mut score = (true, true, f32::INFINITY);
+    for room in around(stage, blocked)
+        .into_iter()
+        .flat_map(|room| around(room, bar.expand(GAP)))
+    {
+        if room.width() < MIN_WIDTH || room.height() < adjust_height(row, 1, true) {
+            continue;
+        }
+        let width = panel.width().max(MIN_WIDTH).min(room.width());
+        let x =
+            (anchor.x - width * 0.5).clamp(room.left(), (room.right() - width).max(room.left()));
+        // Try the closest alignment and both edges. There can be a gap either
+        // side of a selection even when the centered placement is obstructed.
+        for x in [x, room.left(), room.right() - width] {
+            for bottom in [up, !up] {
+                let mut candidate =
+                    Rect::from_min_size(pos2(x, room.top()), vec2(width, room.height()));
+                if let Some((selection, knob)) = focus {
+                    let handle = Rect::from_center_size(knob, Vec2::splat(32.));
+                    if candidate.intersects(handle) {
+                        if bottom {
+                            candidate.min.y = handle.bottom();
+                        } else {
+                            candidate.max.y = handle.top();
+                        }
+                    }
+                    let avoid = selection.expand(10.);
+                    if candidate.intersects(avoid) {
+                        let mut cropped = candidate;
+                        if bottom {
+                            cropped.min.y = avoid.bottom();
+                        } else {
+                            cropped.max.y = avoid.top();
+                        }
+                        if cropped.height() >= adjust_height(row, 1, true) {
+                            candidate = cropped;
+                        }
+                    }
+                }
+                if candidate.height() < adjust_height(row, 1, true) {
+                    continue;
+                }
+                let at = if bottom {
+                    candidate.center_bottom()
+                } else {
+                    candidate.center_top()
+                };
+                let overlap = focus.map_or(0., |(frame, _)| {
+                    let r = candidate.intersect(frame);
+                    r.width().max(0.) * r.height().max(0.) / width
+                });
+                let cost = (
+                    overlap > 0.,
+                    candidate.height() < adjust_height(row, 3, false),
+                    overlap
+                        + anchor.distance(at)
+                        + (panel.height().min(400.) - candidate.height()).max(0.),
+                );
+                if cost < score {
+                    score = cost;
+                    best = Some((candidate, bottom));
+                }
+            }
+        }
+    }
+    best.unwrap_or(wanted)
+}
+
 // Vertical padding and gap. Keep full-size hit targets on short canvases.
 fn tool_spacing(tight: bool) -> (i8, f32) {
     if tight { (6, 2.) } else { (10, 5.) }
@@ -285,6 +398,14 @@ fn panel_space(
     best.unwrap_or(attached)
 }
 
+fn move_tip() -> String {
+    format!(
+        "{} {}",
+        tr("Drag to reposition."),
+        tr("Double-click to reset.")
+    )
+}
+
 fn scope_label(full: bool) -> &'static str {
     tr(if full { "Full Image" } else { "Selected Area" })
 }
@@ -339,19 +460,29 @@ fn paired_tabs(ui: &mut egui::Ui, first: bool, labels: [&str; 2]) -> Option<bool
                 let width = (ui.available_width() - 2.) * 0.5;
                 for (target, label) in [true, false].into_iter().zip(labels) {
                     let selected = target == first;
-                    let ink = if selected {
-                        ui.visuals().selection.stroke.color
+                    let fade = if theme::smooth(ui.ctx()) {
+                        ui.ctx().animate_bool_with_time(
+                            ui.id().with(("scope", target)),
+                            selected,
+                            0.13,
+                        )
                     } else {
-                        ui.visuals().text_color()
+                        f32::from(selected)
                     };
+                    let ink = ui
+                        .visuals()
+                        .text_color()
+                        .lerp_to_gamma(ui.visuals().selection.stroke.color, fade);
                     let font = theme::caption_size(ui, label, 13., width - 12.);
                     let mut button =
                         egui::Button::new(egui::RichText::new(label).size(font).color(ink))
                             .corner_radius(8)
                             .min_size(vec2(width, 29.))
                             .truncate();
-                    if selected {
-                        button = button.fill(ui.visuals().window_fill)
+                    if fade > 0. {
+                        button = button
+                            .fill(soft.lerp_to_gamma(ui.visuals().window_fill, fade))
+                            .stroke(egui::Stroke::new(1., soft.lerp_to_gamma(ink, 0.24 * fade)));
                     } else {
                         button = button.frame_when_inactive(false)
                     }
@@ -364,7 +495,18 @@ fn paired_tabs(ui: &mut egui::Ui, first: bool, labels: [&str; 2]) -> Option<bool
                             label,
                         )
                     });
-                    if r.on_hover_text(label).clicked() && !selected {
+                    let hint = if label == scope_label(false) {
+                        format!("{}\n{}", label, tr("Drag on the photo to select an area."))
+                    } else if label == tr("Move Area") {
+                        format!(
+                            "{}\n{}",
+                            label,
+                            tr("Drag to move. Drag a corner to resize.")
+                        )
+                    } else {
+                        label.to_owned()
+                    };
+                    if r.on_hover_text(hint).clicked() && !selected {
                         changed = Some(target);
                     }
                 }
@@ -446,13 +588,26 @@ impl CropSelection {
         let extent = egui::AreaState::load(ctx, id)
             .and_then(|s| s.size)
             .unwrap_or(initial);
+        let inventory = self.inventory_menu.floating_rect;
         let at = self.toolbar.manual.unwrap_or_else(|| {
-            if draft || !has_selection {
+            let wanted = if draft || !has_selection {
                 // A draft's bounds change on every pointer move.
                 pos2(stage.center().x - extent.x * 0.5, stage.top() + GAP)
             } else {
                 position(stage, frame, knob, extent)
-            }
+            };
+            inventory.map_or(wanted, |rect| {
+                clear_bar(
+                    stage,
+                    Rect::from_min_size(wanted, extent),
+                    rect,
+                    (has_selection && !draft).then(|| {
+                        frame
+                            .expand(10.)
+                            .union(Rect::from_center_size(knob, Vec2::splat(32.)))
+                    }),
+                )
+            })
         });
         let mut action = None;
         let mut opener = None;
@@ -478,7 +633,7 @@ impl CropSelection {
                                     ui.id().with("handle"),
                                     egui::Sense::click_and_drag(),
                                 )
-                                .on_hover_text(tr("Drag to reposition."));
+                                .on_hover_text(move_tip());
                             panel_ui::drag_cursor(ui, handle);
                             if grip.dragged() {
                                 self.toolbar.manual = Some(
@@ -584,6 +739,20 @@ impl CropSelection {
                     opener.unwrap_or(bar.center()),
                     has_selection.then_some((frame, knob)),
                 )
+            };
+            let (space, up) = if self.toolbar.manual_panel.is_none()
+                && let Some(rect) = inventory
+            {
+                clear_panel(
+                    stage,
+                    bar,
+                    (space, up),
+                    rect,
+                    has_selection.then_some((frame, knob)),
+                    ActionButton::height(ctx),
+                )
+            } else {
+                (space, up)
             };
             action = self.tool_panel(ctx, space, up, size);
         } else {
@@ -867,11 +1036,7 @@ impl CropSelection {
                                     ui.id().with("move-panel"),
                                     egui::Sense::click_and_drag(),
                                 )
-                                .on_hover_text(format!(
-                                    "{}\n{}",
-                                    tr(label),
-                                    tr("Drag to reposition.")
-                                ));
+                                .on_hover_text(format!("{}\n{}", tr(label), move_tip()));
                             panel_ui::drag_cursor(ui, header);
                             if drag.double_clicked() {
                                 self.toolbar.manual_panel = None;
@@ -1345,5 +1510,75 @@ impl CropSelection {
                 Stroke::new(1.5_f32, ui.visuals().selection.stroke.color),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod placement_tests {
+    use super::*;
+
+    #[test]
+    fn floating_inventory_leaves_room_for_tools_and_selection_in_either_corner() {
+        for row in [30., 40.] {
+            for width in [830., 1100., 1480.] {
+                for right in [true, false] {
+                    let stage = Rect::from_min_size(pos2(9., 50.), vec2(width, 612.));
+                    let inventory = Rect::from_min_size(
+                        pos2(
+                            if right {
+                                stage.right() - 296.
+                            } else {
+                                stage.left()
+                            },
+                            56.,
+                        ),
+                        vec2(296., 480.),
+                    );
+                    let focus =
+                        Rect::from_center_size(pos2(stage.center().x, 417.), vec2(132., 120.));
+                    let preferred =
+                        Rect::from_center_size(pos2(stage.center().x, 85.), vec2(480., row + 12.));
+                    let at = clear_bar(stage, preferred, inventory, Some(focus));
+                    let bar = Rect::from_min_size(at, preferred.size());
+                    assert!(stage.contains_rect(bar) && !bar.intersects(inventory));
+                    assert!(!bar.intersects(focus));
+                    let desired =
+                        Rect::from_min_size(inventory.min + vec2(0., 100.), vec2(310., 400.));
+                    let (panel, _) = clear_panel(
+                        stage,
+                        bar,
+                        (desired, false),
+                        inventory,
+                        Some((focus, focus.center_top() - vec2(0., 23.))),
+                        row,
+                    );
+                    assert!(stage.contains_rect(panel) && !panel.intersects(inventory));
+                    assert!(
+                        !panel.intersects(bar) && !panel.intersects(focus),
+                        "{panel:?} {focus:?}"
+                    );
+                    assert!(
+                        panel.width() >= MIN_WIDTH && panel.height() >= adjust_height(row, 1, true)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn automatic_placement_leaves_clear_panels_alone_and_handles_tiny_stages() {
+        let stage = Rect::from_min_size(Pos2::ZERO, vec2(780., 541.));
+        let inventory = Rect::from_min_size(pos2(480., 0.), vec2(296., 480.));
+        let bar = Rect::from_min_size(pos2(1., 0.), vec2(450., 55.));
+        let panel = Rect::from_min_size(pos2(10., 87.), vec2(318., 348.));
+        assert_eq!(clear_bar(stage, bar, inventory, None), bar.min);
+        assert_eq!(
+            clear_panel(stage, bar, (panel, true), inventory, None, 30.),
+            (panel, true)
+        );
+        assert_eq!(
+            clear_panel(panel, bar, (panel, false), panel, None, 30.),
+            (panel, false)
+        );
     }
 }
