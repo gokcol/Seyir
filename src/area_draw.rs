@@ -1229,6 +1229,99 @@ mod tests {
     }
 
     #[test]
+    fn overlapping_areas_hover_select_locked_and_ignore_hidden_without_edits() {
+        let mut ed = Editor::new();
+        for _ in 1..64 {
+            ed.crop.add_area(true);
+        }
+        for a in &mut ed.crop.areas {
+            a.rect = Rect::from_min_max(pos2(0.2, 0.2), pos2(0.8, 0.8));
+        }
+        ed.crop.areas[63].visible = false;
+        ed.crop.areas[62].name = "Cloud".into();
+        ed.crop.areas[62].locked = true;
+        ed.crop.areas[62].effect.shape = Shape::Ellipse;
+        ed.crop.activate(0);
+        ed.crop.toolbar.close_panel();
+        let p = ed.photo().center();
+        let revision = ed.crop.recovery_revision();
+        ed.right_click(p);
+        assert!(ed.label("Overlapping areas · 63").is_some());
+        let name = "63  Cloud · Solid Fill";
+        let row = ed.label(name).unwrap();
+        ed.frame(vec![Event::PointerMoved(row)]);
+        assert_eq!(ed.crop.menu.hovered, Some(62));
+        assert_eq!(ed.crop.active, 0);
+        ed.tap(name);
+        ed.frame(vec![]);
+        assert_eq!(ed.crop.active, 62);
+        assert!(ed.crop.areas[62].locked);
+        assert!(ed.crop.menu.hovered.is_none());
+        assert_eq!(ed.crop.recovery_revision(), revision);
+        assert!(!egui::Popup::is_any_open(&ed.ctx));
+    }
+
+    #[test]
+    fn overlapping_areas_fit_short_windows_and_accept_touch_in_every_language() {
+        use crate::{canvas::touch_events::touch, i18n::Language};
+        for &language in Language::ALL {
+            language.activate();
+            for dark in [false, true] {
+                let mut ed = Editor::new();
+                ed.screen = vec2(720., 460.);
+                theme::install_ui_font(&ed.ctx, false);
+                ed.ctx.set_visuals(if dark {
+                    egui::Visuals::dark()
+                } else {
+                    egui::Visuals::light()
+                });
+                ed.ctx.data_mut(|d| d.insert_temp("touch-ui".into(), true));
+                for _ in 1..8 {
+                    ed.crop.add_area(true);
+                }
+                for area in &mut ed.crop.areas {
+                    area.rect = Rect::from_min_max(pos2(0.1, 0.1), pos2(0.9, 0.9));
+                }
+                ed.crop.areas[7].name = "Sky".into();
+                ed.crop.activate(0);
+                ed.crop.toolbar.close_panel();
+                ed.frame(vec![]);
+                let p = ed.photo().center();
+                ed.frame(vec![touch(1, TouchPhase::Start, p)]);
+                ed.input(egui::RawInput {
+                    time: Some(ed.ctx.input(|i| i.time) + 0.7),
+                    ..Default::default()
+                });
+                ed.frame(vec![touch(1, TouchPhase::End, p)]);
+                ed.frame(vec![]);
+                let out = ed.frame(vec![]);
+                let header = format!("{} · 8", tr("Overlapping areas"));
+                let name = format!("8  Sky · {}", tr("Solid Fill"));
+                for label in [&header, &name, tr("Modify Selection")] {
+                    let (rect, clip) = out
+                        .shapes
+                        .iter()
+                        .rev()
+                        .find_map(|shape| match &shape.shape {
+                            egui::Shape::Text(t) if t.galley.text() == label => {
+                                Some((t.visual_bounding_rect(), shape.clip_rect))
+                            }
+                            _ => None,
+                        })
+                        .unwrap_or_else(|| panic!("{language:?} missing {label}"));
+                    assert!(
+                        ed.ctx.content_rect().contains_rect(rect)
+                            && clip.expand(2.).contains_rect(rect),
+                        "{language:?} {label} {rect:?}, {clip:?}"
+                    );
+                }
+                ed.tap(&name);
+                assert_eq!(ed.crop.active, 7);
+            }
+        }
+        Language::English.activate();
+    }
+    #[test]
     fn selection_menu_targets_rotated_shapes_holes_and_overlaps() {
         let mut ed = Editor::new();
         ed.crop.areas[0].effect.shape = Shape::Ellipse;

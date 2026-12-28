@@ -3,8 +3,12 @@ use super::*;
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 impl Plan {
+    pub(super) fn clear_gaps(&mut self) {
+        self.empty_frames.clear();
+        self.vacant.clear();
+    }
     pub(super) fn frame_count(&self) -> usize {
-        if self.photos.is_empty() {
+        if self.photos.is_empty() && self.empty_frames.is_empty() {
             DEFAULT_COUNT
         } else {
             self.photos.len() + self.empty_frames.len()
@@ -30,7 +34,7 @@ impl Plan {
 
     pub(super) fn choose_template(&mut self, template: Template) {
         if template == Template::Custom && self.custom_count() != self.frame_count() {
-            self.empty_frames.clear();
+            self.clear_gaps();
         }
         self.template = template;
     }
@@ -66,7 +70,11 @@ impl Plan {
                 let gap = self.empty_frames.partition_point(|&slot| slot < next)
                     % self.empty_frames.len();
                 let slot = self.empty_frames.remove(gap);
-                self.photos.insert(slot - gap, Photo::new(path));
+                let mut photo = Photo::new(path);
+                if let Some(framing) = self.vacant.remove(&slot) {
+                    framing.apply(&mut photo);
+                }
+                self.photos.insert(slot - gap, photo);
                 next = slot + 1;
             }
         }
@@ -88,6 +96,7 @@ impl Plan {
         let photo = self.vacate(index);
         let gap = self.empty_frames.partition_point(|&slot| slot < target);
         self.empty_frames.remove(gap);
+        self.vacant.remove(&target);
         self.photos.insert(target - gap, photo);
         target - gap
     }

@@ -19,19 +19,19 @@ pub(super) const WELCOME_WIDTH: f32 = 536.;
 // Keep the heading identical to the command, then show how it helps on a real photo.
 const HIGHLIGHTS: [(Glyph, &str, &str); 3] = [
     (
-        Glyph::Eye,
-        "Applied adjustments",
-        "Tap the eye to hide a step or group. Hold it to compare without changing your edit.",
-    ),
-    (
-        Glyph::Image,
-        "Export Preview",
-        "Open Metadata & Privacy to check the filename and see which details will travel with your photo.",
+        Glyph::List,
+        "Overlapping areas",
+        "Right-click or press and hold where areas overlap. Choose the one you want to edit.",
     ),
     (
         Glyph::Color,
-        "Saved Edit",
-        "Rename or move a photo in Seyir and its saved edits follow it.",
+        "Background",
+        "Try a gradient, a blurred photo or colors from your collage.",
+    ),
+    (
+        Glyph::Grid,
+        "Saved designs",
+        "Reuse the layout, spacing and framing with new photos.",
     ),
 ];
 

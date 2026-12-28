@@ -3,14 +3,26 @@ use super::*;
 use egui::{Key, Modifiers};
 use serde::{Deserialize, Serialize};
 const LIBRARY: &str = "collage-library.json";
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+struct Palette(
+    Theme,
+    [u8; 3],
+    u32,
+    u32,
+    u32,
+    #[serde(default)] background::Background,
+);
 #[derive(Serialize, Deserialize, Default)]
-struct Library {
+pub(super) struct Library {
+    #[serde(default)]
+    pub(super) designs: Vec<presets::SavedDesign>,
     favorites: Vec<Template>,
-    palettes: Vec<(Theme, [u8; 3], u32, u32, u32)>,
+    palettes: Vec<Palette>,
 }
 #[derive(Default)]
 pub(super) struct Extras {
-    library: Library,
+    pub(super) library: Library,
+    pub(super) design_name: String,
     pub(super) dimensions: Option<[String; 2]>,
     pub(super) style: Option<text::Lettering>,
     pub(super) nudge: Option<Vec2>,
@@ -20,8 +32,9 @@ impl Extras {
         let mut library: Library = remember::load(LIBRARY).unwrap_or_default();
         library
             .palettes
-            .retain(|p| p.2 <= 42 && p.3 <= 80 && p.4 <= 50);
+            .retain(|p| p.2 <= 42 && p.3 <= 80 && p.4 <= 50 && p.5.valid());
         library.palettes.truncate(12);
+        library.designs.retain(presets::SavedDesign::valid);
         Self {
             library,
             ..Default::default()
@@ -29,7 +42,7 @@ impl Extras {
     }
 }
 impl Editor {
-    fn save_library(&mut self) {
+    pub(super) fn save_library(&mut self) {
         if let Err(e) = remember::save(LIBRARY, &self.extras.library) {
             self.message = Some(Err(e.to_string()));
         }
@@ -75,7 +88,14 @@ impl Editor {
     pub(super) fn palette_button(&mut self, ui: &mut Ui) {
         ui.menu_button("★", |ui| {
             let p = &mut self.plan;
-            let palette = (p.theme, p.background, p.spacing, p.margin, p.corners);
+            let palette = Palette(
+                p.theme,
+                p.background,
+                p.spacing,
+                p.margin,
+                p.corners,
+                p.backdrop,
+            );
             let list = &mut self.extras.library.palettes;
             let mut change = false;
             if ui
@@ -101,7 +121,14 @@ impl Editor {
                         )
                         .clicked()
                     {
-                        (p.theme, p.background, p.spacing, p.margin, p.corners) = item;
+                        Palette(
+                            p.theme,
+                            p.background,
+                            p.spacing,
+                            p.margin,
+                            p.corners,
+                            p.backdrop,
+                        ) = item;
                         ui.close();
                     }
                     if ui.small_button("×").on_hover_text(tr("Remove")).clicked() {

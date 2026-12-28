@@ -19,14 +19,14 @@ impl Scanner {
     fn new(ctx: &egui::Context) -> Self {
         let ctx = ctx.clone();
         let (tx, replies) = mpsc::channel();
-        let worker = Latest::start(
-            move |(token, path, sort, scope, picks, hidden): browse::Scan| {
+        let worker = Latest::cancellable(
+            move |(token, path, sort, scope, picks, hidden): browse::Scan, cancelled| {
                 let result = if scope.all_picks {
-                    scope.scan(&path, sort, &picks, hidden, || false)
+                    scope.scan(&path, sort, &picks, hidden, cancelled)
                 } else {
-                    work::scan_directory(&path, sort, hidden, || false)
+                    work::scan_directory(&path, sort, hidden, cancelled)
                 };
-                if tx.send((token, result)).is_ok() {
+                if !cancelled() && tx.send((token, result)).is_ok() {
                     ctx.request_repaint();
                 }
             },

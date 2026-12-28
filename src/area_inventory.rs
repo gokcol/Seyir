@@ -643,7 +643,12 @@ impl CropSelection {
         peek.texture.as_ref().map(|t| t.id())
     }
     pub(crate) fn hover_outline(&self, ui: &egui::Ui, image: Rect, size: [u32; 2], trimmed: bool) {
-        let Some(a) = self.inventory_menu.hovered.and_then(|i| self.areas.get(i)) else {
+        let Some(a) = self
+            .menu
+            .hovered
+            .or(self.inventory_menu.hovered)
+            .and_then(|i| self.areas.get(i))
+        else {
             return;
         };
         if a.full || self.inventory_menu.held.is_some() {

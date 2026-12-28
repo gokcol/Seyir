@@ -113,6 +113,8 @@ fn clipboard_image() -> bool {
 #[derive(Default)]
 pub(super) struct SelectionMenu {
     target: Option<(usize, Pos2)>,
+    hits: Vec<usize>,
+    pub(super) hovered: Option<usize>,
     press: TouchHold,
     holding: bool,
     busy: bool,
@@ -291,6 +293,7 @@ impl CropSelection {
     ) -> (bool, Option<CropAction>) {
         let ctx = ui.ctx();
         let id = Self::selection_menu_id();
+        self.menu.hovered = None;
         let open = Popup::is_id_open(ctx, id);
         let held = self.menu.holding;
         self.menu.holding &= ui.input(|i| i.any_touches());
@@ -322,18 +325,27 @@ impl CropSelection {
             press.or_else(|| secondary.then(|| response.interact_pointer_pos()).flatten())
         {
             let point = to_image(image, pos);
-            // Prefer the selected shape in an overlap, then the topmost hit.
-            let hit = if self.areas[self.active].contains(size, point) {
-                Some(self.active)
-            } else {
-                self.areas.iter().rposition(|a| a.contains(size, point))
-            };
-            let Some(index) = hit else {
+            // Only hit-test once per invocation. Use the actual rotated mask,
+            // including cut-outs. Locked shapes can be selected without moving.
+            self.menu.hits = self
+                .areas
+                .iter()
+                .enumerate()
+                .rev()
+                .filter_map(|(i, a)| a.contains(size, point).then_some(i))
+                .collect();
+            if self.menu.hits.is_empty() {
                 if open {
                     Popup::close_id(ctx, id);
                 }
                 return (open, None);
-            };
+            }
+            // Keep the action target first. The remaining hits follow
+            // stacking order even when the active shape is far underneath.
+            if let Some(i) = self.menu.hits.iter().position(|&i| i == self.active) {
+                self.menu.hits[..=i].rotate_right(1);
+            }
+            let index = self.menu.hits[0];
             if self.active != index {
                 self.activate(index);
             }
@@ -356,6 +368,8 @@ impl CropSelection {
             .iter()
             .enumerate()
             .any(|(i, a)| i != index && !a.locked && a.effect.accepts_effects());
+        let mut chosen = None;
+        let mut hovered = None;
         let clicked = Popup::menu(response)
             .id(id)
             .open_memory(None)
@@ -368,6 +382,61 @@ impl CropSelection {
             .frame(theme::menu_frame(ui.style()))
             .style(theme::menu_style)
             .show(|ui| {
+                let mut available = (ctx.content_rect().height() - 28.).max(40.);
+                let overlaps = self.menu.hits.len() > 1;
+                if overlaps {
+                    // Scroll the list independently so common commands remain
+                    // reachable even with dozens of targets in a short window.
+                    ui.set_width(254_f32.min((ctx.content_rect().width() - 28.).max(1.)));
+                    let top = ui.next_widget_position().y;
+                    ui.weak(format!(
+                        "{} · {}",
+                        tr("Overlapping areas"),
+                        self.menu.hits.len()
+                    ));
+                    let height = if theme::touch(ctx) { 40. } else { 30. };
+                    let mut scroll = egui::ScrollArea::vertical()
+                        .id_salt("overlap-targets")
+                        .min_scrolled_height(height)
+                        .max_height(
+                            (available * 0.32).min(4. * (height + ui.spacing().item_spacing.y)),
+                        );
+                    if !open {
+                        scroll = scroll.vertical_scroll_offset(0.);
+                    }
+                    scroll.show_rows(ui, height, self.menu.hits.len(), |ui, range| {
+                        for &i in &self.menu.hits[range] {
+                            let Some(area) = self.areas.get(i) else {
+                                continue;
+                            };
+                            let (_, effect) = area.effect.description();
+                            let mut label = self.area_label(i, &effect);
+                            if !area.name.trim().is_empty() {
+                                label.push_str(" · ");
+                                label.push_str(&effect);
+                            }
+                            let button = ActionButton::row(
+                                area_toolbar::shape_icon(&area.effect.shape),
+                                &label,
+                            )
+                            .active(i == index)
+                            .key(if area.locked {
+                                tr("Locked")
+                            } else {
+                                ""
+                            });
+                            let row = ui.add_sized(vec2(ui.available_width(), height), button);
+                            if row.hovered() || row.has_focus() {
+                                hovered = Some(i);
+                            }
+                            if row.clicked() {
+                                chosen = Some(i);
+                            }
+                        }
+                    });
+                    ui.separator();
+                    available -= (ui.next_widget_position().y - top).max(0.);
+                }
                 let menu = |ui: &mut egui::Ui| {
                     self.menu.commands(
                         ui,
@@ -377,8 +446,7 @@ impl CropSelection {
                         self.view.focused(),
                     )
                 };
-                let available = ctx.content_rect().height() - 28.;
-                if available >= 480. {
+                if available >= 480. && !theme::touch(ctx) {
                     menu(ui)
                 } else {
                     egui::ScrollArea::vertical()
@@ -388,6 +456,12 @@ impl CropSelection {
                 }
             })
             .and_then(|menu| menu.inner);
+        if let Some(i) = chosen {
+            Popup::close_id(ctx, id);
+            self.activate(i);
+            return (true, None);
+        }
+        self.menu.hovered = hovered;
         let Some(command) = clicked else {
             return (true, None);
         };

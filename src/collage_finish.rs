@@ -6,6 +6,12 @@ pub(super) struct FrameStyle {
     border: u8,
     rgb: [u8; 3],
     shadow: u8,
+    #[serde(default = "default_softness")]
+    softness: u8,
+}
+// 50 reproduces the original falloff for projects saved before 4.6.
+fn default_softness() -> u8 {
+    50
 }
 impl Default for FrameStyle {
     fn default() -> Self {
@@ -13,18 +19,20 @@ impl Default for FrameStyle {
             border: 0,
             rgb: [255; 3],
             shadow: 0,
+            softness: default_softness(),
         }
     }
 }
 impl FrameStyle {
     pub(super) fn valid(self) -> bool {
-        self.border <= 12 && self.shadow <= 100
+        self.border <= 12 && self.shadow <= 100 && self.softness <= 100
     }
     fn layers(self, r: Rect) -> impl Iterator<Item = (Rect, u8)> {
-        let blur = r.size().min_elem() * 0.055;
+        let offset = r.size().min_elem() * 0.055;
+        let blur = offset * f32::from(self.softness) / 50.;
         (0..8).filter(move |_| self.shadow > 0).map(move |n| {
             let rect = r
-                .translate(vec2(0., blur * 0.55))
+                .translate(vec2(0., offset * 0.55))
                 .expand(blur * n as f32 / 8.);
             (rect, ((self.shadow as f32 * 0.26).round() as u8).max(1))
         })
@@ -124,6 +132,9 @@ impl Editor {
             egui::Slider::new(&mut style.border, 0..=12).suffix("%"),
             width,
         );
+        if slider.has_focus() {
+            self.focused_slider = Some(slider.id);
+        }
         if crate::theme::repeat_click(ui, &slider) {
             style.border = 0;
         }
@@ -133,12 +144,33 @@ impl Editor {
             egui::Slider::new(&mut style.shadow, 0..=100).suffix("%"),
             width,
         );
+        if slider.has_focus() {
+            self.focused_slider = Some(slider.id);
+        }
         if crate::theme::repeat_click(ui, &slider) {
             style.shadow = 0;
         }
-        if style != old {
+        if style.shadow > 0 {
+            ui.label(tr("Softness"));
+            let softness = theme::adjustment_slider(
+                ui,
+                egui::Slider::new(&mut style.softness, 0..=100).suffix("%"),
+                width,
+            );
+            if softness.has_focus() {
+                self.focused_slider = Some(softness.id);
+            }
+            if theme::repeat_click(ui, &softness) {
+                style.softness = default_softness();
+            }
+        }
+        let all = self.plan.photos.iter().any(|p| p.style != style)
+            && ui
+                .add(ActionButton::row(Glyph::List, tr("Apply to all")))
+                .clicked();
+        if style != old || all {
             for i in 0..self.plan.photos.len() {
-                if self.marked(i) {
+                if all || self.marked(i) {
                     self.plan.photos[i].style = style;
                 }
             }

@@ -186,7 +186,7 @@ impl Editor {
         sample.max.y -= 17.;
         if let Some(template) = template {
             let layout = self.paint(ui, template, sample);
-            self.paint_mask(ui, layout.cutout);
+            self.paint_mask(ui, layout.paper, layout.cutout);
         } else {
             panel_ui::glyph(
                 ui,

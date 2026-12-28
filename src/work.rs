@@ -44,7 +44,12 @@ pub(crate) fn bounded_read<T: Send + 'static>(
     })?
 }
 
+type Runner<T> = Box<dyn FnMut(T, &dyn Fn() -> bool) + Send>;
+
 struct Pending<T> {
+    // Opening the viewer doesn't need every thumbnail, metadata, collage
+    // and export worker. Hand off the runner exactly once, on first use.
+    idle: Option<Runner<T>>,
     job: Option<T>,
     closed: bool,
 }
@@ -59,15 +64,29 @@ impl<T: Send + 'static> Latest<T> {
         Self::cancellable(move |job, _| run(job))
     }
 
-    pub(crate) fn cancellable(mut run: impl FnMut(T, &dyn Fn() -> bool) + Send + 'static) -> Self {
+    pub(crate) fn cancellable(run: impl FnMut(T, &dyn Fn() -> bool) + Send + 'static) -> Self {
         let pending = Arc::new((
             Mutex::new(Pending {
+                idle: Some(Box::new(run)),
                 job: None,
                 closed: false,
             }),
             Condvar::new(),
         ));
-        let thread_pending = Arc::clone(&pending);
+        Self { pending }
+    }
+
+    pub fn submit(&self, job: T) {
+        let Ok(mut state) = self.pending.0.lock() else {
+            return;
+        };
+        state.job = Some(job);
+        let Some(mut run) = state.idle.take() else {
+            self.pending.1.notify_one();
+            return;
+        };
+        drop(state);
+        let thread_pending = Arc::clone(&self.pending);
         thread::spawn(move || {
             let (lock, wake) = &*thread_pending;
             loop {
@@ -91,14 +110,6 @@ impl<T: Send + 'static> Latest<T> {
                 }
             }
         });
-        Self { pending }
-    }
-
-    pub fn submit(&self, job: T) {
-        if let Ok(mut state) = self.pending.0.lock() {
-            state.job = Some(job);
-            self.pending.1.notify_one();
-        }
     }
 }
 
@@ -320,7 +331,7 @@ pub(crate) fn same_path(left: &Path, right: &Path) -> bool {
 
 pub fn display_name(name: &OsStr) -> String {
     let text = name.to_string_lossy();
-    if is_nfc(&text) {
+    if text.is_ascii() || is_nfc(&text) {
         text.into_owned()
     } else {
         text.nfc().collect()
@@ -411,8 +422,8 @@ pub(crate) fn scan_directory(
             entry.metadata().ok()
         };
         entries.push(Entry {
+            name: display_name(path.file_name().unwrap_or_default()),
             path,
-            name: display_name(&entry.file_name()),
             taken: None,
             directory,
             edited: false,
@@ -614,6 +625,38 @@ mod tests {
     }
 
     #[test]
+    fn large_folder_refresh_cancels_and_reindexes_in_natural_order() {
+        use std::cell::Cell;
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("Photo-0.png");
+        image::RgbaImage::new(8, 8).save(&photo).unwrap();
+        for n in 1..800 {
+            fs::copy(&photo, dir.path().join(format!("Photo-{n}.png"))).unwrap();
+        }
+        let checks = Cell::new(0);
+        let cancelled = scan_directory(dir.path(), Sort::Name, false, || {
+            checks.set(checks.get() + 1);
+            checks.get() >= 37
+        })
+        .unwrap();
+        assert!(cancelled.is_empty() && checks.get() == 37);
+        let indexed = scan_directory(dir.path(), Sort::Name, false, || false).unwrap();
+        assert_eq!(indexed.len(), 800);
+        assert!(
+            indexed
+                .iter()
+                .enumerate()
+                .all(|(n, item)| item.name == format!("Photo-{n}.png"))
+        );
+        assert_eq!(
+            indexed
+                .iter()
+                .filter(|e| name_matches(&e.name, "photo-73"))
+                .count(),
+            11
+        );
+    }
+    #[test]
     fn dropped_work_finishes_current_and_keeps_newest_request() {
         use std::sync::mpsc;
         let (entered, requests) = mpsc::channel();
@@ -624,7 +667,9 @@ mod tests {
                 let _ = proceed.recv();
             }
         });
+        assert!(worker.pending.0.lock().unwrap().idle.is_some());
         worker.submit(1);
+        assert!(worker.pending.0.lock().unwrap().idle.is_none());
         assert_eq!(requests.recv().unwrap(), 1);
         worker.submit(2);
         worker.submit(3);

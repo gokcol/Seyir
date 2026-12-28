@@ -2437,3 +2437,246 @@ fn custom_canvas_extremes_keep_frames_and_print_mats_on_the_page() {
         }
     }
 }
+
+#[test]
+fn collage_paper_uses_thumbnails_and_matches_shaped_exports_after_reopening() {
+    use background::Background;
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let mut editor = Editor::new(&ctx, samples(dir.path()));
+    editor.plan.canvas = Some([480, 320]);
+    editor.plan.template = Template::Heart;
+    editor.plan.background = [0, 0, 0];
+    editor.plan.backdrop = Background::Gradient([255, 255, 255]);
+    wait_editor(&mut editor);
+    let preview = editor.preview.as_ref().unwrap();
+    assert_eq!(preview.colors.len(), 2);
+    assert!(preview.colors.contains(&[245, 34, 15]));
+    assert!(preview.colors.contains(&[23, 80, 217]));
+    let id = editor.texture(0).unwrap().id();
+    assert!(editor.backdrop_texture().is_some());
+    let gradient = editor.plan.render().unwrap();
+    assert!(gradient[(0, 0)][0] < 2 && gradient[(0, 319)][0] > 253);
+    // Left of the heart at this height, inside the square cut-out.
+    assert!(gradient[(99, 240)][0].abs_diff(gradient[(0, 240)][0]) <= 1);
+    assert!(gradient[(99, 240)][0] > 175);
+    editor.plan.backdrop = Background::Blur(1);
+    wait_editor(&mut editor);
+    assert_eq!(id, editor.texture(0).unwrap().id());
+    let paper = editor.backdrop_texture().unwrap();
+    assert!(paper.size().into_iter().all(|v| v <= 144));
+    let blurred = editor.plan.render().unwrap();
+    for pos in [(0, 0), (99, 240)] {
+        assert!(blurred[pos][2] > 205 && blurred[pos][0] < 32 && blurred[pos][3] == 255);
+    }
+    let project = dir.path().join("Background.seyir");
+    project::save(project.clone(), editor.plan.clone(), false, None).unwrap();
+    let loaded = project::open(project).unwrap();
+    assert!(loaded.plan.backdrop == Background::Blur(1));
+    assert_eq!(blurred, loaded.plan.render().unwrap());
+    let transparent = RgbaImage::new(1, 1);
+    assert!(background::palette([&transparent].into_iter()).is_empty());
+    assert!(
+        editor
+            .plan
+            .paper()
+            .unwrap()
+            .texture(Some(&transparent))
+            .unwrap()
+            .pixels()
+            .all(|p| p[3] == 255)
+    );
+}
+
+#[test]
+fn personal_design_restores_framing_without_photo_paths_captions_or_watermarks() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = samples(dir.path());
+    let mut plan = Plan {
+        template: Template::Custom,
+        design: Some(design::Design::for_count(2)),
+        canvas: Some([400, 320]),
+        spacing: 23,
+        margin: 60,
+        corners: 28,
+        title: "Private title".into(),
+        backdrop: background::Background::Gradient([7, 8, 9]),
+        ..Default::default()
+    };
+    plan.add(paths.clone());
+    plan.photos[1].zoom = 2.5;
+    plan.photos[1].focus = vec2(0.2, 0.7);
+    plan.photos[1].text.words = "Private text".into();
+    plan.photos[1].style =
+        serde_json::from_str(r#"{"shadow":77,"border":3,"rgb":[8,72,10],"softness":83}"#).unwrap();
+    let saved = presets::SavedDesign::capture(&plan, "Summer");
+    assert!(saved.valid());
+    let path = dir.path().join("designs.json");
+    let mut library: extras::Library =
+        serde_json::from_str(r#"{"favorites":[],"palettes":[["White",[1,2,3],10,20,30]]}"#)
+            .unwrap();
+    library.designs.push(saved);
+    super::super::remember::write(&path, &library).unwrap();
+    let json = std::fs::read_to_string(&path).unwrap();
+    for forbidden in ["Private", "test-", "path", "stamp", "text"] {
+        assert!(!json.contains(forbidden));
+    }
+    let library: extras::Library = super::super::remember::read(&path).unwrap();
+    let design = &library.designs[0];
+    let mut fresh = Plan::default();
+    assert!(design.apply(&mut fresh));
+    assert_eq!(fresh.frame_count(), 2);
+    assert_eq!(fresh.empty_frames, [0, 1]);
+    fresh.add(vec![paths[0].clone()]);
+    let partial = dir.path().join("Partial.seyir");
+    project::save(partial.clone(), fresh, false, None).unwrap();
+    let mut reopened = project::open(partial).unwrap();
+    let fresh = &mut reopened.plan;
+    fresh.add_at(vec![paths[1].clone()], Some(1));
+    assert!(fresh.vacant.is_empty() && fresh.frames_match());
+    assert!(fresh.template == Template::Custom && fresh.design == plan.design);
+    assert_eq!((fresh.spacing, fresh.margin, fresh.corners), (23, 60, 28));
+    assert_eq!(fresh.photos[1].focus, plan.photos[1].focus);
+    assert_eq!(fresh.photos[1].zoom, 2.5);
+    assert!(fresh.photos[1].style == plan.photos[1].style);
+    assert!(fresh.backdrop == plan.backdrop);
+    fresh.photos[0].text.words = "New caption".into();
+    assert!(design.apply(fresh));
+    assert_eq!(fresh.photos[0].text.words, "New caption");
+    fresh.add(vec!["third.png".into()]);
+    let before = fresh.clone();
+    assert!(!design.apply(fresh));
+    assert!(*fresh == before);
+}
+
+#[test]
+fn collage_finishing_controls_fit_narrow_sidebar_in_both_themes_and_all_languages() {
+    use crate::i18n::Language;
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    let mut editor = Editor::new(&ctx, samples(dir.path()));
+    editor.plan.photos[0].style =
+        serde_json::from_str(r#"{"shadow":60,"border":1,"rgb":[5,7,1]}"#).unwrap();
+    editor.extras = Default::default();
+    wait_editor(&mut editor);
+    for &lang in Language::ALL {
+        lang.activate();
+        theme::install_ui_font(&ctx, false);
+        for visuals in [egui::Visuals::light(), egui::Visuals::dark()] {
+            ctx.set_visuals(visuals);
+            for mode in [
+                background::Background::Solid,
+                background::Background::Gradient([0, 0, 0]),
+                background::Background::Blur(0),
+            ] {
+                editor.plan.backdrop = mode;
+                let out = ctx.run(
+                    egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(212., 860.))),
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        egui::CentralPanel::default().show(ctx, |ui| {
+                            editor.personal_designs(ui);
+                            editor.background_controls(ui);
+                            editor.frame_controls(ui);
+                        });
+                    },
+                );
+                for key in [
+                    "Saved designs",
+                    "Background",
+                    mode.label(),
+                    "Shadow",
+                    "Softness",
+                    if matches!(mode, background::Background::Blur(_)) {
+                        "Use selected photo"
+                    } else {
+                        "Photo colors"
+                    },
+                ] {
+                    let (rect, clip) = label_bounds(&out, tr(key))
+                        .unwrap_or_else(|| panic!("{lang:?} missing {key}"));
+                    assert!(
+                        clip.expand(1.).contains_rect(rect),
+                        "{lang:?} {key} {rect:?} {clip:?}"
+                    );
+                }
+            }
+        }
+    }
+    Language::English.activate();
+}
+
+#[test]
+fn rapid_photo_wall_changes_use_only_final_photos_filters_and_paper() {
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    let pair = samples(dir.path());
+    let mut paths = pair.clone();
+    for i in 2..400 {
+        let path = dir.path().join(format!("wall-{i}.png"));
+        std::fs::copy(&pair[i % 2], &path).unwrap();
+        paths.push(path);
+    }
+    let mut editor = Editor::new(&ctx, paths);
+    editor.plan.title = "Summer".into();
+    editor.plan.backdrop = background::Background::Blur(399);
+    editor.sync();
+    for count in [399, 195, 90, 49, 25, 9, 2] {
+        editor.plan.photos.truncate(count);
+        editor.plan.filter = (count % 2 == 1).then_some("35mm");
+        editor.plan.backdrop = background::Background::Blur(count - 1);
+        editor.sync();
+    }
+    wait_editor(&mut editor);
+    let preview = editor.preview.as_ref().unwrap();
+    assert!(preview.request == Request::from(&editor.plan));
+    assert!(preview.caption.is_some() && preview.paper.is_some());
+    assert!(preview.error.is_none());
+    assert_eq!(preview.photos.len(), 2);
+    assert_eq!(preview.colors.len(), 2);
+    assert_eq!(
+        preview.request.paper.as_ref().unwrap().photo.as_ref(),
+        Some(&pair[1])
+    );
+    let paper = editor.plan.export_paper().unwrap().unwrap();
+    assert_eq!(background::caption_ink(&paper), [255, 252, 244]);
+    assert_eq!(background::ink(editor.plan.background), [34, 35, 45]);
+}
+
+#[test]
+fn frame_shadow_softness_changes_the_falloff_and_legacy_projects_keep_their_style() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut plan = Plan {
+        canvas: Some([400, 320]),
+        margin: 80,
+        spacing: 42,
+        corners: 30,
+        ..Default::default()
+    };
+    plan.add(samples(dir.path()));
+    let mut encoded = serde_json::to_value(&plan).unwrap();
+    encoded.as_object_mut().unwrap().remove("backdrop");
+    for photo in encoded["photos"].as_array_mut().unwrap() {
+        let style = photo["style"].as_object_mut().unwrap();
+        style.remove("softness");
+        style.insert("shadow".into(), serde_json::json!(100));
+    }
+    let mut old: Plan = serde_json::from_value(encoded).unwrap();
+    assert!(project::valid(&old));
+    assert!(old.backdrop == background::Background::Solid);
+    for (photo, source) in old.photos.iter_mut().zip(plan.photos) {
+        photo.path = source.path;
+    }
+    let original = old.render().unwrap();
+    let mut value = serde_json::to_value(old.photos[0].style).unwrap();
+    assert_eq!(value["softness"], 50);
+    value["softness"] = 100.into();
+    old.photos[0].style = serde_json::from_value(value.clone()).unwrap();
+    let soft = old.render().unwrap();
+    assert_ne!(soft, original);
+    value["softness"] = 101.into();
+    old.photos[0].style = serde_json::from_value(value).unwrap();
+    assert!(!project::valid(&old));
+}

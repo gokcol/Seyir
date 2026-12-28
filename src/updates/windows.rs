@@ -34,15 +34,19 @@ impl Drop for WinRtApartment {
     }
 }
 
-pub(super) fn check(parent: Option<isize>) -> Result<Update, String> {
+fn packaged() -> Result<bool, String> {
     let mut size = 0;
     // SAFETY: The null output buffer queries the required size and package identity.
     match unsafe { GetCurrentPackageFullName(&mut size, None) } {
-        APPMODEL_ERROR_NO_PACKAGE => return Ok(Update::StoreInstallRequired),
-        ERROR_INSUFFICIENT_BUFFER | ERROR_SUCCESS => (),
-        _ => return Err("Windows could not identify this installation.".into()),
+        APPMODEL_ERROR_NO_PACKAGE => Ok(false),
+        ERROR_INSUFFICIENT_BUFFER | ERROR_SUCCESS => Ok(true),
+        _ => Err("Windows could not identify this installation.".into()),
     }
-
+}
+pub(super) fn check(parent: Option<isize>) -> Result<Update, String> {
+    if !packaged()? {
+        return Ok(Update::StoreInstallRequired);
+    }
     // SAFETY: A dedicated worker initializes WinRT and drops its interfaces before uninitializing.
     unsafe { RoInitialize(RO_INIT_MULTITHREADED) }
         .map_err(|_| "Could not initialize the Microsoft Store check.")?;
@@ -88,6 +92,14 @@ fn query(parent: Option<isize>) -> windows::core::Result<Update> {
 
 /// Called only on the discovery worker, never on the window thread.
 pub(crate) fn store_install() -> bool {
+    // Package identity cannot change during the lifetime of a process.
+    // Never activate a WinRT factory in an unpackaged process, and never
+    // reactivate one after the discovery worker's apartment shuts down.
+    static STORE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *STORE.get_or_init(|| packaged().unwrap_or(false) && detect_store())
+}
+
+fn detect_store() -> bool {
     // SAFETY: The dedicated worker balances initialization with the RAII guard.
     if unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.is_err() {
         return false;
@@ -126,5 +138,19 @@ pub(super) fn open_store_uri(url: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err("Could not open Microsoft Store.".into())
+    }
+}
+
+#[test]
+fn repeated_store_discovery_on_fresh_threads() {
+    let identity = packaged().unwrap();
+    let run = || thread::spawn(store_install).join().unwrap();
+    let expected = run();
+    if !identity {
+        assert!(!expected);
+        assert!(matches!(check(None), Ok(Update::StoreInstallRequired)));
+    }
+    for _ in 0..8 {
+        assert_eq!(run(), expected);
     }
 }

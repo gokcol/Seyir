@@ -93,7 +93,13 @@ impl Cutout {
 
     // Draw three strips of paper around the photos, using the same silhouette
     // at thumbnail and full preview sizes. No intermediate photo textures.
-    pub(super) fn paint(self, painter: &egui::Painter, fill: Color32) {
+    pub(super) fn paint(
+        self,
+        painter: &egui::Painter,
+        fill: Color32,
+        paper: Rect,
+        texture: Option<egui::TextureId>,
+    ) {
         let mut mesh = egui::Mesh::default();
         let steps = self.area.height().ceil().clamp(32., 512.) as u32;
         for i in 0..=steps {
@@ -111,10 +117,17 @@ impl Cutout {
                 }
             }
         }
+        if let Some(id) = texture {
+            mesh.texture_id = id;
+            for vertex in &mut mesh.vertices {
+                vertex.uv = ((vertex.pos - paper.min) / paper.size()).to_pos2();
+                vertex.color = Color32::WHITE;
+            }
+        }
         painter.add(egui::Shape::mesh(mesh));
     }
 
-    pub(super) fn mask(self, image: &mut RgbaImage, paper: Rgba<u8>) {
+    pub(super) fn mask(self, image: &mut RgbaImage, sample: impl Fn(u32, u32) -> Rgba<u8>) {
         for y in self.area.top() as u32..self.area.bottom() as u32 {
             let [a, b, c, d] = self.edges((y as f32 + 0.5 - self.area.top()) / self.area.height());
             for (lo, hi) in [(self.area.left(), a), (b, c), (d, self.area.right())] {
@@ -122,6 +135,7 @@ impl Cutout {
                     continue;
                 }
                 for x in lo.floor() as u32..hi.ceil() as u32 {
+                    let paper = sample(x, y);
                     let coverage = hi.min(x as f32 + 1.) - lo.max(x as f32);
                     if coverage >= 1. {
                         image[(x, y)] = paper;

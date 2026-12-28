@@ -1,9 +1,12 @@
 //! Session-local history. Only the finished composition goes into viewer history.
 use super::*;
-use std::collections::{HashSet, VecDeque};
+use std::{
+    collections::{HashSet, VecDeque},
+    sync::Arc,
+};
 
 struct Snapshot {
-    areas: Vec<Area>,
+    areas: Vec<Arc<Area>>,
     active: usize,
     photo_crop: Option<Rect>,
     drawing: Option<SelectionDraft>,
@@ -11,19 +14,40 @@ struct Snapshot {
 }
 
 impl Snapshot {
+    fn same_area(a: &Area, b: &Area) -> bool {
+        a.full == b.full
+            && a.name == b.name
+            && a.locked == b.locked
+            && a.rect == b.rect
+            && a.visible == b.visible
+            && a.effect.same_edit(&b.effect)
+    }
+
     fn capture(editor: &CropSelection) -> Self {
+        // Untouched areas (including their masks, text and effect stacks)
+        // stay immutable across history steps. The live editor owns its copy.
+        let previous = editor.history.active().current.as_ref();
         Self {
             areas: editor
                 .areas
                 .iter()
-                .map(|a| Area {
-                    full: a.full,
-                    look: a.look,
-                    name: a.name.clone(),
-                    locked: a.locked,
-                    rect: a.rect,
-                    visible: a.visible,
-                    effect: a.effect.history_copy(),
+                .enumerate()
+                .map(|(index, a)| {
+                    if let Some(old) = previous.and_then(|s| s.areas.get(index))
+                        && old.look == a.look
+                        && Self::same_area(old, a)
+                    {
+                        return Arc::clone(old);
+                    }
+                    Arc::new(Area {
+                        full: a.full,
+                        look: a.look,
+                        name: a.name.clone(),
+                        locked: a.locked,
+                        rect: a.rect,
+                        visible: a.visible,
+                        effect: a.effect.history_copy(),
+                    })
                 })
                 .collect(),
             active: editor.active,
@@ -38,20 +62,22 @@ impl Snapshot {
             && self.drawing == editor.drawing
             && self.ink == editor.ink
             && self.areas.len() == editor.areas.len()
-            && self.areas.iter().zip(&editor.areas).all(|(a, b)| {
-                a.full == b.full
-                    && a.name == b.name
-                    && a.locked == b.locked
-                    && a.rect == b.rect
-                    && a.visible == b.visible
-                    && a.effect.same_edit(&b.effect)
-            })
+            && self
+                .areas
+                .iter()
+                .zip(&editor.areas)
+                .all(|(a, b)| Self::same_area(a, b))
     }
 
-    fn bytes(&self, seen: &mut HashSet<egui::TextureId>) -> usize {
+    fn bytes(
+        &self,
+        seen: &mut HashSet<egui::TextureId>,
+        areas: &mut HashSet<*const Area>,
+    ) -> usize {
         self.areas
             .iter()
-            .map(|a| a.effect.history_bytes(seen))
+            .filter(|a| areas.insert(Arc::as_ptr(a)))
+            .map(|a| std::mem::size_of::<Area>() + a.name.len() + a.effect.history_bytes(seen))
             .sum()
     }
 }
@@ -69,11 +95,12 @@ impl Timeline {
         // Bound older entries like the viewer, retaining at least the latest
         // step even if a single pasted photo exceeds the budget.
         let mut seen = HashSet::new();
-        self.current.as_ref().unwrap().bytes(&mut seen);
+        let mut areas = HashSet::new();
+        self.current.as_ref().unwrap().bytes(&mut seen, &mut areas);
         let mut bytes = 0;
         let mut keep = 0;
         for state in self.undo.iter().rev().take(128) {
-            bytes += state.bytes(&mut seen);
+            bytes += state.bytes(&mut seen, &mut areas);
             if keep > 0 && bytes > 128 * 1024 * 1024 {
                 break;
             }
@@ -118,7 +145,7 @@ impl CropSelection {
     pub(super) fn changed_since_apply(&self) -> Option<bool> {
         let base = self.history.reopened.as_ref()?;
         let relevant = |a: &&Area| a.effect.inventory().next().is_some();
-        let mut previous = base.areas.iter().filter(relevant);
+        let mut previous = base.areas.iter().map(Arc::as_ref).filter(relevant);
         let changed = self.areas.iter().filter(relevant).any(|b| {
             previous.next().is_none_or(|a| {
                 a.full != b.full
@@ -228,7 +255,9 @@ impl CropSelection {
             history.undo.pop_back().unwrap()
         };
         self.toolbar.clear_preview();
-        self.areas.clone_from(&state.areas);
+        self.areas.clear();
+        self.areas
+            .extend(state.areas.iter().map(|a| a.as_ref().clone()));
         self.active = state.active;
         self.photo_crop = state.photo_crop;
         self.drawing.clone_from(&state.drawing);
@@ -313,6 +342,37 @@ mod tests {
     use crate::viewer::region_effect::{Mode, Shape};
     use image::{Rgba, RgbaImage};
 
+    #[test]
+    fn history_shares_unchanged_areas_and_restores_independent_edits() {
+        let ctx = egui::Context::default();
+        let mut editor = CropSelection::new(0.);
+        let base = RgbaImage::new(64, 64);
+        editor.set_effect(RegionEffect::new(&ctx, &base, 0., Mode::Blur).unwrap());
+        for _ in 1..64 {
+            editor.add_area(true);
+        }
+        editor.begin_history();
+        for i in 0..64 {
+            editor.areas[i].name = format!("edit {i}");
+            editor.record_history(&ctx);
+        }
+        let history = &editor.history.edits;
+        let distinct: HashSet<_> = history
+            .undo
+            .iter()
+            .chain(history.current.iter())
+            .flat_map(|s| s.areas.iter().map(Arc::as_ptr))
+            .collect();
+        assert_eq!(distinct.len(), 128); // 64 base areas + 64 individual changes
+        for _ in 0..64 {
+            editor.step_area(&ctx, false);
+        }
+        assert!(editor.areas.iter().all(|a| a.name.is_empty()));
+        for _ in 0..64 {
+            editor.step_area(&ctx, true);
+        }
+        assert_eq!(editor.areas[63].name, "edit 63");
+    }
     #[test]
     fn edit_area_history_many_polygon_inserts_round_trip_and_branch() {
         let ctx = egui::Context::default();

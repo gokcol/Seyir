@@ -156,7 +156,7 @@ impl LocalEdits {
 
 pub(super) fn fingerprint(file: &Path) -> u64 {
     #[cfg(target_os = "macos")]
-    let normalized = file.to_str().map(|s| {
+    let normalized = file.to_str().filter(|s| !s.is_ascii()).map(|s| {
         use unicode_normalization::UnicodeNormalization;
         s.nfd().collect::<String>()
     });
@@ -174,7 +174,7 @@ fn byte_key(file: &Path) -> u64 {
 }
 // Files written by 4.4 may use the original, precomposed spelling. Keep
 // that family's existing key on reads and saves until the photo moves.
-fn alternate_key(path: &Path) -> Option<u64> {
+fn alternate_key(path: &Path, current: u64) -> Option<u64> {
     #[cfg(target_os = "macos")]
     {
         use unicode_normalization::UnicodeNormalization;
@@ -184,11 +184,11 @@ fn alternate_key(path: &Path) -> Option<u64> {
         }
         let composed = text.nfc().collect::<String>();
         let legacy = byte_key(Path::new(&composed));
-        (legacy != fingerprint(path)).then_some(legacy)
+        (legacy != current).then_some(legacy)
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = path;
+        let _ = (path, current);
         None
     }
 }
@@ -227,9 +227,10 @@ pub(super) fn annotate(entries: &mut [super::Entry], root: &Path, cancelled: &im
         if cancelled() {
             return;
         }
-        e.edited = !e.directory
-            && (ids.contains(&fingerprint(&e.path))
-                || alternate_key(&e.path).is_some_and(|k| ids.contains(&k)));
+        e.edited = !e.directory && {
+            let key = fingerprint(&e.path);
+            ids.contains(&key) || alternate_key(&e.path, key).is_some_and(|k| ids.contains(&k))
+        };
     }
 }
 pub(super) fn location(root: &Path, file: &Path, original: &Decoded) -> PathBuf {
@@ -239,7 +240,7 @@ pub(super) fn location(root: &Path, file: &Path, original: &Decoded) -> PathBuf 
     let content = crc32fast::hash(original.as_raw());
     let version = |key: u64| root.join(format!("{key:016x}-{w}x{h}-{content:08x}.png"));
     let current = version(path);
-    if let Some(legacy) = alternate_key(file).map(version) {
+    if let Some(legacy) = alternate_key(file, path).map(version) {
         let exists = |path: &Path| {
             ["png", "seyir", "areas"]
                 .iter()
@@ -1237,7 +1238,8 @@ pub(super) fn relocate(
     for (old, path) in changes {
         if let Some(path) = path {
             let new = fingerprint(path);
-            for prior in std::iter::once(fingerprint(old)).chain(alternate_key(old)) {
+            let current = fingerprint(old);
+            for prior in std::iter::once(current).chain(alternate_key(old, current)) {
                 if prior != new {
                     ids.insert(prior, new);
                 }

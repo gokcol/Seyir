@@ -89,7 +89,7 @@ impl Editor {
             }
         }
         if self.plan.photos.is_empty() {
-            self.plan.empty_frames.clear();
+            self.plan.clear_gaps();
         }
         self.select_one(first.min(self.plan.photos.len().saturating_sub(1)));
         self.message = None;

@@ -13,6 +13,8 @@ use std::{collections::HashMap, path::PathBuf, sync::mpsc};
 
 #[path = "collage_art.rs"]
 mod art;
+#[path = "collage_background.rs"]
+mod background;
 #[path = "collage_browser.rs"]
 mod browser;
 #[path = "collage_design.rs"]
@@ -29,6 +31,8 @@ mod gallery;
 mod handles;
 #[path = "collage_photos.rs"]
 mod photos;
+#[path = "collage_presets.rs"]
+mod presets;
 #[path = "collage_project.rs"]
 mod project;
 #[path = "collage_puzzle.rs"]
@@ -103,9 +107,13 @@ struct Plan {
     // history, and project assets, with only the vacant frame numbers stored.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     empty_frames: Vec<usize>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    vacant: std::collections::BTreeMap<usize, presets::Framing>,
     template: Template,
     theme: Theme,
     background: [u8; 3],
+    #[serde(default)]
+    backdrop: background::Background,
     spacing: u32,
     margin: u32,
     corners: u32,
@@ -127,9 +135,11 @@ impl Default for Plan {
             design: None,
             photos: vec![],
             empty_frames: vec![],
+            vacant: Default::default(),
             template: Template::Grid,
             theme,
             background: theme.palette().0,
+            backdrop: Default::default(),
             spacing: theme.palette().2,
             margin: theme.palette().2,
             corners: 0,
@@ -183,7 +193,7 @@ impl Plan {
         } else {
             self.long_edge = self.long_edge.min(3600);
             if self.frame_count() > LIMIT {
-                self.empty_frames.clear();
+                self.clear_gaps();
             }
             if self.design.as_ref().is_some_and(|d| !d.fits_collage()) {
                 self.design = None;
@@ -202,6 +212,7 @@ impl Plan {
 
     fn set_theme(&mut self, theme: Theme) {
         self.theme = theme;
+        self.backdrop = Default::default();
         (self.background, _, self.spacing) = theme.palette();
         self.margin = self.spacing;
     }
@@ -213,6 +224,7 @@ impl Plan {
 #[derive(PartialEq, Clone)]
 struct Request {
     paths: Vec<PathBuf>,
+    paper: Option<background::Paper>,
     look: Adjustments,
     caption: Option<(String, Theme, [u8; 3])>,
     lettering: Vec<text::Lettering>,
@@ -233,9 +245,15 @@ impl From<&Plan> for Request {
         Self {
             lettering,
             paths,
+            paper: plan.paper(),
             look: plan.look(),
-            caption: (!plan.title.trim().is_empty())
-                .then(|| (plan.title.clone(), plan.theme, plan.title_color())),
+            caption: (!plan.title.trim().is_empty()).then(|| {
+                (
+                    plan.title.clone(),
+                    plan.theme,
+                    background::ink(plan.background),
+                )
+            }),
         }
     }
 }
@@ -243,6 +261,8 @@ impl From<&Plan> for Request {
 struct Preview {
     request: Request,
     photos: HashMap<PathBuf, TextureHandle>,
+    paper: Option<TextureHandle>,
+    colors: Vec<[u8; 3]>,
     caption: Option<TextureHandle>,
     lettering: HashMap<text::Lettering, (TextureHandle, Vec2)>,
     error: Option<String>,
@@ -269,9 +289,12 @@ fn previews(ctx: &egui::Context) -> (Latest<Request>, mpsc::Receiver<Preview>) {
     let mut originals = HashMap::new();
     let mut photos = HashMap::new();
     let mut last = None::<Request>;
+    let mut paper = None;
+    let mut paper_ink = None;
+    let mut colors = Vec::new();
     let mut caption = None;
     let mut lettering = HashMap::new();
-    let worker = Latest::start(move |request: Request| {
+    let worker = Latest::cancellable(move |request: Request, cancelled| {
         let count = request.paths.len();
         let edge = preview_edge(count);
         if last
@@ -290,6 +313,20 @@ fn previews(ctx: &egui::Context) -> (Latest<Request>, mpsc::Receiver<Preview>) {
         }
         let mut error = None;
         for path in &request.paths {
+            if cancelled() {
+                // Discard unfinished filter results. Keep the reduced originals
+                // only when their size still matches the last completed batch.
+                if last
+                    .as_ref()
+                    .is_none_or(|old| preview_edge(old.paths.len()) != edge)
+                {
+                    originals.clear();
+                    photos.clear();
+                } else if changing_filter {
+                    photos.clear();
+                }
+                return;
+            }
             if photos.contains_key(path) {
                 continue;
             }
@@ -316,6 +353,8 @@ fn previews(ctx: &egui::Context) -> (Latest<Request>, mpsc::Receiver<Preview>) {
                             .send(Preview {
                                 request: request.clone(),
                                 photos: photos.clone(),
+                                paper: None,
+                                colors: Vec::new(),
                                 caption: caption.clone(),
                                 lettering: lettering.clone(),
                                 error: None,
@@ -331,14 +370,33 @@ fn previews(ctx: &egui::Context) -> (Latest<Request>, mpsc::Receiver<Preview>) {
                 Err(e) => error = Some(format!("{} · {e}", super::path_name(path))),
             }
         }
-        if last
+        if last.as_ref().is_none_or(|old| old.paths != request.paths) {
+            colors = background::palette(originals.values().filter_map(|v| v.as_ref().ok()));
+        }
+        let paper_changed = last
             .as_ref()
-            .is_none_or(|old| old.caption != request.caption)
+            .is_none_or(|old| old.paper != request.paper || preview_edge(old.paths.len()) != edge);
+        if paper_changed {
+            paper_ink = None;
+            paper = request.paper.as_ref().and_then(|key| {
+                let source = key
+                    .photo
+                    .as_ref()
+                    .and_then(|p| originals.get(p)?.as_ref().ok());
+                let pixels = key.texture(source)?;
+                paper_ink = Some(background::caption_ink(&pixels));
+                Some(load_texture(&ctx, "Collage background", &pixels))
+            });
+        }
+        if paper_changed
+            || last
+                .as_ref()
+                .is_none_or(|old| old.caption != request.caption)
             || caption.is_none()
         {
             caption = None;
             if let Some((title, theme, color)) = &request.caption {
-                match render::title_image(title, *theme, *color) {
+                match render::title_image(title, *theme, paper_ink.unwrap_or(*color)) {
                     Ok(pixels) => {
                         let pixels = if pixels.width() > 1024 {
                             super::scaled(&pixels, 1024)
@@ -378,6 +436,8 @@ fn previews(ctx: &egui::Context) -> (Latest<Request>, mpsc::Receiver<Preview>) {
             .send(Preview {
                 request,
                 photos: photos.clone(),
+                paper: paper.clone(),
+                colors: colors.clone(),
                 caption: caption.clone(),
                 lettering: lettering.clone(),
                 error,
@@ -392,6 +452,7 @@ fn previews(ctx: &egui::Context) -> (Latest<Request>, mpsc::Receiver<Preview>) {
 }
 
 struct CanvasLayout {
+    paper: Rect,
     slots: Vec<Rect>,
     cutout: Option<shapes::Cutout>,
     pieces: Vec<puzzle::Piece>,
@@ -687,7 +748,11 @@ impl Editor {
             ui.painter()
                 .rect_filled(rect, 0, Color32::from_rgb(color[0], color[1], color[2]));
         };
-        fill(paper, self.plan.background);
+        if let Some(texture) = self.backdrop_texture() {
+            egui::Image::new(texture).paint_at(ui, paper);
+        } else {
+            fill(paper, self.plan.background);
+        }
         for oval in &scene.art {
             oval.paint(ui.painter(), paper.min, scale);
         }
@@ -810,6 +875,7 @@ impl Editor {
             stamp.paint(ui, paper);
         }
         CanvasLayout {
+            paper,
             slots,
             cutout,
             pieces: scene.puzzle,
@@ -817,10 +883,15 @@ impl Editor {
         }
     }
 
-    fn paint_mask(&self, ui: &Ui, cutout: Option<shapes::Cutout>) {
+    fn paint_mask(&self, ui: &Ui, paper: Rect, cutout: Option<shapes::Cutout>) {
         if let Some(mask) = cutout {
             let [r, g, b] = self.plan.background;
-            mask.paint(ui.painter(), Color32::from_rgb(r, g, b));
+            mask.paint(
+                ui.painter(),
+                Color32::from_rgb(r, g, b),
+                paper,
+                self.backdrop_texture().map(TextureHandle::id),
+            );
         }
     }
 
@@ -843,6 +914,7 @@ impl Editor {
             drag.update(&mut photo.text, pos, !mods.alt);
         }
         let CanvasLayout {
+            paper,
             slots,
             cutout,
             pieces,
@@ -912,7 +984,7 @@ impl Editor {
                 self.drop_photos(frame, files);
             }
             ui.ctx().request_repaint();
-            self.paint_mask(ui, cutout);
+            self.paint_mask(ui, paper, cutout);
             return;
         }
         let selected = self.selected;
@@ -1062,7 +1134,7 @@ impl Editor {
                 );
             }
         }
-        self.paint_mask(ui, cutout);
+        self.paint_mask(ui, paper, cutout);
         if self.dragged.is_none() && !self.reframing && !self.multiple() {
             for caption in captions {
                 let active = self.text_open && self.selected == caption.index;
@@ -1106,6 +1178,7 @@ impl Editor {
                 return;
             }
         }
+        self.personal_designs(ui);
         self.photo_controls(ui, action);
         if self.reframing {
             let photo = &mut self.plan.photos[self.selected];
@@ -1172,6 +1245,12 @@ impl Editor {
             });
         });
         self.custom_size(ui);
+        ui.add(
+            egui::TextEdit::singleline(&mut self.plan.title)
+                .hint_text(tr("Title"))
+                .char_limit(48)
+                .desired_width(f32::INFINITY),
+        );
         ui.separator();
         ui.horizontal(|ui| {
             ui.strong(tr("Theme"));
@@ -1241,17 +1320,7 @@ impl Editor {
                 }
             });
         }
-        ui.horizontal(|ui| {
-            let color = crate::theme::color_picker(ui, &mut self.plan.background);
-            ui.painter().rect_stroke(
-                color.rect,
-                3,
-                ui.visuals().window_stroke,
-                StrokeKind::Inside,
-            );
-            ui.label(tr("Background"));
-            self.palette_button(ui);
-        });
+        self.background_controls(ui);
         for (label, value, max) in [
             ("Spacing", &mut self.plan.spacing, 42),
             ("Margin", &mut self.plan.margin, 80),
@@ -1295,12 +1364,6 @@ impl Editor {
                 }
             });
         }
-        ui.add(
-            egui::TextEdit::singleline(&mut self.plan.title)
-                .hint_text(tr("Title"))
-                .char_limit(48)
-                .desired_width(f32::INFINITY),
-        );
         ui.separator();
         ui.horizontal(|ui| {
             ui.strong(tr("Filter"));

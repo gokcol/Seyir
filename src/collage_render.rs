@@ -583,15 +583,6 @@ impl Plan {
         scene
     }
 
-    pub(super) fn title_color(&self) -> [u8; 3] {
-        let [r, g, b] = self.background.map(u32::from);
-        if 3 * r + 6 * g + b > 1450 {
-            [34, 35, 45]
-        } else {
-            [255, 252, 244]
-        }
-    }
-
     // Decode one full-resolution photo at a time, even for a 400-photo wall.
     pub(super) fn render(&self) -> Result<RgbaImage, String> {
         if !(2..=self.limit()).contains(&self.photos.len()) {
@@ -601,8 +592,17 @@ impl Plan {
             return Err("Match frames to photos before export.".into());
         }
         let size = self.size();
-        let mut output =
-            RgbaImage::from_pixel(size.x as u32, size.y as u32, opaque(self.background));
+        let paper = self.export_paper()?;
+        let mut output = if let Some(pixels) = &paper {
+            imageops::resize(
+                pixels,
+                size.x as u32,
+                size.y as u32,
+                imageops::FilterType::Triangle,
+            )
+        } else {
+            RgbaImage::from_pixel(size.x as u32, size.y as u32, opaque(self.background))
+        };
         let scene = self.scene(self.template);
         for oval in scene.art {
             oval.draw(&mut output);
@@ -694,10 +694,25 @@ impl Plan {
             item.draw(&mut output);
         }
         if let Some(cutout) = scene.cutout {
-            cutout.mask(&mut output, opaque(self.background));
+            cutout.mask(&mut output, |x, y| {
+                paper
+                    .as_ref()
+                    .and_then(|p| {
+                        imageops::sample_bilinear(
+                            p,
+                            (x as f32 + 0.5) / size.x,
+                            (y as f32 + 0.5) / size.y,
+                        )
+                    })
+                    .unwrap_or_else(|| opaque(self.background))
+            });
         }
         if let Some(rect) = scene.footer {
-            let caption = title_image(&self.title, self.theme, self.title_color())?;
+            let color = paper.as_ref().map_or_else(
+                || super::background::ink(self.background),
+                super::background::caption_ink,
+            );
+            let caption = title_image(&self.title, self.theme, color)?;
             let text = image::DynamicImage::ImageRgba8(caption)
                 .resize(
                     rect.width() as u32,

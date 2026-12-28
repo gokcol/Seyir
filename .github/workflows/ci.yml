@@ -40,7 +40,7 @@ jobs:
         shell: bash
         run: |
           for pass in 1 2 3; do
-            cargo test --locked --bin seyir -- close_and_escape_are_safe named_filters_preserve relocation_rekeys forty_simultaneous
+            cargo test --locked --bin seyir -- close_and_escape_are_safe named_filters_preserve relocation_rekeys forty_simultaneous repeated_store_discovery
           done
       - name: Build macOS application
         if: runner.os == 'macOS'

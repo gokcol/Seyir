@@ -802,7 +802,7 @@ impl Viewer {
             });
         }
         #[cfg(windows)]
-        {
+        if !cfg!(test) {
             let notify = post(tx.clone(), ctx.clone());
             std::thread::spawn(move || notify(Reply::Review(crate::review::Review::detect())));
         }

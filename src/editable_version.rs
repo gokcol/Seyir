@@ -382,6 +382,41 @@ fn portable_project_keeps_original_replacement_and_insert_across_sessions() {
 }
 
 #[test]
+fn repeated_project_edits_reopen_with_the_original_and_exact_result() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let (original, editor) = project_sample(&ctx);
+    let path = save_project(
+        dir.path().join("roundtrip.seyir"),
+        &original,
+        &editor,
+        false,
+    )
+    .unwrap();
+    let mut expected = editor.apply_areas(original.clone());
+    for step in 0..24 {
+        let ctx = egui::Context::default();
+        let (base, mut edit) = open_project(&path, &ctx).unwrap();
+        assert_eq!(base, original);
+        assert_eq!(edit.apply_areas(base.clone()), expected);
+        assert_eq!(edit.areas.len(), 2);
+        assert!(edit.areas[1].locked);
+        if step > 0 {
+            assert_eq!(edit.areas[1].name, format!("Badge {step}"));
+        }
+        edit.areas[1].name = format!("Badge {}", step + 1);
+        edit.areas[1].visible = !edit.areas[1].visible;
+        let next = edit.apply_areas(base.clone());
+        assert_ne!(next, expected);
+        expected = next;
+        save_project(path.clone(), &base, &edit, true).unwrap();
+    }
+    let (base, edit) = open_project(&path, &ctx).unwrap();
+    assert_eq!(edit.areas[1].name, "Badge 24");
+    assert_eq!(edit.apply_areas(base), expected);
+}
+
+#[test]
 fn project_locks_geometry_on_disk_and_on_open_without_changing_private_versions() {
     use crate::viewer::region_effect::Shape;
     let dir = tempfile::tempdir().unwrap();

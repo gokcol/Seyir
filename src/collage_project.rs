@@ -94,6 +94,11 @@ pub(super) fn valid(plan: &Plan) -> bool {
             .as_ref()
             .is_none_or(|d| d.valid() && (plan.wall || d.fits_collage()))
         && plan.stamp.as_ref().is_none_or(|s| s.valid())
+        && plan
+            .vacant
+            .iter()
+            .all(|(i, frame)| plan.empty_frames.binary_search(i).is_ok() && frame.valid())
+        && plan.backdrop.valid()
         && plan.spacing <= 42
         && plan.margin <= 80
         && plan.corners <= 50

@@ -310,7 +310,7 @@ impl Editor {
                                         self.plan.template = Template::Custom;
                                     }
                                     if self.plan.frame_count() != item.frames.len() {
-                                        self.plan.empty_frames.clear();
+                                        self.plan.clear_gaps();
                                     }
                                     self.plan.design = Some(item.clone());
                                     self.designer.selected = None;
@@ -441,7 +441,7 @@ impl Editor {
         if d != old {
             self.designer.selected = None;
             if self.plan.frame_count() != d.frames.len() {
-                self.plan.empty_frames.clear();
+                self.plan.clear_gaps();
             }
             self.plan.design = Some(d);
         }
