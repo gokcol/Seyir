@@ -751,6 +751,11 @@ impl RegionEffect {
     // Switching whole-image tools composes them instead of replacing a
     // previous adjustment. Keep the same behaviour for a local color recipe.
     pub(crate) fn choose_tool(&mut self, ctx: &egui::Context, mode: Mode, full: bool) {
+        // Full-image brushes get their own area after this choice. Remember
+        // the original target so reopening their settings cannot change it.
+        if mode == Mode::Heal && !self.healing() && !self.brush.active() {
+            self.brush.confined = !full;
+        }
         if mode == Mode::Color && (self.mode().stackable() || self.mode() == Mode::Select) {
             self.select_color(ctx);
         } else if (full || self.mode() == Mode::Color)
@@ -808,7 +813,8 @@ impl RegionEffect {
     }
 
     pub(crate) fn active(&self) -> bool {
-        (!self.shape.empty() || self.healing()) && self.steps().any(|s| self.enabled_step(s))
+        (!self.shape.empty() || self.unrestricted_healing())
+            && self.steps().any(|s| self.enabled_step(s))
     }
 
     pub(crate) fn paste(&mut self, ctx: &egui::Context, result: Result<RgbaImage, String>) -> bool {
@@ -1047,7 +1053,7 @@ impl RegionEffect {
     }
 
     pub(crate) fn description(&self) -> (Glyph, String) {
-        if self.shape.empty() && !self.healing() {
+        if self.shape.empty() && !self.unrestricted_healing() {
             return (Glyph::NewSelection, tr("Empty selection").to_owned());
         }
         if self.settings.mode == Mode::Paste && self.paste.as_ref().is_some_and(|p| p.ink) {
@@ -1106,6 +1112,9 @@ impl RegionEffect {
 
     pub(crate) fn healing(&self) -> bool {
         self.settings.mode == Mode::Heal
+    }
+    pub(crate) fn unrestricted_healing(&self) -> bool {
+        self.healing() && !self.brush.confined
     }
     pub(crate) fn brush_radius(&self) -> f32 {
         self.brush.radius()
@@ -1208,7 +1217,9 @@ impl RegionEffect {
         self.rotation = 0.;
         self.item_only = false;
         if self.healing() {
+            let confined = self.brush.confined;
             self.brush = healing::Brush::default();
+            self.brush.confined = confined;
         }
         self.paste_error = None;
         self.picking = false;
@@ -1765,6 +1776,23 @@ impl RegionEffect {
         self.apply_ordered(image, [x, y, w, h], false);
     }
 
+    fn apply_healing(&self, image: &mut RgbaImage, rect: [u32; 4]) {
+        if !self.brush.confined {
+            self.brush.apply(image);
+            return;
+        }
+        let frame = Placement::new(rect, self.rotation, [image.width(), image.height()]);
+        let [x, y, w, h] = frame.bounds;
+        let mask = self.coverage(&frame);
+        self.brush.apply_masked(image, |i, j| {
+            if (x..x + w).contains(&i) && (y..y + h).contains(&j) {
+                mask.at(i - x, j - y)
+            } else {
+                0
+            }
+        });
+    }
+
     pub(crate) fn apply_ordered(
         &self,
         image: &mut RgbaImage,
@@ -1776,10 +1804,10 @@ impl RegionEffect {
         }
         if self.healing() {
             if self.settings.opacity == 100 {
-                self.brush.apply(image);
+                self.apply_healing(image, [x, y, w, h]);
             } else {
                 let mut result = image.clone();
-                self.brush.apply(&mut result);
+                self.apply_healing(&mut result, [x, y, w, h]);
                 for (dst, src) in image.pixels_mut().zip(result.pixels()) {
                     *dst = blend(*dst, *src, self.settings.weight(255));
                 }
@@ -1910,6 +1938,56 @@ impl RegionEffect {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn healing_crosses_a_cutout_without_painting_it_or_the_surrounding_photo() {
+        use egui::pos2;
+        let ctx = egui::Context::default();
+        let bg = Rgba([60, 94, 150, 255]);
+        let spot = Rgba([0, 0, 0, 255]);
+        let mut base = RgbaImage::from_pixel(200, 200, bg);
+        for x in [50, 100, 150, 181] {
+            base[(x, 100)] = spot;
+        }
+        let mut effect = RegionEffect::new(&ctx, &base, 0., Mode::Select).unwrap();
+        let ring = |a, b| vec![pos2(a, a), pos2(b, a), pos2(b, b), pos2(a, b)];
+        effect.shape = Shape::Combined(vec![ring(0., 1.), ring(0.4, 0.6)].into());
+        effect.choose_tool(&ctx, Mode::Heal, false);
+        effect.stroke(pos2(0.25, 0.5), true);
+        effect.stroke(pos2(0.95, 0.5), false);
+        for opacity in [100, 50] {
+            effect.settings.opacity = opacity;
+            let mut out = base.clone();
+            effect.apply(&mut out, 20, 20, 160, 160);
+            assert_ne!(out[(50, 100)], spot);
+            assert_ne!(out[(150, 100)], spot);
+            assert_eq!(out[(100, 100)], spot);
+            assert_eq!(out[(181, 100)], spot);
+        }
+    }
+
+    #[test]
+    fn full_image_healing_and_legacy_strokes_stay_unrestricted() {
+        let ctx = egui::Context::default();
+        let bg = Rgba([60, 94, 150, 255]);
+        let mut base = RgbaImage::from_pixel(100, 100, bg);
+        base[(10, 10)] = Rgba([0, 0, 0, 255]);
+        let mut effect = RegionEffect::new(&ctx, &base, 0., Mode::Select).unwrap();
+        effect.choose_tool(&ctx, Mode::Heal, true);
+        effect.stroke(egui::pos2(0.1, 0.1), true);
+        let mut old = serde_json::to_value(effect.save_effect().0).unwrap();
+        old["brush"].as_object_mut().unwrap().remove("confined");
+        let restored = effect
+            .restore_effect(&ctx, serde_json::from_value(old).unwrap(), None)
+            .unwrap();
+        for mut brush in [effect, restored] {
+            brush.choose_tool(&ctx, Mode::Heal, false);
+            assert!(brush.unrestricted_healing());
+            let mut out = base.clone();
+            brush.apply(&mut out, 25, 25, 50, 50);
+            assert_eq!(out[(10, 10)], bg);
+        }
+    }
 
     #[test]
     fn compact_tool_chooser_paints_complete_translated_names() {

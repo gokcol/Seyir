@@ -11,6 +11,9 @@ struct Stroke {
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(super) struct Brush {
     pub size: i32,
+    // Earlier projects stored image-relative strokes without a selection mask.
+    #[serde(default)]
+    pub confined: bool,
     strokes: Vec<Stroke>,
     pub dirty: bool,
 }
@@ -19,6 +22,7 @@ impl Default for Brush {
     fn default() -> Self {
         Self {
             size: 24,
+            confined: false,
             strokes: Vec::new(),
             dirty: false,
         }
@@ -36,7 +40,7 @@ impl Brush {
             })
     }
     pub fn same_edit(&self, other: &Self) -> bool {
-        self.size == other.size && self.strokes == other.strokes
+        self.size == other.size && self.confined == other.confined && self.strokes == other.strokes
     }
 
     pub fn active(&self) -> bool {
@@ -64,6 +68,10 @@ impl Brush {
     }
 
     pub fn apply(&self, pixels: &mut RgbaImage) {
+        self.apply_masked(pixels, |_, _| 255);
+    }
+
+    pub(super) fn apply_masked(&self, pixels: &mut RgbaImage, coverage: impl Fn(u32, u32) -> u8) {
         let dims = vec2(pixels.width() as f32, pixels.height() as f32);
         for stroke in &self.strokes {
             let radius = (stroke.radius * dims.min_elem()).max(1.);
@@ -80,6 +88,7 @@ impl Brush {
                         center.y as i32,
                         radius,
                         (to - from).normalized(),
+                        &coverage,
                     );
                 }
                 prev = Some(to);
@@ -88,7 +97,14 @@ impl Brush {
     }
 }
 
-fn heal(image: &mut RgbaImage, x: i32, y: i32, radius: f32, direction: Vec2) {
+fn heal(
+    image: &mut RgbaImage,
+    x: i32,
+    y: i32,
+    radius: f32,
+    direction: Vec2,
+    coverage: &impl Fn(u32, u32) -> u8,
+) {
     let channels = |x: i32, y: i32| {
         image
             .get_pixel_checked(x as u32, y as u32)
@@ -156,6 +172,11 @@ fn heal(image: &mut RgbaImage, x: i32, y: i32, radius: f32, direction: Vec2) {
             if dist >= 1. {
                 continue;
             }
+            // Sample the neighbourhood normally, but only write inside the selection.
+            let weight = coverage(i as u32, j as u32);
+            if weight == 0 {
+                continue;
+            }
             let Some(&src) = image.get_pixel_checked((i + dx) as u32, (j + dy) as u32) else {
                 continue;
             };
@@ -163,7 +184,8 @@ fn heal(image: &mut RgbaImage, x: i32, y: i32, radius: f32, direction: Vec2) {
             if dst[3] == 0 || src[3] == 0 {
                 continue;
             }
-            let mix = ((1. - dist) / 0.38).min(1.) * f32::from(src[3]) / 255.;
+            let mix = ((1. - dist) / 0.38).min(1.) * f32::from(src[3]) / 255.
+                * (f32::from(weight) / 255.);
             for c in 0..3 {
                 let old = f32::from(dst[c]);
                 dst[c] = (old + mix * (f32::from(src[c]) + shift[c] - old)).round() as u8;

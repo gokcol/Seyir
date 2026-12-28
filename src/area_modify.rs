@@ -194,7 +194,11 @@ impl CropSelection {
         let Some(area) = self.areas.get_mut(self.active) else {
             return;
         };
-        if area.locked || !area.visible || area.effect.healing() || area.effect.picking() {
+        if area.locked
+            || !area.visible
+            || area.effect.unrestricted_healing()
+            || area.effect.picking()
+        {
             return;
         }
         let offset = ui.input_mut(|i| {
@@ -227,7 +231,7 @@ impl CropSelection {
         size: [u32; 2],
     ) {
         let area = &mut self.areas[self.active];
-        if area.locked || !area.visible || area.effect.healing() {
+        if area.locked || !area.visible || area.effect.unrestricted_healing() {
             self.modify = Modify::default();
             return;
         }

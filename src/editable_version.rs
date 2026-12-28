@@ -348,6 +348,45 @@ fn project_sample(ctx: &egui::Context) -> (RgbaImage, CropSelection) {
 }
 
 #[test]
+fn healing_uses_the_rotated_selection_in_preview_apply_and_reopened_projects() {
+    use crate::viewer::region_effect::Shape;
+    let ctx = egui::Context::default();
+    let dir = tempfile::tempdir().unwrap();
+    let background = image::Rgba([90, 130, 160, 255]);
+    let defect = image::Rgba([0, 0, 0, 255]);
+    let mut base = RgbaImage::from_pixel(200, 200, background);
+    // Each dab straddles the boundary. The last pair tests the curved edge
+    // inside the rotated bounding box, away from the original rectangle.
+    for p in [(71, 100), (69, 100), (81, 56), (78, 55)] {
+        base[p] = defect;
+    }
+    let mut editor = CropSelection::new(0.);
+    editor.set_effect(RegionEffect::new(&ctx, &base, 0., Mode::Select).unwrap());
+    let area = &mut editor.areas[0];
+    let rect = Rect::from_min_max(pos2(0.2, 0.35), pos2(0.8, 0.65));
+    area.rect = rect;
+    area.effect.shape = Shape::Ellipse;
+    area.effect.rotation = 90.;
+    area.effect.choose_tool(&ctx, Mode::Heal, false);
+    for (x, y) in [(71., 100.), (81., 56.)] {
+        area.effect.stroke(pos2(x / 200., y / 200.), true);
+    }
+    let mut expected = base.clone();
+    expected[(71, 100)] = background;
+    expected[(81, 56)] = background;
+    assert_eq!(editor.render_areas(base.clone(), true), expected);
+    assert_eq!(editor.apply_areas(base.clone()), expected);
+    let path = save_project(dir.path().join("Heal"), &base, &editor, false).unwrap();
+    let (original, reopened) = open_project(&path, &egui::Context::default()).unwrap();
+    let area = &reopened.areas[0];
+    assert!(area.locked && area.has_selection());
+    assert_eq!(area.fitted([200, 200]), rect);
+    assert!(area.contains([200, 200], pos2(0.405, 0.28)));
+    assert!(!area.contains([200, 200], pos2(0.39, 0.275)));
+    assert_eq!(reopened.apply_areas(original), expected);
+}
+
+#[test]
 fn portable_project_keeps_original_replacement_and_insert_across_sessions() {
     let dir = tempfile::tempdir().unwrap();
     let (path, expected, applied) = {

@@ -87,6 +87,7 @@ impl RegionEffect {
 
     pub(crate) fn composite(&self) -> bool {
         !self.stack.others.is_empty()
+            || (self.healing() && self.brush.confined)
             || matches!(
                 self.mode(),
                 Mode::Transparent
@@ -306,7 +307,8 @@ impl RegionEffect {
 
     pub(crate) fn inventory(&self) -> impl Iterator<Item = (usize, Mode, bool)> + '_ {
         self.recorded_steps().map(|(index, s)| {
-            let enabled = self.enabled_step(s) && (!self.shape.empty() || self.healing());
+            let enabled =
+                self.enabled_step(s) && (!self.shape.empty() || self.unrestricted_healing());
             (index, s.mode, enabled)
         })
     }

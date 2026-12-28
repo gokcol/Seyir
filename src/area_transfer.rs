@@ -36,7 +36,7 @@ impl CropSelection {
     pub(crate) fn can_extract(&self) -> bool {
         self.accepts_paste()
             && self.areas[self.active].visible
-            && !self.areas[self.active].effect.healing()
+            && !self.areas[self.active].effect.unrestricted_healing()
             && !self.areas[self.active].effect.shape.empty()
     }
 

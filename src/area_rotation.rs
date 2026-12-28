@@ -25,7 +25,7 @@ impl Area {
 
     pub(super) fn world_bounds(&self, size: [u32; 2]) -> Rect {
         let rect = self.fitted(size);
-        if self.effect.rotation == 0. || self.effect.healing() {
+        if self.effect.rotation == 0. || self.effect.unrestricted_healing() {
             return rect;
         }
         Rect::from_points(&corners(rect).map(|p| self.map_point(size, p, false)))

@@ -1895,6 +1895,55 @@ mod tests {
     }
 
     #[test]
+    fn healing_keeps_the_selected_outline_when_painting_and_revisiting_the_panel() {
+        for dark in [false, true] {
+            let mut ed = Editor::new();
+            ed.ctx.set_visuals(if dark {
+                egui::Visuals::dark()
+            } else {
+                egui::Visuals::light()
+            });
+            let src = RgbaImage::from_pixel(400, 300, Rgba([75, 92, 120, 255]));
+            ed.crop
+                .set_effect(RegionEffect::new(&ed.ctx, &src, 0., Mode::Select).unwrap());
+            let selection = Rect::from_min_max(pos2(0.35, 0.32), pos2(0.65, 0.68));
+            ed.crop.areas[0].rect = selection;
+            ed.crop.areas[0].effect.shape = Shape::Ellipse;
+            ed.tap("Adjust");
+            ed.tap("Healing Brush");
+            let outline = |ed: &mut Editor| {
+                let expected = from_image(ed.photo(), selection);
+                ed.frame(vec![Event::PointerGone]);
+                let out = ed.frame(vec![]);
+                assert!(out.shapes.iter().any(|s| matches!(&s.shape,
+                    egui::Shape::Ellipse(e) if e.center.distance(expected.center()) < 1.
+                        && (e.radius - expected.size() * 0.5).length() < 1.
+                        && e.stroke.color == Color32::WHITE)));
+                expected
+            };
+            let frame = outline(&mut ed);
+            let corner = frame.min + vec2(5., 5.);
+            ed.trace(&[corner]);
+            ed.trace(&[corner, frame.center()]);
+            assert!(!ed.crop.has_adjustments());
+            ed.trace(&[frame.center(), frame.right_center() + vec2(20., 0.)]);
+            assert!(ed.crop.areas[0].effect.active());
+            outline(&mut ed);
+            assert!(ed.crop.toolbar.composed_texture().is_some());
+            ed.tap("Undo");
+            assert!(!ed.crop.has_adjustments());
+            outline(&mut ed);
+            ed.tap("Redo");
+            ed.crop.add_area(false);
+            ed.crop.areas[1].effect.quick_tool(&ed.ctx, Mode::Mono);
+            ed.tap("1. Healing Brush");
+            assert_eq!(ed.crop.active, 0);
+            assert!(ed.crop.toolbar.settings_open());
+            outline(&mut ed);
+        }
+    }
+
+    #[test]
     fn healing_panel_follows_its_button_instead_of_avoiding_the_whole_photo() {
         for theme in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
             for screen in [vec2(810., 720.), vec2(680., 420.), vec2(1200., 800.)] {

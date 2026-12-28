@@ -102,8 +102,12 @@ impl CropSelection {
             self.color.last_local = Some(self.active);
             self.activate(0);
         } else {
-            let allowed =
-                |a: &Area| !a.full && a.visible && !a.effect.healing() && !a.effect.mode().insert();
+            let allowed = |a: &Area| {
+                !a.full
+                    && a.visible
+                    && !a.effect.unrestricted_healing()
+                    && !a.effect.mode().insert()
+            };
             if let Some(i) = self
                 .color
                 .last_local

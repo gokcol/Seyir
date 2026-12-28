@@ -651,7 +651,7 @@ impl CropSelection {
         else {
             return;
         };
-        if a.full || self.inventory_menu.held.is_some() {
+        if !a.has_selection() || self.inventory_menu.held.is_some() {
             return;
         }
         let p = ui.painter().with_clip_rect(image.intersect(ui.clip_rect()));

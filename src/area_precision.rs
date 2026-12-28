@@ -101,7 +101,7 @@ impl Area {
         tool: &mut area_modify::Modify,
     ) -> bool {
         let mut erase = false;
-        if self.effect.healing() || self.effect.shape.empty() {
+        if self.effect.unrestricted_healing() || self.effect.shape.empty() {
             return false;
         }
         ui.horizontal_wrapped(|ui| {
@@ -190,7 +190,7 @@ impl CropSelection {
             self.modify.last = None
         }
         let a = &mut self.areas[self.active];
-        if a.locked || !a.visible || a.effect.healing() {
+        if a.locked || !a.visible || a.effect.unrestricted_healing() {
             self.modify.last = None;
             return;
         }

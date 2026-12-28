@@ -135,8 +135,12 @@ impl Area {
             })
     }
 
+    fn has_selection(&self) -> bool {
+        !self.full && !self.effect.unrestricted_healing() && !self.effect.shape.empty()
+    }
+
     fn fitted(&self, [w, h]: [u32; 2]) -> Rect {
-        if self.effect.healing() {
+        if self.effect.unrestricted_healing() {
             return Rect::from_min_max(Pos2::ZERO, pos2(1., 1.));
         }
         if let Some(ratio) = self.effect.paste_ratio() {
@@ -180,6 +184,7 @@ pub(crate) struct CropSelection {
     inventory_menu: area_inventory::Menu,
     active: usize,
     drawing: Option<SelectionDraft>,
+    heal_drag: bool,
     stamp_drag: bool,
     stamp_release: Option<Pos2>,
     stamp_preview: Option<area_stamp_ui::Preview>,
@@ -268,6 +273,7 @@ impl CropSelection {
             inventory_menu: Default::default(),
             active: 0,
             drawing: None,
+            heal_drag: false,
             stamp_drag: false,
             stamp_release: None,
             stamp_preview: None,
@@ -364,6 +370,7 @@ impl CropSelection {
     }
 
     fn activate(&mut self, index: usize) {
+        self.heal_drag = false;
         self.modify = Default::default();
         self.sample = None;
         self.color.picker = None;
@@ -1268,7 +1275,7 @@ impl CropSelection {
                     .iter()
                     .enumerate()
                     .filter(|(idx, area)| {
-                        *idx != self.active && area.visible && !area.effect.healing()
+                        *idx != self.active && area.visible && !area.effect.unrestricted_healing()
                     })
                     .map(|(_, area)| area.world_bounds(frame.size)),
             );
@@ -1289,6 +1296,45 @@ impl CropSelection {
             }
         }
         (rect.translate(delta), guides)
+    }
+
+    fn healing_input(
+        &mut self,
+        ui: &egui::Ui,
+        response: &egui::Response,
+        image: Rect,
+        size: [u32; 2],
+    ) {
+        use egui::PointerButton::Primary;
+        let area = &mut self.areas[self.active];
+        let accepts =
+            |p| area.effect.unrestricted_healing() || area.contains(size, to_image(image, p));
+        if response.hover_pos().is_some_and(accepts) {
+            ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+        }
+        let continuing = std::mem::take(&mut self.heal_drag);
+        let Some(pos) = response.interact_pointer_pos() else {
+            return;
+        };
+        if response.clicked_by(Primary) {
+            if accepts(pos) {
+                area.effect.stroke(to_image(image, pos), true);
+            }
+        } else if response.dragged_by(Primary) || response.drag_stopped_by(Primary) {
+            // Only start inside the shape. Keep the path when crossing an edge
+            // or a hole and let the mask clip every dab, including its radius.
+            if response.drag_started_by(Primary) {
+                let start = ui.input(|i| i.pointer.press_origin()).unwrap_or(pos);
+                if !accepts(start) {
+                    return;
+                }
+                area.effect.stroke(to_image(image, start), true);
+            } else if !continuing {
+                return;
+            }
+            area.effect.stroke(to_image(image, pos), false);
+            self.heal_drag = !response.drag_stopped_by(Primary);
+        }
     }
 
     fn preview(
@@ -1338,10 +1384,12 @@ impl CropSelection {
             .areas
             .get(self.active)
             .is_some_and(|a| a.effect.picking());
-        let brush = self
-            .areas
-            .get(self.active)
-            .is_some_and(|a| a.visible && a.effect.healing());
+        let brush = !self.modify.enabled
+            && self.drawing.is_none()
+            && self
+                .areas
+                .get(self.active)
+                .is_some_and(|a| a.visible && a.effect.healing());
         let stamping = !self.modify.enabled
             && self.drawing.is_none()
             && self.ink.is_none()
@@ -1367,9 +1415,13 @@ impl CropSelection {
             && self.drag.is_none()
             && self.vertex.is_none()
             && !self.modify.dragging()
+            && !self.heal_drag
             && !self.stamp_drag
             && self.view.navigate(ui, &interaction, stage, fit);
         let mut stamp_pointer = None;
+        if !brush || menu_open || self.clean || self.compare || !ui.is_enabled() {
+            self.heal_drag = false;
+        }
         if !stamping || menu_open {
             self.stamp_drag = false;
             self.stamp_release = None;
@@ -1393,21 +1445,8 @@ impl CropSelection {
         } else if stamping {
             stamp_pointer = self.stamp_input(ui, &interaction, image, frame.size);
         } else if brush {
-            if interaction.hovered() {
-                ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
-            }
-            if let Some(pos) = interaction.interact_pointer_pos() {
-                let effect = &mut self.areas[self.active].effect;
-                if interaction.clicked() {
-                    effect.stroke(to_image(image, pos), true);
-                } else if interaction.dragged_by(egui::PointerButton::Primary)
-                    || interaction.drag_stopped_by(egui::PointerButton::Primary)
-                {
-                    if interaction.drag_started() {
-                        effect.stroke(to_image(image, origin.unwrap_or(pos)), true);
-                    }
-                    effect.stroke(to_image(image, pos), false);
-                }
+            if !self.clean && !self.compare && ui.is_enabled() {
+                self.healing_input(ui, &interaction, image, frame.size);
             }
         } else if picking {
             if interaction.hovered() {
@@ -1692,10 +1731,26 @@ impl CropSelection {
                     }
                     return action;
                 }
-                if brush {
-                    let area = &self.areas[self.active];
-                    if let Some(pointer) = interaction.hover_pos() {
-                        let radius = area.effect.brush_radius() * image.size().min_elem();
+                let active = &self.areas[self.active];
+                if !active.visible {
+                    return action;
+                }
+                // Keep the selected shape visible while painting and when
+                // returning to its adjustment from the side panel.
+                if active.has_selection() {
+                    active.draw_outline(
+                        painter,
+                        rect,
+                        Stroke::new(3_f32, Color32::from_black_alpha(155)),
+                    );
+                    active.draw_outline(painter, rect, Stroke::new(1.25_f32, Color32::WHITE));
+                }
+                if active.effect.healing() && !self.modify.enabled {
+                    if let Some(pointer) = interaction.hover_pos()
+                        && (active.effect.unrestricted_healing()
+                            || active.contains(frame.size, to_image(image, pointer)))
+                    {
+                        let radius = active.effect.brush_radius() * image.size().min_elem();
                         painter.circle_stroke(
                             pointer,
                             radius,
@@ -1705,22 +1760,7 @@ impl CropSelection {
                     }
                     return action;
                 }
-                if self.full_image()
-                    || !self.areas[self.active].visible
-                    || self.areas[self.active].effect.shape.empty()
-                {
-                    return action;
-                }
-                // Selection belongs to the active area, even after a finger lifts
-                // or keyboard focus moves to a control outside the photo.
-                let active = &self.areas[self.active];
-                active.draw_outline(
-                    painter,
-                    rect,
-                    Stroke::new(3_f32, Color32::from_black_alpha(155)),
-                );
-                active.draw_outline(painter, rect, Stroke::new(1.25_f32, Color32::WHITE));
-                if active.locked {
+                if !active.has_selection() || active.locked {
                     return action;
                 }
                 if self.modify.enabled {

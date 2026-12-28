@@ -5,8 +5,7 @@ use crate::viewer::region_effect::Shape;
 impl Area {
     pub(super) fn contains(&self, size: [u32; 2], p: Pos2) -> bool {
         self.visible
-            && !self.full
-            && !self.effect.healing()
+            && self.has_selection()
             && self
                 .effect
                 .shape

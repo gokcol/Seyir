@@ -388,9 +388,7 @@ impl CropSelection {
         let draft = self.drawing.is_some() || self.ink.is_some();
         let visible = area.visible;
         let full = area.full;
-        // Healing strokes can reach the whole image, but there is no
-        // selection outline or rotation handle for the panel to avoid.
-        let has_selection = !area.full && !area.effect.healing() && !area.effect.shape.empty();
+        let has_selection = area.has_selection();
         let (name, initial) = if draft {
             ("area-draft-tools", vec2(525., 110.))
         } else if !visible {
@@ -555,7 +553,7 @@ impl CropSelection {
                 .toolbar
                 .show_tint
                 .unwrap_or(effect.mode() == Mode::Select);
-        ui.add_enabled_ui(!effect.healing(), |ui| {
+        ui.add_enabled_ui(!effect.unrestricted_healing(), |ui| {
             for (mode, icon, label) in SelectionMode::ALL {
                 if ui
                     .add_enabled(
@@ -1169,7 +1167,7 @@ impl CropSelection {
     fn selection_tint(&mut self, ui: &egui::Ui, image: Rect, size: [u32; 2]) {
         let area = &self.areas[self.active];
         let shape = &area.effect.shape;
-        if area.full || !area.visible || area.effect.healing() || shape.empty() {
+        if !area.visible || !area.has_selection() {
             return;
         }
         let draft = self.drawing.as_ref();
