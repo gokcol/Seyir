@@ -333,14 +333,7 @@ impl Sharing {
                 inspect_original(path, &stamp, source_format, pixels)?
             };
             // Exports are RGBA. Never force edits back to the original greyscale.
-            data.grayscale = false;
-            if data
-                .icc
-                .as_deref()
-                .is_some_and(|p| p.get(16..20) != Some(b"RGB "))
-            {
-                data.icc = None;
-            }
+            data.use_rgb();
             (data, packet)
         } else {
             (Embedded::default(), None)
@@ -446,8 +439,12 @@ pub(crate) fn save_original(
 ) -> Result<(), String> {
     let format = output_format(target)?;
     let original = target_metadata(target)?.ok_or("The source image was removed.")?;
-    let (embedded, packet) = inspect_original(target, &original, format, source)?;
+    let (mut embedded, packet) = inspect_original(target, &original, format, source)?;
     let image = render(edited, angle, Size::Original)?;
+    // A greyscale scan can acquire color from text, pasted photos or adjustments.
+    if embedded.grayscale && image.pixels().any(|p| p[0] != p[1] || p[1] != p[2]) {
+        embedded.use_rgb();
+    }
     write_file(target, Some(original), |out| match packet {
         Some(packet) => {
             let mut encoded = Vec::new();
@@ -515,6 +512,19 @@ struct Embedded {
     icc: Option<Vec<u8>>,
     exif: Option<Vec<u8>>,
     grayscale: bool,
+}
+
+impl Embedded {
+    fn use_rgb(&mut self) {
+        self.grayscale = false;
+        if self
+            .icc
+            .as_deref()
+            .is_some_and(|p| p.get(16..20) != Some(b"RGB "))
+        {
+            self.icc = None;
+        }
+    }
 }
 
 fn inspect_original(
@@ -589,11 +599,11 @@ fn inspect_bytes(
             "This source uses a different color space. Use Save As to export a copy.".into(),
         );
     }
-    let mut exif = decoder.exif_metadata().map_err(encode_error)?;
+    let exif = match decoder.exif_metadata().map_err(encode_error)? {
+        Some(bytes) => metadata::exif_for_reencoding(&bytes)?,
+        None => None,
+    };
     let orientation = decoder.orientation().map_err(encode_error)?;
-    if let Some(exif) = exif.as_mut() {
-        let _ = image::metadata::Orientation::remove_from_exif_chunk(exif);
-    }
     let mut current = DynamicImage::from_decoder(decoder).map_err(encode_error)?;
     current.apply_orientation(orientation);
     if &current.into_rgba8() != source {
@@ -846,5 +856,209 @@ mod tests {
             image::open(webp).unwrap().into_rgba8().get_pixel(0, 0)[3],
             0
         );
+    }
+}
+
+#[cfg(test)]
+mod edited_files {
+    use super::*;
+    fn grey_roundtrip(ext: &str) {
+        let root = tempfile::tempdir().unwrap();
+
+        let path = root.path().join(format!("grey.{ext}"));
+        let source = image::GrayImage::from_pixel(100, 100, image::Luma([255]));
+        source.save(&path).unwrap();
+        let before = image::open(&path).unwrap().into_rgba8();
+        let mut after = before.clone();
+        for y in 32..64 {
+            for x in 32..64 {
+                after.put_pixel(x, y, image::Rgba([255, 0, 0, 255]));
+            }
+        }
+        let copy = root.path().join(format!("copy.{ext}"));
+        save_as(&copy, &after, 0., Size::Original, false).unwrap();
+        save_original(&path, &before, &after, 0.).unwrap();
+        let read = |p: &Path| image::open(p).unwrap().into_rgb8().get_pixel(48, 48).0;
+        let expected = read(&copy);
+        let actual = read(&path);
+        assert!(expected[0] > 230 && expected[1] < 24 && expected[2] < 24);
+        assert!(
+            actual[0] > 230 && actual[1] < 24 && actual[2] < 24,
+            "{ext} replace original {actual:?}, save as {expected:?}"
+        );
+    }
+    #[test]
+    fn grey_png_preserves_red() {
+        grey_roundtrip("png");
+    }
+    #[test]
+    fn grey_jpeg_preserves_red() {
+        grey_roundtrip("jpg");
+    }
+
+    #[test]
+    fn grey_alpha_preserves_transparency_and_promotes_only_when_needed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("gray.png");
+        image::GrayAlphaImage::from_pixel(6, 6, image::LumaA([90, 128]))
+            .save(&path)
+            .unwrap();
+        let before = image::open(&path).unwrap().into_rgba8();
+        let mut after = before.clone();
+        after.put_pixel(0, 0, image::Rgba([70, 70, 70, 32]));
+        save_original(&path, &before, &after, 0.).unwrap();
+        assert_eq!(image::open(&path).unwrap().color(), ColorType::La8);
+        let mut color = after.clone();
+        color.put_pixel(3, 3, image::Rgba([0, 50, 200, 122]));
+        save_original(&path, &after, &color, 0.).unwrap();
+        assert_eq!(image::open(path).unwrap().into_rgba8(), color);
+    }
+
+    #[test]
+    fn colored_edits_do_not_inherit_a_greyscale_profile() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("scan.png");
+        let mut profile = vec![0u8; 128];
+        profile[16..20].copy_from_slice(b"GRAY");
+        let mut encoder = PngEncoder::new(File::create(&path).unwrap());
+        encoder.set_icc_profile(profile).unwrap();
+        encoder
+            .write_image(&[127; 16], 4, 4, ColorType::L8.into())
+            .unwrap();
+        let source = image::open(&path).unwrap().into_rgba8();
+        let mut image = source.clone();
+        image.put_pixel(0, 0, image::Rgba([0, 255, 50, 255]));
+        save_original(&path, &source, &image, 0.).unwrap();
+        let mut reopened = PngDecoder::new(Cursor::new(fs::read(path).unwrap())).unwrap();
+        assert!(reopened.icc_profile().unwrap().is_none());
+        assert_eq!(
+            DynamicImage::from_decoder(reopened).unwrap().into_rgba8(),
+            image
+        );
+    }
+
+    #[test]
+    fn exported_xmp_keeps_text_and_removes_embedded_previews_in_all_formats() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = RgbaImage::from_pixel(12, 12, image::Rgba([80, 90, 100, 255]));
+        let packet=br#"<doc xmlns:x='http://ns.adobe.com/xap/1.0/' xmlns:g='http://ns.adobe.com/xap/1.0/g/img/'>
+           <item g:image='PRIVATE-data' x:Label='Keep this'><x:Thumbnails><g:image>PRIVATE-img</g:image></x:Thumbnails></item>
+           <item PreviewImage='PRIVATE-preview'><caption>Keep that</caption></item></doc>"#;
+        for extension in ["png", "jpg", "webp"] {
+            let path = dir.path().join(format!("original.{extension}"));
+            save_as(&path, &photo, 0., Size::Original, false).unwrap();
+            let bytes = fs::read(&path).unwrap();
+            metadata::write_reencoded_xmp(&bytes, packet, &mut File::create(&path).unwrap())
+                .unwrap();
+            let loaded = image::open(&path).unwrap().into_rgba8();
+            let edited = imageops::crop_imm(&loaded, 0, 0, 6, 8).to_image();
+            let check = |bytes: &[u8]| {
+                let text = String::from_utf8_lossy(bytes);
+                assert!(text.contains("Keep this") && text.contains("Keep that"));
+                assert!(!text.contains("PRIVATE") && !text.contains("Thumbnails"));
+            };
+            let export = Sharing {
+                keep_metadata: true,
+                target_kb: None,
+            }
+            .encoded(
+                Format::from_path(&path).unwrap(),
+                &edited,
+                0.,
+                Size::Original,
+                (&path, &loaded),
+            )
+            .unwrap();
+            check(&export);
+            save_original(&path, &loaded, &edited, 0.).unwrap();
+            check(&fs::read(&path).unwrap());
+        }
+    }
+
+    fn thumbnail_roundtrip(keep: Option<bool>) {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("original.jpg");
+        let im = RgbaImage::from_fn(128, 96, |x, _| {
+            if x < 64 {
+                image::Rgba([250, 0, 0, 255])
+            } else {
+                image::Rgba([0, 0, 250, 255])
+            }
+        });
+        let mut thumb = vec![];
+        encode(
+            Format::Jpeg,
+            &imageops::thumbnail(&im, 32, 24),
+            Embedded::default(),
+            &mut thumb,
+        )
+        .unwrap();
+        let mut exif = b"II\x2a\0\x08\0\0\0\0\0\x0e\0\0\0\x03\0".to_vec();
+        for (tag, ty, value) in [
+            (0x103u16, 3u16, 6u32),
+            (0x201, 4, 56),
+            (0x202, 4, thumb.len() as u32),
+        ] {
+            exif.extend(tag.to_le_bytes());
+            exif.extend(ty.to_le_bytes());
+            exif.extend(1u32.to_le_bytes());
+            exif.extend(value.to_le_bytes());
+        }
+        exif.extend(0u32.to_le_bytes());
+        assert_eq!(exif.len(), 56);
+        exif.extend(&thumb);
+        encode(
+            Format::Jpeg,
+            &im,
+            Embedded {
+                exif: Some(exif),
+                ..Default::default()
+            },
+            File::create(&path).unwrap(),
+        )
+        .unwrap();
+        let original = image::open(&path).unwrap().into_rgba8();
+        let crop = imageops::crop_imm(&original, 0, 0, 64, 96).to_image();
+        let contains = |bytes: &[u8]| bytes.windows(thumb.len()).any(|s| s == thumb);
+        assert!(contains(&fs::read(&path).unwrap()));
+        let bytes = if let Some(keep_metadata) = keep {
+            Sharing {
+                keep_metadata,
+                target_kb: None,
+            }
+            .encoded(Format::Jpeg, &crop, 0., Size::Original, (&path, &original))
+            .unwrap()
+        } else {
+            save_original(&path, &original, &crop, 0.).unwrap();
+            fs::read(&path).unwrap()
+        };
+        assert_eq!(
+            image::load_from_memory(&bytes)
+                .unwrap()
+                .into_rgb8()
+                .dimensions(),
+            (64, 96)
+        );
+        if let Some(pos) = bytes.windows(thumb.len()).position(|s| s == thumb) {
+            let recovered = image::load_from_memory(&bytes[pos..pos + thumb.len()])
+                .unwrap()
+                .into_rgb8();
+            panic!(
+                "uncropped JPEG preview found, outside crop at (24,12) = {:?}",
+                recovered.get_pixel(24, 12)
+            );
+        }
+    }
+    #[test]
+    fn crop_replace_original() {
+        thumbnail_roundtrip(None);
+    }
+    #[test]
+    fn crop_keep_metadata() {
+        thumbnail_roundtrip(Some(true));
+    }
+    #[test]
+    fn crop_strip_metadata() {
+        thumbnail_roundtrip(Some(false));
     }
 }

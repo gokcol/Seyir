@@ -5,6 +5,7 @@ mod headers;
 mod iptc;
 pub(crate) mod privacy;
 mod xmp;
+pub(crate) use privacy::tiff::for_reencoding as exif_for_reencoding;
 
 use image::ImageDecoder;
 use std::{
@@ -89,7 +90,11 @@ pub(crate) fn xmp_for_reencoding(bytes: &[u8]) -> Result<Option<Vec<u8>>, String
     if let Some(reason) = layout.edit_note {
         return Err(format!("{reason} Use Save As to export a copy."));
     }
-    Ok(layout.packet)
+    layout
+        .packet
+        .as_deref()
+        .map(xmp::without_previews)
+        .transpose()
 }
 
 pub(crate) fn write_reencoded_xmp(

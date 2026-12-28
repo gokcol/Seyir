@@ -40,11 +40,17 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          cargo build --locked --release
+          cargo build --locked --release --target x86_64-pc-windows-msvc --bin seyir
+          if ($LASTEXITCODE -ne 0) { throw 'Windows build failed.' }
+          $app = 'target/x86_64-pc-windows-msvc/release/seyir.exe'
+          $imports = & llvm-objdump -p $app
+          if ($LASTEXITCODE -ne 0 -or !($imports -match 'DLL Name:')) { throw 'Cannot verify Windows imports.' }
+          $runtime = $imports -match 'DLL Name:\s+(VCRUNTIME|MSVCP|CONCRT|VCOMP)\d.*\.dll'
+          if ($runtime) { throw "Unexpected Visual C++ runtime dependency: $runtime" }
           New-Item -ItemType Directory -Path dist
           $versionLine = Select-String -LiteralPath Cargo.toml -Pattern '^version = "([0-9]+\.[0-9]+\.[0-9]+)"$' -List
           $version = $versionLine.Matches[0].Groups[1].Value
-          Compress-Archive -LiteralPath target/release/seyir.exe,README.md,'packaging/windows/Register Open With.cmd','packaging/windows/Remove Open With.cmd' -DestinationPath "dist/Seyir-$version-windows-x64.zip"
+          Compress-Archive -LiteralPath $app,README.md,'packaging/windows/Register Open With.cmd','packaging/windows/Remove Open With.cmd' -DestinationPath "dist/Seyir-$version-windows-x64.zip"
       - name: Verify Explorer Open With registration
         if: runner.os == 'Windows'
         shell: pwsh
@@ -52,7 +58,7 @@ jobs:
           $folder = Join-Path $env:RUNNER_TEMP 'Seyir Görsel'
           New-Item -ItemType Directory -Path $folder | Out-Null
           $exe = Join-Path $folder 'seyir.exe'
-          Copy-Item target/release/seyir.exe $exe
+          Copy-Item target/x86_64-pc-windows-msvc/release/seyir.exe $exe
           $classes = 'HKCU:\Software\Classes'
           $png = Join-Path $classes '.png'
           $before = (Get-Item -LiteralPath $png -ErrorAction SilentlyContinue)?.GetValue('')
@@ -88,7 +94,7 @@ jobs:
       - name: Build and verify Windows Setup
         if: runner.os == 'Windows'
         shell: pwsh
-        run: '& ./packaging/windows/bundle-setup.ps1 -ExecutablePath target/release/seyir.exe -Verify'
+        run: '& ./packaging/windows/bundle-setup.ps1 -ExecutablePath target/x86_64-pc-windows-msvc/release/seyir.exe -Verify'
       - uses: actions/upload-artifact@v4
         with:
           name: Seyir-${{ runner.os }}-${{ runner.arch }}

@@ -552,7 +552,11 @@ impl Viewer {
         self.tools.grid = None;
         if self.browse.scope.all_picks != scope.all_picks
             || self.browse.scope.collection != scope.collection
+            || (scope.selection.is_some() && first.is_some())
         {
+            // A direct multi-open replaces entries immediately, before the
+            // scanner can reconcile the old folder with the new file list.
+            self.tools.grid_return = None;
             self.browse.panel_selection.clear();
             self.entries.clear();
             self.browse.has_picks = false;
@@ -1317,6 +1321,25 @@ mod tests {
         scope.selection = Some(Arc::new(vec![c.clone(), b, a.clone()]));
         assert_eq!(scan(&scope), [c, a]);
     }
+    #[test]
+    fn opening_a_new_explicit_list_drops_old_row_numbers_before_rescan() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        let [a, b, c, d] =
+            ["a.png", "b.png", "c.png", "d.png"].map(|name| photo(dir.path(), name, 5, 4));
+        v.open_input(&ctx, vec![a.clone(), b]);
+        v.pick_row(1, true, Modifiers::NONE);
+        assert!(v.browse.panel_selection.indices.contains(&1));
+        v.open_input(&ctx, vec![a, c.clone(), d]);
+        assert_eq!(v.entries[1].path, c);
+        assert!(v.browse.panel_selection.indices.is_empty());
+        assert_eq!(v.browse.panel_selection.anchor, None);
+    }
+
     #[test]
     fn selection_keys_picks_comparison_and_history() {
         let dir = tempfile::tempdir().unwrap();

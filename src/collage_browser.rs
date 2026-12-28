@@ -114,7 +114,11 @@ impl Viewer {
 }
 
 impl Editor {
-    pub(in crate::viewer) fn remap_browser(&mut self, old: &[Entry], new: &[Entry]) {
+    pub(in crate::viewer) fn remap_browser<'a>(
+        &mut self,
+        old: &[Entry],
+        new: impl IntoIterator<Item = &'a Entry>,
+    ) {
         if !self.browser.independent {
             picks_panel::remap(&mut self.browser.selection, old, new);
         }

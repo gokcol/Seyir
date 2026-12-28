@@ -215,8 +215,12 @@ fn wipe_gps(b: &mut [u8], o: Endian, root: Table) -> Result<bool, String> {
 // Rebuild a minimal TIFF tree from permitted technical values. No thumbnail,
 // orphaned strings, opaque maker notes or pointers into the old buffer survive.
 type Entry = (u16, u16, Vec<u8>);
-fn pack(o: Endian, mut main: Vec<Entry>, sub: Vec<Entry>) -> Vec<u8> {
-    if main.is_empty() && sub.is_empty() {
+fn pack(o: Endian, main: Vec<Entry>, sub: Vec<Entry>) -> Vec<u8> {
+    pack_directories(o, main, sub, vec![])
+}
+
+fn pack_directories(o: Endian, mut main: Vec<Entry>, sub: Vec<Entry>, gps: Vec<Entry>) -> Vec<u8> {
+    if main.is_empty() && sub.is_empty() && gps.is_empty() {
         return vec![];
     }
     let mut b = if o.0 {
@@ -225,16 +229,18 @@ fn pack(o: Endian, mut main: Vec<Entry>, sub: Vec<Entry>) -> Vec<u8> {
         b"MM\0*".to_vec()
     };
     b.extend(o.l(8));
-    let mut end = 8 + 6 + 12 * main.len();
-    if !sub.is_empty() {
-        end += 12;
-        main.push((EXIF, 4, o.l(end).to_vec()));
-        end += 6 + 12 * sub.len();
+    let mut end =
+        8 + 6 + 12 * (main.len() + usize::from(!sub.is_empty()) + usize::from(!gps.is_empty()));
+    for (tag, dir) in [(EXIF, &sub), (GPS, &gps)] {
+        if !dir.is_empty() {
+            main.push((tag, 4, o.l(end).to_vec()));
+            end += 6 + 12 * dir.len();
+        }
     }
     let mut payload = Vec::new();
-    for mut list in [main, sub] {
-        if b.len() >= end {
-            break;
+    for mut list in [main, sub, gps] {
+        if list.is_empty() {
+            continue;
         }
         list.sort_unstable_by_key(|e| e.0);
         b.extend(o.s(list.len() as u16));
@@ -242,9 +248,9 @@ fn pack(o: Endian, mut main: Vec<Entry>, sub: Vec<Entry>) -> Vec<u8> {
             b.extend(o.s(tag));
             b.extend(o.s(kind));
             let width = match kind {
-                3 => 2,
-                4 => 4,
-                5 | 10 => 8,
+                3 | 8 => 2,
+                4 | 9 | 11 => 4,
+                5 | 10 | 12 => 8,
                 _ => 1,
             };
             b.extend(o.l(value.len() / width));
@@ -264,6 +270,57 @@ fn pack(o: Endian, mut main: Vec<Entry>, sub: Vec<Entry>) -> Vec<u8> {
     b.extend(payload);
     b
 }
+// Once pixels change, the original IFD1, SubIFDs, MakerNote, strip data
+// and unreferenced padding can all contain the old picture. Copy only known
+// metadata values into a fresh TIFF. Never pass through the source buffer.
+pub(crate) fn for_reencoding(bytes: &[u8]) -> Result<Option<Vec<u8>>, String> {
+    let b = bytes.strip_prefix(b"Exif\0\0").unwrap_or(bytes);
+    let (o, root) = header(b)?;
+    let mut dirs = vec![root];
+    for tag in [EXIF, GPS] {
+        let at = dirs[0].pointer(b, o, tag)?;
+        if at != 0 {
+            dirs.push(table(b, o, at)?);
+        }
+    }
+    check_ranges(&dirs)?;
+    let values = |dir: &Table, keep: fn(u16) -> bool| {
+        dir.fields
+            .iter()
+            .filter_map(|f| {
+                let kind = o.short(&b[f.at + 2..]);
+                (keep(f.tag) && kind != 13).then(|| (f.tag, kind, b[f.value.clone()].to_vec()))
+            })
+            .collect::<Vec<Entry>>()
+    };
+    // Orientation is baked into the pixels. The new container supplies size.
+    let main = values(&dirs[0], |tag| {
+        matches!(tag,
+            0x10d..=0x110 | 0x11a..=0x11b | 0x128 | 0x131..=0x132 | 0x13b..=0x13c
+            | 0x4746 | 0x4749 | 0x8298 | 0x9003..=0x9004 | 0x9c9b..=0x9c9f
+        )
+    });
+    let child = |tag, keep| -> Result<Vec<Entry>, String> {
+        let at = dirs[0].pointer(b, o, tag)?;
+        Ok(dirs
+            .iter()
+            .find(|dir| dir.at == at)
+            .map_or_else(Vec::new, |dir| values(dir, keep)))
+    };
+    let exif = child(EXIF, |tag| {
+        matches!(tag,
+            0x829a | 0x829d | 0x8822 | 0x8824 | 0x8827..=0x8828 | 0x8830..=0x8835
+            | 0x9000 | 0x9003..=0x9004 | 0x9010..=0x9012 | 0x9201..=0x920a | 0x9214
+            | 0x9286 | 0x9290..=0x9292 | 0x9400..=0x9405 | 0xa000..=0xa001 | 0xa004
+            | 0xa20b..=0xa210 | 0xa214..=0xa215 | 0xa217 | 0xa300..=0xa301
+            | 0xa401..=0xa40a | 0xa40c | 0xa420 | 0xa430..=0xa435 | 0xa460..=0xa462
+        )
+    })?;
+    let gps = child(GPS, |tag| tag <= 0x1f)?;
+    let packed = pack_directories(o, main, exif, gps);
+    Ok((!packed.is_empty()).then_some(packed))
+}
+
 fn technical(b: &[u8], o: Endian, t: &Table, main: bool) -> Vec<Entry> {
     t.fields
         .iter()
@@ -534,6 +591,31 @@ pub(super) fn sample(little: bool) -> Vec<u8> {
     data.extend([0; 4]);
     data.extend(b"gps-coordinate-test-data");
     data
+}
+
+#[test]
+fn reencoding_keeps_camera_data_but_omits_opaque_and_unreferenced_payloads() {
+    for little in [false, true] {
+        let mut bytes = sample(little);
+        bytes.extend(b"orphaned-preview-data");
+        let packed = for_reencoding(&bytes).unwrap().unwrap();
+        let (o, dir) = header(&packed).unwrap();
+        assert_eq!(dir.next, 0);
+        assert!(dir.find(UP).is_none());
+        assert_eq!(
+            &packed[dir.find(0x110).unwrap().value.clone()],
+            b"Test camera\0"
+        );
+        let exif = table(&packed, o, dir.pointer(&packed, o, EXIF).unwrap()).unwrap();
+        assert!(exif.find(0x927c).is_none());
+        assert!(exif.find(TAKEN).is_some());
+        let text = String::from_utf8_lossy(&packed);
+        assert!(!text.contains("private MakerNote") && !text.contains("orphaned-preview-data"));
+        let (o, dir) = header(&bytes).unwrap();
+        let at = dir.find(EXIF).unwrap().at + 8;
+        bytes[at..at + 4].copy_from_slice(&o.l(dir.at));
+        assert!(for_reencoding(&bytes).is_err());
+    }
 }
 
 #[test]

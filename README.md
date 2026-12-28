@@ -26,6 +26,13 @@ A project preserves the current Adjust Image composition. Slider movements are g
 
 **Saved Edit → Save Editable Version** uses the same `.seyir` format for a copy linked to the original photo on this device. Open that photo and choose **Restore Editable Version**. While you work on that version, the command changes to **Re-edit Adjustments…** and opens your latest applied steps. **Apply** updates the working image. Choose **Save Editable Version** again to keep changes, including deletions, the next time you open the photo. Older `.areas` versions are still readable and convert to `.seyir` when you save them.
 
+## What’s new in Seyir 4.4.1 (build 96)
+
+- **Replace Original** keeps color added to greyscale JPEGs and PNGs, including text and pasted images. Transparent PNGs keep their alpha channel.
+- When saving edited pixels, Seyir removes old EXIF and XMP thumbnails that could show cropped or covered areas. It also omits opaque camera maker notes that may contain previews. For sensitive photos, choose **Save As… → Sharing → Remove personal metadata**. Re-export older copies if they might contain an original preview.
+- Checked photos stay selected when an earlier file goes to Trash. Opening another group of files clears the old checks. **Picks → Show in Grid** now selects only visible matches after a search or grouping change.
+- The Windows x64 installer and portable ZIP include the Visual C++ runtime in the application.
+
 ## What’s new in Seyir 4.4.0 (build 95)
 
 - **Adjust Image** has two rows at the bottom. Select **Full Image** or an area in the upper row. Use **Add Area** to create a selection, or open **Areas** to switch between selections, duplicate one or remove it. When space is tight, the thumbnails scroll while **Cancel** and **Apply** stay at the bottom right.
@@ -403,7 +410,7 @@ Use Rust 1.93.1 or newer. Run `cargo run --locked` from this repository. Pass an
 | Platform | Native package |
 | --- | --- |
 | macOS 14 or later | Run `scripts/bundle-macos.sh` to build a locally signed app, DMG, and ZIP in `dist/`. |
-| Windows x64 | Run `cargo build --locked --release` to produce `target/release/seyir.exe`. With Inno Setup 6 installed, run `packaging/windows/bundle-setup.ps1 -ExecutablePath target/release/seyir.exe` to build Setup. |
+| Windows x64 | Run `cargo build --locked --release --target x86_64-pc-windows-msvc` to build the standalone executable with the Visual C++ runtime linked statically. With Inno Setup 6 installed, run `packaging/windows/bundle-setup.ps1 -ExecutablePath target/x86_64-pc-windows-msvc/release/seyir.exe` to build Setup. |
 
 The **Native builds** GitHub Actions workflow runs tests on both platforms and uploads the macOS and Windows packages. GitHub requires sign-in to download workflow artifacts.
 

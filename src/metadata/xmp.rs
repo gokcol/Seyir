@@ -33,6 +33,51 @@ fn parse(xml: &str) -> Result<Document<'_>, String> {
         .map_err(|_| "The embedded XMP packet is malformed. It is read-only.".into())
 }
 
+// XMP can carry its own base64 preview independently of the EXIF thumbnail.
+// Use XML names, not prefixes, and remove whole properties including nested data.
+pub(super) fn without_previews(packet: &[u8]) -> Result<Vec<u8>, String> {
+    let xml = text(packet)?;
+    let doc = parse(xml)?;
+    let preview = |ns: Option<&str>, name: &str| {
+        ns.is_some_and(|uri| uri.starts_with("http://ns.adobe.com/xap/1.0/g/img"))
+            || matches!(
+                name.to_ascii_lowercase().as_str(),
+                "thumbnails"
+                    | "thumbnail"
+                    | "thumbnailimage"
+                    | "preview"
+                    | "previewimage"
+                    | "jpgfromraw"
+            )
+    };
+    let mut clean = String::with_capacity(xml.len());
+    let mut cursor = 0;
+    for node in doc.descendants().filter(Node::is_element) {
+        if node.range().start < cursor {
+            continue;
+        }
+        let tag = node.tag_name();
+        if preview(tag.namespace(), tag.name()) {
+            clean.push_str(&xml[cursor..node.range().start]);
+            cursor = node.range().end;
+            continue;
+        }
+        for attr in node
+            .attributes()
+            .filter(|a| preview(a.namespace(), a.name()))
+        {
+            clean.push_str(&xml[cursor..attr.range().start]);
+            cursor = attr.range().end;
+        }
+    }
+    if cursor == 0 {
+        return Ok(packet.to_vec());
+    }
+    clean.push_str(&xml[cursor..]);
+    parse(&clean)?;
+    Ok(clean.into_bytes())
+}
+
 fn root<'a, 'input>(document: &'a Document<'input>) -> Result<Node<'a, 'input>, String> {
     document
         .descendants()

@@ -75,6 +75,29 @@ impl Grid {
             self.selection.anchor = self.cursor;
         }
     }
+    fn visible_position(&self, file: usize) -> Option<usize> {
+        match &self.matches {
+            Some(indices) => self.groups.index(indices, file),
+            None => Some(file),
+        }
+    }
+
+    // The folder panel includes directories. A restored search or burst view
+    // may hide or reorder files, so its row numbers cannot be copied verbatim.
+    pub(super) fn select_panel_rows(&mut self, entries: &[Entry], panel: &gallery::Selection) {
+        let start = entries.partition_point(|entry| entry.directory);
+        let position = |row: usize| {
+            entries.get(row)?;
+            self.visible_position(row.checked_sub(start)?)
+        };
+        let indices = panel.indices.iter().copied().filter_map(position).collect();
+        let anchor = panel.anchor.and_then(position);
+        self.selection.clear();
+        self.selection.indices = indices;
+        self.selection.anchor = anchor;
+        self.selection.mode = self.choosing_collage || !self.selection.indices.is_empty();
+    }
+
     fn index(&self, pos: usize) -> usize {
         self.matches.as_ref().map_or(pos, |m| m[pos])
     }
@@ -401,10 +424,7 @@ impl Viewer {
                     ui.separator();
                     let count = grid.matches.as_ref().map_or(entries.len(), Vec::len);
                     if count > 0 {
-                        let current = current.and_then(|i| match &grid.matches {
-                            Some(m) => grid.groups.index(m, i),
-                            None => Some(i),
-                        });
+                        let current = current.and_then(|i| grid.visible_position(i));
                         focused = Some((
                             grid.cursor.or(current).unwrap_or_default().min(count - 1),
                             count,
@@ -731,6 +751,85 @@ impl Grid {
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
+    #[test]
+    fn show_in_grid_translates_checked_rows_through_a_restored_search() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        v.browse = Default::default();
+        v.folder = Some(dir.path().to_owned());
+        v.browse.scope.all_picks = true;
+        v.browse.private = false;
+        for name in ["a.png", "b.png", "c.png"] {
+            let p = dir.path().join(name);
+            image::RgbaImage::new(24, 24).save(&p).unwrap();
+            v.browse.set_picks(std::slice::from_ref(&p), true).unwrap();
+            v.entries.push(Entry::selected(p));
+        }
+        v.update_pick_state();
+        v.toggle_grid();
+        let grid = v.tools.grid.as_mut().unwrap();
+        grid.query = "c.png".to_string();
+        grid.filter(&v.entries);
+        assert_eq!(grid.matches, Some(vec![2]));
+        v.select_grid(
+            dir.path().join("c.png"),
+            Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(96., 96.)),
+        );
+        assert!(v.pick_row(2, true, egui::Modifiers::NONE));
+        v.picks_grid(false);
+        let grid = v.tools.grid.as_ref().unwrap();
+        assert_eq!(grid.selection.anchor, Some(0));
+        assert_eq!(grid.selection.indices, [0].into_iter().collect());
+        frame(&ctx, &mut v, vec![]);
+        let grid = v.tools.grid.as_ref().unwrap();
+        assert_eq!(grid.paths(&v.entries), vec![dir.path().join("c.png")]);
+    }
+    #[test]
+    fn show_in_grid_skips_directories_hidden_rows_and_collapsed_burst_members() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx),
+            Default::default(),
+        );
+        let mut folder = Entry::selected("folders".into());
+        folder.directory = true;
+        v.entries.push(folder);
+        for (name, second) in [("hidden", 45), ("first", 10), ("second", 9), ("last", 20)] {
+            let mut e = Entry::selected(format!("{name}.png").into());
+            e.taken = Some(
+                chrono::NaiveDate::from_ymd_opt(2025, 3, 11)
+                    .unwrap()
+                    .and_hms_opt(3, 1, second)
+                    .unwrap(),
+            );
+            v.entries.push(e);
+        }
+        v.toggle_grid();
+        let grid = v.tools.grid.as_mut().unwrap();
+        grid.groups.stacks = true;
+        grid.query = "s".to_owned();
+        grid.filter(&v.entries[1..]);
+        assert_eq!(grid.matches.as_deref(), Some([3, 1].as_slice()));
+        v.browse.panel_selection.indices.extend([0, 1, 2, 3, 4, 99]);
+        v.browse.panel_selection.anchor = Some(3);
+        v.picks_grid(false);
+        let grid = v.tools.grid.as_ref().unwrap();
+        assert_eq!(
+            grid.paths(&v.entries[1..]),
+            [PathBuf::from("last.png"), PathBuf::from("first.png")]
+        );
+        assert_eq!(grid.selection.anchor, None);
+        v.browse.panel_selection.indices = [1, 3].into_iter().collect();
+        v.picks_grid(false);
+        let grid = v.tools.grid.as_ref().unwrap();
+        assert!(grid.selection.indices.is_empty());
+        assert!(!grid.selection.mode);
+    }
+
     #[test]
     fn pointer_scrub_previews_another_photo_without_changing_bulk_selection() {
         let ctx = egui::Context::default();

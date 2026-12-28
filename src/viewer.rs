@@ -792,12 +792,16 @@ impl Viewer {
                 }
             })
         };
-        let check_bediz = post(tx.clone(), ctx.clone());
-        std::thread::spawn(move || {
-            check_bediz(Reply::Bediz(
-                bediz::detect().map(|app| app.supports_file_open()),
-            ));
-        });
+        // Headless viewers supply their own integration state. Launching PlistBuddy
+        // during unrelated tests can temporarily inherit their open file locks.
+        if !cfg!(test) {
+            let check_bediz = post(tx.clone(), ctx.clone());
+            std::thread::spawn(move || {
+                check_bediz(Reply::Bediz(
+                    bediz::detect().map(|app| app.supports_file_open()),
+                ));
+            });
+        }
         #[cfg(windows)]
         {
             let notify = post(tx.clone(), ctx.clone());
@@ -1010,6 +1014,9 @@ impl Viewer {
                 Reply::FolderDenied(token) if token == self.folder_request => {
                     self.store.denied = true;
                     self.store.after_scan = None;
+                    self.browse.panel_selection.clear();
+                    self.tools.grid = None;
+                    self.tools.grid_return = None;
                     self.entries.clear();
                     self.update_pick_state();
                 }

@@ -1,6 +1,6 @@
 [package]
 name = "seyir"
-version = "4.4.0"
+version = "4.4.1"
 edition = "2024"
 rust-version = "1.93"
 description = "A fast, folder-first image viewer for macOS and Windows"
@@ -68,3 +68,8 @@ debug = false
 [profile.release]
 lto = "thin"
 strip = "debuginfo"
+
+# macOS can reject stripped build-time proc macros with the pinned toolchain.
+# Keep those host libraries intact. The shipped application is still stripped.
+[profile.release.build-override]
+strip = "none"

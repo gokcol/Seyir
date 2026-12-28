@@ -719,6 +719,10 @@ mod tests {
             let encoded = update(Some(&input), &values).unwrap();
             assert!(encoded.starts_with(&input[..10]));
             assert_eq!(read(&encoded).unwrap(), values);
+            let rebuilt = super::super::for_reencoding(&encoded).unwrap().unwrap();
+            let mut expected = values.clone();
+            expected.remove(&Orientation);
+            assert_eq!(read(&rebuilt).unwrap(), expected);
             assert_eq!(update(Some(&encoded), &values).unwrap(), encoded);
             assert!(update(Some(&encoded), &clear).unwrap().is_empty());
         }

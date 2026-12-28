@@ -7,7 +7,11 @@ use crate::{file_ops::Transfer, viewer::files::FileAction};
 use egui::{Rect, Ui};
 use std::collections::HashSet;
 
-pub(super) fn remap(selection: &mut gallery::Selection, old: &[Entry], new: &[Entry]) {
+pub(super) fn remap<'a>(
+    selection: &mut gallery::Selection,
+    old: &[Entry],
+    new: impl IntoIterator<Item = &'a Entry>,
+) {
     if selection.indices.is_empty() {
         selection.clear();
         return;
@@ -19,7 +23,7 @@ pub(super) fn remap(selection: &mut gallery::Selection, old: &[Entry], new: &[En
         .collect();
     let anchor = selection.anchor.and_then(|i| old.get(i)).map(|e| &e.path);
     selection.clear();
-    for (i, entry) in new.iter().enumerate() {
+    for (i, entry) in new.into_iter().enumerate() {
         if marked.contains(&entry.path) {
             selection.indices.insert(i);
         }
@@ -90,17 +94,13 @@ impl Viewer {
         false
     }
 
-    fn picks_grid(&mut self, choosing_collage: bool) {
+    pub(super) fn picks_grid(&mut self, choosing_collage: bool) {
         if self.tools.grid.is_none() {
             self.toggle_grid();
         }
         if let Some(grid) = &mut self.tools.grid {
             grid.choosing_collage = choosing_collage;
-            grid.selection
-                .indices
-                .clone_from(&self.browse.panel_selection.indices);
-            grid.selection.mode = choosing_collage || !grid.selection.indices.is_empty();
-            grid.selection.changed = true;
+            grid.select_panel_rows(&self.entries, &self.browse.panel_selection);
         }
     }
 

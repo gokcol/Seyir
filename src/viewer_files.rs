@@ -483,6 +483,17 @@ impl Viewer {
         }
         if self.folder.as_deref() == path.parent() || self.browse.scope.active() {
             if self.tools.grid.is_none() {
+                // The next folder scan sees the already shortened list. Remap
+                // checkmarks and range anchors before removing the old rows.
+                let remaining = self.entries.iter().filter(|entry| entry.path != path);
+                super::picks_panel::remap(
+                    &mut self.browse.panel_selection,
+                    &self.entries,
+                    remaining.clone(),
+                );
+                if let Some(editor) = &mut self.collage {
+                    editor.remap_browser(&self.entries, remaining);
+                }
                 self.entries.retain(|entry| entry.path != path);
                 if let Some(find) = &mut self.folder_find {
                     find.invalidate();
@@ -664,5 +675,40 @@ mod tests {
         assert!(!viewer.loading);
         viewer.finish_file_operation(Ok(Change::Restored(a.clone())));
         assert_eq!(viewer.file, Some(a));
+    }
+
+    #[test]
+    fn trashing_an_earlier_photo_keeps_checks_and_anchor_on_the_same_file() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        v.folder = Some(dir.path().to_path_buf());
+        for name in ["a.png", "b.png", "c.png"] {
+            let p = dir.path().join(name);
+            if name != "a.png" {
+                image::RgbaImage::new(8, 8).save(&p).unwrap();
+            }
+            v.entries.push(work::Entry::selected(p));
+        }
+        v.file = Some(dir.path().join("a.png"));
+        assert!(v.pick_row(1, true, egui::Modifiers::NONE));
+        let selected = |v: &Viewer| {
+            v.browse
+                .panel_selection
+                .indices
+                .iter()
+                .map(|i| v.entries[*i].name.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(selected(&v), ["b.png"]);
+        v.after_trashing(&dir.path().join("a.png"));
+        assert_eq!(selected(&v), ["b.png"]);
+        assert_eq!(v.browse.panel_selection.anchor, Some(0));
+        v.after_trashing(&dir.path().join("b.png"));
+        assert!(selected(&v).is_empty());
+        assert_eq!(v.browse.panel_selection.anchor, None);
     }
 }
