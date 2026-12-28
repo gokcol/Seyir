@@ -34,6 +34,52 @@ fn adjust_header(ed: &mut Editor) -> (Rect, Pos2) {
 }
 
 #[test]
+fn new_layer_popup_shows_complete_effect_rows_when_the_space_above_is_shallow() {
+    for screen in [vec2(1120., 780.), vec2(1660., 844.), vec2(1320., 720.)] {
+        for touch in [false, true] {
+            let mut ed = Editor::new();
+            ed.screen = screen;
+            theme::install_ui_font(&ed.ctx, false);
+            ed.ctx.data_mut(|d| d.insert_temp("touch-ui".into(), touch));
+            // The first case leaves about 130 points above the quick bar.
+            // The next has room on both sides. The last offsets a duplicate.
+            if screen.x != 1320. {
+                ed.crop.areas[0].rect = Rect::from_center_size(pos2(0.35, 0.42), vec2(0.3, 0.3));
+            }
+            ed.tap("Adjust");
+            let (_, add) = adjust_header(&mut ed);
+            ed.trace(&[add]);
+            assert_eq!(ed.crop.active, 1);
+            let (panel, _) = adjust_header(&mut ed);
+            let bar = egui::AreaState::load(&ed.ctx, "area-context-tools".into())
+                .unwrap()
+                .rect();
+            let photo = ed.photo();
+            let area = &ed.crop.areas[1];
+            let frame = from_image(photo, area.rect);
+            let knob = area.knob(photo, [400, 300]).1;
+            assert!(
+                !panel.intersects(bar)
+                    && !panel.intersects(frame)
+                    && !panel.intersects(Rect::from_center_size(knob, Vec2::splat(26.))),
+                "{screen:?} {touch} {panel:?} {bar:?} {frame:?}"
+            );
+            let out = ed.frame(vec![]);
+            for label in ["Light & Color", "Blur", "Pixelate"] {
+                let p = command_position_in(&out, label, panel);
+                let margin = if touch { 20. } else { 15. };
+                assert!(
+                    p.is_some_and(|p| p.y + margin <= panel.bottom() - 8.),
+                    "{screen:?} {touch} {label} {p:?} clipped by {panel:?} above {bar:?}, {frame:?}"
+                );
+            }
+            ed.tap("Blur");
+            assert!(ed.crop.areas[1].effect.mode() == Mode::Blur);
+        }
+    }
+}
+
+#[test]
 fn adjust_header_add_layer_keeps_the_old_area_and_stacks_effects_on_the_new_one() {
     let mut ed = Editor::new();
     ed.screen = vec2(1720., 1060.);
@@ -103,6 +149,12 @@ fn adjust_header_add_layer_stays_visible_on_short_touch_screens() {
             ed.trace(&[add]);
             assert_eq!(ed.crop.layer_starts().count(), 2, "{lang:?}");
             assert!(!ed.crop.inventory_visible(&ed.ctx));
+            let (panel, _) = adjust_header(&mut ed);
+            let first = command_position_in(&ed.frame(vec![]), tr("Light & Color"), panel);
+            assert!(
+                first.is_some_and(|p| p.y + 20. <= panel.bottom() - 6.),
+                "{lang:?} {dark} first effect {first:?} clipped by {panel:?}"
+            );
         }
     }
     before.activate();

@@ -169,7 +169,20 @@ fn around(bounds: Rect, obstacle: Rect) -> [Rect; 4] {
     ]
 }
 
+// Vertical padding and gap. Keep full-size hit targets on short canvases.
+fn tool_spacing(tight: bool) -> (i8, f32) {
+    if tight { (6, 2.) } else { (10, 5.) }
+}
+
+fn adjust_height(row: f32, count: usize, tight: bool) -> f32 {
+    let (margin, gap) = tool_spacing(tight);
+    // Frame (including its stroke), header, target switch and collapsed presets.
+    let fixed = 2. * (f32::from(margin) + 1.) + row + 35. + 20. + 2. * gap;
+    fixed + count as f32 * (row + gap)
+}
+
 fn panel_space(
+    ctx: &egui::Context,
     stage: Rect,
     bar: Rect,
     opener: Pos2,
@@ -192,15 +205,22 @@ fn panel_space(
     };
     let handle = Rect::from_center_size(knob, Vec2::splat(32.));
     let spaces = strips.into_iter().flat_map(|r| around(r, handle));
-    // Use the available space so switching from the menu to sliders
-    // keeps the controls on the same side of the selection.
+    // Rank by usable rows before distance. A nearby gap can fit the
+    // header, tabs and presets but cut off the very first effect.
+    // Use the same ranking for sliders so they stay on the same side.
+    let row = ActionButton::height(ctx);
+    let missing_rows = |height: f32, target: usize| {
+        (1..=target)
+            .filter(|&n| height < adjust_height(row, n, n <= 2))
+            .count()
+    };
     let mut best = None;
-    let mut cost = f32::INFINITY;
+    let mut cost = (usize::MAX, f32::INFINITY);
     for mut room in spaces
         .clone()
         .flat_map(|r| around(r, selection.expand(12.)))
     {
-        if room.width() < MIN_WIDTH || room.height() < MIN_HEIGHT {
+        if room.width() < MIN_WIDTH || room.height() < adjust_height(row, 1, true) {
             continue;
         }
         // Side strips may extend the entire height of the window. Start
@@ -221,7 +241,10 @@ fn panel_space(
         } else {
             space.center_top()
         };
-        let value = opener.distance(anchor) + (360. - height) + (width - space.width());
+        let value = (
+            missing_rows(height, 4),
+            opener.distance(anchor) + (360. - height) + (width - space.width()),
+        );
         if value < cost {
             best = Some((space, up));
             cost = value;
@@ -233,12 +256,13 @@ fn panel_space(
 
     // Near-full-photo selection. Use a short scrollable panel in the
     // corner covering the least work, keeping the rotation handle usable.
-    let mut covered = f32::INFINITY;
+    let mut covered = (usize::MAX, f32::INFINITY);
     for room in spaces {
         if room.width() < MIN_WIDTH || room.height() < MIN_HEIGHT {
             continue;
         }
         let size = vec2(MIN_WIDTH, room.height().min(242.));
+        let missing = missing_rows(size.y, 2);
         for corner in [
             egui::Align2::LEFT_TOP,
             egui::Align2::RIGHT_TOP,
@@ -248,8 +272,9 @@ fn panel_space(
             let rect = corner.align_size_within_rect(size, room);
             let overlap = rect.intersect(selection).area().max(0.) / size.x
                 + opener.distance(rect.center()) * 0.5;
-            if overlap < covered {
-                covered = overlap;
+            let value = (missing, overlap);
+            if value < covered {
+                covered = value;
                 best = Some((rect, corner.y() == egui::Align::BOTTOM));
             }
         }
@@ -267,7 +292,7 @@ fn scope_label(full: bool) -> &'static str {
 fn apply_changes(ui: &mut egui::Ui, width: f32, pending: Option<CropAction>) -> Option<CropAction> {
     let label = tr("Apply");
     let size = theme::caption_size(ui, label, 13., width - 10.);
-    let height = if theme::touch(ui.ctx()) { 40. } else { 30. };
+    let height = ActionButton::height(ui.ctx());
     let visuals = ui.visuals();
     let (fill, ink) = if pending.is_some() {
         (visuals.selection.stroke.color, visuals.window_fill)
@@ -535,6 +560,7 @@ impl CropSelection {
                 }
                 if !full && space.intersects(frame) {
                     let alternative = panel_space(
+                        ctx,
                         stage,
                         bar,
                         opener.unwrap_or(bar.center()),
@@ -550,6 +576,7 @@ impl CropSelection {
                 }
             } else {
                 panel_space(
+                    ctx,
                     stage,
                     bar,
                     opener.unwrap_or(bar.center()),
@@ -712,6 +739,9 @@ impl CropSelection {
         // Leave the three rows of shape tools visible on short screens.
         let transfers = panel == Panel::Shape && !area.effect.shape.empty();
         let compact = transfers && space.height() < if theme::touch(ctx) { 300. } else { 240. };
+        let tight = panel == Panel::Adjust
+            && space.height() < adjust_height(ActionButton::height(ctx), 2, false);
+        let (padding, gap) = tool_spacing(tight);
         let id = egui::Id::new("area-tool-panel");
         let previous = egui::AreaState::load(ctx, id).and_then(|state| state.size);
         let panel_rect = egui::Area::new(id)
@@ -734,9 +764,9 @@ impl CropSelection {
                 ui.set_max_height(space.height());
                 theme::floating(ctx)
                     // Leave space for touch controls and translated headings.
-                    .inner_margin(10)
+                    .inner_margin(egui::Margin::symmetric(10, padding))
                     .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing = vec2(5., 5.);
+                        ui.spacing_mut().item_spacing = vec2(5., gap);
                         ui.horizontal(|ui| {
                             let grip = panel_ui::drag_grip(ui);
                             let editing = panel == Panel::Settings;

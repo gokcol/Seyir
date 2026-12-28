@@ -45,6 +45,10 @@ impl<'a> ActionButton<'a> {
         }
     }
 
+    pub(crate) fn height(ctx: &egui::Context) -> f32 {
+        if crate::theme::touch(ctx) { 40. } else { 30. }
+    }
+
     /// User-provided file and folder names must never go through the translator.
     pub(crate) fn row(icon: Glyph, name: &'a str) -> Self {
         Self {
@@ -162,17 +166,8 @@ impl Widget for ActionButton<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let natural = self.width(ui);
         let width = natural.min(ui.max_rect().width().max(1.));
-        let (rect, response) = ui.allocate_at_least(
-            vec2(
-                width,
-                if crate::theme::touch(ui.ctx()) {
-                    40.
-                } else {
-                    30.
-                },
-            ),
-            egui::Sense::click(),
-        );
+        let (rect, response) =
+            ui.allocate_at_least(vec2(width, Self::height(ui.ctx())), egui::Sense::click());
         let width = rect.width();
         let enabled = response.enabled();
         response.widget_info(|| match self.selected {

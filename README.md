@@ -26,10 +26,11 @@ A project preserves the current Adjust Image composition. Slider movements are g
 
 **Saved Edit → Save Editable Version** uses the same `.seyir` format for a copy linked to the original photo on this device. Open that photo and choose **Restore Editable Version**. While you work on that version, the command changes to **Re-edit Adjustments…** and opens your latest applied steps. **Apply** updates the working image. Choose **Save Editable Version** again to keep changes, including deletions, the next time you open the photo. Older `.areas` versions are still readable and convert to `.seyir` when you save them.
 
-## What’s new in Seyir 4.7.0 (build 102)
+## What’s new in Seyir 4.7.0 (build 103)
 
 - **Adjust Image** starts with one layer for your areas and inserted objects. **Full Image** adjustments always run first. Each area and object keeps its own settings.
 - Click **Add Layer** at the top of **Adjust Image** or in the **Applied adjustments** panel on the right. This starts a layer with a fresh selection. Use **Layers** to see the controls. To add another area to the same layer, select an item in it and click **Add Area**.
+- After you add a layer, **Adjust Image** looks for room to show complete rows of effects. In short windows, the panel reduces spacing while keeping the buttons full size.
 - To combine effects on one selection, choose an effect such as **Blur**, then click **+** (**Add adjustment**) in its settings and choose **Black & White**. Both effects follow the selection when you move it.
 - Drag an area or object heading onto another layer, or choose **Move to Layer** and select a destination. Moving keeps the item’s position, mask and effects. Moving the last item out removes the empty layer.
 - Use the eye to hide a layer or the slider to fade all its items together. The padlock protects positions and layer membership. Choose **Move Layer**, drag on the photo, then click **Done** or press **Esc**. For a reopened project, choose **Layer options → Unlock positions** first.
