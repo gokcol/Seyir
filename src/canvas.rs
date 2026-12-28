@@ -421,6 +421,10 @@ impl Canvas {
         Some(((uv.x * size.0 as f32) as u32, (uv.y * size.1 as f32) as u32))
             .map(|(x, y)| (x.min(size.0 - 1), y.min(size.1 - 1)))
     }
+    pub(crate) fn upright_frame(&self) -> Option<Rect> {
+        let (q, _, _) = self.last?;
+        (q.cos > 0.99999).then(|| Rect::from_center_size(q.center, q.half * 2.))
+    }
     pub fn fit(&mut self) {
         self.axis = None;
         self.focus = None;

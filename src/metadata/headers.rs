@@ -12,6 +12,7 @@ use super::{
 use image::ImageDecoder;
 use std::io::{BufReader, Read, Seek};
 
+mod isobmff;
 #[derive(Default)]
 pub(super) struct Headers {
     pub details: Vec<(String, String)>,
@@ -21,6 +22,7 @@ pub(super) struct Headers {
     pub gps: bool,
     pub location: bool,
     pub profile: bool,
+    pub preview: bool,
     pub xmp_times: Vec<String>,
     pub iptc_taken: Option<String>,
     pub xmp: bool,
@@ -33,6 +35,7 @@ pub(super) struct Headers {
 impl Headers {
     fn exif(&mut self, data: &[u8]) {
         self.exif = true;
+        self.preview |= super::privacy::tiff::has_preview(data);
         if let Some(s) = &mut self.editor {
             match super::privacy::tiff::sync::read(data) {
                 Ok(v) => s.exif = v,
@@ -105,6 +108,26 @@ fn scan(mut file: impl Read + Seek, editor: Option<Sources>) -> Option<Headers> 
     let mut app13_budget = MAX_XMP_BYTES;
     let mut signature = [0; 12];
     file.read_exact(&mut signature).ok()?;
+    if &signature[4..8] == b"ftyp" {
+        if let Some(data) = isobmff::exif(&mut file) {
+            info.exif(&data);
+        }
+        return Some(info);
+    }
+    // Most RAW containers start with a TIFF header. The GPS pointer in
+    // IFD0 can be read even if the decoder does not support the sensor.
+    if matches!(&signature[..4], b"II*\0" | b"MM\0*") {
+        file.rewind().ok()?;
+        let mut data = Vec::new();
+        file.by_ref()
+            .take(MAX_XMP_BYTES as u64)
+            .read_to_end(&mut data)
+            .ok()?;
+        info.exif(&data);
+        if info.gps {
+            return Some(info);
+        }
+    }
     let Some(kind) = Format::detect(&signature) else {
         file.rewind().ok()?;
         let mut reader = image::ImageReader::new(BufReader::new(file))
@@ -117,7 +140,9 @@ fn scan(mut file: impl Read + Seek, editor: Option<Sources>) -> Option<Headers> 
             return None;
         }
         reader.limits(crate::decode::decoder_limits());
-        let mut decoder = reader.into_decoder().ok()?;
+        let Ok(mut decoder) = reader.into_decoder() else {
+            return info.exif.then_some(info);
+        };
         if let Some(exif) = decoder.exif_metadata().ok()? {
             info.exif(&exif);
         }

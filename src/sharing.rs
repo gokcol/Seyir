@@ -346,6 +346,24 @@ impl Preview {
     }
 }
 impl Batch {
+    fn proof_name(&self) -> String {
+        let suffix = self.effective().suffix();
+        let p = &self.paths[self.pos];
+        let n = self
+            .delivery
+            .numbers
+            .get(self.pos)
+            .copied()
+            .unwrap_or(self.pos + 1);
+        let template = &self.delivery.template;
+        if self.delivery.zip && template.trim().is_empty() {
+            return delivery::entry_name(p, n.saturating_sub(1), suffix);
+        }
+        names::target_name(p, n, suffix, template)
+            .to_string_lossy()
+            .into_owned()
+    }
+
     #[cfg(test)]
     pub(super) fn prepare_result_for_test(&mut self, folder: &std::path::Path) {
         self.begin(folder);
@@ -443,6 +461,7 @@ impl Batch {
                     ui.ctx(),
                     self.effective(),
                     self.paths[self.pos].clone(),
+                    self.proof_name(),
                 ));
             }
         });
@@ -654,7 +673,7 @@ impl Viewer {
                 );
                 anchor.handle(ui);
                 let proof_plan = batch.effective();
-                if let Some(proof) = &mut batch.proof {
+                if let Some(mut proof) = batch.proof.take() {
                     let n = batch.paths.len();
                     let mut delta = 0;
                     let ready = !proof.busy() && n > 1;
@@ -682,10 +701,15 @@ impl Viewer {
                     if delta != 0 && ready {
                         batch.pos = (batch.pos + delta) % n;
                         batch.preview = Preview::default();
-                        *proof = Proof::batch(ctx, proof_plan, batch.paths[batch.pos].clone());
+                        proof = Proof::batch(
+                            ctx,
+                            proof_plan,
+                            batch.paths[batch.pos].clone(),
+                            batch.proof_name(),
+                        );
                     }
-                    if proof.show(ui) {
-                        batch.proof = None;
+                    if !proof.show(ui) {
+                        batch.proof = Some(proof);
                     }
                     return;
                 }

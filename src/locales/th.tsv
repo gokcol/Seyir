@@ -1087,3 +1087,7 @@ Delete	ลบ
 Pin panel to the right	ปักหมุดแผงด้านขวา
 Float panel	ทำให้แผงลอย
 Drag to move panel	ลากเพื่อย้ายแผง
+Personal details	ข้อมูลส่วนบุคคล
+Tap the eye to hide a step or group. Hold it to compare without changing your edit.	แตะรูปตาเพื่อซ่อนขั้นตอนหรือกลุ่ม กดค้างเพื่อเปรียบเทียบโดยไม่เปลี่ยนแปลงการแก้ไข
+Open Metadata & Privacy to check the filename and see which details will travel with your photo.	เปิดข้อมูลเมตาและความเป็นส่วนตัวเพื่อตรวจสอบชื่อไฟล์และข้อมูลที่จะส่งไปพร้อมกับรูปภาพ
+Rename or move a photo in Seyir and its saved edits follow it.	เมื่อเปลี่ยนชื่อหรือย้ายรูปใน Seyir การแก้ไขที่บันทึกไว้จะติดไปกับรูปด้วย

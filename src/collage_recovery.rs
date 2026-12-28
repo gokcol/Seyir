@@ -22,6 +22,9 @@ struct Draft {
 }
 #[derive(Default)]
 pub(super) struct Journal {
+    // Kept separate until restoration succeeds. Closing the dialog must
+    // never silently delete a recoverable draft from an unplugged drive.
+    failed: Option<PathBuf>,
     file: Option<PathBuf>,
     source: Option<(PathBuf, Option<SystemTime>, Vec<PathBuf>)>,
     next: Option<Instant>,
@@ -83,13 +86,21 @@ pub(super) struct Restored {
     path: PathBuf,
 }
 fn restore(path: PathBuf) -> Result<Restored, String> {
+    restore_from(path, None)
+}
+fn restore_from(path: PathBuf, folder: Option<&Path>) -> Result<Restored, String> {
     let error = || tr("Cannot recover collage").to_owned();
     let mut draft: Draft = remember::read(&path).ok_or_else(error)?;
     if !project::valid(&draft.plan) || draft.links.len() != draft.plan.photos.len() {
         return Err(error());
     }
     let source = if draft.links.iter().any(|l| matches!(l, Source::Embedded(_))) {
-        let (original, stamp) = draft.project.ok_or_else(error)?;
+        let (mut original, stamp) = draft.project.ok_or_else(error)?;
+        if !original.is_file()
+            && let Some(folder) = folder
+        {
+            original = folder.join(original.file_name().ok_or_else(error)?);
+        }
         if !original.is_absolute()
             || fs::metadata(&original).and_then(|m| m.modified()).ok() != stamp
         {
@@ -102,6 +113,15 @@ fn restore(path: PathBuf) -> Result<Restored, String> {
     for (slot, link) in draft.plan.photos.iter_mut().zip(draft.links) {
         slot.path = match link {
             Source::Local(p) if p.is_absolute() && crate::archive::source(&p).is_file() => p,
+            Source::Local(p) if p.is_absolute() && folder.is_some() => {
+                let replacement = folder
+                    .ok_or_else(error)?
+                    .join(p.file_name().ok_or_else(error)?);
+                if !decode::recognized_path(&replacement) || !replacement.is_file() {
+                    return Err(error());
+                }
+                replacement
+            }
             Source::Embedded(i) => source
                 .as_ref()
                 .and_then(|s| s.plan.photos.get(i))
@@ -119,7 +139,57 @@ fn restore(path: PathBuf) -> Result<Restored, String> {
     })
 }
 impl Editor {
+    pub(super) fn resolve_failed_recovery(&mut self, ctx: &egui::Context) -> bool {
+        let Some(path) = self.journal.failed.clone() else {
+            return false;
+        };
+        if self.task.is_some() {
+            return false;
+        }
+        let mut close = false;
+        let modal = egui::Modal::new("collage-recovery".into()).show(ctx, |ui| {
+            ui.set_max_width(400.);
+            ui.strong(tr("Cannot recover collage"));
+            if let Some(Err(err)) = &self.message
+                && err != tr("Cannot recover collage")
+            {
+                ui.label(err);
+            }
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(tr("Retry")).clicked() {
+                    let p = path.clone();
+                    self.start(ctx, move || {
+                        restore(p).map(|r| Completed::Recovered(Box::new(r)))
+                    });
+                }
+                if ui.button(tr("Open Folder…")).clicked() {
+                    let p = path.clone();
+                    if let Some(folder) = rfd::FileDialog::new()
+                        .set_title(crate::i18n::native("Open Folder…"))
+                        .pick_folder()
+                    {
+                        self.start(ctx, move || {
+                            restore_from(p, Some(&folder))
+                                .map(|r| Completed::Recovered(Box::new(r)))
+                        });
+                    }
+                }
+                if ui.button(tr("Discard")).clicked() {
+                    match fs::remove_file(&path) {
+                        Ok(()) => close = true,
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => close = true,
+                        Err(e) => self.message = Some(Err(e.to_string())),
+                    }
+                }
+                close |= ui.button(tr("Cancel")).clicked();
+            });
+        });
+        close || modal.should_close()
+    }
     pub(super) fn autosave(&mut self, ctx: &egui::Context) {
+        if self.journal.failed.is_some() {
+            return;
+        }
         if self.plan.photos.is_empty() || !self.changed() {
             self.journal.clear();
             return;
@@ -161,6 +231,7 @@ impl Editor {
             self.journal.saved(&opened.document.path, &opened.plan);
             self.sources = Some(opened.sources);
         }
+        self.journal.failed = None;
         self.journal.file = Some(r.path);
         self.plan = r.plan;
         self.jpeg = r.jpeg;
@@ -178,6 +249,7 @@ impl Viewer {
         }
         if let Some(file) = self.extras.draft.clone() {
             let mut editor = Editor::new(ctx, vec![]);
+            editor.journal.failed = Some(file.clone());
             editor.start(ctx, move || {
                 restore(file).map(|r| Completed::Recovered(Box::new(r)))
             });
@@ -204,6 +276,14 @@ fn recover_loose_photos_then_reordered_embedded_photos() {
     remember::write(&file, &j.snapshot(&plan, true)).unwrap();
     let loaded = restore(file.clone()).unwrap();
     assert!(loaded.plan == plan && loaded.jpeg);
+    let moved = root.join("new");
+    fs::create_dir(&moved).unwrap();
+    let replacement = moved.join("a.png");
+    fs::rename(&photos[0], &replacement).unwrap();
+    assert!(restore(file.clone()).is_err());
+    let relocated = restore_from(file.clone(), Some(&moved)).unwrap();
+    assert_eq!(relocated.plan.photos[0].path, replacement);
+    fs::rename(&replacement, &photos[0]).unwrap();
     let proj = root.join("original.seyir");
     project::save(proj.clone(), plan, false, None).unwrap();
     let mut doc = project::open(proj.clone()).unwrap();

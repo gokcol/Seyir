@@ -87,6 +87,7 @@ impl ExportOptions {
                         self.size,
                         self.sharing,
                         self.ext,
+                        self.destination.path.clone(),
                     ));
                 }
                 let sharing = ui.add(

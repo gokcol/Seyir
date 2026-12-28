@@ -73,7 +73,12 @@ fn cases() -> Vec<Case> {
                 v.open_export(ExportKind::SaveAs);
                 let e = v.export.as_mut().unwrap();
                 e.proof = Some(sharing::Proof::photo(
-                    ctx, &e.image, e.size, e.sharing, e.ext,
+                    ctx,
+                    &e.image,
+                    e.size,
+                    e.sharing,
+                    e.ext,
+                    e.destination.path.clone(),
                 ));
             },
             Viewer::export_options,
@@ -650,22 +655,32 @@ fn close_and_escape_are_safe_and_only_dismiss_the_active_dialog() {
                     escape(&mut v);
                 }
             } else {
-                let out = frame(&mut v, vec![]);
-                let bounds = out
-                    .platform_output
-                    .accesskit_update
-                    .unwrap()
-                    .nodes
-                    .into_iter()
-                    .find_map(|(_, n)| {
-                        (n.role() == Role::Button
-                            && n.label() == Some(case.close_label())
-                            && !n.is_disabled())
-                        .then(|| n.bounds())
-                        .flatten()
-                        .filter(|r| r.width() <= 44.)
+                // Read the real hit target only after it has stayed put
+                // through a complete frame, including asynchronous relayouts.
+                let position = |out: egui::FullOutput| {
+                    out.platform_output
+                        .accesskit_update
+                        .unwrap()
+                        .nodes
+                        .into_iter()
+                        .find_map(|(_, n)| {
+                            (n.role() == Role::Button
+                                && n.label() == Some(case.close_label())
+                                && !n.is_disabled())
+                            .then(|| n.bounds())
+                            .flatten()
+                            .filter(|r| r.width() <= 44.)
+                        })
+                };
+                let mut previous = position(frame(&mut v, vec![]));
+                let bounds = (0..24)
+                    .find_map(|_| {
+                        let current = position(frame(&mut v, vec![]));
+                        let stable = previous == current;
+                        previous = current;
+                        current.filter(|_| stable)
                     })
-                    .unwrap_or_else(|| panic!("{} missing close icon", case.name));
+                    .unwrap_or_else(|| panic!("{} missing or unstable close icon", case.name));
                 let pos = egui::pos2(
                     (bounds.x0 + bounds.x1) as f32 / 2.,
                     (bounds.y0 + bounds.y1) as f32 / 2.,

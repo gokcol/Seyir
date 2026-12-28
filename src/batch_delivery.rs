@@ -6,24 +6,38 @@ use std::io::Write;
 
 impl Plan {
     pub(super) fn source(&self, path: &Path) -> Result<decode::Decoded, String> {
+        self.source_pair(path).map(|pair| pair.0)
+    }
+    pub(super) fn source_pair(
+        &self,
+        path: &Path,
+    ) -> Result<(decode::Decoded, Option<decode::Decoded>), String> {
         let original = decode::decode(path)?;
         if self.edited
             && let Some(root) = crate::path_list::config_path("local-edits")
+            && let Some(edited) = saved_at(path, &root, &original)?
         {
-            return source_at(path, &root, original);
+            // Validate retained metadata against the original file, never
+            // against a resized, cropped or otherwise modified bitmap.
+            return Ok((edited, self.sharing.keep_metadata.then_some(original)));
         }
-        Ok(original)
+        Ok((original, None))
     }
     pub(super) fn encode_copy(&self, path: &Path) -> Result<Vec<u8>, String> {
-        let image = self.source(path)?;
+        let (image, original) = self.source_pair(path)?;
         let (pix, size) = self.render(&image.pixels);
         let format = match self.suffix() {
             "jpg" => Format::Jpeg,
             "webp" => Format::WebP,
             _ => Format::Png,
         };
-        self.sharing
-            .encoded(format, &pix, 0., size, (path, &image.pixels))
+        self.sharing.encoded(
+            format,
+            &pix,
+            0.,
+            size,
+            (path, &original.as_ref().unwrap_or(&image).pixels),
+        )
     }
     pub(super) fn suffix(&self) -> &'static str {
         if self.sharing.target_kb.is_some() {
@@ -33,21 +47,54 @@ impl Plan {
         }
     }
 }
+fn saved_at(
+    path: &Path,
+    root: &Path,
+    original: &decode::Decoded,
+) -> Result<Option<decode::Decoded>, String> {
+    let saved = super::super::local_edits::location(root, path, original);
+    let mut candidates = Vec::new();
+    // A .seyir supersedes .areas, even when a migration left both names.
+    for ext in ["png", "seyir", "areas"] {
+        let candidate = saved.with_extension(ext);
+        match candidate.symlink_metadata() {
+            Ok(meta) if meta.is_file() => {
+                candidates.push((meta.modified().ok(), candidate));
+                if ext != "png" {
+                    break;
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.to_string()),
+            _ => return Err(tr("Invalid saved edit").into()),
+        }
+    }
+    let Some((_, file)) = candidates.into_iter().max_by_key(|(date, _)| *date) else {
+        return Ok(None);
+    };
+    if file == saved {
+        return decode::decode(&file).map(Some);
+    }
+    let data = std::fs::File::open(&file).map_err(|e| e.to_string())?;
+    let (base, selection) = crate::crop::editable::read(data, &egui::Context::default())
+        .map_err(|_| tr("Invalid saved edit").to_owned())?;
+    let oriented = crate::canvas::oriented_pixels(&base, selection.angle())?;
+    Ok(Some(decode::Decoded {
+        pixels: selection.apply_areas(oriented),
+        format: original.format.clone(),
+    }))
+}
+
+#[cfg(test)]
 fn source_at(
     path: &Path,
     root: &Path,
     original: decode::Decoded,
 ) -> Result<decode::Decoded, String> {
-    let saved = super::super::local_edits::location(root, path, &original);
-    match saved.symlink_metadata() {
-        Ok(meta) if meta.is_file() => decode::decode(&saved),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(original),
-        Err(e) => Err(e.to_string()),
-        _ => Err(tr("Invalid saved edit").into()),
-    }
+    Ok(saved_at(path, root, &original)?.unwrap_or(original))
 }
 
-fn entry_name(path: &Path, idx: usize, ext: &str) -> String {
+pub(super) fn entry_name(path: &Path, idx: usize, ext: &str) -> String {
     let stem = path.file_stem().unwrap_or_default().to_string_lossy();
     let clean: String = stem
         .chars()
@@ -82,7 +129,7 @@ fn archive(
 ) -> Result<u64, String> {
     let err = |e: std::io::Error| e.to_string();
     let ziperr = |e: zip::result::ZipError| e.to_string();
-    let mut temp = tempfile::NamedTempFile::new_in(folder).map_err(err)?;
+    let mut temp = crate::file_ops::stage_document(folder).map_err(err)?;
     let mut zip = zip::ZipWriter::new(temp.as_file_mut());
     let options =
         zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
@@ -135,7 +182,7 @@ fn archive(
         } else {
             format!("Seyir {n}.zip")
         };
-        match temp.persist_noclobber(folder.join(name)) {
+        match crate::file_ops::publish(temp, &folder.join(name)) {
             Ok(_) => return Ok(length),
             Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => temp = e.file,
             Err(e) => return Err(e.error.to_string()),
@@ -486,6 +533,39 @@ mod tests {
         assert!(archive(&p, &paths, d, None, &cancel, ("", &[]), |_| {}).is_err());
         assert!(!d.join("Seyir 3.zip").exists());
     }
+    #[test]
+    fn saved_edit_project_is_used_by_batch_after_rename() {
+        use crate::{
+            crop::{CropSelection, editable},
+            viewer::{
+                local_edits,
+                region_effect::{Mode, RegionEffect},
+            },
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let old = root.join("Gökyüzü.png");
+        let new = root.join("Sky.png");
+        let ctx = egui::Context::default();
+        let src = RgbaImage::from_pixel(20, 18, image::Rgba([128, 60, 30, 255]));
+        src.save(&old).unwrap();
+        let base = decode::decode(&old).unwrap();
+        let mut editor = CropSelection::new(0.);
+        editor.set_effect(RegionEffect::new(&ctx, &src, 0., Mode::Mono).unwrap());
+        editor.start_full(false);
+        let expected = editor.apply_areas(src.clone());
+        assert_ne!(expected, src);
+        let version = local_edits::location(root, &old, &base).with_extension("seyir");
+        editable::save_project(version, &src, &editor, false).unwrap();
+        std::fs::rename(&old, &new).unwrap();
+        local_edits::relocate(
+            Some(root),
+            &std::collections::HashMap::from([(old, Some(new.clone()))]),
+        )
+        .unwrap();
+        assert_eq!(source_at(&new, root, base).unwrap().pixels, expected);
+    }
+
     #[test]
     fn saved_source_requires_matching_original_and_does_not_mask_corruption() {
         let dir = tempfile::tempdir().unwrap();

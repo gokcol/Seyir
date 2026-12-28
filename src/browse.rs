@@ -317,6 +317,7 @@ pub(super) type Scan = (u64, PathBuf, work::Sort, Scope, Arc<HashSet<PathBuf>>, 
 
 #[derive(Default)]
 pub(super) struct Browse {
+    history_due: Option<Instant>,
     pub(super) trail: super::navigation::Trail,
     pub(super) locations: super::folder_nav::Locations,
     pub(super) sets: super::collections::Collections,
@@ -354,6 +355,14 @@ impl Browse {
             sets: super::collections::Collections::load(),
             ..Default::default()
         }
+    }
+    pub(super) fn refresh_picks(&mut self) {
+        if let Some(path) = &self.store
+            && let Ok(paths) = path_list::read_paths(path, usize::MAX)
+        {
+            self.picks = Arc::new(paths.into_iter().collect());
+        }
+        self.sets.refresh();
     }
     pub(super) fn relocate_group(
         &mut self,
@@ -436,7 +445,7 @@ impl Browse {
 
 impl Viewer {
     pub(super) fn scope_has(&self, path: &Path) -> bool {
-        let matches = |e: &Entry| e.path == path;
+        let matches = |e: &Entry| crate::work::same_path(&e.path, path);
         if let Some(i) = self.index_hint.get()
             && [i, i.saturating_sub(1), i.saturating_add(1)]
                 .into_iter()
@@ -612,6 +621,7 @@ impl Viewer {
         }
     }
     pub(super) fn open_all_picks(&mut self) {
+        self.browse.refresh_picks();
         if self.browse.picks.is_empty() && self.folder.is_none() {
             self.report(Err(tr("No Picks yet").into()));
             return;
@@ -936,6 +946,22 @@ impl Viewer {
         #[cfg(mac_app_store)]
         self.prune_access();
     }
+    pub(super) fn flush_history(&mut self, ctx: Option<&egui::Context>) {
+        let Some(due) = self.browse.history_due else {
+            return;
+        };
+        if let Some(ctx) = ctx
+            && let Some(wait) = due.checked_duration_since(Instant::now())
+        {
+            ctx.request_repaint_after(wait);
+            return;
+        }
+        self.browse.history_due = None;
+        self.folder_places.flush();
+        if let Err(e) = self.recents.flush() {
+            eprintln!("Could not update recent images: {e}");
+        }
+    }
     pub(super) fn record_history(&mut self, path: &Path) {
         if !self.browse.private {
             if self.slideshow.is_none() {
@@ -943,9 +969,8 @@ impl Viewer {
             }
             self.folder_places.record(path);
             let path = crate::archive::source(path);
-            if let Err(e) = self.recents.record(path) {
-                eprintln!("Could not update recent images: {e}");
-            }
+            self.recents.defer(path);
+            self.browse.history_due = Some(Instant::now() + Duration::from_millis(400));
             #[cfg(mac_app_store)]
             {
                 self.store.access.record_image(path);

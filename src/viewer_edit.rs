@@ -131,11 +131,20 @@ fn replay(source: &image::RgbaImage, steps: &[Operation]) -> Result<image::RgbaI
     Ok(pixels.into_owned())
 }
 
+// Keep the most recent step ready for instant undo. Older large frames
+// can share their editable source and replay the recorded adjustments.
+enum StoredPicture {
+    Live(Picture),
+    Cold {
+        pixels: Option<Arc<Decoded>>,
+        max_side: u32,
+    },
+}
 enum EditStep {
     Rotation(f32),
     Pixels {
         label: &'static str,
-        picture: Picture,
+        picture: StoredPicture,
         editable: Editable,
         recipe: Recipe,
         canvas: Box<Canvas>,
@@ -143,20 +152,44 @@ enum EditStep {
 }
 
 impl EditStep {
-    fn bytes(&self) -> usize {
+    fn compact(&mut self) {
+        if let Self::Pixels {
+            picture, editable, ..
+        } = self
+            && let StoredPicture::Live((source, texture)) = picture
+            && source.pixels.as_raw().len() >= 8 * 1024 * 1024
+        {
+            let replay = editable
+                .as_ref()
+                .is_some_and(|(key, _)| key.ptr_eq(&Arc::downgrade(source)));
+            *picture = StoredPicture::Cold {
+                pixels: (!replay).then(|| source.clone()),
+                max_side: texture.size().into_iter().max().unwrap_or(1) as u32,
+            };
+        }
+    }
+    fn bytes(&self, seen: &mut std::collections::HashSet<*const Decoded>) -> usize {
+        let mut bytes = |im: &Arc<Decoded>, tex: usize| {
+            if seen.insert(Arc::as_ptr(im)) {
+                im.pixels.as_raw().len() + tex
+            } else {
+                0
+            }
+        };
         match self {
             Self::Rotation(_) => 0,
             Self::Pixels {
-                picture: (image, texture),
-                editable,
-                ..
+                picture, editable, ..
             } => {
-                image.pixels.as_raw().len()
-                    + texture.byte_size()
-                    + editable.as_ref().map_or(0, |(_, session)| {
-                        session.preview.pixels.as_raw().len()
-                            + session.texture.byte_size()
-                            + session.selection.history_bytes()
+                let frame = match picture {
+                    StoredPicture::Live((im, tex)) => bytes(im, tex.byte_size()),
+                    StoredPicture::Cold { pixels, .. } => {
+                        pixels.as_ref().map_or(0, |im| bytes(im, 0))
+                    }
+                };
+                frame
+                    + editable.as_ref().map_or(0, |(_, s)| {
+                        bytes(&s.preview, s.texture.byte_size()) + s.selection.history_bytes()
                     })
             }
         }
@@ -168,7 +201,8 @@ impl EditStep {
         view: &mut Canvas,
         applied: &mut Recipe,
         areas: &mut Editable,
-    ) {
+        ctx: Option<&egui::Context>,
+    ) -> Result<(), String> {
         match self {
             Self::Rotation(angle) => std::mem::swap(angle, &mut view.angle),
             Self::Pixels {
@@ -178,17 +212,48 @@ impl EditStep {
                 recipe,
                 ..
             } => {
+                if let StoredPicture::Cold { pixels, max_side } = picture {
+                    let ctx = ctx.ok_or("Image history unavailable")?;
+                    let image = if let Some(p) = pixels {
+                        p.clone()
+                    } else {
+                        let (key, session) =
+                            editable.as_mut().ok_or("Image history unavailable")?;
+                        let base = canvas::oriented_pixels(
+                            &session.preview.pixels,
+                            session.selection.angle(),
+                        )?;
+                        let image = Arc::new(Decoded {
+                            pixels: session.selection.apply_areas(base),
+                            format: session.preview.format.clone(),
+                        });
+                        *key = Arc::downgrade(&image);
+                        image
+                    };
+                    let loaded = Loaded::new(image, *max_side);
+                    let tex = super::load_texture(
+                        ctx,
+                        "History",
+                        loaded.preview.as_ref().unwrap_or(&loaded.image.pixels),
+                    );
+                    *picture = StoredPicture::Live((loaded.image, tex));
+                }
+                let StoredPicture::Live(picture) = picture else {
+                    unreachable!()
+                };
                 std::mem::swap(recipe, applied);
                 std::mem::swap(editable, areas);
                 std::mem::swap(picture, current);
                 std::mem::swap(canvas.as_mut(), view);
             }
         }
+        Ok(())
     }
 }
 
 #[derive(Default)]
 pub(super) struct EditHistory {
+    context: Option<egui::Context>,
     undo: VecDeque<EditStep>,
     redo: VecDeque<EditStep>,
     rotation_start: Option<f32>,
@@ -220,11 +285,21 @@ impl EditHistory {
     fn push(stack: &mut VecDeque<EditStep>, step: EditStep) -> bool {
         let previous = stack.len();
         stack.push_back(step);
-        // Keep at least the last edit, even for an unusually large image.
-        let mut bytes: usize = stack.iter().map(EditStep::bytes).sum();
-        while stack.len() > 1 && (stack.len() > 64 || bytes > 128 * 1024 * 1024) {
-            bytes -= stack.pop_front().unwrap().bytes();
+        if previous > 0 {
+            stack[previous - 1].compact();
         }
+        // Count shared original pixels once. Always retain the newest step.
+        let mut seen = std::collections::HashSet::new();
+        let mut bytes = 0;
+        let mut keep = 0;
+        for s in stack.iter().rev().take(64) {
+            bytes += s.bytes(&mut seen);
+            if keep > 0 && bytes > 384 * 1024 * 1024 {
+                break;
+            }
+            keep += 1;
+        }
+        stack.drain(..stack.len() - keep);
         stack.len() <= previous
     }
 
@@ -254,7 +329,7 @@ impl EditHistory {
                     stack,
                     EditStep::Pixels {
                         label: "Rotation",
-                        picture: picture.clone(),
+                        picture: StoredPicture::Live(picture.clone()),
                         editable: self
                             .editable
                             .as_ref()
@@ -352,7 +427,8 @@ impl Viewer {
         }
     }
 
-    pub(super) fn reload_saved_image(&mut self, path: std::path::PathBuf) {
+    pub(super) fn reload_saved_image(&mut self, ctx: &egui::Context, path: std::path::PathBuf) {
+        self.edit_history.context = Some(ctx.clone());
         let mut history = std::mem::take(&mut self.edit_history);
         if let Some(picture) = self.picture.take() {
             history.before_saved_image_reload(&picture, &self.canvas);
@@ -909,6 +985,7 @@ impl Viewer {
         if quit {
             self.preview_exit = None;
         }
+        self.edit_history.context = Some(ctx.clone());
         let mut areas = self.edit_history.applying.take();
         if let Some(session) = areas.as_mut() {
             session.selection.release_preview();
@@ -953,7 +1030,7 @@ impl Viewer {
                         label,
                         editable,
                         recipe,
-                        picture,
+                        picture: StoredPicture::Live(picture),
                         canvas: Box::new(canvas),
                     });
                 }
@@ -1001,19 +1078,31 @@ impl Viewer {
         } else {
             (&mut history.undo, &mut history.redo)
         };
+        let start = self.canvas.clone();
+        let size = self.picture.as_ref().map(|p| p.0.pixels.dimensions());
         let count = steps.min(from.len());
         for _ in 0..count {
             let mut step = from.pop_back().expect("bounded history jump");
-            step.swap(
+            if let Err(err) = step.swap(
                 self.picture.as_mut().expect("loaded image"),
                 &mut self.canvas,
                 &mut history.recipe,
                 &mut history.editable,
-            );
+                history.context.as_ref(),
+            ) {
+                from.push_back(step);
+                self.report(Err(err));
+                return;
+            }
             let dropped = EditHistory::push(to, step);
             history.truncated |= redo && dropped;
         }
         if count > 0 {
+            if self.picture.as_ref().map(|p| p.0.pixels.dimensions()) == size
+                && start.angle == self.canvas.angle
+            {
+                self.canvas.sync_view(&start);
+            }
             self.transition = None;
             self.report(Ok(if redo {
                 "Image edit redone."
@@ -1219,7 +1308,7 @@ mod tests {
         v.picture.as_ref().unwrap().0.pixels.save(&path).unwrap();
         v.browse.private = true;
         v.file = Some(path.clone());
-        v.reload_saved_image(path);
+        v.reload_saved_image(&ctx, path);
         assert!(v.loading && v.status_until.is_none());
         settle(&mut v, &ctx);
         assert!(v.status.is_empty() && matches!(v.browse.note, Some(("Saved", _))));
@@ -3135,7 +3224,7 @@ mod tests {
             export.angle,
         )
         .unwrap();
-        viewer.reload_saved_image(file.clone());
+        viewer.reload_saved_image(&ctx, file.clone());
         settle(&mut viewer, &ctx);
         assert_eq!(viewer.canvas.angle, 0.);
         let saved = viewer.picture.as_ref().unwrap().0.clone();
@@ -3177,5 +3266,54 @@ fn selective_blur_only_affects_selection_and_preserves_opacity() {
         } else {
             assert_eq!(*p, img[(x, y)]);
         }
+    }
+}
+
+#[test]
+fn large_history_releases_old_textures_and_restores_the_pixels() {
+    let ctx = egui::Context::default();
+    let mut history = EditHistory {
+        context: Some(ctx.clone()),
+        ..Default::default()
+    };
+    let make = |c| {
+        let image = Arc::new(Decoded {
+            pixels: image::RgbaImage::from_pixel(2048, 1024, image::Rgba([c, 44, 33, 255])),
+            format: "PNG".to_owned(),
+        });
+        let tex = super::load_texture(&ctx, "history", &image.pixels);
+        (image, tex)
+    };
+    for n in 0..3 {
+        history.record(EditStep::Pixels {
+            label: "Flip",
+            picture: StoredPicture::Live(make(n)),
+            editable: None,
+            recipe: Default::default(),
+            canvas: Box::default(),
+        });
+    }
+    assert!(matches!(
+        &history.undo[0],
+        EditStep::Pixels {
+            picture: StoredPicture::Cold { .. },
+            ..
+        }
+    ));
+    let mut current = make(3);
+    for expected in [2, 1, 0] {
+        history
+            .undo
+            .pop_back()
+            .unwrap()
+            .swap(
+                &mut current,
+                &mut Canvas::default(),
+                &mut history.recipe,
+                &mut history.editable,
+                history.context.as_ref(),
+            )
+            .unwrap();
+        assert_eq!(current.0.pixels[(17, 11)][0], expected);
     }
 }

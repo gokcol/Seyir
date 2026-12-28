@@ -114,19 +114,23 @@ mod platform {
         if !path.join("Contents/MacOS/MyImage").is_file() {
             return None;
         }
-        let value = |key| {
-            Command::new("/usr/libexec/PlistBuddy")
-                .args(["-c", key])
-                .arg(path.join("Contents/Info.plist"))
-                .output()
-                .ok()
-                .filter(|result| result.status.success())
-                .map(|result| String::from_utf8_lossy(&result.stdout).trim().to_owned())
-        };
-        if value("Print CFBundleIdentifier").as_deref() != Some("com.myimage.app") {
+        use objc2_foundation::{NSBundle, NSNumber, NSString};
+        // Read the bundle directly. Spawning a helper during discovery can
+        // briefly hold other windows' list and recovery locks open.
+        let bundle = NSBundle::bundleWithPath(&NSString::from_str(path.to_str()?))?;
+        if bundle.bundleIdentifier()?.to_string() != "com.myimage.app" {
             return None;
         }
-        let file_open = value("Print BedizOpenProtocol").as_deref() == Some("1");
+        let file_open = bundle
+            .objectForInfoDictionaryKey(&NSString::from_str("BedizOpenProtocol"))
+            .is_some_and(|value| {
+                value
+                    .downcast_ref::<NSString>()
+                    .is_some_and(|s| s.to_string() == "1")
+                    || value
+                        .downcast_ref::<NSNumber>()
+                        .is_some_and(|n| n.intValue() == 1)
+            });
         Some(Bediz {
             target: Target::Bundle(path),
             file_open,

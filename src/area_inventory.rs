@@ -79,6 +79,7 @@ impl Floating {
 pub(crate) enum Target {
     Step(usize, usize, Command),
     Lock(usize),
+    Visibility(usize, Option<usize>),
     Crop,
     History(bool),
     Hide,
@@ -97,6 +98,9 @@ pub(super) struct Menu {
     touch: area_menu::TouchHold,
     target: Option<(egui::Id, Pos2)>,
     holding: bool,
+    hovered: Option<usize>,
+    held: Option<(usize, Option<usize>)>,
+    preview: Option<Peek>,
 }
 
 struct Step<'a> {
@@ -309,6 +313,8 @@ impl CropSelection {
         disabled: bool,
         history: [bool; 2],
     ) -> Option<Target> {
+        self.inventory_menu.hovered = None;
+        self.inventory_menu.held = None;
         let width = ctx.content_rect().width();
         let available = ctx.available_rect();
         let compact = !can_dock(ctx);
@@ -413,8 +419,14 @@ impl CropSelection {
             .show(ui, |ui| {
                 ui.visuals_mut().selection.stroke.color = accent;
                 ui.spacing_mut().item_spacing.y = 0.;
-                let mut choice =
-                    soft::scope_header(ui, area, area_number, active).then_some(Target::Lock(idx));
+                let (mut choice, hover, hold) =
+                    soft::scope_header(ui, area, area_number, active, idx);
+                if hover && !area.full {
+                    self.inventory_menu.hovered = Some(idx);
+                }
+                if hold {
+                    self.inventory_menu.held = Some((idx, None));
+                }
                 if first.is_none() {
                     ui.weak(tr("No adjustments yet"));
                 }
@@ -442,7 +454,13 @@ impl CropSelection {
                     if !step.first {
                         ui.add_space(2.);
                     }
-                    let (response, action) = step.card(ui, area, selected);
+                    let (response, action, hold) = step.card(ui, area, selected);
+                    if hold {
+                        self.inventory_menu.held = Some((idx, Some(index)));
+                    }
+                    if response.hovered() && !area.full {
+                        self.inventory_menu.hovered = Some(idx);
+                    }
                     if response.clicked() && !self.inventory_menu.holding {
                         choice = Some(Target::Step(idx, index, Command::Edit));
                     }
@@ -484,7 +502,7 @@ impl CropSelection {
                     }
                 }
             });
-        if choice.is_some() && !dock {
+        if choice.is_some() && !dock && !matches!(choice, Some(Target::Visibility(..))) {
             ui.close();
         }
         choice
@@ -527,6 +545,17 @@ impl CropSelection {
                 ctx.request_repaint();
                 false
             }
+            Target::Visibility(idx, step) => {
+                if let Some(area) = self.areas.get_mut(idx) {
+                    if let Some(i) = step {
+                        area.effect.flip_step(i);
+                    } else {
+                        area.visible = !area.visible;
+                    }
+                }
+                ctx.request_repaint();
+                false
+            }
             Target::Lock(idx) => {
                 self.toggle_lock(idx);
                 ctx.request_repaint();
@@ -543,5 +572,100 @@ impl CropSelection {
                 false
             }
         }
+    }
+}
+
+// This state belongs exclusively to the panel. Never put preview visibility
+// into the document, history, clipboard, autosaves or an export.
+struct Peek {
+    key: (usize, Option<usize>, bool),
+    ready: std::sync::mpsc::Receiver<image::RgbaImage>,
+    texture: Option<egui::TextureHandle>,
+}
+impl CropSelection {
+    pub(crate) fn peek_texture(
+        &mut self,
+        ctx: &egui::Context,
+        trim: bool,
+    ) -> Option<egui::TextureId> {
+        let menu = &mut self.inventory_menu;
+        let Some((idx, step)) = menu
+            .held
+            .filter(|_| ctx.input(|i| i.pointer.primary_down()))
+        else {
+            menu.preview = None;
+            return None;
+        };
+        let key = (idx, step, trim);
+        if menu.preview.as_ref().is_none_or(|p| p.key != key) {
+            let mut areas = self.areas.clone();
+            let a = areas.get_mut(idx)?;
+            if let Some(i) = step {
+                a.effect.flip_step(i);
+            } else {
+                a.visible = !a.visible;
+            }
+            let crop = self.photo_crop.filter(|_| trim);
+            let (tx, ready) = std::sync::mpsc::channel();
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let mut pixels = areas[0].effect.sample_image().clone();
+                Self::render_into(&areas, &mut pixels, true);
+                if let Some(CropAction::Apply {
+                    x,
+                    y,
+                    width,
+                    height,
+                }) = crop.and_then(|r| pixel_bounds(r, [pixels.width(), pixels.height()]))
+                {
+                    pixels = image::imageops::crop_imm(&pixels, x, y, width, height).to_image();
+                }
+                let _ = tx.send(pixels);
+                ctx.request_repaint();
+            });
+            menu.preview = Some(Peek {
+                key,
+                ready,
+                texture: None,
+            });
+        }
+        let peek = menu.preview.as_mut()?;
+        if let Ok(p) = peek.ready.try_recv() {
+            peek.texture = Some(ctx.load_texture(
+                "Visibility preview",
+                egui::ColorImage::from_rgba_unmultiplied(
+                    [p.width() as usize, p.height() as usize],
+                    p.as_raw(),
+                ),
+                egui::TextureOptions::LINEAR,
+            ));
+        }
+        peek.texture.as_ref().map(|t| t.id())
+    }
+    pub(crate) fn hover_outline(&self, ui: &egui::Ui, image: Rect, size: [u32; 2], trimmed: bool) {
+        let Some(a) = self.inventory_menu.hovered.and_then(|i| self.areas.get(i)) else {
+            return;
+        };
+        if a.full || self.inventory_menu.held.is_some() {
+            return;
+        }
+        let p = ui.painter().with_clip_rect(image.intersect(ui.clip_rect()));
+        let mut rect = a.fitted(size);
+        if trimmed && let Some(crop) = self.photo_crop {
+            rect = Rect::from_min_max(
+                ((rect.min - crop.min) / crop.size()).to_pos2(),
+                ((rect.max - crop.min) / crop.size()).to_pos2(),
+            );
+        }
+        let r = from_image(image, rect);
+        a.draw_outline(&p, r, Stroke::new(3.5_f32, Color32::from_black_alpha(160)));
+        a.draw_outline(
+            &p,
+            r,
+            Stroke::new(
+                2_f32,
+                scope_accent(ui.visuals().dark_mode, false).lerp_to_gamma(Color32::WHITE, 0.25),
+            ),
+        );
     }
 }

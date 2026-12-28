@@ -26,6 +26,16 @@ A project preserves the current Adjust Image composition. Slider movements are g
 
 **Saved Edit → Save Editable Version** uses the same `.seyir` format for a copy linked to the original photo on this device. Open that photo and choose **Restore Editable Version**. While you work on that version, the command changes to **Re-edit Adjustments…** and opens your latest applied steps. **Apply** updates the working image. Choose **Save Editable Version** again to keep changes, including deletions, the next time you open the photo. Older `.areas` versions are still readable and convert to `.seyir` when you save them.
 
+## What’s new in Seyir 4.5.0 (build 97)
+
+- In **Applied adjustments**, click the eye on a step or a whole group to switch it off or on. Hold the eye for a temporary comparison. Hover over an area to see its outline. Visibility is saved in editable projects.
+- **Undo and Redo** keep more steps on large photos and preserve your view when the image geometry stays the same. Light & Color and Sharpen refine detail after you pause.
+- **Export Preview → Metadata & Privacy** shows the proposed filename and checks the encoded copy for location, camera details, personal fields and thumbnails. A question mark means the check was inconclusive. Use **Remove personal metadata** for sensitive photos.
+- RGB color profiles are converted to sRGB during raster decoding. Floating-point HDR and OpenEXR images use a display brightness curve.
+- Saved versions follow renames and moves made in Seyir. Picks and collections update across windows. The folder browser groups recent-file updates during rapid navigation.
+- Drop multiple photos on a filled collage frame to fill free slots. Drop one photo to replace that frame. When a draft has missing photos, choose their new folder, retry after reconnecting the drive, or discard the draft.
+- Additional fixes cover removable drives, accented macOS filenames, opening a group of photos from Explorer, interrupted edits, thumbnail decoding and right-to-left labels.
+
 ## What’s new in Seyir 4.4.1 (build 96)
 
 - **Replace Original** keeps color added to greyscale JPEGs and PNGs, including text and pasted images. Transparent PNGs keep their alpha channel.

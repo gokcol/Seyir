@@ -155,12 +155,42 @@ impl LocalEdits {
 }
 
 pub(super) fn fingerprint(file: &Path) -> u64 {
+    #[cfg(target_os = "macos")]
+    let normalized = file.to_str().map(|s| {
+        use unicode_normalization::UnicodeNormalization;
+        s.nfd().collect::<String>()
+    });
+    #[cfg(target_os = "macos")]
+    let file = normalized.as_deref().map(Path::new).unwrap_or(file);
+    byte_key(file)
+}
+fn byte_key(file: &Path) -> u64 {
     file.as_os_str()
         .as_encoded_bytes()
         .iter()
         .fold(0xcbf29ce484222325_u64, |h, b| {
             (h ^ u64::from(*b)).wrapping_mul(0x100000001b3)
         })
+}
+// Files written by 4.4 may use the original, precomposed spelling. Keep
+// that family's existing key on reads and saves until the photo moves.
+fn alternate_key(path: &Path) -> Option<u64> {
+    #[cfg(target_os = "macos")]
+    {
+        use unicode_normalization::UnicodeNormalization;
+        let text = path.to_str()?;
+        if text.is_ascii() {
+            return None;
+        }
+        let composed = text.nfc().collect::<String>();
+        let legacy = byte_key(Path::new(&composed));
+        (legacy != fingerprint(path)).then_some(legacy)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        None
+    }
 }
 // Index the small local directory once per folder scan, not once per thumbnail.
 // A path match is only a candidate. Restore still verifies the original pixels.
@@ -197,7 +227,9 @@ pub(super) fn annotate(entries: &mut [super::Entry], root: &Path, cancelled: &im
         if cancelled() {
             return;
         }
-        e.edited = !e.directory && ids.contains(&fingerprint(&e.path));
+        e.edited = !e.directory
+            && (ids.contains(&fingerprint(&e.path))
+                || alternate_key(&e.path).is_some_and(|k| ids.contains(&k)));
     }
 }
 pub(super) fn location(root: &Path, file: &Path, original: &Decoded) -> PathBuf {
@@ -205,7 +237,19 @@ pub(super) fn location(root: &Path, file: &Path, original: &Decoded) -> PathBuf 
     let original = &original.pixels;
     let (w, h) = original.dimensions();
     let content = crc32fast::hash(original.as_raw());
-    root.join(format!("{path:016x}-{w}x{h}-{content:08x}.png"))
+    let version = |key: u64| root.join(format!("{key:016x}-{w}x{h}-{content:08x}.png"));
+    let current = version(path);
+    if let Some(legacy) = alternate_key(file).map(version) {
+        let exists = |path: &Path| {
+            ["png", "seyir", "areas"]
+                .iter()
+                .any(|ext| path.with_extension(ext).symlink_metadata().is_ok())
+        };
+        if !exists(&current) && exists(&legacy) {
+            return legacy;
+        }
+    }
+    current
 }
 fn store(root: &Path, image: &ExportImage) -> Result<Version, String> {
     fs::create_dir_all(root).map_err(|e| e.to_string())?;
@@ -1179,4 +1223,141 @@ fn thumbnail_badges_recognize_new_and_legacy_versions_only_for_the_same_source_p
     fs::write(tmp.path().join(format!("{bad:016x}-temporary.png")), []).unwrap();
     annotate(&mut entries, tmp.path(), &|| false);
     assert_eq!(entries.map(|e| e.edited), [true, true, true, false]);
+}
+
+/// Relocate only Seyir-managed versions. The dimensions and pixel checksum
+/// stay in the key, so a replacement photo never inherits unrelated edits.
+pub(super) fn relocate(
+    root: Option<&Path>,
+    changes: &std::collections::HashMap<PathBuf, Option<PathBuf>>,
+) -> std::io::Result<()> {
+    use std::io::ErrorKind;
+    let Some(root) = root else { return Ok(()) };
+    let mut ids = std::collections::HashMap::new();
+    for (old, path) in changes {
+        if let Some(path) = path {
+            let new = fingerprint(path);
+            for prior in std::iter::once(fingerprint(old)).chain(alternate_key(old)) {
+                if prior != new {
+                    ids.insert(prior, new);
+                }
+            }
+        }
+    }
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let dir = match fs::read_dir(root) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        r => r?,
+    };
+    let mut work = vec![];
+    for entry in dir {
+        let entry = entry?;
+        let path = entry.path();
+        if !entry.file_type()?.is_file()
+            || !matches!(
+                path.extension().and_then(|e| e.to_str()),
+                Some("png" | "seyir" | "areas")
+            )
+        {
+            continue;
+        }
+        let Some((key, rest)) = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(|n| n.split_once('-'))
+        else {
+            continue;
+        };
+        let Some(new) = u64::from_str_radix(key, 16)
+            .ok()
+            .filter(|_| key.len() == 16)
+            .and_then(|k| ids.get(&k))
+        else {
+            continue;
+        };
+        let target = root.join(format!("{new:016x}-{rest}"));
+        if target.try_exists()? {
+            return Err(ErrorKind::AlreadyExists.into());
+        }
+        work.push((path, target));
+    }
+    // The local version directory is on one volume. Link first so a competing
+    // save never loses data and a failed publish leaves the source intact.
+    for (i, (from, to)) in work.iter().enumerate() {
+        if let Err(error) = fs::hard_link(from, to) {
+            // Leave the source family intact even on a concurrent save.
+            for (source, target) in &work[..i] {
+                if let (Ok(a), Ok(b)) = (source.symlink_metadata(), target.symlink_metadata())
+                    && crate::metadata::Revision::from(&a) == crate::metadata::Revision::from(&b)
+                {
+                    let _ = fs::remove_file(target);
+                }
+            }
+            return Err(error);
+        }
+    }
+    for (from, to) in work {
+        if crate::metadata::Revision::from(&from.symlink_metadata()?)
+            != crate::metadata::Revision::from(&to.symlink_metadata()?)
+        {
+            return Err(ErrorKind::AlreadyExists.into());
+        }
+        fs::remove_file(from)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn saved_versions_follow_moves_without_overwriting_existing_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let a = PathBuf::from("before.jpg");
+    let b = PathBuf::from("other/after.jpg");
+    let key =
+        |p: &Path, ext: &str| root.join(format!("{:016x}-20x20-ffffffff.{ext}", fingerprint(p)));
+    let changes = std::collections::HashMap::from([(a.clone(), Some(b.clone()))]);
+    for ext in ["png", "seyir", "areas"] {
+        fs::write(key(&a, ext), ext).unwrap();
+    }
+    fs::write(key(&b, "png"), "other").unwrap();
+    assert!(relocate(Some(root), &changes).is_err());
+    assert_eq!(fs::read(key(&b, "png")).unwrap(), b"other");
+    fs::remove_file(key(&b, "png")).unwrap();
+    relocate(Some(root), &changes).unwrap();
+    for ext in ["png", "seyir", "areas"] {
+        assert!(!key(&a, ext).exists());
+        assert_eq!(fs::read_to_string(key(&b, ext)).unwrap(), ext);
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn precomposed_versions_from_older_releases_stay_reachable() {
+    use unicode_normalization::UnicodeNormalization;
+    let folder = tempfile::tempdir().unwrap();
+    let old = Path::new("Gökyüzü.png");
+    let key = byte_key(old);
+    let source = Decoded {
+        pixels: image::RgbaImage::new(4, 4),
+        format: "PNG".into(),
+    };
+    let f = folder.path().join(format!(
+        "{key:016x}-4x4-{:08x}.png",
+        crc32fast::hash(source.pixels.as_raw())
+    ));
+    fs::write(&f, b"older version").unwrap();
+    let current = PathBuf::from(old.to_str().unwrap().nfd().collect::<String>());
+    assert_eq!(location(folder.path(), &current, &source), f);
+    let new = PathBuf::from("sky.png");
+    relocate(
+        Some(folder.path()),
+        &std::collections::HashMap::from([(current, Some(new.clone()))]),
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read(location(folder.path(), &new, &source)).unwrap(),
+        b"older version"
+    );
 }

@@ -19,19 +19,19 @@ pub(super) const WELCOME_WIDTH: f32 = 536.;
 // Keep the heading identical to the command, then show how it helps on a real photo.
 const HIGHLIGHTS: [(Glyph, &str, &str); 3] = [
     (
+        Glyph::Eye,
+        "Applied adjustments",
+        "Tap the eye to hide a step or group. Hold it to compare without changing your edit.",
+    ),
+    (
         Glyph::Image,
-        "Adjust Image",
-        "Warm the whole photo, then switch to Selected Area to brighten a face without changing the sky.",
+        "Export Preview",
+        "Open Metadata & Privacy to check the filename and see which details will travel with your photo.",
     ),
     (
         Glyph::Color,
-        "Light & Color",
-        "Use the same sliders and presets in both modes. Try Auto Enhance on just the area you select.",
-    ),
-    (
-        Glyph::Eye,
-        "Compare",
-        "Hold to see the original. Apply all your adjustments together and undo them in one step.",
+        "Saved Edit",
+        "Rename or move a photo in Seyir and its saved edits follow it.",
     ),
 ];
 
@@ -94,7 +94,7 @@ fn claim(path: &Path) -> io::Result<bool> {
         .read(true)
         .write(true)
         .open(path)?;
-    marker.try_lock()?;
+    crate::path_list::try_lock(&marker)?;
     let mut previous = String::new();
     marker.read_to_string(&mut previous)?;
     if version_number(previous.trim()) >= version_number(VERSION) {

@@ -1615,6 +1615,16 @@ impl CropSelection {
             if self.compare {
                 return action;
             }
+            if let Some(id) = self.peek_texture(ui.ctx(), false) {
+                painter.rect_filled(image, 0, theme::canvas(ui.ctx()));
+                painter.image(
+                    id,
+                    image,
+                    Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+                    Color32::WHITE,
+                );
+                return action;
+            }
             self.paint_areas(
                 ui,
                 image,
@@ -1622,6 +1632,7 @@ impl CropSelection {
                 interaction.hover_pos(),
                 stamp_pointer,
             );
+            self.hover_outline(ui, image, frame.size, false);
             if !self.clean && self.paint_color_guides(ui, stage, image, texture, source_size) {
                 return action;
             }

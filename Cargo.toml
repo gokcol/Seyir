@@ -1,6 +1,6 @@
 [package]
 name = "seyir"
-version = "4.4.1"
+version = "4.5.0"
 edition = "2024"
 rust-version = "1.93"
 description = "A fast, folder-first image viewer for macOS and Windows"
@@ -32,6 +32,8 @@ resvg = { version = "=0.45.1", default-features = false, features = ["text", "ra
 rfd = { version = "=0.17.2", default-features = false }
 roxmltree = "=0.20.0"
 tempfile = "=3.27.0"
+moxcms = "=0.8.1"
+unicode-bidi-mirroring = "=0.4.0"
 unicode-bidi = "=0.3.18"
 unicode-normalization = "=0.1.25"
 wgpu = { version = "=27.0.1", default-features = false, features = ["metal", "dx12", "wgsl"] }
@@ -45,7 +47,7 @@ objc2 = "=0.6.4"
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSWindow", "NSEvent", "NSPasteboard", "NSDragging", "NSDraggingSession", "NSDraggingItem", "NSScreen", "NSWorkspace", "NSAppearance", "NSApplication", "NSCell", "NSControl", "NSImage", "NSImageView", "NSPrintInfo", "NSPrintOperation", "NSResponder", "NSView", "objc2-core-graphics"] }
 objc2-core-foundation = "=0.3.2"
 objc2-core-graphics = "=0.3.2"
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSObject", "NSString", "NSArray", "NSDictionary", "NSFileManager", "NSMetadata", "NSMetadataAttributes", "NSValue", "NSURL", "NSError"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSObject", "NSString", "NSArray", "NSDictionary", "NSBundle", "NSFileManager", "NSMetadata", "NSMetadataAttributes", "NSValue", "NSURL", "NSError"] }
 objc2-image-io = { version = "=0.3.2", default-features = false, features = ["std", "CGImageSource", "CGImageProperties", "objc2-core-graphics"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]

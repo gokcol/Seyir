@@ -67,7 +67,7 @@ impl Library {
             .truncate(false)
             .write(true)
             .open(path.with_extension("lock"))?;
-        lock.try_lock().map_err(io::Error::from)?;
+        crate::path_list::try_lock(&lock)?;
         // Multiple Seyir windows can edit the same library. Merge unrelated
         // additions, but never overwrite a rule changed in another window.
         let mut next = read(path)?;

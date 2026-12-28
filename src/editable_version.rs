@@ -580,3 +580,34 @@ fn rotated_edit_document_preserves_overlap_order_hidden_areas_and_crop() {
     assert_ne!(result.dimensions(), oriented.dimensions());
     assert_eq!(restored.apply_areas(oriented), result);
 }
+
+#[test]
+fn visibility_is_independent_for_groups_and_steps_even_when_everything_is_hidden() {
+    let ctx = egui::Context::default();
+    let (base, mut edit) = project_sample(&ctx);
+    let expected = edit.apply_areas(base.clone());
+    edit.begin_history();
+    edit.revisit_inventory(&ctx, InventoryAction::Visibility(0, Some(0)));
+    assert!(edit.areas[0].effect.step_hidden(0));
+    edit.step_area(&ctx, false);
+    assert_eq!(edit.apply_areas(base.clone()), expected);
+    edit.step_area(&ctx, true);
+    edit.revisit_inventory(&ctx, InventoryAction::Visibility(1, None));
+    assert!(edit.has_adjustments());
+    assert_eq!(edit.apply_areas(base.clone()), base);
+    let tmp = tempfile::tempdir().unwrap();
+    let path = save_project(tmp.path().join("Hidden.seyir"), &base, &edit, false).unwrap();
+    let (base, mut again) = open_project(&path, &ctx).unwrap();
+    assert!(
+        again.areas[0].visible && !again.areas[1].visible && again.areas[0].effect.step_hidden(0)
+    );
+    assert_eq!(again.apply_areas(base.clone()), base);
+    again.revisit_inventory(&ctx, InventoryAction::Visibility(1, None));
+    again.revisit_inventory(&ctx, InventoryAction::Visibility(0, Some(0)));
+    assert_eq!(again.apply_areas(base.clone()), expected);
+    again.revisit_inventory(&ctx, InventoryAction::Visibility(1, Some(0)));
+    let mut file = Vec::new();
+    write(&mut file, &base, &again).unwrap();
+    let (_, last) = read(file.as_slice(), &ctx).unwrap();
+    assert!(last.areas[1].effect.step_hidden(0));
+}

@@ -481,9 +481,15 @@ pub(crate) fn write_file(
         .filter(|path| !path.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     #[cfg(mac_app_store)]
-    let (_staging, mut tmp) = crate::mac_store::staging_file(target, parent).map_err(file_error)?;
+    let (_staging, mut tmp) =
+        crate::mac_store::staging_file(target, parent, original.is_some()).map_err(file_error)?;
     #[cfg(not(mac_app_store))]
-    let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(file_error)?;
+    let mut tmp = if original.is_some() {
+        tempfile::NamedTempFile::new_in(parent)
+    } else {
+        crate::file_ops::stage_document(parent)
+    }
+    .map_err(file_error)?;
     write(tmp.as_file_mut())?;
     tmp.as_file_mut().flush().map_err(file_error)?;
     if let Some(original) = &original {
@@ -500,8 +506,7 @@ pub(crate) fn write_file(
         tmp.persist(target)
             .map_err(|error| file_error(error.error))?;
     } else {
-        tmp.persist_noclobber(target)
-            .map_err(|error| file_error(error.error))?;
+        crate::file_ops::publish(tmp, target).map_err(|error| file_error(error.error))?;
     }
     Ok(())
 }
@@ -511,6 +516,7 @@ struct Embedded {
     quality: Option<u8>,
     icc: Option<Vec<u8>>,
     exif: Option<Vec<u8>>,
+    iptc: Vec<u8>,
     grayscale: bool,
 }
 
@@ -559,6 +565,11 @@ fn inspect_bytes(
         return Err("The source format and extension do not match. Use Save As.".into());
     }
     let packet = metadata::xmp_for_reencoding(&bytes)?;
+    let iptc = if format == Format::Jpeg {
+        metadata::iptc_for_pixels(&bytes)?
+    } else {
+        Vec::new()
+    };
     let input = Cursor::new(bytes.as_slice());
     let animated = "This source has multiple frames. Use Save As to export the displayed frame.";
     let mut decoder: Box<dyn ImageDecoder> = match format {
@@ -606,12 +617,25 @@ fn inspect_bytes(
     let orientation = decoder.orientation().map_err(encode_error)?;
     let mut current = DynamicImage::from_decoder(decoder).map_err(encode_error)?;
     current.apply_orientation(orientation);
-    if &current.into_rgba8() != source {
+    let mut current = current.into_rgba8();
+    let icc = if let Some(bytes) = icc.as_deref()
+        && crate::decode::normalize_color(&mut current, bytes)?
+    {
+        Some(
+            moxcms::ColorProfile::new_srgb()
+                .encode()
+                .map_err(encode_error)?,
+        )
+    } else {
+        icc
+    };
+    if &current != source {
         return Err("The image changed on disk. Open it again before saving.".into());
     }
     Ok((
         Embedded {
             quality: None,
+            iptc,
             icc,
             exif,
             grayscale,
@@ -626,6 +650,25 @@ fn encode(
     embedded: Embedded,
     output: impl Write,
 ) -> Result<(), String> {
+    if format == Format::Jpeg && !embedded.iptc.is_empty() {
+        let mut embedded = embedded;
+        let segment = std::mem::take(&mut embedded.iptc);
+        let mut bytes = Vec::new();
+        encode(format, image, embedded, &mut bytes)?;
+        let mut output = output;
+        // Keep JFIF first, where readers expect it.
+        let offset = if bytes.get(2..4) == Some(&[255, 224]) && bytes.len() >= 6 {
+            4 + usize::from(u16::from_be_bytes([bytes[4], bytes[5]]))
+        } else {
+            2
+        };
+        output
+            .write_all(&bytes[..offset])
+            .and_then(|()| output.write_all(&segment))
+            .and_then(|()| output.write_all(&bytes[offset..]))
+            .map_err(file_error)?;
+        return Ok(());
+    }
     let (width, height) = image.dimensions();
     match format {
         Format::Png if embedded.grayscale => {
@@ -1061,4 +1104,60 @@ mod edited_files {
     fn crop_strip_metadata() {
         thumbnail_roundtrip(Some(false));
     }
+}
+
+#[test]
+fn replace_original_retains_iptc_text_without_photoshop_or_iim_previews() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("caption.jpg");
+    let img = RgbaImage::from_pixel(22, 16, image::Rgba([33, 88, 122, 255]));
+    save_as(&path, &img, 0., Size::Original, false).unwrap();
+    let mut bytes = std::fs::read(&path).unwrap();
+    let mut packet = b"Photoshop 3.0\0".to_vec();
+    let data = b"\x1c\x02\x19\0\x05Daisy\x1c\x02\xca\0\x06secret";
+    packet.extend(b"8BIM\x04\x04\0\0");
+    packet.extend((data.len() as u32).to_be_bytes());
+    packet.extend(data);
+    if data.len() % 2 == 1 {
+        packet.push(0);
+    }
+    packet.extend(b"8BIM\x04\x0c\0\0\0\0\0\x06hidden");
+    let mut marker = vec![255, 237];
+    marker.extend(((packet.len() + 2) as u16).to_be_bytes());
+    marker.extend(packet);
+    bytes.splice(2..2, marker);
+    std::fs::write(&path, bytes).unwrap();
+    let original = crate::decode::decode(&path).unwrap().pixels;
+    save_original(&path, &original, &img, 0.).unwrap();
+    let saved = std::fs::read(&path).unwrap();
+    assert!(saved.windows(5).any(|v| v == b"Daisy"));
+    assert!(!saved.windows(6).any(|v| v == b"hidden" || v == b"secret"));
+    assert_eq!(
+        crate::metadata::export_privacy(&saved),
+        Some([false, false, true, false])
+    );
+    assert!(save_as(&path, &img, 0., Size::Original, false).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), saved);
+}
+#[test]
+fn display_p3_is_converted_once_and_exported_pixels_reopen_correctly() {
+    use image::ImageEncoder;
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("wide.png");
+    let mut e = image::codecs::png::PngEncoder::new(File::create(&path).unwrap());
+    e.set_icc_profile(moxcms::ColorProfile::new_display_p3().encode().unwrap())
+        .unwrap();
+    e.write_image(&[180, 100, 90, 84], 1, 1, image::ExtendedColorType::Rgba8)
+        .unwrap();
+    let original = crate::decode::decode(&path).unwrap().pixels;
+    assert!(original[(0, 0)][0] > 180);
+    let out = tmp.path().join("out.png");
+    save_as(&out, &original, 0., Size::Original, false).unwrap();
+    assert_eq!(crate::decode::decode(&out).unwrap().pixels, original);
+    assert_eq!(
+        crate::metadata::export_privacy(&std::fs::read(&out).unwrap()),
+        Some([false; 4])
+    );
+    save_original(&path, &original, &original, 0.).unwrap();
+    assert_eq!(crate::decode::decode(&path).unwrap().pixels, original);
 }

@@ -117,7 +117,9 @@ impl Editor {
         if paths.is_empty() {
             return;
         }
-        if let Some(index) = self.plan.photo_index(frame) {
+        if paths.len() == 1
+            && let Some(index) = self.plan.photo_index(frame)
+        {
             self.select_one(index);
             self.substitute(paths.remove(0));
         } else {

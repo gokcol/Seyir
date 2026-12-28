@@ -22,6 +22,7 @@ pub(super) enum Format {
 pub(super) struct Layout {
     pub packet: Option<Vec<u8>>,
     pub iptc_keywords: String,
+    pub iptc_ranges: Vec<Range<usize>>,
     pub edit_note: Option<String>,
     replace: Range<usize>,
     pub(super) webp: Option<WebpHeader>,
@@ -38,6 +39,7 @@ impl Layout {
         Self {
             packet: None,
             iptc_keywords: String::new(),
+            iptc_ranges: Vec::new(),
             edit_note: None,
             replace: insertion..insertion,
             webp: None,
@@ -234,6 +236,9 @@ fn jpeg(data: &[u8]) -> Result<Layout, String> {
             }
         } else if marker == 0xed && contents.len() <= app13_budget {
             app13_budget -= contents.len();
+            if contents.starts_with(b"Photoshop 3.0\0") {
+                layout.iptc_ranges.push(cursor + 2..end);
+            }
             // Keep IPTC keywords separate from potentially different XMP subjects.
             let _ = super::iptc::append(contents, &mut layout.iptc_keywords);
         } else if marker == 0xe2 && contents.starts_with(b"MPF\0") {

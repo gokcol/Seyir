@@ -12,6 +12,38 @@ use std::{
 };
 use unicode_normalization::{UnicodeNormalization, is_nfc};
 
+// Only for read-only operations. A timed-out OS codec may still be
+// unwinding, so never let a string of bad inputs spawn unlimited threads.
+pub(crate) fn bounded_read<T: Send + 'static>(
+    deadline: std::time::Duration,
+    read: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+    static ACTIVE: AtomicUsize = AtomicUsize::new(0);
+    struct Slot;
+    impl Drop for Slot {
+        fn drop(&mut self) {
+            ACTIVE.fetch_sub(1, Relaxed);
+        }
+    }
+    ACTIVE
+        .fetch_update(Relaxed, Relaxed, |n| (n < 24).then_some(n + 1))
+        .map_err(|_| "Image decoders are busy. Try again shortly.")?;
+    let slot = Slot;
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    thread::Builder::new()
+        .name("image-read".into())
+        .spawn(move || {
+            let _slot = slot;
+            let _ = tx.send(read());
+        })
+        .map_err(|error| error.to_string())?;
+    rx.recv_timeout(deadline).map_err(|e| match e {
+        std::sync::mpsc::RecvTimeoutError::Timeout => "Image decoding timed out. Try again.",
+        _ => "This image decoder stopped unexpectedly.",
+    })?
+}
+
 struct Pending<T> {
     job: Option<T>,
     closed: bool,
@@ -50,9 +82,12 @@ impl<T: Send + 'static> Latest<T> {
                 }
                 if let Some(job) = state.job.take() {
                     drop(state);
-                    run(job, &|| {
-                        lock.lock().map_or(true, |s| s.closed || s.job.is_some())
-                    });
+                    // Isolate one failed job from the rest of the queue.
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        run(job, &|| {
+                            lock.lock().map_or(true, |s| s.closed || s.job.is_some())
+                        });
+                    }));
                 }
             }
         });
@@ -175,16 +210,22 @@ impl ImageCache {
             return Ok(image);
         }
         observed(before, true);
-        let image = Arc::new(decode::decode(path).map_err(|cause| {
-            let hint = if decode::online_only(path) {
-                "Download this file to your device and retry."
-            } else if !crate::archive::source(path).exists() {
-                "Check that the folder or drive is available."
-            } else {
-                "Check that the image is complete and readable."
-            };
-            format!("{hint}\n{cause}")
-        })?);
+        let input = path.to_owned();
+        let image = Arc::new(
+            bounded_read(std::time::Duration::from_secs(45), move || {
+                decode::decode(&input)
+            })
+            .map_err(|cause| {
+                let hint = if decode::online_only(path) {
+                    "Download this file to your device and retry."
+                } else if !crate::archive::source(path).exists() {
+                    "Check that the folder or drive is available."
+                } else {
+                    "Check that the image is complete and readable."
+                };
+                format!("{hint}\n{cause}")
+            })?,
+        );
         if stamp(path)? != before {
             return Err("The image changed while opening. Open it again to refresh.".into());
         }
@@ -261,6 +302,20 @@ pub(crate) fn name_matches(name: &str, query: &str) -> bool {
             .any(|s| s.eq_ignore_ascii_case(query.as_bytes()));
     }
     name.to_lowercase().contains(query)
+}
+
+pub(crate) fn same_path(left: &Path, right: &Path) -> bool {
+    if left == right {
+        return true;
+    }
+    #[cfg(target_os = "macos")]
+    if let (Some(a), Some(b)) = (left.to_str(), right.to_str()) {
+        if a.is_ascii() && b.is_ascii() {
+            return false;
+        }
+        return a.nfc().eq(b.nfc());
+    }
+    false
 }
 
 pub fn display_name(name: &OsStr) -> String {
@@ -575,5 +630,24 @@ mod tests {
         worker.submit(3);
         resume.send(()).unwrap();
         assert_eq!(requests.recv().unwrap(), 3);
+    }
+}
+
+#[test]
+fn a_timed_out_or_panicking_codec_does_not_block_the_next_read() {
+    use std::time::Duration;
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    assert!(bounded_read(Duration::from_millis(10), move || Ok(rx.recv())).is_err());
+    drop(tx);
+    assert!(bounded_read::<()>(Duration::from_secs(2), || panic!("codec")).is_err());
+    assert_eq!(bounded_read(Duration::from_secs(2), || Ok(9)).unwrap(), 9);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let q = Latest::start(move |n| {
+        tx.send(n).unwrap();
+        assert_ne!(n, 0);
+    });
+    for n in 0..2 {
+        q.submit(n);
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), n);
     }
 }

@@ -179,6 +179,17 @@ fn placeholder_flags_exclude_normal_hidden_and_pinned_files() {
 }
 // No fallback to a second full raster decode. A failed preview is harmless.
 pub(crate) fn progressive(path: &Path, len: u64) -> Option<([u32; 2], RgbaImage)> {
+    if len > MAX_FILE_BYTES || svg_extension(path.extension().and_then(|e| e.to_str())) {
+        return None;
+    }
+    let input = path.to_owned();
+    crate::work::bounded_read(std::time::Duration::from_secs(4), move || {
+        Ok(early_image(&input, len))
+    })
+    .ok()
+    .flatten()
+}
+fn early_image(path: &Path, len: u64) -> Option<([u32; 2], RgbaImage)> {
     #[cfg(windows)]
     use self::windows as native;
     #[cfg(target_os = "macos")]
@@ -216,6 +227,12 @@ pub(crate) fn thumbnail(path: &Path, max_edge: u32) -> Result<RgbaImage, String>
 // Thumbnail workers already check the placeholder flag before consulting
 // either cache. Avoid a second metadata round trip on slow volumes.
 pub(crate) fn local_thumbnail(path: &Path, max_edge: u32) -> Result<RgbaImage, String> {
+    let path = path.to_owned();
+    crate::work::bounded_read(std::time::Duration::from_secs(12), move || {
+        render_thumbnail(&path, max_edge)
+    })
+}
+fn render_thumbnail(path: &Path, max_edge: u32) -> Result<RgbaImage, String> {
     let max_edge = max_edge.clamp(1, MAX_THUMBNAIL_SIDE);
     // Use the same bounded SVG renderer for previews and full-size opens.
     #[cfg(any(target_os = "macos", windows))]
@@ -317,6 +334,18 @@ fn decode_raster<R: std::io::BufRead + Seek>(
     reader: R,
     format: ImageFormat,
 ) -> Result<Decoded, String> {
+    if format == ImageFormat::WebP {
+        let mut decoder =
+            image::codecs::webp::WebPDecoder::new(reader).map_err(|e| e.to_string())?;
+        if decoder.has_animation() {
+            let (w, h) = decoder.dimensions();
+            validate_animation(w, h)?;
+        }
+        decoder
+            .set_limits(decoder_limits())
+            .map_err(|e| e.to_string())?;
+        return decode_pixels(decoder, format);
+    }
     if format == ImageFormat::Png {
         let mut decoder = image::codecs::png::PngDecoder::with_limits(reader, decoder_limits())
             .map_err(|e| e.to_string())?;
@@ -366,16 +395,83 @@ fn decode_pixels(mut decoder: impl ImageDecoder, format: ImageFormat) -> Result<
     if decoder.total_bytes() > MAX_DECODE_BYTES {
         return Err("The decoded image would exceed Seyir’s memory limit.".into());
     }
+    let profile = decoder.icc_profile().ok().flatten();
     let orientation = decoder
         .orientation()
         .unwrap_or(image::metadata::Orientation::NoTransforms);
     let mut image = DynamicImage::from_decoder(decoder)
         .map_err(|error| format!("Could not decode the {format:?} image. {error}"))?;
     image.apply_orientation(orientation);
+    let mut pixels = display_pixels(image);
+    if let Some(bytes) = profile {
+        normalize_color(&mut pixels, &bytes)?;
+    }
     Ok(Decoded {
-        pixels: image.into_rgba8(),
+        pixels,
         format: raster_name(format).into(),
     })
+}
+
+// The canvas and all pixel operations use display-referred sRGB. Floating
+// point HDR and OpenEXR decoders give us linear RGB, with linear alpha.
+fn display_pixels(image: DynamicImage) -> RgbaImage {
+    if !matches!(
+        image,
+        DynamicImage::ImageRgb32F(_) | DynamicImage::ImageRgba32F(_)
+    ) {
+        return image.into_rgba8();
+    }
+    fn encode(x: f32) -> u8 {
+        let x = x.clamp(0., 1.);
+        let v = if x <= 0.0031308 {
+            12.92 * x
+        } else {
+            1.055 * x.powf(1. / 2.4) - 0.055
+        };
+        (v * 255.).round() as u8
+    }
+    let rgba = image.into_rgba32f();
+    RgbaImage::from_fn(rgba.width(), rgba.height(), |x, y| {
+        let [r, g, b, a] = rgba[(x, y)].0;
+        image::Rgba([
+            encode(r),
+            encode(g),
+            encode(b),
+            (a.clamp(0., 1.) * 255.).round() as u8,
+        ])
+    })
+}
+
+// Return true only when the source profile must be replaced on output.
+// Non-RGB profiles do not describe the RGB triplets returned by an RGB decoder.
+pub(crate) fn normalize_color(pixels: &mut RgbaImage, bytes: &[u8]) -> Result<bool, String> {
+    use moxcms::{ColorProfile, Layout};
+    if bytes.get(16..20) != Some(b"RGB ") || bytes.len() > 4 * 1024 * 1024 {
+        return Ok(false);
+    }
+    let Ok(profile) = ColorProfile::new_from_slice(bytes) else {
+        return Ok(false);
+    };
+    let transform = profile
+        .create_transform_8bit(
+            Layout::Rgba,
+            &ColorProfile::new_srgb(),
+            Layout::Rgba,
+            Default::default(),
+        )
+        .map_err(|e| format!("Cannot convert the image color profile. {e}"))?;
+    let stride = pixels.width() as usize * 4;
+    let mut line = vec![0; stride];
+    for row in pixels.as_mut().chunks_exact_mut(stride.max(1)) {
+        transform
+            .transform(row, &mut line)
+            .map_err(|e| e.to_string())?;
+        for (out, src) in line.chunks_exact_mut(4).zip(row.chunks_exact(4)) {
+            out[3] = src[3];
+        }
+        row.copy_from_slice(&line);
+    }
+    Ok(true)
 }
 
 pub(crate) fn decoder_limits() -> Limits {
@@ -423,6 +519,7 @@ fn looks_like_svg(probe: &[u8]) -> bool {
     let text = String::from_utf8_lossy(probe);
     let text = text.trim_start_matches('\u{feff}').trim_start();
     text.starts_with("<svg")
+        || text.starts_with("<!DOCTYPE svg")
         || (text.starts_with("<?xml") || text.starts_with("<!--")) && text.contains("<svg")
 }
 
@@ -517,9 +614,74 @@ pub(crate) fn svg_overlay(bytes: &[u8]) -> Result<RgbaImage, String> {
     render_svg(bytes, Some(1536.))
 }
 
+// Bound expansion before building the render tree. Repeated <use> of
+// nested groups can turn a tiny SVG into millions of paths.
+fn check_svg_cost(document: &roxmltree::Document<'_>) -> Result<(), String> {
+    use std::collections::HashMap;
+    let too_large = "The SVG is too complex to render.";
+    let mut ids = HashMap::new();
+    let mut styles = 0usize;
+    let mut count = 0usize;
+    for node in document.descendants().filter(|n| n.is_element()) {
+        count += 1;
+        if let Some(id) = node.attribute("id") {
+            ids.entry(id).or_insert(node);
+        }
+        if node.has_tag_name("style") {
+            styles += node.text().unwrap_or("").matches(['{', ',']).count();
+        }
+    }
+    if styles.saturating_mul(count) > 4_000_000 {
+        return Err(too_large.into());
+    }
+    let mut budget = 250_000usize;
+    let mut stack = vec![(document.root_element(), 0usize)];
+    while let Some((node, depth)) = stack.pop() {
+        if depth >= 64 || budget == 0 {
+            return Err(too_large.into());
+        }
+        budget -= 1;
+        if node.has_tag_name("use")
+            && let Some(target) = node
+                .attributes()
+                .find(|a| a.name() == "href")
+                .and_then(|a| a.value().strip_prefix('#'))
+                .and_then(|id| ids.get(id))
+        {
+            stack.push((*target, depth + 1));
+        }
+        stack.extend(
+            node.children()
+                .filter(|n| n.is_element())
+                .map(|n| (n, depth + 1)),
+        );
+    }
+    Ok(())
+}
+
 fn render_svg(bytes: &[u8], overlay_size: Option<f32>) -> Result<RgbaImage, String> {
     use resvg::{tiny_skia, usvg};
     let xml = std::str::from_utf8(bytes).map_err(|_| "This SVG is not UTF-8.".to_owned())?;
+    // Accept a conventional SVG doctype without enabling DTD resolution.
+    // Internal subsets and entities remain prohibited.
+    let stripped;
+    let xml = if let Some(start) = xml.find("<!DOCTYPE svg")
+        && !xml[..start].contains("<svg")
+    {
+        let end = start + xml[start..].find('>').ok_or("Invalid SVG doctype.")?;
+        let declaration = xml[start + 13..end].trim();
+        if declaration.contains(['[', ']', '<'])
+            || !(declaration.is_empty()
+                || declaration.starts_with("PUBLIC ")
+                || declaration.starts_with("SYSTEM "))
+        {
+            return Err("Unsupported SVG doctype.".into());
+        }
+        stripped = format!("{}{}", &xml[..start], &xml[end + 1..]);
+        stripped.as_str()
+    } else {
+        xml
+    };
     let options = roxmltree::ParsingOptions {
         nodes_limit: 120_000,
         ..Default::default()
@@ -536,6 +698,7 @@ fn render_svg(bytes: &[u8], overlay_size: Option<f32>) -> Result<RgbaImage, Stri
         return Err("The SVG has too many nested elements.".into());
     }
 
+    check_svg_cost(&document)?;
     let embedded_pixels = Mutex::new(MAX_SVG_PIXELS);
     let options = usvg::Options {
         // Vector artwork without lettering skips system font enumeration.
@@ -584,6 +747,9 @@ fn render_svg(bytes: &[u8], overlay_size: Option<f32>) -> Result<RgbaImage, Stri
         return Err("The SVG canvas exceeds Seyir’s 16 megapixel rendering limit.".into());
     }
     let scale = overlay_size.map_or(1., |limit| limit / size.width().max(size.height()));
+    if !scale.is_finite() || scale > 1_000_000. {
+        return Err("Invalid SVG scale.".into());
+    }
     let (width, height) = if overlay_size.is_some() {
         (
             (size.width() * scale).ceil().max(1.) as u32,
@@ -739,4 +905,25 @@ mod tests {
         assert_eq!(thumbnail(file.path(), 16).unwrap().dimensions(), (16, 8));
         assert_eq!(thumbnail(file.path(), 200).unwrap().dimensions(), (48, 24));
     }
+}
+
+#[test]
+fn linear_midtones_profiles_and_alpha_reach_display_space() {
+    let image = DynamicImage::ImageRgba32F(image::ImageBuffer::from_pixel(
+        1,
+        1,
+        image::Rgba([0.18, 0.5, 1.5, 0.5]),
+    ));
+    assert_eq!(display_pixels(image)[(0, 0)].0, [118, 188, 255, 128]);
+    let mut px = RgbaImage::from_pixel(1, 1, image::Rgba([180, 100, 90, 83]));
+    let p3 = moxcms::ColorProfile::new_display_p3().encode().unwrap();
+    assert!(normalize_color(&mut px, &p3).unwrap());
+    assert!(px[(0, 0)][0] > 180);
+    assert_eq!(px[(0, 0)][3], 83);
+}
+#[test]
+fn svg_accepts_standard_doctype_and_bounds_expansion() {
+    assert!(decode_svg(br#"<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"/>"#).is_ok());
+    assert!(decode_svg(br#"<!DOCTYPE svg [<!ENTITY a "b">]><svg/>"#).is_err());
+    assert!(decode_svg(br##"<svg xmlns="http://www.w3.org/2000/svg"><g id="again"><use href="#again"/></g></svg>"##).is_err());
 }

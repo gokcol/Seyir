@@ -1,5 +1,5 @@
 //! Decode composited frames off the UI thread with bounded look-ahead.
-use super::{MAX_FILE_BYTES, decoder_limits, read_bounded, validate_dimensions, validate_file};
+use super::{MAX_FILE_BYTES, decoder_limits, read_bounded, validate_animation, validate_file};
 use image::{
     AnimationDecoder, DynamicImage, ImageDecoder, RgbaImage,
     codecs::{gif::GifDecoder, webp::WebPDecoder},
@@ -87,7 +87,7 @@ pub(crate) fn stream(
 
 fn check(decoder: &mut impl ImageDecoder) -> Result<(), String> {
     let (w, h) = decoder.dimensions();
-    validate_dimensions(w, h)?;
+    validate_animation(w, h)?;
     decoder
         .set_limits(decoder_limits())
         .map_err(|e| e.to_string())

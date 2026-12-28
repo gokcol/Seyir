@@ -35,8 +35,8 @@
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>Seyir</string>
   <key>CFBundleExecutable</key><string>Seyir</string>
-  <key>CFBundleShortVersionString</key><string>4.4.1</string>
-  <key>CFBundleVersion</key><string>96</string>
+  <key>CFBundleShortVersionString</key><string>4.5.0</string>
+  <key>CFBundleVersion</key><string>97</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>UTExportedTypeDeclarations</key>
@@ -64,14 +64,14 @@
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Image</string>
-      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>Alternate</string>
       <key>LSItemContentTypes</key>
       <array><string>public.image</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Additional image formats</string>
-      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>Alternate</string>
       <key>CFBundleTypeExtensions</key>
       <array>

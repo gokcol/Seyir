@@ -136,3 +136,18 @@ fn write_path(output: &mut impl Write, path: &Path) -> io::Result<()> {
         .collect();
     output.write_all(&bytes)
 }
+
+/// A short retry covers locks briefly inherited during process startup without
+/// ever waiting for another editor to finish a session.
+pub(crate) fn try_lock(file: &File) -> io::Result<()> {
+    for ms in [1, 2, 4, 8] {
+        match file.try_lock() {
+            Ok(()) => return Ok(()),
+            Err(std::fs::TryLockError::WouldBlock) => {
+                std::thread::sleep(std::time::Duration::from_millis(ms))
+            }
+            Err(std::fs::TryLockError::Error(e)) => return Err(e),
+        }
+    }
+    file.try_lock().map_err(Into::into)
+}

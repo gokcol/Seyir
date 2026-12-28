@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-latest]
+        os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     env:
       MACOSX_DEPLOYMENT_TARGET: '14.0'
@@ -33,6 +33,15 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked --all-targets
+      - name: Verify the Mac App Store configuration
+        if: runner.os == 'macOS'
+        run: cargo check --locked --no-default-features --features mac-app-store
+      - name: Repeat dialog and storage checks
+        shell: bash
+        run: |
+          for pass in 1 2 3; do
+            cargo test --locked --bin seyir -- close_and_escape_are_safe named_filters_preserve relocation_rekeys forty_simultaneous
+          done
       - name: Build macOS application
         if: runner.os == 'macOS'
         run: scripts/bundle-macos.sh

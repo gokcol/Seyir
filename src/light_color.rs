@@ -122,6 +122,14 @@ fn smooth(image: &RgbaImage, x: u32, y: u32, center: [u8; 3], strength: i32) -> 
 }
 
 impl Adjustments {
+    pub(crate) fn pixel_detail(&self) -> bool {
+        self.sharpness != 0
+            || self.clarity != 0
+            || self.denoise != 0
+            || self.grain != 0
+            || self.glow != 0
+    }
+
     // These settings form one operation. List only the controls that change
     // the result, using the same names and units as the palette.
     pub(super) fn inventory_note(self) -> String {

@@ -332,6 +332,34 @@ struct Request {
 }
 
 impl Request {
+    fn refined(
+        &self,
+        source: &RgbaImage,
+        edge: u32,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Option<Frame> {
+        let mut full = canvas::oriented_pixels(source, self.angle).ok()?;
+        for area in &self.areas {
+            if cancelled() {
+                return None;
+            }
+            CropSelection::render_into(std::slice::from_ref(area), &mut full, true);
+        }
+        if cancelled() {
+            return None;
+        }
+        let small = crate::viewer::scaled(&full, edge);
+        let image = egui::ColorImage::from_rgba_unmultiplied(
+            [small.width() as usize, small.height() as usize],
+            small.as_raw(),
+        );
+        Some(Frame {
+            image,
+            alpha: small.pixels().any(|p| p[3] != 255),
+            areas: self.areas.clone(),
+        })
+    }
+
     fn same_input(&self, other: &Self) -> bool {
         let Some(i) = self.active else { return false };
         if other.active != Some(i) {
@@ -450,12 +478,48 @@ impl Preview {
             };
             if send
                 .send(ResultFrame {
-                    job,
+                    job: job.clone(),
                     frame,
                     analysis,
                     readout,
                 })
                 .is_ok()
+            {
+                ctx.request_repaint();
+            }
+            // The cheap frame tracks the drag. At rest, filter the original
+            // pixels first, just as Apply does, and only then reduce for display.
+            let Some(photo) = job.source.as_ref() else {
+                return;
+            };
+            let edge = source.width().max(source.height());
+            if !job
+                .areas
+                .iter()
+                .any(|a| a.visible && a.effect.pixel_detail())
+                || photo.pixels.width().max(photo.pixels.height()) <= edge
+            {
+                return;
+            }
+            for _ in 0..6 {
+                if cancelled() {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            if cancelled() {
+                return;
+            }
+            if let Some(frame) = job.refined(&photo.pixels, edge, cancelled)
+                && !cancelled()
+                && send
+                    .send(ResultFrame {
+                        job,
+                        frame,
+                        analysis: None,
+                        readout: None,
+                    })
+                    .is_ok()
             {
                 ctx.request_repaint();
             }
@@ -465,5 +529,40 @@ impl Preview {
             worker,
             receiver,
         }
+    }
+}
+
+#[test]
+fn detail_preview_downsamples_after_sharpening_in_both_scopes() {
+    let ctx = egui::Context::default();
+    let src = RgbaImage::from_fn(161, 129, |x, y| {
+        image::Rgba([(x % 5 * 43) as u8, (y % 7 * 31) as u8, 90, 255])
+    });
+    for full in [false, true] {
+        let mut edit = CropSelection::new(0.);
+        edit.set_effect(RegionEffect::new(&ctx, &src, 0., Mode::Sharpen).unwrap());
+        if full {
+            edit.start_full(false);
+        }
+        assert!(edit.areas[0].effect.pixel_detail());
+        let job = Request {
+            areas: edit.areas.clone(),
+            analysis_id: 0,
+            active: None,
+            guides: Default::default(),
+            source: None,
+            angle: 0.,
+        };
+        assert!(job.refined(&src, 42, &|| true).is_none());
+        let actual = job.refined(&src, 42, &|| false).unwrap();
+        let expected = crate::viewer::scaled(&edit.apply_areas(src.clone()), 42);
+        assert_eq!(
+            actual.image.pixels,
+            egui::ColorImage::from_rgba_unmultiplied(
+                [expected.width() as usize, expected.height() as usize],
+                expected.as_raw()
+            )
+            .pixels
+        );
     }
 }

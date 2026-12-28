@@ -1365,6 +1365,18 @@ fn native_drops_fill_the_target_then_wrap_without_overwriting_and_undo_as_one() 
     let first = editor.plan.clone();
     drop_files(
         &mut editor,
+        bottom_right,
+        vec![third.clone(), paths[1].clone()],
+        false,
+    );
+    assert_eq!(editor.plan.photos.len(), 3);
+    assert_eq!(
+        editor.plan.photos[editor.plan.photo_index(8).unwrap()].path,
+        paths[0]
+    );
+    assert!(editor.step_history(false) && editor.plan == first);
+    drop_files(
+        &mut editor,
         center + vec2(0., 158.),
         vec![log, paths[1].clone(), third.clone()],
         false,

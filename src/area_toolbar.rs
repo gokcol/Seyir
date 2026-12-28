@@ -1061,10 +1061,9 @@ impl CropSelection {
             std::mem::swap(preview, &mut self.areas);
         }
         let color = self.palette_open()
-            || self
-                .areas
-                .iter()
-                .any(|a| a.visible && a.effect.has_color() && a.effect.active());
+            || self.areas.iter().any(|a| {
+                a.visible && (a.effect.has_color() || a.effect.pixel_detail()) && a.effect.active()
+            });
         if color && (ui.is_enabled() || self.toolbar.composition.is_none()) {
             if let Some(frame) = self.color_preview(ui.ctx()) {
                 let texture = ui.ctx().load_texture(

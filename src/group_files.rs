@@ -210,6 +210,10 @@ impl Viewer {
         );
         let changes = &group.changes;
         if !changes.is_empty() {
+            if let Err(e) = super::super::local_edits::relocate(self.local.root.as_deref(), changes)
+            {
+                group.errors.push(e.to_string());
+            }
             for (old, new) in changes {
                 self.tools.review.relocate(old, new.as_deref());
                 self.thumbnails.remove(old);

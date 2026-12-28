@@ -635,6 +635,36 @@ mod tests {
     }
 
     #[test]
+    fn eye_click_is_undoable_and_a_hold_is_only_a_preview() {
+        let mut ed = inventory_sample();
+        let key = "Disable adjustment · 1. Blur";
+        let point = ed.label(key).unwrap();
+        ed.frame(primary_touch(TouchPhase::Start, point));
+        ed.input(egui::RawInput {
+            time: Some(ed.ctx.input(|i| i.time) + 0.4),
+            ..Default::default()
+        });
+        assert!(!ed.crop.areas[0].effect.step_hidden(0));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while ed.crop.peek_texture(&ed.ctx, false).is_none() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "held eye must preview"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(4));
+        }
+        ed.frame(primary_touch(TouchPhase::End, point));
+        assert!(ed.crop.peek_texture(&ed.ctx, false).is_none());
+        assert!(!ed.crop.areas[0].effect.step_hidden(0));
+        ed.tap(key);
+        assert!(ed.crop.areas[0].effect.step_hidden(0));
+        ed.tap_footer("Undo");
+        assert!(!ed.crop.areas[0].effect.step_hidden(0));
+        ed.tap("Disable adjustment · Full Image");
+        assert!(!ed.crop.areas[0].visible && ed.crop.areas[1].visible);
+    }
+
+    #[test]
     fn inventory_heading_controls_work_independently_of_the_editor_controls() {
         use egui::containers::panel::PanelState;
         let mut ed = inventory_sample();

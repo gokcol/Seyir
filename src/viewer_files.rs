@@ -385,8 +385,18 @@ impl Viewer {
                     return;
                 }
                 self.tools.review.relocate(&old, Some(&new));
-                if self.browse.picks.contains(&old)
-                    && let Err(e) = self.browse.update_pick(&old, Some(&new))
+                if let Err(e) = super::local_edits::relocate(
+                    self.local.root.as_deref(),
+                    &std::collections::HashMap::from([(old.clone(), Some(new.clone()))]),
+                ) {
+                    self.report(Err(format!("{} · {e}", tr("Saved Edit"))));
+                }
+                if let Err(e) = self
+                    .browse
+                    .relocate_group(&std::collections::HashMap::from([(
+                        old.clone(),
+                        Some(new.clone()),
+                    )]))
                 {
                     self.report(Err(e.to_string()));
                 }

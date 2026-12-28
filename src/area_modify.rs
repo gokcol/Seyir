@@ -63,7 +63,7 @@ fn adjust(area: &mut Area, size: [u32; 2], rect: Rect, shape: &Shape, handle: Ha
     let pixels = vec2(size[0] as f32, size[1] as f32);
     let rotation = Rot2::from_angle(area.effect.rotation.to_radians());
     let delta = (rotation.inverse() * (shift * pixels)) / pixels;
-    let fixed = area.effect.has_insert();
+    let fixed = area.effect.has_insert() || !area.effect.mask.empty();
     let mut bounds = rect;
     let mut next = shape.clone();
     match handle {
@@ -234,7 +234,7 @@ impl CropSelection {
         if let Some((start, handle, rect, shape)) = &self.modify.drag {
             if let Some(pos) = ui.input(|i| i.pointer.interact_pos()) {
                 if pos.distance(*start) < 0.25 {
-                    if !area.effect.has_insert() {
+                    if !area.effect.has_insert() && area.effect.mask.empty() {
                         area.rect = *rect;
                     }
                     area.effect.shape = shape.clone();

@@ -9,6 +9,8 @@ use image::RgbaImage;
 struct ResultImage {
     pixels: RgbaImage,
     summary: String,
+    privacy: Option<[bool; 4]>,
+    name: String,
     thumbnail: Option<TextureHandle>,
 }
 pub(in crate::viewer) struct Proof {
@@ -43,6 +45,8 @@ fn encode(
         crate::viewer::bytes_label(bytes.len() as u64)
     );
     Ok(ResultImage {
+        privacy: crate::metadata::export_privacy(&bytes),
+        name: crate::viewer::path_name(original.0),
         pixels,
         summary,
         thumbnail: None,
@@ -72,6 +76,7 @@ impl Proof {
         size: Size,
         sharing: Sharing,
         ext: &'static str,
+        destination: Option<PathBuf>,
     ) -> Self {
         let (source, original, path, angle) = (
             img.source.clone(),
@@ -80,28 +85,42 @@ impl Proof {
             img.angle,
         );
         Self::start(ctx, move || {
-            encode(
+            let edited = !Arc::ptr_eq(&source, &original) || angle != 0.;
+            let ext = if sharing.target_kb.is_some() {
+                "jpg"
+            } else {
+                ext
+            };
+            let folder = destination
+                .as_deref()
+                .or_else(|| crate::archive::source(&path).parent());
+            let name = suggest_name(&path, folder, ext, edited, size);
+            let mut result = encode(
                 sharing,
                 ext,
                 &source.pixels,
                 angle,
                 size,
                 (&path, &original.pixels),
-            )
+            )?;
+            result.name = name;
+            Ok(result)
         })
     }
-    pub(super) fn batch(ctx: &Context, plan: Plan, path: PathBuf) -> Self {
+    pub(super) fn batch(ctx: &Context, plan: Plan, path: PathBuf, name: String) -> Self {
         Self::start(ctx, move || {
-            let image = plan.source(&path)?;
+            let (image, original) = plan.source_pair(&path)?;
             let (pixels, size) = plan.render(&image.pixels);
-            encode(
+            let mut result = encode(
                 plan.sharing,
                 plan.format,
                 &pixels,
                 0.,
                 size,
-                (&path, &image.pixels),
-            )
+                (&path, &original.as_ref().unwrap_or(&image).pixels),
+            )?;
+            result.name = name;
+            Ok(result)
         })
     }
     pub(super) fn busy(&self) -> bool {
@@ -121,10 +140,34 @@ impl Proof {
                 ui.toggle_value(&mut self.zoom, "1:1");
             });
         });
+        if let Some(Ok(img)) = &self.result {
+            egui::CollapsingHeader::new(tr("Metadata & Privacy"))
+                .default_open(false)
+                .show(ui, |ui| {
+                    ui.add(egui::Label::new(&img.name).truncate())
+                        .on_hover_text(&img.name);
+                    ui.horizontal_wrapped(|ui| {
+                        for (i, key) in
+                            ["Location", "Camera & lens", "Personal details", "Thumbnail"]
+                                .into_iter()
+                                .enumerate()
+                        {
+                            let label = tr(key);
+                            let status = match img.privacy {
+                                Some(p) if p[i] => tr("Yes"),
+                                Some(_) => tr("No"),
+                                None => "?",
+                            };
+                            ui.label(format!("{label} · {status}"));
+                        }
+                    });
+                });
+        }
         let (r, res) = ui.allocate_exact_size(
             vec2(
                 ui.available_width(),
-                (ui.ctx().content_rect().height() - 252.).clamp(100., 365.),
+                (ui.ctx().content_rect().height() - ui.cursor().top().max(0.) - 167.)
+                    .clamp(100., 365.),
             ),
             egui::Sense::click_and_drag(),
         );
@@ -241,7 +284,7 @@ fn batch_preview_matches_filters_stamp_and_scaling_without_writing_a_copy() {
         sharing: Sharing::default(),
         look: Adjustments::filters()[6].1.at_strength(75),
     };
-    let proof = Proof::batch(&ctx, plan.clone(), src.clone());
+    let proof = Proof::batch(&ctx, plan.clone(), src.clone(), "test.jpg".into());
     let result = proof
         .worker
         .recv_timeout(std::time::Duration::from_secs(5))

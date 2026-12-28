@@ -792,8 +792,7 @@ impl Viewer {
                 }
             })
         };
-        // Headless viewers supply their own integration state. Launching PlistBuddy
-        // during unrelated tests can temporarily inherit their open file locks.
+        // Headless viewers supply their own integration state. Avoid probing installed apps in tests.
         if !cfg!(test) {
             let check_bediz = post(tx.clone(), ctx.clone());
             std::thread::spawn(move || {
@@ -1027,7 +1026,11 @@ impl Viewer {
                         && self.tools.grid.is_none() =>
                 {
                     if let Some(path) = path {
-                        if self.entries.iter().any(|e| !e.directory && e.path == path) {
+                        if self
+                            .entries
+                            .iter()
+                            .any(|e| !e.directory && crate::work::same_path(&e.path, &path))
+                        {
                             self.open_file(path);
                         }
                     } else {
@@ -1327,7 +1330,7 @@ impl Viewer {
                                 self.continue_leaving(ctx);
                             } else if original && self.file.as_ref() == Some(&path) {
                                 let draft = self.take_metadata_changes();
-                                self.reload_saved_image(path.clone());
+                                self.reload_saved_image(ctx, path.clone());
                                 self.info.draft = draft;
                             }
                         }
@@ -2009,7 +2012,7 @@ impl Viewer {
         let path = self.file.as_ref()?;
         // Always validate the hint against the path, including after a refresh,
         // rename, sort or deletion. Sequential navigation stays constant time.
-        let matches = |entry: &Entry| !entry.directory && &entry.path == path;
+        let matches = |entry: &Entry| !entry.directory && crate::work::same_path(&entry.path, path);
         if let Some(i) = self.index_hint.get() {
             for candidate in [i, i.saturating_add(1), i.saturating_sub(1)] {
                 if self.entries.get(candidate).is_some_and(matches) {
@@ -2025,7 +2028,11 @@ impl Viewer {
 
     fn image_position(&self) -> Option<(usize, usize)> {
         if let Some(order) = self.slideshow.as_ref().and_then(Slideshow::playlist) {
-            let index = order.iter().position(|p| Some(p) == self.file.as_ref())?;
+            let index = order.iter().position(|p| {
+                self.file
+                    .as_deref()
+                    .is_some_and(|file| crate::work::same_path(p, file))
+            })?;
             return Some((index + 1, order.len()));
         }
         let index = self.current_index()?;
@@ -2189,7 +2196,7 @@ impl Viewer {
         let mut indices = Vec::with_capacity(3);
         let forward = self.preload_forward;
         let mut index = current;
-        for direction in [forward, !forward, forward] {
+        for direction in [forward, forward, !forward] {
             // Prefer the next frame. Retain one step back for a quick reversal.
             let from = if direction == forward { index } else { current };
             if let Some(next) = neighbor_index(from, count, direction, repeat) {
@@ -4242,6 +4249,7 @@ impl Viewer {
 
 impl eframe::App for Viewer {
     fn on_exit(&mut self) {
+        self.flush_history(None);
         if self.magnifier_save_at.is_some() {
             self.persist_settings();
         }
@@ -4273,6 +4281,7 @@ impl eframe::App for Viewer {
     }
 
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        self.flush_history(Some(ctx));
         self.disk_cache
             .configure(self.extras.appearance.viewing.cache_mb, self.browse.private);
         crate::theme::input_style(ctx, self.extras.appearance.smooth);
@@ -4292,6 +4301,15 @@ impl eframe::App for Viewer {
             && !self.info.saving
             && !self.editing_image;
         let mut next = Vec::new();
+        if ctx.current_pass_index() == 0
+            && ctx.input(|i| {
+                i.events
+                    .iter()
+                    .any(|e| matches!(e, egui::Event::WindowFocused(true)))
+            })
+        {
+            self.browse.refresh_picks();
+        }
         if let Ok(mut files) = self.incoming.lock() {
             ctx.input(|i| {
                 if self.collage.is_some() || self.region_editor_open() {
@@ -5416,7 +5434,16 @@ impl Viewer {
                 && !self.image_dialog_open()
                 && !self.settings_open
                 && !egui::Popup::is_any_open(ui.ctx());
-            let display = texture.id();
+            let inventory = self.adjustments_visible(ui.ctx()) && self.crop.is_none();
+            let display = if inventory {
+                self.edit_history
+                    .editable
+                    .as_mut()
+                    .and_then(|(_, s)| s.selection.peek_texture(ui.ctx(), true))
+                    .unwrap_or(texture.id())
+            } else {
+                texture.id()
+            };
             self.canvas.preferences(self.extras.appearance.viewing);
             self.canvas.smooth = self.extras.appearance.smooth
                 && self.reference.is_none()
@@ -5439,6 +5466,16 @@ impl Viewer {
                     && self.animation.as_ref().is_none_or(|a| a.paused))
                 .then_some((&image.pixels, texture.size()[0])),
             );
+            if inventory
+                && let Some((_, session)) = &self.edit_history.editable
+                && let Some(rect) = self.canvas.upright_frame()
+            {
+                let (w, h) = canvas::oriented_size(
+                    session.preview.pixels.dimensions(),
+                    session.selection.angle(),
+                );
+                session.selection.hover_outline(ui, rect, [w, h], true);
+            }
             if self.transition.is_none()
                 && self.browse.loading_since.is_some()
                 && self.reference.is_none()
@@ -6173,12 +6210,22 @@ fn reveal(path: &Path) -> Result<(), String> {
 }
 #[cfg(target_os = "windows")]
 fn reveal(path: &Path) -> Result<(), String> {
-    std::process::Command::new("explorer.exe")
-        .arg("/select,")
-        .arg(path)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("Cannot reveal file: {e}"))
+    use windows::{
+        Win32::UI::Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems},
+        core::HSTRING,
+    };
+    let name = HSTRING::from(path.as_os_str());
+    // SAFETY: ILCreateFromPathW returns an owned, absolute PIDL. With no
+    // children the shell selects the item itself in its parent directory.
+    unsafe {
+        let item = ILCreateFromPathW(&name);
+        if item.is_null() {
+            return Err("Cannot reveal file".into());
+        }
+        let result = SHOpenFolderAndSelectItems(item, None, 0);
+        ILFree(Some(item));
+        result.map_err(|e| format!("Cannot reveal file: {e}"))
+    }
 }
 
 #[cfg(test)]
@@ -6241,14 +6288,14 @@ mod tests {
         v.entries = photos.iter().cloned().map(Entry::selected).collect();
         v.file = Some(photos[2].clone());
         v.preload_forward = false;
-        assert_eq!(v.preload_order(), [1, 3, 0].map(|i| photos[i].clone()));
+        assert_eq!(v.preload_order(), [1, 0, 3].map(|i| photos[i].clone()));
         v.preload_forward = true;
-        assert_eq!(v.preload_order(), [3, 1, 4].map(|i| photos[i].clone()));
+        assert_eq!(v.preload_order(), [3, 4, 1].map(|i| photos[i].clone()));
         v.file = Some(photos[4].clone());
         v.loop_browsing = false;
         assert_eq!(v.preload_order(), vec![photos[3].clone()]);
         v.loop_browsing = true;
-        assert_eq!(v.preload_order(), [0, 3, 1].map(|i| photos[i].clone()));
+        assert_eq!(v.preload_order(), [0, 1, 3].map(|i| photos[i].clone()));
         v.entries.truncate(1);
         v.file = Some(photos[0].clone());
         assert!(v.preload_order().is_empty());
@@ -6652,6 +6699,32 @@ mod tests {
         assert_eq!(viewer.neighbor(true).as_ref(), Some(&photos[4]));
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn precomposed_filename_keeps_its_position_and_navigation() {
+        use unicode_normalization::UnicodeNormalization;
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx),
+            OpenQueue::default(),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Gökyüzü.png");
+        let decomposed = dir.path().join("Gökyüzü.png".nfd().collect::<String>());
+        let next = dir.path().join("Sky.png");
+        for p in [&decomposed, &next] {
+            RgbaImage::new(4, 4).save(p).unwrap();
+        }
+        v.entries = work::folder(dir.path()).unwrap();
+        v.folder = Some(dir.path().to_owned());
+        v.file = Some(file.clone());
+        assert!(v.scope_has(&file));
+        assert_eq!(v.image_position(), Some((1, 2)));
+        v.navigate(true);
+        assert_eq!(v.file.as_ref(), Some(&next));
+        v.navigate(false);
+        assert!(crate::work::same_path(v.file.as_deref().unwrap(), &file));
+    }
     #[test]
     fn folder_navigation_counts_images_and_loops_independently_of_slideshow() {
         let ctx = egui::Context::default();

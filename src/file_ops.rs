@@ -12,6 +12,37 @@ mod platform;
 #[path = "file_ops/windows.rs"]
 mod platform;
 
+/// New user documents inherit the normal umask. Private state and recovery
+/// files continue to use tempfile's owner-only default.
+pub(crate) fn stage_document(parent: &Path) -> io::Result<tempfile::NamedTempFile> {
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(fs::Permissions::from_mode(0o666));
+    }
+    builder.prefix(".seyir-").tempfile_in(parent)
+}
+
+pub(crate) fn publish(
+    temp: tempfile::NamedTempFile,
+    target: &Path,
+) -> Result<(), tempfile::PersistError> {
+    match temp.persist_noclobber(target) {
+        Ok(_) => Ok(()),
+        #[cfg(target_os = "macos")]
+        Err(mut e) if platform::unsupported(&e.error) => {
+            // exFAT lacks exclusive rename and hard links. COPYFILE_EXCL
+            // still prevents a concurrent save from overwriting another file.
+            platform::copy_file(e.file.path(), target, false).map_err(|error| {
+                e.error = error;
+                e
+            })
+        }
+        Err(e) => Err(e),
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Transfer {
     Copy,
@@ -31,11 +62,9 @@ impl Transfer {
         if self == Self::Copy && crate::archive::parent(source).is_some() {
             use std::io::Write;
             let bytes = crate::archive::read(source)?;
-            let mut staged = tempfile::NamedTempFile::new_in(folder).map_err(|e| e.to_string())?;
+            let mut staged = stage_document(folder).map_err(|e| e.to_string())?;
             staged.write_all(&bytes).map_err(|e| e.to_string())?;
-            staged
-                .persist_noclobber(&target)
-                .map_err(|e| e.error.to_string())?;
+            publish(staged, &target).map_err(|e| e.error.to_string())?;
             return Ok(target);
         }
         ensure_file(source)?;

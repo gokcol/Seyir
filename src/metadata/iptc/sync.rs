@@ -362,6 +362,29 @@ fn put_resource(out: &mut Vec<u8>, header: &[u8], iim: &[u8]) {
     }
 }
 
+// Only carry the IIM records across pixel changes. Photoshop resources
+// may contain a thumbnail or an alternate rendition of the original.
+pub(in crate::metadata) fn for_pixels(packet: &[u8]) -> Result<Vec<u8>, String> {
+    let mut out = PREFIX.to_vec();
+    for r in resources(packet)? {
+        if r.id != 0x0404 {
+            continue;
+        }
+        let mut safe = Vec::new();
+        for item in records(r.data)? {
+            // Envelope and application records, excluding preview 2:200..202.
+            if matches!(item.id, [1, _] | [2, 0..=199]) {
+                safe.extend_from_slice(item.raw)
+            }
+        }
+        put_resource(&mut out, b"8BIM\x04\x04\0\0", &safe);
+    }
+    if out.len() == PREFIX.len() {
+        out.clear();
+    }
+    Ok(out)
+}
+
 pub(in crate::metadata) fn update(
     original: Option<&[u8]>,
     edits: &Values,

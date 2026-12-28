@@ -140,6 +140,12 @@ fn header(b: &[u8]) -> Result<(Endian, Table), String> {
     let at = o.long(b.get(4..8).ok_or_else(malformed)?) as usize;
     Ok((o, table(b, o, at)?))
 }
+pub(in crate::metadata) fn has_preview(bytes: &[u8]) -> bool {
+    let tiff = bytes.strip_prefix(b"Exif\0\0").unwrap_or(bytes);
+    header(tiff).is_ok_and(|(_, main)| {
+        main.next != 0 || main.find(0x201).is_some() || main.find(0x202).is_some()
+    })
+}
 fn check_ranges(tables: &[Table]) -> Result<(), String> {
     let mut spans = vec![];
     for t in tables {

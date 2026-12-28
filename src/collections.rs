@@ -6,6 +6,7 @@ const FILE: &str = "pick-collections.json";
 #[derive(Default)]
 pub(super) struct Collections {
     library: Library,
+    store: Option<PathBuf>,
     pub open: bool,
     name: String,
     error: Option<String>,
@@ -13,34 +14,114 @@ pub(super) struct Collections {
 }
 impl Collections {
     pub fn load() -> Self {
-        Self {
-            library: remember::load(FILE).unwrap_or_default(),
+        let mut sets = Self {
+            store: crate::path_list::config_path(FILE),
             ..Default::default()
+        };
+        sets.refresh();
+        sets
+    }
+    fn read(path: &Path) -> std::io::Result<Library> {
+        match path.symlink_metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Library::new()),
+            Ok(m) if m.is_file() => {
+                remember::read(path).ok_or_else(|| std::io::ErrorKind::InvalidData.into())
+            }
+            Ok(_) => Err(std::io::ErrorKind::InvalidData.into()),
+            Err(e) => Err(e),
         }
+    }
+    pub(super) fn refresh(&mut self) {
+        if let Some(p) = &self.store {
+            match Self::read(p) {
+                Ok(latest) => {
+                    if self.library != latest {
+                        self.undo = None;
+                    }
+                    self.library = latest;
+                    self.error = None;
+                }
+                Err(e) => self.error = Some(e.to_string()),
+            }
+        }
+    }
+    fn apply(&mut self, edit: impl FnOnce(&mut Library), fresh: bool) -> std::io::Result<()> {
+        let mut next = self.library.clone();
+        let mut _guard = None;
+        if let Some(p) = &self.store {
+            std::fs::create_dir_all(p.parent().ok_or(std::io::ErrorKind::InvalidInput)?)?;
+            let file = std::fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .open(p.with_extension("lock"))?;
+            crate::path_list::try_lock(&file)?;
+            _guard = Some(file);
+            next = Self::read(p)?;
+        }
+        let before = next.clone();
+        if fresh {
+            edit(&mut next);
+        } else {
+            // Apply only this window's changes. An undo never rolls another window back.
+            let mut proposed = self.library.clone();
+            edit(&mut proposed);
+            for k in self
+                .library
+                .keys()
+                .chain(proposed.keys())
+                .collect::<BTreeSet<_>>()
+            {
+                let old = self.library.get(k);
+                let new = proposed.get(k);
+                if old == new {
+                    continue;
+                }
+                match (old, new, next.get_mut(k)) {
+                    (Some(a), Some(b), Some(current)) => {
+                        current.retain(|p| !a.contains(p) || b.contains(p));
+                        current.extend(b.difference(a).cloned());
+                    }
+                    (None, Some(b), None) => {
+                        next.insert(k.clone(), b.clone());
+                    }
+                    (Some(a), None, Some(current)) if current == a => {
+                        next.remove(k);
+                    }
+                    _ => {
+                        self.undo = None;
+                        return Err(std::io::ErrorKind::AlreadyExists.into());
+                    }
+                }
+            }
+        }
+        if let Some(p) = &self.store
+            && next != before
+        {
+            remember::write(p, &next)?;
+        }
+        self.undo = (!fresh && next != before).then_some(before);
+        self.library = next;
+        Ok(())
     }
     fn change(&mut self, edit: impl FnOnce(&mut Library)) {
-        let mut next = self.library.clone();
-        edit(&mut next);
-        if let Err(e) = remember::save(FILE, &next) {
-            self.error = Some(e.to_string());
-            return;
-        }
-        self.undo = Some(std::mem::replace(&mut self.library, next));
-        self.error = None;
+        self.error = self.apply(edit, false).err().map(|e| e.to_string());
     }
     pub fn relocate(&mut self, changes: &HashMap<PathBuf, Option<PathBuf>>) {
-        if self.library.is_empty() {
-            return;
-        }
-        self.change(|sets| {
-            for members in sets.values_mut() {
-                *members = std::mem::take(members)
-                    .into_iter()
-                    .filter_map(|p| changes.get(&p).cloned().unwrap_or(Some(p)))
-                    .collect();
-            }
-        });
-        self.undo = None;
+        self.error = self
+            .apply(
+                |sets| {
+                    for members in sets.values_mut() {
+                        *members = std::mem::take(members)
+                            .into_iter()
+                            .filter_map(|p| changes.get(&p).cloned().unwrap_or(Some(p)))
+                            .collect();
+                    }
+                },
+                true,
+            )
+            .err()
+            .map(|e| e.to_string());
     }
     pub fn members(&self, key: &str, picks: &HashSet<PathBuf>) -> HashSet<PathBuf> {
         self.library
@@ -234,4 +315,28 @@ fn collection_only_includes_current_picks() {
     let picks = HashSet::from([a.clone(), PathBuf::from("c.jpg")]);
     assert_eq!(sets.members("Trip", &picks), HashSet::from([a]));
     assert!(sets.members("Unknown", &picks).is_empty());
+}
+
+#[test]
+fn separate_windows_merge_collections_and_never_overwrite_unreadable_data() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(FILE);
+    let make = || Collections {
+        store: Some(path.clone()),
+        ..Default::default()
+    };
+    let (mut a, mut b) = (make(), make());
+    a.change(|l| {
+        l.entry("A".into()).or_default().insert("a".into());
+    });
+    b.change(|l| {
+        l.entry("B".into()).or_default().insert("b".into());
+    });
+    let old = a.undo.clone().unwrap();
+    a.change(|l| *l = old);
+    assert_eq!(a.library.keys().cloned().collect::<Vec<_>>(), ["B"]);
+    std::fs::write(&path, b"bad").unwrap();
+    b.change(|l| l.clear());
+    assert!(b.error.is_some());
+    assert_eq!(std::fs::read(path).unwrap(), b"bad");
 }

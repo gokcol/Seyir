@@ -1087,3 +1087,7 @@ Delete	削除
 Pin panel to the right	パネルを右側に固定
 Float panel	パネルをフローティング表示
 Drag to move panel	ドラッグしてパネルを移動
+Personal details	個人情報
+Tap the eye to hide a step or group. Hold it to compare without changing your edit.	目のアイコンをタップすると、手順やグループを非表示にできます。長押しすると編集内容を変えずに比較できます。
+Open Metadata & Privacy to check the filename and see which details will travel with your photo.	「メタデータとプライバシー」でファイル名と写真と一緒に共有される情報を確認できます。
+Rename or move a photo in Seyir and its saved edits follow it.	Seyir で写真の名前や保存場所を変更しても、保存済みの編集内容が引き継がれます。

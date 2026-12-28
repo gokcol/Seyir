@@ -32,6 +32,8 @@ pub(crate) const APP_NAME: &str = if cfg!(mac_app_store) {
     "Seyir"
 };
 #[cfg(any(windows, test))]
+mod launch_group;
+#[cfg(any(windows, test))]
 mod review;
 mod theme;
 #[cfg_attr(
@@ -69,6 +71,17 @@ fn main() -> eframe::Result {
             .map(PathBuf::from)
             .collect(),
     ));
+    #[cfg(windows)]
+    if let Some(root) = path_list::config_path("launch")
+        && let Ok(mut paths) = files.lock()
+        && !paths.is_empty()
+        && paths
+            .iter()
+            .all(|p| p.is_absolute() && decode::recognized_path(p))
+        && matches!(launch_group::gather(&root, &mut paths), Ok(false))
+    {
+        return Ok(());
+    }
     let mut builder = EventLoop::<UserEvent>::with_user_event();
     #[cfg(windows)]
     viewer::native_menu::install_alt_hook(&mut builder);

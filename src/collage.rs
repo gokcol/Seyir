@@ -1900,6 +1900,11 @@ impl Viewer {
         }
         let mut action =
             editor.show_with_browser(ctx, self.picker.is_some(), confirming, Some(self));
+        if editor.resolve_failed_recovery(ctx) {
+            self.extras.draft = recovery::latest();
+            self.preview_exit = None;
+            return;
+        }
         if self.browse.private {
             editor.journal.clear();
         } else if !editor.saving() {

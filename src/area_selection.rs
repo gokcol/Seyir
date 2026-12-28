@@ -188,7 +188,7 @@ pub(super) fn refine(area: &mut Area, size: [u32; 2], step: i32) {
         stroke::offset::StrokeOffset,
         style::{LineJoin, StrokeStyle},
     };
-    let fixed = area.effect.has_insert();
+    let fixed = area.effect.has_insert() || !area.effect.mask.empty();
     let frame = area.fitted(size);
     let subject = mapped(&area.effect.shape, |p| {
         if fixed {
@@ -332,7 +332,7 @@ impl SelectionDraft {
             (shape, rect)
         };
 
-        let fixed = area.effect.has_insert();
+        let fixed = area.effect.has_insert() || !area.effect.mask.empty();
         if self.mode == SelectionMode::New && !fixed && !matches!(shape, Shape::Combined(_)) {
             area.effect.shape = shape;
             area.rect = bounds;
@@ -737,6 +737,32 @@ mod tests {
             assert!(shape.contains(unit, pos2(0.15, 0.25)));
             assert_eq!(shape.contains(unit, pos2(0.25, 0.25)), tolerance > 0);
             assert!(!shape.contains(unit, pos2(0.85, 0.25)));
+        }
+    }
+
+    #[test]
+    fn a_soft_eraser_and_gradient_keep_their_original_frame_on_refinement() {
+        let ctx = egui::Context::default();
+        let mut edit = editor(&ctx);
+        let before = edit.areas[0].rect;
+        edit.areas[0].effect.mask.dab(pos2(0.46, 0.33), 15);
+        edit.areas[0].effect.mask.gradient = Some(60);
+        let mask = edit.areas[0].effect.mask.clone();
+        for operation in [-1, 1, 0, 0] {
+            refine(&mut edit.areas[0], SIZE, operation);
+            assert_eq!(edit.areas[0].rect, before);
+            assert!(edit.areas[0].effect.mask == mask);
+        }
+        for mode in [SelectionMode::Subtract, SelectionMode::Add] {
+            select(
+                &mut edit,
+                &ctx,
+                mode,
+                Tool::Brush,
+                &[pos2(0.25, 0.4), pos2(0.35, 0.5)],
+            );
+            assert_eq!(edit.areas[0].rect, before);
+            assert!(edit.areas[0].effect.mask == mask);
         }
     }
 

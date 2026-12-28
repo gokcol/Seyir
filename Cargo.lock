@@ -2999,7 +2999,7 @@ dependencies = [
 
 [[package]]
 name = "seyir"
-version = "4.4.1"
+version = "4.5.0"
 dependencies = [
  "arabic_reshaper",
  "arboard",
@@ -3013,6 +3013,7 @@ dependencies = [
  "i_overlay",
  "image",
  "libc",
+ "moxcms",
  "muda",
  "objc2 0.6.4",
  "objc2-app-kit 0.3.2",
@@ -3029,6 +3030,7 @@ dependencies = [
  "sys-locale",
  "tempfile",
  "unicode-bidi",
+ "unicode-bidi-mirroring",
  "unicode-normalization",
  "ureq",
  "wgpu",

@@ -11,6 +11,7 @@ const FOLDER_LIMIT: usize = 256;
 pub(super) struct Places {
     store: Option<PathBuf>,
     paths: Vec<PathBuf>,
+    pending: Vec<PathBuf>,
 }
 
 impl Places {
@@ -20,14 +21,26 @@ impl Places {
             .as_deref()
             .and_then(|p| path_list::read_paths(p, FOLDER_LIMIT).ok())
             .unwrap_or_default();
-        Self { store, paths }
+        Self {
+            store,
+            paths,
+            ..Default::default()
+        }
     }
 
     pub(super) fn selection(&self, folder: Option<&Path>, entries: &[Entry]) -> Option<PathBuf> {
-        let remembered = self.paths.iter().find(|p| p.parent() == folder);
+        let remembered = self.paths.iter().find(|p| {
+            p.parent()
+                .zip(folder)
+                .is_some_and(|(a, b)| crate::work::same_path(a, b))
+        });
         entries
             .iter()
-            .find(|e| !e.directory && !e.online_only && Some(&e.path) == remembered)
+            .find(|e| {
+                !e.directory
+                    && !e.online_only
+                    && remembered.is_some_and(|p| crate::work::same_path(p, &e.path))
+            })
             .or_else(|| entries.iter().find(|e| !e.directory && !e.online_only))
             .map(|e| e.path.clone())
     }
@@ -36,9 +49,20 @@ impl Places {
         if !path.is_absolute() || self.paths.first().is_some_and(|p| p == path) {
             return;
         }
-        self.update(|paths| {
+        for paths in [&mut self.paths, &mut self.pending] {
             paths.retain(|p| p.parent() != path.parent());
             paths.insert(0, path.to_owned());
+            paths.truncate(FOLDER_LIMIT);
+        }
+    }
+    pub(super) fn flush(&mut self) {
+        if self.pending.is_empty() {
+            return;
+        }
+        let pending = std::mem::take(&mut self.pending);
+        self.update(|paths| {
+            paths.retain(|p| !pending.iter().any(|q| p.parent() == q.parent()));
+            paths.splice(0..0, pending.iter().cloned());
             paths.truncate(FOLDER_LIMIT);
         });
     }
@@ -47,10 +71,12 @@ impl Places {
         &mut self,
         changes: &std::collections::HashMap<PathBuf, Option<PathBuf>>,
     ) {
+        self.flush();
         self.update(|paths| paths.retain(|p| !changes.contains_key(p)));
     }
 
     pub(super) fn forget(&mut self, path: &Path) {
+        self.flush();
         self.update(|paths| paths.retain(|p| p != path));
     }
 
@@ -271,7 +297,9 @@ mod tests {
         places.record(&first);
         places.record(&last);
         places.record(&other.join("elsewhere.jpg"));
+        places.flush();
         let saved = Places {
+            pending: Vec::new(),
             paths: path_list::read_paths(&store, FOLDER_LIMIT).unwrap(),
             store: Some(store),
         };

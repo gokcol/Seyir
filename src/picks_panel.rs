@@ -243,6 +243,7 @@ impl Controls {
                     .add(ActionButton::new(Glyph::Picks, "Collections"))
                     .clicked()
                 {
+                    v.browse.refresh_picks();
                     v.browse.sets.open = true;
                     ui.close();
                 }

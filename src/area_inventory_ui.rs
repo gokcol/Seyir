@@ -263,7 +263,57 @@ fn group_rule(ui: &Ui) -> Color32 {
         .lerp_to_gamma(v.selection.stroke.color, 0.19)
 }
 
-pub(super) fn scope_header(ui: &mut Ui, area: &Area, number: usize, active: bool) -> bool {
+fn eye(ui: &mut Ui, on: bool, label: &str) -> (bool, bool) {
+    let label = format!(
+        "{} · {label}",
+        tr(if on {
+            "Disable adjustment"
+        } else {
+            "Enable adjustment"
+        })
+    );
+    let response = ui
+        .add(Button {
+            icon: Glyph::Eye,
+            label: &label,
+            caption: None,
+        })
+        .on_hover_text(tr("Hold to compare"));
+    if !on {
+        let c = response.rect.center();
+        ui.painter().line_segment(
+            [c + vec2(-8., 8.), c + vec2(8., -8.)],
+            Stroke::new(1.8_f32, ui.visuals().weak_text_color()),
+        );
+    }
+    let key = response.id.with("visibility-press");
+    let time = ui.input(|i| i.time);
+    let down = response.is_pointer_button_down_on();
+    let start = ui.data_mut(|data| {
+        let start = data.get_temp::<f64>(key);
+        if down && start.is_none() {
+            data.insert_temp(key, time);
+        }
+        if !down {
+            data.remove::<f64>(key);
+        }
+        start
+    });
+    let long = start.is_some_and(|t| time - t >= 0.2);
+    if down && !long {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(35));
+    }
+    (response.clicked() && !long, down && long)
+}
+
+pub(super) fn scope_header(
+    ui: &mut Ui,
+    area: &Area,
+    number: usize,
+    active: bool,
+    idx: usize,
+) -> (Option<Target>, bool, bool) {
     let (icon, title) = if area.full {
         (Glyph::Image, tr("Full Image").to_owned())
     } else {
@@ -275,80 +325,93 @@ pub(super) fn scope_header(ui: &mut Ui, area: &Area, number: usize, active: bool
     let accent = ui.visuals().selection.stroke.color;
     let surface = ui.visuals().window_fill();
     ui.add_space(3.);
-    let clicked = ui
-        .horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 7.;
-            let side = if ui.available_width() < 205. {
-                26.
+    let row = ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.;
+        let side = if ui.available_width() < 205. {
+            26.
+        } else {
+            32.
+        };
+        let (tile, _) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
+        ui.painter().rect_filled(
+            tile,
+            9,
+            if active {
+                accent
             } else {
-                32.
-            };
-            let (tile, _) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
-            ui.painter().rect_filled(
-                tile,
-                9,
-                if active {
-                    accent
-                } else {
-                    surface.lerp_to_gamma(accent, 0.13)
-                },
-            );
-            glyph(
-                ui,
-                tile.shrink(5.),
-                icon,
-                if active { surface } else { accent },
-            );
-            let mut lock = Button {
-                icon: Glyph::Lock(area.locked),
-                label: tr(area.lock_label()),
-                caption: Some(tr(if area.locked { "Locked" } else { "Unlocked" })),
-            };
-            let mut width = ui.available_width();
-            if !area.full {
-                // Keep the heading in the same place when the lock toggles.
-                let longest =
-                    text_width(ui, tr("Unlocked"), 12.).max(text_width(ui, tr("Locked"), 12.));
-                if width < text_width(ui, &title, 12.5) + longest.ceil() + 40. {
-                    lock.caption = None;
-                }
-                width -= lock.width(ui) + ui.spacing().item_spacing.x;
+                surface.lerp_to_gamma(accent, 0.13)
+            },
+        );
+        glyph(
+            ui,
+            tile.shrink(5.),
+            icon,
+            if active { surface } else { accent },
+        );
+        let mut lock = Button {
+            icon: Glyph::Lock(area.locked),
+            label: tr(area.lock_label()),
+            caption: Some(tr(if area.locked { "Locked" } else { "Unlocked" })),
+        };
+        let mut width = ui.available_width()
+            - Button {
+                icon: Glyph::Eye,
+                label: "",
+                caption: None,
             }
-            ui.vertical(|ui| {
-                ui.set_width(width.max(1.));
-                ui.spacing_mut().item_spacing.y = 1.;
-                let size = theme::caption_size(ui, &title, 13.5, width);
-                if area.full {
-                    ui.add_space((side - size - 2.) * 0.5);
-                }
-                let heading = egui::RichText::new(&title)
-                    .size(size)
-                    .strong()
-                    .color(accent);
-                ui.add(egui::Label::new(heading).truncate())
-                    .on_hover_text(&title);
-                if !area.full {
-                    let name = area.name.trim();
-                    let shape = tr(area.effect.shape.name());
-                    let subtitle = if name.is_empty() {
-                        shape.to_owned()
-                    } else {
-                        format!("{name} · {shape}")
-                    };
-                    ui.add(
-                        egui::Label::new(egui::RichText::new(&subtitle).size(11.5).weak())
-                            .truncate(),
-                    )
-                    .on_hover_text(subtitle);
-                }
-            });
-            !area.full && ui.add(lock).clicked()
-        })
-        .inner;
+            .width(ui)
+            - 4.;
+        if !area.full {
+            // Keep the heading in the same place when the lock toggles.
+            let longest =
+                text_width(ui, tr("Unlocked"), 12.).max(text_width(ui, tr("Locked"), 12.));
+            if width < text_width(ui, &title, 12.5) + longest.ceil() + 40. {
+                lock.caption = None;
+            }
+            width -= lock.width(ui) + ui.spacing().item_spacing.x;
+        }
+        ui.vertical(|ui| {
+            ui.set_width(width.max(1.));
+            ui.spacing_mut().item_spacing.y = 1.;
+            let size = theme::caption_size(ui, &title, 13.5, width);
+            if area.full {
+                ui.add_space((side - size - 2.) * 0.5);
+            }
+            let heading = egui::RichText::new(&title)
+                .size(size)
+                .strong()
+                .color(accent);
+            ui.add(egui::Label::new(heading).truncate())
+                .on_hover_text(&title);
+            if !area.full {
+                let name = area.name.trim();
+                let shape = tr(area.effect.shape.name());
+                let subtitle = if name.is_empty() {
+                    shape.to_owned()
+                } else {
+                    format!("{name} · {shape}")
+                };
+                ui.add(
+                    egui::Label::new(egui::RichText::new(&subtitle).size(11.5).weak()).truncate(),
+                )
+                .on_hover_text(subtitle);
+            }
+        });
+        let lock_clicked = !area.full && ui.add(lock).clicked();
+        let (toggle, hold) = eye(ui, area.visible, &title);
+        (
+            if toggle {
+                Some(Target::Visibility(idx, None))
+            } else {
+                lock_clicked.then_some(Target::Lock(idx))
+            },
+            hold,
+        )
+    });
     ui.add_space(8.);
     line(ui, group_rule(ui), 4.);
     ui.add_space(4.);
-    clicked
+    (row.inner.0, row.response.contains_pointer(), row.inner.1)
 }
 
 impl Step<'_> {
@@ -357,7 +420,7 @@ impl Step<'_> {
         ui: &mut Ui,
         area: &Area,
         selected: bool,
-    ) -> (Response, Option<Target>) {
+    ) -> (Response, Option<Target>, bool) {
         let mut frame = egui::Frame::new()
             .corner_radius(9)
             .stroke(Stroke::new(1_f32, Color32::TRANSPARENT));
@@ -374,26 +437,44 @@ impl Step<'_> {
         }
         frame
             .show(ui, |ui| {
-                let response = self.row(ui, &area.effect, selected);
-                let mut choice = None;
+                let (response, toggle, hold) = ui
+                    .horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 1.;
+                        let response = self.row(ui, &area.effect, selected);
+                        let (toggle, hold) =
+                            eye(ui, !area.effect.step_hidden(self.index), self.label);
+                        (response, toggle, hold)
+                    })
+                    .inner;
+                let mut choice = toggle.then_some(Target::Visibility(self.area, Some(self.index)));
                 if selected {
                     line(ui, ui.visuals().window_stroke.color, 7.);
                     ui.add_space(3.);
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 3.;
                         ui.add_space(3.);
-                        choice = self.inline_commands(ui);
+                        choice = self.inline_commands(ui).or(choice);
                     });
                     ui.add_space(3.);
                 }
-                (response, choice)
+                (response, choice, hold)
             })
             .inner
     }
 
     fn row(&self, ui: &mut Ui, effect: &RegionEffect, selected: bool) -> Response {
         // The title, summary and swatches are one accessible tap target.
-        let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), 46.), Sense::click());
+        let spare = Button {
+            icon: Glyph::Eye,
+            label: "",
+            caption: None,
+        }
+        .width(ui)
+            + 1.;
+        let (r, response) = ui.allocate_exact_size(
+            vec2((ui.available_width() - spare).max(1.), 46.),
+            Sense::click(),
+        );
         response.widget_info(|| {
             WidgetInfo::selected(
                 WidgetType::Checkbox,

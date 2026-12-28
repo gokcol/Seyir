@@ -97,6 +97,24 @@ pub(crate) fn xmp_for_reencoding(bytes: &[u8]) -> Result<Option<Vec<u8>>, String
         .transpose()
 }
 
+pub(crate) fn iptc_for_pixels(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let layout = container::Format::Jpeg.inspect(bytes)?;
+    let mut segments = Vec::new();
+    for range in layout.iptc_ranges {
+        let packet = iptc::sync::for_pixels(&bytes[range])?;
+        if !packet.is_empty() {
+            segments.extend_from_slice(&[255, 237]);
+            segments.extend_from_slice(
+                &u16::try_from(packet.len() + 2)
+                    .map_err(|e| e.to_string())?
+                    .to_be_bytes(),
+            );
+            segments.extend(packet);
+        }
+    }
+    Ok(segments)
+}
+
 pub(crate) fn write_reencoded_xmp(
     bytes: &[u8],
     packet: &[u8],
@@ -340,6 +358,42 @@ fn append_xmp_details(details: &mut Vec<(String, String)>, fields: &EditableMeta
 
 pub(super) fn io_error(error: std::io::Error) -> String {
     error.to_string()
+}
+
+/// Inspect the proof itself. An incomplete parse is never a clean bill of health.
+pub(crate) fn export_privacy(bytes: &[u8]) -> Option<[bool; 4]> {
+    use fields::Key::*;
+    let h = headers::inspect(std::io::Cursor::new(bytes))?;
+    if h.inconsistent {
+        return None;
+    }
+    let data = headers::sources(bytes).ok()?;
+    let has = |fields: &[fields::Key]| {
+        data.entries().iter().any(|(_, map)| {
+            fields
+                .iter()
+                .any(|key| map.get(key).is_some_and(|v| !v.is_empty()))
+        })
+    };
+    let location = h.gps || h.location || has(&[Latitude, Longitude, Altitude, City, Country]);
+    let camera = has(&[Make, Model, Lens, Iso, Aperture, Exposure, Focal]);
+    let personal = has(&[
+        Title,
+        Author,
+        Artist,
+        Copyright,
+        Description,
+        Keywords,
+        Comment,
+    ]);
+    // Reencoding drops the EXIF preview directory, Photoshop thumbnails and
+    // embedded XMP previews. Verify the XMP packet is already sanitized.
+    let layout = container::Format::detect(bytes)?.inspect(bytes).ok()?;
+    let mut previews = h.preview;
+    if let Some(xmp) = layout.packet {
+        previews |= xmp::without_previews(&xmp).ok()? != xmp;
+    }
+    Some([location, camera, personal, previews])
 }
 
 /// The browser stores just the searchable text and a presence bit. Never

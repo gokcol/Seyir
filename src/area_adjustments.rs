@@ -40,7 +40,8 @@ impl Stack {
         }
         let mut seen = vec![];
         std::iter::once(&current).chain(&self.others).all(|s| {
-            if (!self.others.is_empty() || s.disabled) && !s.mode.stackable()
+            if (!self.others.is_empty() && !s.mode.stackable())
+                || (s.disabled && s.mode == Mode::Select)
                 || seen.contains(&s.mode)
             {
                 return false;
@@ -88,7 +89,12 @@ impl RegionEffect {
         !self.stack.others.is_empty()
             || matches!(
                 self.mode(),
-                Mode::Transparent | Mode::Stamp | Mode::Spotlight | Mode::Pop | Mode::Color
+                Mode::Transparent
+                    | Mode::Stamp
+                    | Mode::Spotlight
+                    | Mode::Pop
+                    | Mode::Color
+                    | Mode::Sharpen
             )
     }
 
@@ -98,6 +104,12 @@ impl RegionEffect {
             .map_or_else(Adjustments::default, |s| s.color)
     }
 
+    pub(crate) fn pixel_detail(&self) -> bool {
+        self.steps().any(|s| {
+            self.enabled_step(s)
+                && (s.mode == Mode::Sharpen || (s.mode == Mode::Color && s.color.pixel_detail()))
+        })
+    }
     pub(crate) fn has_color(&self) -> bool {
         self.steps().any(|s| s.mode == Mode::Color)
     }
@@ -256,6 +268,22 @@ impl RegionEffect {
             return;
         }
         self.change(ctx, current);
+    }
+
+    pub(crate) fn step_hidden(&self, index: usize) -> bool {
+        self.steps().nth(index).is_some_and(|s| s.disabled)
+    }
+    pub(crate) fn flip_step(&mut self, index: usize) {
+        let active = self.stack.index;
+        if index == active {
+            self.settings.disabled = !self.settings.disabled;
+        } else if let Some(s) =
+            self.stack
+                .others
+                .get_mut(if index < active { index } else { index - 1 })
+        {
+            s.disabled = !s.disabled;
+        }
     }
 
     pub(crate) fn select_step(&mut self, ctx: &egui::Context, index: usize) {

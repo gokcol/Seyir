@@ -36,7 +36,44 @@ pub(super) fn restore(item: &TrashId, target: &Path) -> Result<(), String> {
     move_exclusive(&item.path, target).map_err(|e| e.to_string())
 }
 
+pub(super) fn unsupported(e: &io::Error) -> bool {
+    e.kind() == io::ErrorKind::Unsupported
+        || matches!(
+            e.raw_os_error(),
+            Some(libc::ENOTSUP | libc::EOPNOTSUPP | libc::ENOSYS)
+        )
+}
 pub(super) fn move_exclusive(from: &Path, to: &Path) -> io::Result<()> {
+    match rename_exclusive(from, to) {
+        Err(e) if unsupported(&e) => {
+            let initial = from.symlink_metadata()?;
+            if !initial.is_file() {
+                return Err(e);
+            }
+            copy_file(from, to, false)?;
+            let current = from.symlink_metadata()?;
+            if (
+                initial.dev(),
+                initial.ino(),
+                initial.len(),
+                initial.modified()?,
+            ) != (
+                current.dev(),
+                current.ino(),
+                current.len(),
+                current.modified()?,
+            ) || to.metadata()?.len() != initial.len()
+            {
+                return Err(io::Error::other(
+                    "The file changed during the move. Both copies were kept.",
+                ));
+            }
+            std::fs::remove_file(from)
+        }
+        result => result,
+    }
+}
+fn rename_exclusive(from: &Path, to: &Path) -> io::Result<()> {
     let from = CString::new(from.as_os_str().as_bytes())?;
     let to = CString::new(to.as_os_str().as_bytes())?;
     // Both paths are live C strings. RENAME_EXCL rejects destination collisions atomically.

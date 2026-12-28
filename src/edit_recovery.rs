@@ -59,7 +59,7 @@ fn sweep(root: &Path, keep_bytes: u64, keep_count: usize, prefix: Option<&str>) 
         let Ok(file) = File::options().read(true).write(true).open(&path) else {
             continue;
         };
-        if file.try_lock().is_err() {
+        if crate::path_list::try_lock(&file).is_err() {
             continue;
         }
         let draft = Draft { path, file };
@@ -213,13 +213,27 @@ impl Save {
         editable::write_draft(out, pixels.then_some(&self.base.pixels), &self.editor)?;
         temp.as_file().sync_all()?;
         let bytes = temp.as_file().metadata()?.len();
-        temp.as_file().try_lock()?;
+        crate::path_list::try_lock(temp.as_file())?;
         {
             let mut current = journal.current.lock().unwrap();
             if journal.cancelled.load(Ordering::Acquire) {
                 return Ok(());
             }
+            // Windows can reject replacement of an open checkpoint. Publish a
+            // fresh, locked sibling first and retire the old one only on success.
+            #[cfg(windows)]
+            let next = self.root.join(format!(
+                "{}-{:016x}.draft",
+                path.file_stem().unwrap().to_string_lossy(),
+                fastrand::u64(..)
+            ));
+            #[cfg(windows)]
+            let path = if current.is_some() { &next } else { path };
             let file = temp.persist(path)?;
+            #[cfg(windows)]
+            if let Some(previous) = current.take() {
+                previous.remove();
+            }
             *current = Some(Draft {
                 path: path.clone(),
                 file,
@@ -410,7 +424,9 @@ impl Viewer {
             .get_or_insert_with(|| {
                 Latest::start(|save: Save| {
                     // A failed save never replaces the last complete checkpoint.
-                    let _ = save.write();
+                    if let Err(err) = save.write() {
+                        eprintln!("Could not save recovery checkpoint: {err}");
+                    }
                 })
             })
             .submit(job);
@@ -574,7 +590,15 @@ mod tests {
             Arc::strong_count(&v.recovery.journal) == 1
                 && v.recovery.journal.current.lock().unwrap().is_some()
         });
-        v.recovery.journal.path.get().unwrap().clone()
+        v.recovery
+            .journal
+            .current
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .path
+            .clone()
     }
 
     #[test]
@@ -695,7 +719,32 @@ mod tests {
     }
 
     #[test]
-    fn relocation_rekeys_the_draft_without_touching_a_saved_version() {
+    fn repeated_checkpoints_restore_only_the_latest_completed_edit() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let mut v = open(&ctx, tmp.path());
+        let source = v.original.clone().unwrap();
+        let photo = v.file.clone().unwrap();
+        let root = v.recovery.root.clone().unwrap();
+        for angle in [1., 10., 27., 36.] {
+            v.canvas.angle = angle;
+            assert!(save(&mut v, &ctx).is_file());
+        }
+        drop(v);
+        let mut draft = find(&root, &photo, &source, None).unwrap();
+        assert_eq!(
+            read(&mut draft.file, &ctx, &source, 100)
+                .unwrap()
+                .editor
+                .angle(),
+            36.
+        );
+        draft.remove();
+        assert!(find(&root, &photo, &source, None).is_none());
+    }
+
+    #[test]
+    fn relocation_rekeys_the_draft_and_preserves_the_independent_saved_version() {
         let tmp = tempfile::tempdir().unwrap();
         let ctx = egui::Context::default();
         let mut v = open(&ctx, tmp.path());
@@ -711,6 +760,8 @@ mod tests {
         v.finish_file_operation(Ok(files::Change::Relocated(old.clone(), next.clone())));
         assert!(!before.exists());
         let after = save(&mut v, &ctx);
+        assert!(!manual.exists());
+        let manual = local_edits::location(v.local.root.as_ref().unwrap(), &next, &original);
         drop(v);
         let root = after.parent().unwrap();
         assert!(find(root, &old, &original, None).is_none());

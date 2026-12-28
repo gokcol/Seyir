@@ -195,7 +195,21 @@ fn visual_order(text: &str, arabic: Option<&arabic_reshaper::ArabicReshaper<'_>>
     let shaped = arabic.map(|shaper| shaper.reshape(text));
     let text = shaped.as_deref().unwrap_or(text);
     let info = unicode_bidi::ParagraphBidiInfo::new(text, Some(unicode_bidi::Level::rtl()));
-    info.reorder_line(0..text.len()).replace("°90", "90°")
+    let (levels, runs) = info.visual_runs(0..text.len());
+    let mut out = String::with_capacity(text.len());
+    for run in runs {
+        if levels[run.start].is_rtl() {
+            out.extend(
+                text[run]
+                    .chars()
+                    .rev()
+                    .map(|ch| unicode_bidi_mirroring::get_mirrored(ch).unwrap_or(ch)),
+            );
+        } else {
+            out.push_str(&text[run]);
+        }
+    }
+    out.replace("°90", "90°")
 }
 
 thread_local! { static LANGUAGE: Cell<Language> = const { Cell::new(Language::English) }; }
@@ -296,7 +310,7 @@ pub(crate) fn count_label(count: usize, folder: bool) -> String {
     let language = current();
     let singular = match language {
         Russian => count % 10 == 1 && count % 100 != 11,
-        Arabic => count == 1 || count % 100 > 10,
+        Arabic => count != 0 && !(3..=10).contains(&(count % 100)),
         _ => count == 1,
     };
     let few = (2..=4).contains(&(count % 10)) && !(12..=14).contains(&(count % 100));
@@ -391,6 +405,21 @@ mod tests {
         Language::Russian.activate();
         assert_eq!(count_label(21, false), "21 изображение");
         assert_eq!(count_label(22, false), "22 изображения");
+        Language::Arabic.activate();
+        for (n, key) in [
+            (0, "images"),
+            (1, "image"),
+            (3, "images"),
+            (10, "images"),
+            (11, "image"),
+            (100, "image"),
+            (102, "image"),
+            (103, "images"),
+        ] {
+            assert_eq!(count_label(n, false), format!("{} {n}", tr(key)));
+        }
+        assert_eq!(visual_order("תמונה (42)", None), "(42) הנומת");
+        assert_eq!(visual_order("תמונה [ABC]", None), "[ABC] הנומת");
         Language::Chinese.activate();
         assert_eq!(count_label(11, false), "11张图片");
         Language::English.activate();

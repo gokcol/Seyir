@@ -66,14 +66,24 @@ impl Recents {
     }
 
     pub(super) fn record(&mut self, path: &Path) -> io::Result<()> {
+        self.defer(path);
+        self.flush()
+    }
+    pub(super) fn defer(&mut self, path: &Path) {
         if !path.is_absolute()
             || (self.pending.is_empty() && self.paths.first().is_some_and(|first| first == path))
         {
-            return Ok(());
+            return;
         }
         move_to_front(&mut self.paths, path);
-        if let Some(store) = &self.store {
+        if self.store.is_some() {
             move_to_front(&mut self.pending, path);
+        }
+    }
+    pub(super) fn flush(&mut self) -> io::Result<()> {
+        if !self.pending.is_empty()
+            && let Some(store) = &self.store
+        {
             self.paths = path_list::update(store, MAX_RECENT_ITEMS, |paths| {
                 for path in self.pending.iter().rev() {
                     move_to_front(paths, path);
@@ -98,6 +108,7 @@ impl Recents {
         changes: &std::collections::HashMap<PathBuf, Option<PathBuf>>,
     ) -> io::Result<()> {
         let remove = |paths: &mut Vec<PathBuf>| paths.retain(|p| !changes.contains_key(p));
+        self.flush()?;
         remove(&mut self.pending);
         remove(&mut self.paths);
         if let Some(store) = &self.store {
@@ -106,6 +117,7 @@ impl Recents {
         Ok(())
     }
     pub(super) fn forget(&mut self, path: &Path) -> io::Result<()> {
+        self.flush()?;
         self.paths.retain(|p| p != path);
         self.pending.retain(|p| p != path);
         if let Some(store) = &self.store {
@@ -278,6 +290,21 @@ mod tests {
     #[cfg(unix)]
     use std::{ffi::OsString, os::unix::ffi::OsStringExt};
 
+    #[test]
+    fn rapid_navigation_defers_persistence_and_merges_the_last_twelve_photos() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = tmp.path().join("recent");
+        let mut recent = Recents::at(store.clone());
+        for n in 0..100 {
+            recent.defer(&tmp.path().join(format!("{n}.png")));
+        }
+        assert!(!store.exists());
+        assert_eq!(recent.paths().len(), MAX_RECENT_ITEMS);
+        recent.flush().unwrap();
+        let read = Recents::at(store);
+        assert_eq!(read.paths(), recent.paths());
+        assert!(read.paths()[0].ends_with("99.png"));
+    }
     #[test]
     fn preserves_paths_and_merges_history_from_multiple_viewers() {
         let directory = tempfile::tempdir().unwrap();

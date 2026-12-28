@@ -101,6 +101,7 @@ impl Editor {
         self.message = None;
         history.typing = false;
         history.dragging = false;
+        self.sync();
         true
     }
 

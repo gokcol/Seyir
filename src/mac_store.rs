@@ -63,15 +63,23 @@ fn resolve(data: &[u8], expected: &Path) -> Option<(ScopedUrl, bool)> {
         )
     }
     .ok()?;
-    // Never silently redirect a move/export to a different destination.
-    if url.to_file_path()?.as_path() != expected {
-        return None;
-    }
+    let resolved = url.to_file_path()?;
     // SAFETY: this URL was resolved with WithSecurityScope and stays retained.
     if !unsafe { url.startAccessingSecurityScopedResource() } {
         return None;
     }
-    Some((ScopedUrl(url), stale.as_bool()))
+    let scope = ScopedUrl(url);
+    // Verify identity while the scope is active. A different path spelling
+    // (or a symlink) must resolve to the exact same item.
+    if !crate::work::same_path(&resolved, expected)
+        && !crate::work::same_path(
+            &resolved.canonicalize().ok()?,
+            &expected.canonicalize().ok()?,
+        )
+    {
+        return None;
+    }
+    Some((scope, stale.as_bool()))
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -87,10 +95,12 @@ impl Grant {
 
     fn referenced(&self, favourites: &[PathBuf], recents: &[PathBuf]) -> bool {
         let path = self.path();
-        favourites.iter().any(|f| f == path)
-            || recents
-                .iter()
-                .any(|p| p == path || p.parent() == Some(path))
+        favourites.iter().any(|f| crate::work::same_path(f, path))
+            || recents.iter().any(|p| {
+                crate::work::same_path(p, path)
+                    || p.parent()
+                        .is_some_and(|folder| crate::work::same_path(folder, path))
+            })
     }
 }
 
@@ -153,7 +163,11 @@ impl Access {
             path: path.as_os_str().as_bytes().to_vec(),
             data,
         };
-        if let Some(previous) = self.grants.iter_mut().find(|g| g.path() == path) {
+        if let Some(previous) = self
+            .grants
+            .iter_mut()
+            .find(|g| crate::work::same_path(g.path(), path))
+        {
             *previous = grant;
         } else {
             self.grants.push(grant);
@@ -162,12 +176,21 @@ impl Access {
     }
 
     pub(crate) fn record_image(&mut self, image: &Path) {
-        if self.store.is_none() || self.grants.iter().any(|g| Some(g.path()) == image.parent()) {
+        if self.store.is_none()
+            || self.grants.iter().any(|g| {
+                image
+                    .parent()
+                    .is_some_and(|folder| crate::work::same_path(g.path(), folder))
+            })
+        {
             return;
         }
         let folder = image.parent().filter(|p| fs::read_dir(p).is_ok());
         let path = folder.unwrap_or(image);
-        if !self.grants.iter().any(|g| g.path() == path)
+        if !self
+            .grants
+            .iter()
+            .any(|g| crate::work::same_path(g.path(), path))
             && let Err(e) = self.remember(path, folder.is_some())
         {
             eprintln!("Could not remember image access: {e}");
@@ -222,7 +245,11 @@ impl Access {
             if self.active.contains_key(root) {
                 return;
             }
-            let Some(grant) = self.grants.iter_mut().find(|g| g.path() == root) else {
+            let Some(grant) = self
+                .grants
+                .iter_mut()
+                .find(|g| crate::work::same_path(g.path(), root))
+            else {
                 continue;
             };
             if let Some((url, stale)) = resolve(&grant.data, root) {
@@ -253,8 +280,16 @@ impl Drop for ReplacementDir {
 pub(crate) fn staging_file(
     target: &Path,
     parent: &Path,
+    replace: bool,
 ) -> io::Result<(Option<ReplacementDir>, tempfile::NamedTempFile)> {
-    match tempfile::NamedTempFile::new_in(parent) {
+    let stage = |folder: &Path| {
+        if replace {
+            tempfile::NamedTempFile::new_in(folder)
+        } else {
+            crate::file_ops::stage_document(folder)
+        }
+    };
+    match stage(parent) {
         Ok(file) => return Ok((None, file)),
         Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {}
         Err(e) => return Err(e),
@@ -272,7 +307,7 @@ pub(crate) fn staging_file(
         dir.to_file_path()
             .ok_or_else(|| io::Error::other("Invalid staging path"))?,
     );
-    let file = tempfile::NamedTempFile::new_in(&dir.0)?;
+    let file = stage(&dir.0)?;
     Ok((Some(dir), file))
 }
 
