@@ -120,7 +120,10 @@ pub(super) fn find(
     sweep(root, 0, 0, Some(&prefix))
 }
 
-#[derive(Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+// A closed lasso can contain up to 4096 normalized points.
+const MAX_HEADER: usize = 256 * 1024;
+
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 enum Stage {
     Photo,
     Light(Adjustments),
@@ -216,6 +219,9 @@ impl Save {
             stage: self.stage,
             pixels,
         })?;
+        if header.len() > MAX_HEADER {
+            return Err(FAILED.into());
+        }
         let mut out = Bounded {
             writer: temp.as_file_mut(),
             remaining: LIMIT,
@@ -270,7 +276,7 @@ fn read(file: &mut File, ctx: &egui::Context, source: &Decoded, max_side: u32) -
     let mut len = [0; 4];
     file.read_exact(&mut len)?;
     let len = u32::from_le_bytes(len) as usize;
-    if &signature != b"SEYDRF01" || len > 4096 || file.metadata()?.len() > LIMIT {
+    if &signature != b"SEYDRF01" || len > MAX_HEADER || file.metadata()?.len() > LIMIT {
         return Err(FAILED.into());
     }
     let mut data = vec![0; len];
@@ -282,8 +288,8 @@ fn read(file: &mut File, ctx: &egui::Context, source: &Decoded, max_side: u32) -
         (!pixels).then_some(&source.pixels),
         stage == Stage::Area,
     )?;
-    if let Stage::Crop(crop) = stage
-        && !editor.restore_draft(crop)
+    if let Stage::Crop(crop) = &stage
+        && !editor.restore_draft(crop.clone())
     {
         return Err(FAILED.into());
     }
@@ -418,7 +424,7 @@ impl Viewer {
             r.stamp = Some(Stamp {
                 picture: Arc::downgrade(picture),
                 base: Arc::downgrade(base),
-                stage,
+                stage: stage.clone(),
                 angle,
                 revision,
                 due: Some(now + IDLE),

@@ -52,6 +52,7 @@ pub(crate) enum Glyph {
     Rectangle,
     Ellipse,
     Polygon,
+    Lasso,
     NewSelection,
     AddSelection,
     SubtractSelection,
@@ -490,6 +491,15 @@ pub(crate) fn glyph(ui: &egui::Ui, rect: Rect, kind: Glyph, ink: Color32) {
                 egui::vec2(8., 6.5) * scale,
                 stroke,
             ));
+        }
+        Glyph::Lasso => {
+            painter.add(egui::Shape::ellipse_stroke(
+                pos(0., -2.),
+                egui::vec2(8., 5.5) * scale,
+                stroke,
+            ));
+            painter.circle_stroke(pos(-3., 3.), 2. * scale, stroke);
+            line(&[(-3., 5.), (-2., 7.), (1., 8.), (5., 7.)]);
         }
         Glyph::Polygon => {
             let vertices = [(-7., -3.), (1., -8.), (8., 0.), (4., 7.), (-6., 6.)];

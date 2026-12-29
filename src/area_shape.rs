@@ -207,6 +207,23 @@ impl Shape {
         egui::ColorImage::new([w as usize, h as usize], pixels)
     }
 
+    /// Keep straight RGB at partially covered edges. Clear hidden colour as
+    /// well as alpha outside the cutout, including on an already transparent input.
+    pub(crate) fn cut_out(&self, pixels: &mut image::RgbaImage) {
+        if matches!(self, Self::Rectangle) {
+            return;
+        }
+        let (w, h) = pixels.dimensions();
+        let coverage = self.coverage(&Placement::new([0, 0, w, h], 0., [w, h]));
+        for (x, y, p) in pixels.enumerate_pixels_mut() {
+            let alpha = u16::from(p[3]) * u16::from(coverage.at(x, y));
+            p[3] = ((alpha + 127) / 255) as u8;
+            if p[3] == 0 {
+                p.0 = [0; 4];
+            }
+        }
+    }
+
     pub(super) fn coverage(&self, frame: &Placement) -> Coverage {
         let [_, _, w, h] = frame.bounds;
         let dims = frame.size;

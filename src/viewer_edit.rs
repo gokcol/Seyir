@@ -89,7 +89,7 @@ pub(super) enum Operation {
     Rotate(f32),
     Resize(Size),
     Flip(bool),
-    Crop([f64; 4]),
+    Crop([f64; 4], Arc<super::region_effect::Shape>),
     Perspective(super::perspective::Correction),
 }
 type Recipe = Arc<Vec<Operation>>;
@@ -120,15 +120,23 @@ fn replay(source: &image::RgbaImage, steps: &[Operation]) -> Result<image::RgbaI
             Operation::Perspective(correction) => {
                 pixels = Cow::Owned(correction.render(&pixels)?);
             }
-            Operation::Crop(bounds) => {
+            Operation::Crop(bounds, ref shape) => {
                 let (x, y, width, height) = crop_rect(pixels.dimensions(), bounds);
-                pixels = Cow::Owned(
-                    image::imageops::crop_imm(pixels.as_ref(), x, y, width, height).to_image(),
-                );
+                pixels = Cow::Owned(crop_pixels(&pixels, (x, y, width, height), shape));
             }
         }
     }
     Ok(pixels.into_owned())
+}
+
+fn crop_pixels(
+    image: &image::RgbaImage,
+    (x, y, width, height): (u32, u32, u32, u32),
+    shape: &super::region_effect::Shape,
+) -> image::RgbaImage {
+    let mut result = image::imageops::crop_imm(image, x, y, width, height).to_image();
+    shape.cut_out(&mut result);
+    result
 }
 
 // Keep the most recent step ready for instant undo. Older large frames
@@ -861,12 +869,15 @@ impl Viewer {
             let (w, h) = (f64::from(w), f64::from(h));
             self.edit_history.stage(
                 angle,
-                Operation::Crop([
-                    f64::from(x) / w,
-                    f64::from(y) / h,
-                    f64::from(x + width) / w,
-                    f64::from(y + height) / h,
-                ]),
+                Operation::Crop(
+                    [
+                        f64::from(x) / w,
+                        f64::from(y) / h,
+                        f64::from(x + width) / w,
+                        f64::from(y + height) / h,
+                    ],
+                    crop.selection.crop_shape.clone(),
+                ),
             );
         }
         self.edit_history.applying = area.then(|| {
@@ -886,13 +897,13 @@ impl Viewer {
                 canvas::oriented_pixels(source, angle)
                     .map(|pixels| crop.selection.apply_areas(pixels))
             } else {
-                let crop_pixels = |image: &image::RgbaImage| {
-                    image::imageops::crop_imm(image, x, y, width, height).to_image()
+                let render = |image: &image::RgbaImage| {
+                    crop_pixels(image, (x, y, width, height), &crop.selection.crop_shape)
                 };
                 if angle == 0. {
-                    Ok(crop_pixels(source))
+                    Ok(render(source))
                 } else {
-                    canvas::oriented_pixels(source, angle).map(|image| crop_pixels(&image))
+                    canvas::oriented_pixels(source, angle).map(|image| render(&image))
                 }
             };
             let result = pixels.map(|pixels| {
@@ -1661,7 +1672,11 @@ mod tests {
         assert_eq!(v.picture.as_ref().unwrap().0.pixels, expected);
         assert!(v.can_copy_edits());
         assert_eq!(image::open(b).unwrap().to_rgba8(), pixels);
-        let cropped = replay(&pixels, &[Operation::Crop([0.5, 0., 1., 0.5])]).unwrap();
+        let cropped = replay(
+            &pixels,
+            &[Operation::Crop([0.5, 0., 1., 0.5], Default::default())],
+        )
+        .unwrap();
         assert_eq!(cropped.dimensions(), (11, 5));
         assert_eq!(cropped[(0, 0)], pixels[(11, 0)]);
     }
@@ -3157,6 +3172,50 @@ mod tests {
         assert!(!v.edit_history.can_undo());
         v.step_edit_history(true);
         assert_eq!(v.picture.as_ref().unwrap().0.pixels.dimensions(), (80, 120));
+    }
+
+    #[test]
+    fn ellipse_crop_apply_undo_redo_and_copy_edits_keep_rotated_mask() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let source = Arc::new(Decoded {
+            pixels: image::RgbaImage::from_fn(120, 80, |x, y| {
+                image::Rgba([x as u8, y as u8, 120, 255])
+            }),
+            format: "PNG".into(),
+        });
+        v.file = Some("crop.png".into());
+        v.original = Some(source.clone());
+        v.picture = Some((
+            source.clone(),
+            super::super::load_texture(&ctx, "crop source", &source.pixels),
+        ));
+        v.canvas.rotate_by(90.);
+        v.start_crop(&ctx);
+        click_dialog(&mut v, &ctx, Viewer::show_crop, "Ellipse");
+        click_dialog(&mut v, &ctx, Viewer::show_crop, "Trim empty corners");
+        click_dialog(&mut v, &ctx, Viewer::show_crop, "Apply Crop");
+        settle(&mut v, &ctx);
+        let applied = v.picture.as_ref().unwrap().0.pixels.clone();
+        assert_eq!(applied.dimensions(), (80, 120));
+        assert_eq!(applied[(0, 0)].0, [0; 4]);
+        assert_eq!(applied[(40, 60)][3], 255);
+        v.copy_edits();
+        assert_eq!(replay(&source.pixels, &v.copied_edits).unwrap(), applied);
+        let other = image::RgbaImage::from_pixel(240, 160, image::Rgba([127, 99, 13, 198]));
+        let result = replay(&other, &v.copied_edits).unwrap();
+        assert_eq!(result.dimensions(), (160, 240));
+        assert_eq!(result[(0, 0)].0, [0; 4]);
+        assert_eq!(result[(80, 120)], other[(120, 80)]);
+        v.step_edit_history(false);
+        assert_eq!(v.canvas.angle, 90.);
+        assert!(!v.edit_history.can_undo());
+        assert!(Arc::ptr_eq(&v.picture.as_ref().unwrap().0, &source));
+        v.step_edit_history(true);
+        assert_eq!(v.picture.as_ref().unwrap().0.pixels, applied);
     }
 
     #[test]

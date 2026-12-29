@@ -37,7 +37,7 @@ impl Operation {
         match self {
             Self::Color(_) => Kind::Color,
             Self::Filter { .. } => Kind::Filter,
-            Self::Crop(_) => Kind::Crop,
+            Self::Crop(..) => Kind::Crop,
             Self::Rotate(_) | Self::Flip(_) => Kind::Orientation,
             Self::Perspective(_) => Kind::Perspective,
             Self::Resize(_) => Kind::Resize,
@@ -112,7 +112,7 @@ fn preview(
                 (w, h)
             }
             Operation::Perspective(c) => c.dimensions(dims),
-            Operation::Crop(bounds) => {
+            Operation::Crop(bounds, _) => {
                 let (_, _, width, height) = crop_rect(dims, bounds);
                 (width, height)
             }
@@ -376,7 +376,7 @@ mod tests {
     fn preview_replays_a_bounded_recipe_with_exact_output_dimensions() {
         let steps = vec![
             Operation::Rotate(90.),
-            Operation::Crop([0., 0., 0.5, 1.]),
+            Operation::Crop([0., 0., 0.5, 1.], Default::default()),
             Operation::Resize(output::Size::Percent(150)),
         ];
         let (preview, dims) = preview((6000, 3200), &image(), steps, &|| false).unwrap();
@@ -429,7 +429,7 @@ mod tests {
         let settings = Adjustments::local([0, 12, 0, 0, 15]);
         let edits = Arc::new(vec![
             Operation::Flip(false),
-            Operation::Crop([0., 0., 0.5, 1.]),
+            Operation::Crop([0., 0., 0.5, 1.], Default::default()),
             Operation::Color(settings),
         ]);
         v.copied_edits = edits.clone();

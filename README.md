@@ -26,7 +26,9 @@ A project preserves the current Adjust Image composition. Slider movements are g
 
 **Saved Edit → Save Editable Version** uses the same `.seyir` format for a copy linked to the original photo on this device. Open that photo and choose **Restore Editable Version**. While you work on that version, the command changes to **Re-edit Adjustments…** and opens your latest applied steps. **Apply** updates the working image. Choose **Save Editable Version** again to keep changes, including deletions, the next time you open the photo. Older `.areas` versions are still readable and convert to `.seyir` when you save them.
 
-## What’s new in Seyir 5.0.0 (build 106)
+## What’s new in Seyir 5.0.0 (build 107)
+
+- **Crop shapes** — Choose Rectangle, Ellipse, Polygon or Lasso in **Edit Image → Crop…**. The checkerboard shows transparent areas. Save as PNG or WebP to keep them.
 
 - **Help and updates** — Press **F1** for tutorials and shortcuts. Open **About Seyir** to copy the version and build, read **What’s New** offline or check for updates. Daily checks are optional.
 
@@ -407,7 +409,10 @@ To build a standalone local Mac preview, run `sh scripts/preview-macos.sh`. The 
 - **Settings → Interface → Language** changes the main controls and menus immediately and remembers your choice. On first launch, Seyir uses a supported system language and falls back to English. The 23 options are English, English (GB), Arabic, Bulgarian, Simplified Chinese, Dutch, Finnish, French, German, Greek, Hebrew, Italian, Japanese, Korean, Norwegian Bokmål, Polish, Brazilian Portuguese, Russian, Spanish, Swedish, Thai, Turkish and Vietnamese. Some diagnostic messages and system dialogs may remain in English.
 - **Settings → Interface → Thumbnail size** sets Small, Medium, or Large previews in the folder browser, Filmstrip, and Contact Sheet.
 - Double-click to switch between **Fit** and **1:1** at the pointer. Hold the middle mouse button for a temporary close-up. Zoom from 10% to 1000% with the toolbar or scroll over the image. Drag to pan along any axis where the image extends beyond the viewing area. Each axis stays centered when it fits. Click **Rotate** to turn the image 90° clockwise. Right-click the image and choose **Edit Image** for Crop, Resize Image, Light & Color, flips, and Edit in Bediz. Its **Rotation** section groups quarter turns with the fine-angle and reset controls.
-- **Edit Image → Crop…** offers Free, Original, Square, 4:3, 16:9, 4:5 and 9:16 framing. Drag a corner to resize the crop or drag inside to reposition it. Use **Straighten** with the grid to level the image. Turn on **Trim empty corners** to keep the crop inside the rotated image. **Apply Crop** commits the rotation and crop together.
+- **Edit Image → Crop…** starts with **Rectangle**. Drag to frame the photo, or choose **Ellipse** and drag an oval. Both support Free, Original, Square, 4:3, 16:9, 4:5 and 9:16 framing. Choose Square with Ellipse for a circle.
+  - **Polygon** lets you click or tap each corner. Backspace undoes the last point. Click the first point, double-click the last point, press Enter or choose **Done** to close the shape. With **Lasso**, trace the outline and release to close it.
+  - Drag inside a finished shape to move it or drag a corner to resize it. Use **Straighten** with the grid to level the photo. **Trim empty corners** keeps the crop inside the rotated image. **Apply Crop** commits rotation and cropping together as one undoable edit.
+  - The output fits the rectangular bounds of the shape. The checkerboard shows where pixels will be transparent. Use **Save As…** and choose PNG or WebP to keep transparency. JPEG fills transparent areas with white.
 - **Edit Image → Resize Image…** shows one live preview with the original dimensions, file size on disk, new dimensions and estimated change in KB or MB. **Apply Resize** makes one undoable edit. Your original stays on disk until you choose to save.
   - **By Percentage** scales width and height together from 1% to 100%. At 50%, each side is half as long and the picture has a quarter as many pixels.
   - **By Dimensions** lets you drag the slider up to the original longest edge, click a pixel mark or type an exact width or height. Both dimensions stay in proportion. Double-click the slider to restore the original dimensions.

@@ -13,7 +13,7 @@ impl Operation {
             Self::Resize(_) => "Resize Image",
             Self::Flip(true) => "Flip Horizontal",
             Self::Flip(false) => "Flip Vertical",
-            Self::Crop(_) => "Crop Image",
+            Self::Crop(..) => "Crop Image",
             Self::Perspective(_) => "Perspective",
         }
     }
