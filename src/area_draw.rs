@@ -239,6 +239,7 @@ mod tests {
 
     struct Editor {
         ctx: egui::Context,
+        touch: crate::touch::TouchInput,
         crop: CropSelection,
         screen: Vec2,
     }
@@ -252,6 +253,7 @@ mod tests {
             crop.set_effect(RegionEffect::new(&ctx, &src, 0., Mode::Fill).unwrap());
             Self {
                 ctx,
+                touch: Default::default(),
                 crop,
                 // Keep a 1000-point canvas alongside the default dock.
                 screen: vec2(1320., 760.),
@@ -264,22 +266,28 @@ mod tests {
             })
         }
         fn input(&mut self, input: egui::RawInput) -> egui::FullOutput {
-            self.ctx.run(
-                egui::RawInput {
-                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.screen)),
-                    ..input
-                },
-                |ctx| {
-                    let result = self
+            let (out, result) = self.with_action(input);
+            assert!(
+                result.is_none(),
+                "unexpected {result:?} at {:?}",
+                self.ctx.input(|i| i.pointer.latest_pos())
+            );
+            out
+        }
+        fn with_action(
+            &mut self,
+            mut input: egui::RawInput,
+        ) -> (egui::FullOutput, Option<CropAction>) {
+            input.screen_rect = Some(Rect::from_min_size(Pos2::ZERO, self.screen));
+            self.touch.prepare(&self.ctx, &mut input);
+            let mut action = None;
+            let out = self.ctx.run(input, |ctx| {
+                action =
+                    action.or(self
                         .crop
-                        .show(ctx, egui::TextureId::Managed(12345), [400, 300]);
-                    assert!(
-                        result.is_none(),
-                        "unexpected {result:?} at {:?}",
-                        ctx.input(|i| i.pointer.latest_pos())
-                    );
-                },
-            )
+                        .show(ctx, egui::TextureId::Managed(12345), [400, 300]));
+            });
+            (out, action)
         }
         fn photo(&mut self) -> Rect {
             self.frame(vec![])
@@ -987,20 +995,10 @@ mod tests {
         fn tap_transfer(&mut self, name: &str, expected: CropAction) {
             let p = self.label(name).unwrap_or_else(|| panic!("Missing {name}"));
             self.frame(primary_touch(TouchPhase::Start, p));
-            let mut result = None;
-            let _ = self.ctx.run(
-                egui::RawInput {
-                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.screen)),
-                    events: primary_touch(TouchPhase::End, p),
-                    ..Default::default()
-                },
-                |ctx| {
-                    result =
-                        result.or(self
-                            .crop
-                            .show(ctx, egui::TextureId::Managed(12345), [400, 300]))
-                },
-            );
+            let (_, result) = self.with_action(egui::RawInput {
+                events: primary_touch(TouchPhase::End, p),
+                ..Default::default()
+            });
             assert_eq!(result, Some(expected), "{name}");
             assert!(!egui::Popup::is_any_open(&self.ctx));
         }

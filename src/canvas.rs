@@ -984,6 +984,7 @@ mod tests {
     struct TouchCanvas {
         ctx: egui::Context,
         canvas: Canvas,
+        touch: crate::touch::TouchInput,
     }
 
     #[test]
@@ -1083,25 +1084,24 @@ mod tests {
     impl TouchCanvas {
         fn frame(&mut self, events: Vec<egui::Event>, touch_allowed: bool) -> Option<Swipe> {
             let mut swipe = None;
-            let _ = self.ctx.run(
-                egui::RawInput {
-                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(300., 300.))),
-                    events,
-                    ..Default::default()
-                },
-                |ctx| {
-                    egui::CentralPanel::default().show(ctx, |ui| {
-                        (_, _, swipe) = self.canvas.paint(
-                            ui,
-                            egui::TextureId::Managed(0),
-                            [600, 400],
-                            None,
-                            touch_allowed,
-                            None,
-                        );
-                    });
-                },
-            );
+            let mut input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(300., 300.))),
+                events,
+                ..Default::default()
+            };
+            self.touch.prepare(&self.ctx, &mut input);
+            let _ = self.ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    (_, _, swipe) = self.canvas.paint(
+                        ui,
+                        egui::TextureId::Managed(0),
+                        [600, 400],
+                        None,
+                        touch_allowed,
+                        None,
+                    );
+                });
+            });
             swipe
         }
 

@@ -224,6 +224,21 @@ impl Shape {
         }
     }
 
+    pub(crate) fn merge_crop_coverage(
+        &self,
+        alpha: &mut [u8],
+        [stride, _]: [u32; 2],
+        [left, top, w, h]: [u32; 4],
+    ) {
+        let coverage = self.coverage(&Placement::new([0, 0, w, h], 0., [w, h]));
+        for y in 0..h {
+            let offset = ((top + y) * stride + left) as usize;
+            for (x, a) in alpha[offset..offset + w as usize].iter_mut().enumerate() {
+                *a = (*a).max(coverage.at(x as u32, y));
+            }
+        }
+    }
+
     pub(super) fn coverage(&self, frame: &Placement) -> Coverage {
         let [_, _, w, h] = frame.bounds;
         let dims = frame.size;

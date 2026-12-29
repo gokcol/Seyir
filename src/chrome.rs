@@ -1429,34 +1429,35 @@ mod tests {
     }
 
     #[test]
-    fn hamburger_shows_a_short_tip_and_opens_more_tools_by_click_or_keyboard() {
+    fn hamburger_shows_a_short_tip_and_opens_more_tools_by_click_keyboard_or_touch() {
         let ctx = egui::Context::default();
+        let mut touch = crate::touch::TouchInput::default();
         let mut opened = 0;
         let mut frame = |time, events, focus| {
             let mut anchor = Rect::NOTHING;
-            let output = ctx.run(
-                egui::RawInput {
-                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(640., 480.))),
-                    time: Some(time),
-                    events,
-                    ..Default::default()
-                },
-                |ctx| {
-                    egui::TopBottomPanel::top("more-test").show(ctx, |ui| {
-                        row(ui, |ui| {
-                            let more = more_menu(ui, egui::RectAlign::BOTTOM_END, |ui| {
-                                if menu_item(ui, Icon::OpenImage, "Open Image…", true, "") {
-                                    opened += 1;
-                                }
-                            });
-                            anchor = more.rect;
-                            if focus {
-                                more.request_focus();
+            let mut input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(640., 480.))),
+                time: Some(time),
+                events,
+                ..Default::default()
+            };
+            touch.prepare(&ctx, &mut input);
+            let output = ctx.run(input, |ctx| {
+                crate::theme::input_style(ctx, false);
+                egui::TopBottomPanel::top("more-test").show(ctx, |ui| {
+                    row(ui, |ui| {
+                        let more = more_menu(ui, egui::RectAlign::BOTTOM_END, |ui| {
+                            if menu_item(ui, Icon::OpenImage, "Open Image…", true, "") {
+                                opened += 1;
                             }
-                        })
-                    });
-                },
-            );
+                        });
+                        anchor = more.rect;
+                        if focus {
+                            more.request_focus();
+                        }
+                    })
+                });
+            });
             let item = output.shapes.iter().find_map(|shape| match &shape.shape {
                 Shape::Text(text) if text.galley.job.text == "Open Image…" => {
                     Some(text.pos + text.galley.size() * 0.5)
@@ -1505,7 +1506,19 @@ mod tests {
         frame(1.4, vec![egui::Event::PointerMoved(item)], false);
         frame(1.45, vec![click(item, true)], false);
         frame(1.5, vec![click(item, false)], false);
-        assert_eq!(opened, 2);
+
+        use crate::canvas::touch_events::primary_touch;
+        use egui::TouchPhase::{End, Move, Start};
+        frame(2., primary_touch(Start, more), false);
+        let end = more + vec2(7., 2.);
+        frame(2.05, primary_touch(Move, end), false);
+        frame(2.1, primary_touch(End, end), false);
+        let item = frame(2.15, vec![], false)
+            .1
+            .expect("touch opens More Tools");
+        frame(2.2, primary_touch(Start, item), false);
+        frame(2.25, primary_touch(End, item), false);
+        assert_eq!(opened, 3);
     }
 
     #[test]

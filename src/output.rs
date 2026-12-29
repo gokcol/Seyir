@@ -411,6 +411,14 @@ fn fit_jpeg(
     }
 }
 
+/// The crop renderer already produced the final pixels. Avoid an extra
+/// full-resolution copy and publish exclusively, even after a naming race.
+pub(crate) fn save_crop_png(target: &Path, image: &RgbaImage) -> Result<(), String> {
+    write_file(target, None, |out| {
+        encode(Format::Png, image, Embedded::default(), out)
+    })
+}
+
 pub(crate) fn save_as(
     target: &Path,
     source: &RgbaImage,

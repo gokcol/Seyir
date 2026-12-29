@@ -121,7 +121,8 @@ pub(super) fn find(
 }
 
 // A closed lasso can contain up to 4096 normalized points.
-const MAX_HEADER: usize = 256 * 1024;
+// Each freehand crop can have up to 4096 points.
+const MAX_HEADER: usize = 8 * 1024 * 1024;
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 enum Stage {

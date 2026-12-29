@@ -5,7 +5,7 @@ use crate::viewer::region_effect::Shape;
 
 const MAX_POINTS: usize = 4096;
 pub(super) struct Preview {
-    shape: Arc<Shape>,
+    mask: CropMask,
     size: [u32; 2],
     dark: bool,
     texture: egui::TextureHandle,
@@ -79,7 +79,10 @@ impl CropSelection {
                 ui.spacing_mut().item_spacing.x = 3.;
             }
             for (shape, button) in buttons {
-                if ui.add(button.compact(compact)).clicked() {
+                if ui.add(button.compact(compact)).clicked()
+                    && std::mem::discriminant(&shape)
+                        != std::mem::discriminant(self.crop_shape.as_ref())
+                {
                     self.set_crop_shape(shape);
                 }
             }
@@ -261,7 +264,7 @@ impl CropSelection {
         }
     }
 
-    pub(super) fn draw_cutout(&mut self, ui: &egui::Ui, image: Rect, rect: Rect) {
+    pub(super) fn draw_mask(&mut self, ui: &egui::Ui, image: Rect, rect: Rect, mask: CropMask) {
         if !rect.is_positive() {
             return;
         }
@@ -269,29 +272,38 @@ impl CropSelection {
         let dark = ui.visuals().dark_mode;
         let size =
             [rect.width().ceil() as u32, rect.height().ceil() as u32].map(|x| x.clamp(1, 1024));
-        if self.cutout.as_ref().is_none_or(|p| {
-            p.size != size || p.dark != dark || !Arc::ptr_eq(&p.shape, &self.crop_shape)
-        }) {
-            let mut mask = self.crop_shape.mask_tint(size, &Default::default());
-            for (i, p) in mask.pixels.iter_mut().enumerate() {
-                let width = size[0] as usize;
-                let even = ((i % width) / 8 + (i / width) / 8).is_multiple_of(2);
-                let shade = if dark {
-                    if even { 46 } else { 65 }
-                } else if even {
-                    215
-                } else {
-                    239
-                };
-                *p = Color32::from_rgba_unmultiplied(shade, shade, shade, 255 - p.a());
-            }
+        if self
+            .cutout
+            .as_ref()
+            .is_none_or(|p| p.size != size || p.dark != dark || p.mask != mask)
+        {
+            let pixels = mask
+                .coverage(size)
+                .into_iter()
+                .enumerate()
+                .map(|(i, alpha)| {
+                    let width = size[0] as usize;
+                    let even = ((i % width) / 8 + (i / width) / 8).is_multiple_of(2);
+                    let shade = if dark {
+                        if even { 46 } else { 65 }
+                    } else if even {
+                        215
+                    } else {
+                        239
+                    };
+                    Color32::from_rgba_unmultiplied(shade, shade, shade, 255 - alpha)
+                })
+                .collect();
+            let texture = egui::ColorImage::new(size.map(|d| d as usize), pixels);
             self.cutout = Some(Preview {
-                shape: self.crop_shape.clone(),
+                mask,
                 size,
                 dark,
-                texture: ui
-                    .ctx()
-                    .load_texture("crop-cutout", mask, egui::TextureOptions::LINEAR),
+                texture: ui.ctx().load_texture(
+                    "crop-cutout",
+                    texture,
+                    egui::TextureOptions::LINEAR,
+                ),
             });
         }
         shade_exterior(&painter, image, rect);
@@ -301,6 +313,11 @@ impl CropSelection {
             Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
             Color32::WHITE,
         );
+    }
+
+    pub(super) fn draw_cutout(&mut self, ui: &egui::Ui, image: Rect, rect: Rect) {
+        self.draw_mask(ui, image, rect, CropMask::single(self.crop_shape.clone()));
+        let painter = ui.painter().with_clip_rect(image);
         self.crop_shape.outline(
             &painter,
             rect,

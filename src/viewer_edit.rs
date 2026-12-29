@@ -3,9 +3,11 @@ use super::{
     Canvas, Decoded, ExportImage, ExportKind, Loaded, Reply, Size, Viewer, canvas, egui, output,
     post,
 };
-use crate::crop::{CropAction, CropSelection, InventoryAction};
+use crate::crop::{CropAction, CropMask, CropSelection, InventoryAction};
 use std::{collections::VecDeque, sync::Arc};
 
+#[path = "crop_export.rs"]
+mod crop_export;
 #[path = "edit_history.rs"]
 mod history;
 #[path = "paste_edits.rs"]
@@ -17,6 +19,7 @@ enum AreaTransfer {
 }
 
 pub(super) struct CropSession {
+    export: Option<crop_export::Export>,
     import: Option<std::sync::mpsc::Receiver<Result<AreaTransfer, String>>>,
     // Re-edit starts from the group's original photo. Copy Edits must also
     // start at that boundary and replace, rather than repeat, its global look.
@@ -33,6 +36,7 @@ impl CropSession {
         selection: CropSelection,
     ) -> Self {
         Self {
+            export: None,
             preview,
             texture,
             selection,
@@ -64,6 +68,7 @@ impl CropSession {
 
     pub(super) fn snapshot(&self) -> Self {
         Self {
+            export: None,
             import: None,
             base_recipe: self.base_recipe.clone(),
             preview: self.preview.clone(),
@@ -89,7 +94,7 @@ pub(super) enum Operation {
     Rotate(f32),
     Resize(Size),
     Flip(bool),
-    Crop([f64; 4], Arc<super::region_effect::Shape>),
+    Crop([f64; 4], CropMask),
     Perspective(super::perspective::Correction),
 }
 type Recipe = Arc<Vec<Operation>>;
@@ -132,7 +137,7 @@ fn replay(source: &image::RgbaImage, steps: &[Operation]) -> Result<image::RgbaI
 fn crop_pixels(
     image: &image::RgbaImage,
     (x, y, width, height): (u32, u32, u32, u32),
-    shape: &super::region_effect::Shape,
+    shape: &CropMask,
 ) -> image::RgbaImage {
     let mut result = image::imageops::crop_imm(image, x, y, width, height).to_image();
     shape.cut_out(&mut result);
@@ -490,6 +495,7 @@ impl Viewer {
         if let Some((image, texture)) = &self.picture {
             self.editing_image = true;
             self.crop = Some(CropSession {
+                export: None,
                 import: None,
                 base_recipe: self.edit_history.recipe.clone(),
                 preview: image.clone(),
@@ -720,6 +726,9 @@ impl Viewer {
     }
 
     pub(super) fn show_crop(&mut self, ctx: &egui::Context) {
+        if self.poll_crop_export(ctx) {
+            return;
+        }
         // The worker owns the full-resolution edit. Keep the existing preview
         // on screen until its replacement is available, without accepting input.
         if let Some(pending) = self.edit_history.applying.as_mut() {
@@ -848,8 +857,20 @@ impl Viewer {
         else {
             return;
         };
+        if self.separate_crops() {
+            self.pick(super::PickKind::CropFolder);
+            return;
+        }
         let mut crop = self.crop.take().expect("active crop");
         let angle = crop.selection.angle();
+        let mask = if !area && crop.selection.multiple() {
+            crop.selection
+                .crop_set(size)
+                .expect("complete selection")
+                .mask()
+        } else {
+            CropMask::single(crop.selection.crop_shape.clone())
+        };
         if area {
             let mut recipe = EditHistory::with_angle(&crop.base_recipe, angle);
             let label = if let Some((values, filter)) = crop.selection.global_color() {
@@ -876,7 +897,7 @@ impl Viewer {
                         f64::from(x + width) / w,
                         f64::from(y + height) / h,
                     ],
-                    crop.selection.crop_shape.clone(),
+                    mask.clone(),
                 ),
             );
         }
@@ -897,9 +918,8 @@ impl Viewer {
                 canvas::oriented_pixels(source, angle)
                     .map(|pixels| crop.selection.apply_areas(pixels))
             } else {
-                let render = |image: &image::RgbaImage| {
-                    crop_pixels(image, (x, y, width, height), &crop.selection.crop_shape)
-                };
+                let render =
+                    |image: &image::RgbaImage| crop_pixels(image, (x, y, width, height), &mask);
                 if angle == 0. {
                     Ok(render(source))
                 } else {

@@ -102,11 +102,13 @@ impl Viewer {
         }
         if self.picker.is_none() && self.pending_leave.is_none() && self.has_preview_editor() {
             egui::Popup::close_all(ctx);
-            self.preview_exit = Some(if self.collage.as_ref().is_some_and(|c| c.saving()) {
-                PreviewExit::Exporting { quit: true }
-            } else {
-                PreviewExit::Confirm { quit: true }
-            });
+            self.preview_exit = Some(
+                if self.collage.as_ref().is_some_and(|c| c.saving()) || self.saving_crops() {
+                    PreviewExit::Exporting { quit: true }
+                } else {
+                    PreviewExit::Confirm { quit: true }
+                },
+            );
         } else if self.editing_image && (!self.image_dialog_open() || self.applying_areas()) {
             self.preview_exit = Some(PreviewExit::Applying);
         }
@@ -160,6 +162,7 @@ impl Viewer {
         }
         self.preview_exit = Some(PreviewExit::Confirm { quit });
         let collage = self.collage.is_some();
+        let separate = self.separate_crops();
         let mut apply = false;
         let mut discard = false;
         let modal = egui::Modal::new("pending-preview".into())
@@ -178,6 +181,8 @@ impl Viewer {
                     ui,
                     if collage {
                         "Save this collage before closing?"
+                    } else if separate {
+                        "Save these crops before closing?"
                     } else {
                         "Apply your changes before closing?"
                     },
@@ -187,6 +192,8 @@ impl Viewer {
                 ui.horizontal_wrapped(|ui| {
                     let (icon, label) = if collage {
                         (Glyph::Save, super::collage::SAVE_PROJECT)
+                    } else if separate {
+                        (Glyph::Save, "Save Crops…")
                     } else {
                         (Glyph::Check, "Apply")
                     };
@@ -201,7 +208,7 @@ impl Viewer {
                 });
             });
         if apply {
-            self.preview_exit = if collage {
+            self.preview_exit = if collage || separate {
                 Some(PreviewExit::Exporting { quit })
             } else {
                 quit.then_some(PreviewExit::Applying)

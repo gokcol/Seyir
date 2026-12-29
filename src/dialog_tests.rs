@@ -600,8 +600,15 @@ fn dialogs_keep_a_visible_exit_and_their_commit_actions() {
 }
 
 #[test]
-fn close_and_escape_are_safe_and_only_dismiss_the_active_dialog() {
+fn mouse_touch_and_escape_only_dismiss_the_active_dialog() {
+    use crate::canvas::touch_events::primary_touch;
     use egui::{Event, Key, Modifiers, PointerButton};
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Input {
+        Mouse,
+        Touch,
+        Escape,
+    }
     let temp = tempfile::tempdir().unwrap();
     let source = Arc::new(Decoded {
         pixels: RgbaImage::new(90, 60),
@@ -614,7 +621,8 @@ fn close_and_escape_are_safe_and_only_dismiss_the_active_dialog() {
     let original = std::fs::read(&files[0]).unwrap();
     let mut failed = vec![];
     for case in cases() {
-        for esc in [false, true] {
+        for method in [Input::Mouse, Input::Touch, Input::Escape] {
+            let esc = method == Input::Escape;
             // A persistent sidebar is not a modal and does not own Escape.
             if esc && matches!(case.name, "Folder browser" | "Properties" | "Quick Grid") {
                 continue;
@@ -624,14 +632,16 @@ fn close_and_escape_are_safe_and_only_dismiss_the_active_dialog() {
             let mut v = fixture(&ctx, &files, &source);
             (case.open)(&mut v, &ctx);
             let frame = |v: &mut Viewer, events| {
-                ctx.run(
-                    egui::RawInput {
-                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(680., 420.))),
-                        events,
-                        ..Default::default()
-                    },
-                    |ctx| (case.draw)(v, ctx),
-                )
+                let mut input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(680., 420.))),
+                    events,
+                    ..Default::default()
+                };
+                eframe::App::raw_input_hook(v, &ctx, &mut input);
+                ctx.run(input, |ctx| {
+                    crate::theme::input_style(ctx, false);
+                    (case.draw)(v, ctx);
+                })
             };
             // Collage previews are asynchronous. Wait for the final layout
             // before measuring the close button and sending pointer events.
@@ -694,17 +704,25 @@ fn close_and_escape_are_safe_and_only_dismiss_the_active_dialog() {
                     (bounds.x0 + bounds.x1) as f32 / 2.,
                     (bounds.y0 + bounds.y1) as f32 / 2.,
                 );
-                frame(&mut v, vec![Event::PointerMoved(pos)]);
-                for pressed in [true, false] {
-                    frame(
-                        &mut v,
-                        vec![Event::PointerButton {
-                            pos,
-                            button: PointerButton::Primary,
-                            pressed,
-                            modifiers: Modifiers::NONE,
-                        }],
-                    );
+                if method == Input::Touch {
+                    use egui::TouchPhase::*;
+                    let end = pos + vec2(7., 2.);
+                    frame(&mut v, primary_touch(Start, pos));
+                    frame(&mut v, primary_touch(Move, end));
+                    frame(&mut v, primary_touch(End, end));
+                } else {
+                    frame(&mut v, vec![Event::PointerMoved(pos)]);
+                    for pressed in [true, false] {
+                        frame(
+                            &mut v,
+                            vec![Event::PointerButton {
+                                pos,
+                                button: PointerButton::Primary,
+                                pressed,
+                                modifiers: Modifiers::NONE,
+                            }],
+                        );
+                    }
                 }
             }
             let dismissed = match case.name {
@@ -722,7 +740,7 @@ fn close_and_escape_are_safe_and_only_dismiss_the_active_dialog() {
                 _ => !v.image_dialog_open() && !v.settings_open,
             };
             if !dismissed || v.closing || v.saving_image || v.info.saving || v.picker.is_some() {
-                failed.push((case.name, esc));
+                failed.push((case.name, method));
             }
             assert!(
                 files
@@ -731,5 +749,5 @@ fn close_and_escape_are_safe_and_only_dismiss_the_active_dialog() {
             );
         }
     }
-    assert!(failed.is_empty(), "Failed (dialog, Escape) {failed:?}");
+    assert!(failed.is_empty(), "Failed (dialog, input) {failed:?}");
 }

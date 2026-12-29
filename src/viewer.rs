@@ -304,6 +304,7 @@ enum PickKind {
     SaveAs(ExportImage, Size, output::Sharing, &'static str),
     Batch,
     PrivacyCopies,
+    CropFolder,
     EditOpen,
     EditSave,
     EditFolder,
@@ -591,6 +592,7 @@ impl ThumbnailCache {
 }
 
 pub struct Viewer {
+    touch_input: crate::touch::TouchInput,
     #[cfg(mac_app_store)]
     store: store_browser::StoreBrowser,
     menu_bar: Option<native_menu::MenuBar>,
@@ -834,6 +836,7 @@ impl Viewer {
             std::thread::spawn(move || notify(Reply::Edition(updates::Edition::detect())));
         }
         let mut viewer = Self {
+            touch_input: Default::default(),
             #[cfg(mac_app_store)]
             store: store_browser::StoreBrowser::new(),
             menu_bar: None,
@@ -1892,7 +1895,10 @@ impl Viewer {
             "Choose edit folder…"
         } else if matches!(
             kind,
-            PickKind::Destination | PickKind::Batch | PickKind::PrivacyCopies
+            PickKind::Destination
+                | PickKind::Batch
+                | PickKind::PrivacyCopies
+                | PickKind::CropFolder
         ) {
             "Choose destination folder"
         } else {
@@ -1983,6 +1989,7 @@ impl Viewer {
                         self.open_folder(path);
                     }
                     PickKind::Destination => self.transfer_to_folder(ctx, path),
+                    PickKind::CropFolder => self.export_crops(ctx, path),
                     PickKind::SaveAs(image, size, sharing, ext) => {
                         self.save_as(ctx, image, size, sharing, path, ext)
                     }
@@ -2040,7 +2047,10 @@ impl Viewer {
                 }
             } else if matches!(kind, PickKind::SaveAs(..) | PickKind::EditSave) {
                 self.cancel_leaving();
-            } else if matches!(kind, PickKind::CollageSave | PickKind::CollageProject) {
+            } else if matches!(
+                kind,
+                PickKind::CollageSave | PickKind::CollageProject | PickKind::CropFolder
+            ) {
                 self.preview_exit = None;
             }
         }
@@ -4283,18 +4293,16 @@ impl eframe::App for Viewer {
     fn persist_egui_memory(&self) -> bool {
         false
     }
-    #[cfg(target_os = "macos")]
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        self.touch_input.prepare(ctx, input);
+        #[cfg(target_os = "macos")]
         // AppKit can suppress window theme events while a window has a forced appearance.
         if self.appearance == egui::ThemePreference::System
             && let Some(theme) = crate::theme::mac_system_theme()
         {
             input.system_theme = Some(theme);
         }
-    }
-
-    #[cfg(target_os = "windows")]
-    fn raw_input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        #[cfg(target_os = "windows")]
         // Windows refreshes the title bar when its app color mode changes.
         if self.appearance != egui::ThemePreference::System
             && input.system_theme != ctx.system_theme()
@@ -7849,18 +7857,18 @@ mod tests {
         ));
         let stage = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1024., 760.));
         let frame = |v: &mut Viewer, time, events| {
-            ctx.run(
-                egui::RawInput {
-                    screen_rect: Some(stage),
-                    time: Some(time),
-                    events,
-                    ..Default::default()
-                },
-                |ctx| {
-                    v.shortcuts(ctx);
-                    egui::CentralPanel::default().show(ctx, |ui| v.image_stage(ui, false));
-                },
-            )
+            let mut input = egui::RawInput {
+                screen_rect: Some(stage),
+                time: Some(time),
+                events,
+                ..Default::default()
+            };
+            v.touch_input.prepare(&ctx, &mut input);
+            ctx.run(input, |ctx| {
+                crate::theme::input_style(ctx, false);
+                v.shortcuts(ctx);
+                egui::CentralPanel::default().show(ctx, |ui| v.image_stage(ui, false));
+            })
         };
         let key = |key, modifiers| {
             [true, false]

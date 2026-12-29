@@ -42,6 +42,9 @@ mod area_transfer;
 mod area_zoom;
 #[path = "crop_shape.rs"]
 mod crop_shape;
+#[path = "multi_crop.rs"]
+mod multi;
+pub(crate) use multi::{CropMask, CropSet};
 #[path = "editable_version.rs"]
 pub(crate) mod editable;
 use crate::viewer::region_effect::Shape as CropShape;
@@ -85,6 +88,8 @@ pub(crate) struct CropDraft {
     selection: Option<Rect>,
     #[serde(default)]
     shape: Arc<CropShape>,
+    #[serde(default)]
+    multi: multi::Crops,
     preset: Preset,
     straighten: f32,
     trim: bool,
@@ -181,6 +186,7 @@ struct Trim {
 pub(crate) struct CropSelection {
     selection: Option<Rect>,
     pub(crate) crop_shape: Arc<CropShape>,
+    multi: multi::Crops,
     path: Vec<Pos2>,
     cutout: Option<crop_shape::Preview>,
     drag: Option<Drag>,
@@ -274,6 +280,7 @@ impl CropSelection {
             initial_angle,
             selection: None,
             crop_shape: Default::default(),
+            multi: Default::default(),
             path: Vec::new(),
             cutout: None,
             drag: None,
@@ -321,6 +328,7 @@ impl CropSelection {
         CropDraft {
             selection: self.selection,
             shape: self.crop_shape.clone(),
+            multi: self.multi.clone(),
             preset: self.preset,
             straighten: self.straighten,
             trim: self.trim,
@@ -330,6 +338,7 @@ impl CropSelection {
     pub(crate) fn restore_draft(&mut self, crop: CropDraft) -> bool {
         let bounds = Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)).expand(0.0001);
         if crop.straighten.abs() > 90.
+            || !crop.multi.valid(bounds)
             || !crop_shape::valid(&crop.shape, crop.selection, crop.preset)
             || crop
                 .selection
@@ -339,6 +348,7 @@ impl CropSelection {
         }
         self.selection = crop.selection;
         self.crop_shape = crop.shape;
+        self.multi = crop.multi;
         self.path.clear();
         self.cutout = None;
         self.preset = crop.preset;
@@ -648,11 +658,15 @@ impl CropSelection {
         self.initial_angle + self.straighten
     }
 
-    fn frame(&self, [w, h]: [u32; 2]) -> CropFrame {
+    fn frame(&self, size: [u32; 2]) -> CropFrame {
+        self.frame_for(size, self.preset)
+    }
+
+    fn frame_for(&self, [w, h]: [u32; 2], preset: Preset) -> CropFrame {
         let angle = self.angle();
         let (width, height) = canvas::oriented_size((w, h), angle);
         let (fw, fh) = (width as f32, height as f32);
-        let ratio = match self.preset {
+        let ratio = match preset {
             Preset::Free => self
                 .areas
                 .get(self.active)
@@ -701,14 +715,20 @@ impl CropSelection {
             return None;
         }
         let rect = self.selection.map(|rect| frame.fitted(rect)).or_else(|| {
-            (self.preset != Preset::Free || self.straighten != 0. || self.trim).then(|| {
-                let size = frame
-                    .ratio
-                    .map_or(frame.limit.size(), |r| fit_aspect(frame.limit.size(), r));
-                Rect::from_center_size(frame.limit.center(), size)
-            })
+            (self.preset != Preset::Free
+                || (!self.multiple() && (self.straighten != 0. || self.trim)))
+                .then(|| {
+                    let size = frame
+                        .ratio
+                        .map_or(frame.limit.size(), |r| fit_aspect(frame.limit.size(), r));
+                    Rect::from_center_size(frame.limit.center(), size)
+                })
         })?;
-        let (rw, rh) = match self.preset {
+        Self::snap_crop(frame, rect, self.preset)
+    }
+
+    fn snap_crop(frame: &CropFrame, rect: Rect, preset: Preset) -> Option<Rect> {
+        let (rw, rh) = match preset {
             Preset::Square => (1, 1),
             Preset::FourThree => (4, 3),
             Preset::SixteenNine => (16, 9),
@@ -785,6 +805,9 @@ impl CropSelection {
         if !self.path.is_empty() {
             return (true, None);
         }
+        if self.multiple() {
+            return (true, self.crop_set(size).map(|set| set.bounds));
+        }
         let bounds = self
             .current_selection(&frame)
             .and_then(|r| pixel_bounds(r, frame.size));
@@ -824,6 +847,9 @@ impl CropSelection {
                 dialog_title(ui, Glyph::Crop, "Crop Image", Some(tr(self.shape_hint())));
                 ui.add_space(9.);
                 self.crop_tools(ui);
+                if self.multiple() {
+                    self.multi_controls(ui, size);
+                }
                 ui.horizontal_wrapped(|ui| {
                     if !self.is_path_crop() {
                         let before = self.preset;
@@ -897,17 +923,24 @@ impl CropSelection {
                 let (changed, bounds) = self.pending_crop(size);
                 let mut action = None;
                 ui.horizontal(|ui| {
+                    self.add_crop_button(ui, size);
                     if let Some(CropAction::Apply { width, height, .. }) = bounds
-                        && ui.available_width() > 540.
+                        && ui.available_width() > 580.
+                        && !self.separate_crops()
                     {
                         ui.label(format!("{width} × {height} px"));
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let compact = ui.available_width() < 390.;
+                        let (icon, label) = if self.separate_crops() {
+                            (Glyph::Save, "Save Crops…")
+                        } else {
+                            (Glyph::Check, "Apply Crop")
+                        };
                         if ui
                             .add_enabled_ui(changed && bounds.is_some(), |ui| {
                                 ui.add(
-                                    ActionButton::new(Glyph::Check, "Apply Crop")
+                                    ActionButton::new(icon, label)
                                         .active(true)
                                         .compact(ui.available_width() < 220.),
                                 )
@@ -940,7 +973,7 @@ impl CropSelection {
                             .inner
                             .clicked()
                         {
-                            *self = Self::new(self.initial_angle);
+                            self.reset_crop();
                         }
                     });
                 });
@@ -1504,7 +1537,9 @@ impl CropSelection {
             self.stamp_release = None;
             self.stamp_preview = None;
         }
-        if menu_open || navigating {
+        if self.multiple() && self.select_crop_at(&interaction, image, size) {
+            ui.ctx().request_repaint();
+        } else if menu_open || navigating {
             // The menu or view owns the complete gesture, including finger-up.
         } else if self.layer_move.is_some() {
             if ui.is_enabled() && !self.clean && !self.compare {
@@ -1573,7 +1608,7 @@ impl CropSelection {
                 if interaction.drag_stopped() && start.distance(end) > 8. {
                     self.straighten = horizon_angle(self.straighten, end - start);
                     self.horizon = false;
-                    if !self.is_path_crop() {
+                    if !self.is_path_crop() && !self.multiple() {
                         self.selection = None;
                     }
                     self.drag = None;
@@ -1818,7 +1853,9 @@ impl CropSelection {
             .current_selection(frame)
             .filter(|_| self.path.is_empty())
             .map(|rect| from_image(image, rect));
-        if let Some(rect) = selection {
+        if self.multiple() {
+            self.draw_crops(ui, image, size, selection);
+        } else if let Some(rect) = selection {
             if self.is_area_editor() {
                 if stamping {
                     if !menu_open {

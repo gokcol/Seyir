@@ -34,6 +34,7 @@ pub(crate) const APP_NAME: &str = if cfg!(mac_app_store) {
 #[cfg(any(windows, test))]
 mod launch_group;
 mod theme;
+mod touch;
 mod updates;
 mod viewer;
 mod work;
