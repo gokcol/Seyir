@@ -26,12 +26,12 @@ A project preserves the current Adjust Image composition. Slider movements are g
 
 **Saved Edit → Save Editable Version** uses the same `.seyir` format for a copy linked to the original photo on this device. Open that photo and choose **Restore Editable Version**. While you work on that version, the command changes to **Re-edit Adjustments…** and opens your latest applied steps. **Apply** updates the working image. Choose **Save Editable Version** again to keep changes, including deletions, the next time you open the photo. Older `.areas` versions are still readable and convert to `.seyir` when you save them.
 
-## What’s new in Seyir 5.0.0 (build 108)
+## What’s new in Seyir 5.0.0 (build 109)
 
 - **Multi-crop** — Finish a selection in **Edit Image → Crop…** and choose **Add Crop**. Keep all the cutouts in one image with transparent gaps, or save separate numbered PNGs.
-- **Touch and pen** — Buttons now tolerate small movements during a tap. You can still drag a crop or pinch to zoom in the viewer.
+- **Touch and pen** — On Macs with a touch display running macOS 27 or later, Seyir now handles finger taps directly. Buttons stay in place between rapid taps and tolerate small movements. You can still drag a crop or pinch to zoom in the viewer.
 
-- **Crop shapes** — Choose Rectangle, Ellipse, Polygon or Lasso in **Edit Image → Crop…**. The checkerboard shows transparent areas. Save as PNG or WebP to keep them.
+- **Crop shapes** — Choose Rectangle, Ellipse, Polygon or Lasso in **Edit Image → Crop…**. The checkerboard shows transparent areas. When you use a non-rectangular shape, a hint above **Apply Crop** or **Save Crops…** shows which formats keep transparency.
 
 - **Help and updates** — Press **F1** for tutorials and shortcuts. Open **About Seyir** to copy the version and build, read **What’s New** offline or check for updates. Daily checks are optional.
 

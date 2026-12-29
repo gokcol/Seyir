@@ -91,6 +91,116 @@ impl Dialog {
 }
 
 #[test]
+fn transparency_hint_follows_crop_shapes_and_output_in_the_footer() {
+    fn check(d: &mut Dialog, formats: Option<&str>) -> Pos2 {
+        d.frame(vec![]);
+        let out = d.frame(vec![]).0;
+        let action = if d.editor.separate_crops() {
+            "Save Crops…"
+        } else {
+            "Apply Crop"
+        };
+        let button = command_position(&out, tr(action)).unwrap();
+        let mut hints = out.shapes.iter().filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.text().contains("PNG") => Some(t),
+            _ => None,
+        });
+        if let Some(formats) = formats {
+            let hint = hints.next().expect("missing transparency hint");
+            assert_eq!(
+                hint.galley.text(),
+                format!("{} · {formats}", tr("Transparency"))
+            );
+            let rect = hint.visual_bounding_rect();
+            assert!(
+                Rect::from_min_size(Pos2::ZERO, d.size).contains_rect(rect),
+                "{rect:?} {button:?} {:?}",
+                d.size
+            );
+            assert!(rect.x_range().contains(button.x));
+            let gap = button.y - ActionButton::height(&d.ctx) / 2. - rect.bottom();
+            assert!((-1.0..=10.).contains(&gap), "{rect:?} {button:?}");
+        }
+        assert!(hints.next().is_none());
+        button
+    }
+
+    for (size, touch) in [(vec2(320., 420.), true), (vec2(980., 760.), false)] {
+        let mut d = Dialog::new(size);
+        d.ctx
+            .data_mut(|data| data.insert_temp("touch-ui".into(), touch));
+        let original = check(&mut d, None);
+        d.button("Ellipse");
+        assert_eq!(check(&mut d, Some("PNG / WebP")), original);
+        for tool in ["Polygon", "Lasso"] {
+            d.button(tool);
+            check(&mut d, Some("PNG / WebP"));
+        }
+        d.button("Rectangle");
+        check(&mut d, None);
+    }
+
+    let mut d = Dialog::new(vec2(980., 760.));
+    d.button("Ellipse");
+    let r = d.image().shrink(24.);
+    d.drag(&[r.min, r.center()]);
+    d.button("Add Crop");
+    d.button("Rectangle");
+    check(&mut d, Some("PNG / WebP"));
+    d.button("Separate images");
+    check(&mut d, Some("PNG"));
+    d.button("Remove Crop");
+    d.button("Rectangle");
+    d.button("Add Crop");
+    assert!(d.editor.multiple());
+    check(&mut d, None);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn mac_display_quick_taps_and_drag_work_without_pressure_or_mouse_events() {
+    use TouchPhase::*;
+    let mut d = Dialog::new(vec2(980., 760.));
+    let ellipse = d.control("Ellipse");
+    let grid = d.control("Grid");
+    // No hover or pressure reading. Two taps reached AppKit in a single frame.
+    for (i, p) in [(1, ellipse), (2, grid)] {
+        d.input.queue_mac_contact(i, Start, p);
+        d.input.queue_mac_contact(i, End, p);
+    }
+    for _ in 0..4 {
+        d.frame(vec![]);
+    }
+    assert!(*d.editor.crop_shape == Shape::Ellipse);
+    assert!(!d.editor.grid);
+    let image = d.image().shrink(18.);
+    for (phase, p) in [
+        (Start, image.min),
+        (Move, image.center()),
+        (End, image.center()),
+    ] {
+        d.input.queue_mac_contact(3, phase, p);
+    }
+    for _ in 0..3 {
+        d.frame(vec![]);
+    }
+    assert!(d.editor.selection.is_some());
+    let add = d.control("Add Crop");
+    for phase in [Start, Move, End] {
+        let p = if phase == Start {
+            add
+        } else {
+            add + vec2(7., 1.)
+        };
+        d.input.queue_mac_contact(4, phase, p);
+        d.frame(vec![]);
+    }
+    assert!(d.editor.multiple());
+    d.button("Remove Crop");
+    assert!(!d.editor.multiple());
+}
+
+#[test]
 fn crop_touch_controls() {
     for (drift, raw) in [(0., false), (8., false), (0., true)] {
         for size in [vec2(320., 420.), vec2(900., 680.)] {

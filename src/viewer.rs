@@ -836,7 +836,7 @@ impl Viewer {
             std::thread::spawn(move || notify(Reply::Edition(updates::Edition::detect())));
         }
         let mut viewer = Self {
-            touch_input: Default::default(),
+            touch_input: crate::touch::TouchInput::new(creation),
             #[cfg(mac_app_store)]
             store: store_browser::StoreBrowser::new(),
             menu_bar: None,

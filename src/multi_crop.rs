@@ -120,6 +120,15 @@ impl CropSelection {
         self.multiple() && self.multi.separate
     }
 
+    pub(super) fn has_shaped_crop(&self) -> bool {
+        *self.crop_shape != CropShape::Rectangle
+            || self
+                .multi
+                .others
+                .iter()
+                .any(|s| *s.shape != CropShape::Rectangle)
+    }
+
     fn active_crop(&self, size: [u32; 2]) -> Option<Slot> {
         if !self.path.is_empty() || self.drag.is_some() {
             return None;
@@ -337,7 +346,6 @@ impl CropSelection {
                 for (i, label) in options.into_iter().enumerate() {
                     ui.selectable_value(separate, i == 1, tr(label));
                 }
-                ui.weak(if *separate { "PNG" } else { "PNG / WebP" });
             } else {
                 egui::ComboBox::from_id_salt("crop-output")
                     .width(room)

@@ -2,8 +2,14 @@
 use crate::layout::Layout;
 use eframe::egui::{self, Color32, Stroke};
 
+// The next tap may already have landed using the current button positions.
+#[cfg(target_os = "macos")]
+pub(crate) fn pending_display_input(ctx: &egui::Context, pending: bool) {
+    ctx.data_mut(|d| d.insert_temp("pending-display-input".into(), pending));
+}
+
 /// Expand secondary touch targets between gestures. Never move a button
-/// underneath a finger while it is pressed.
+/// underneath a finger or between taps that arrived together.
 pub(crate) fn input_style(ctx: &egui::Context, motion: bool) {
     let (down, finger, mouse) = ctx.input(|i| {
         (
@@ -18,7 +24,10 @@ pub(crate) fn input_style(ctx: &egui::Context, motion: bool) {
     });
     ctx.data_mut(|d| {
         d.insert_temp("motion".into(), motion);
-        if !down && (finger || mouse) {
+        if !down
+            && (finger || mouse)
+            && !d.get_temp("pending-display-input".into()).unwrap_or(false)
+        {
             d.insert_temp("touch-ui".into(), finger);
         }
     });

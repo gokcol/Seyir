@@ -102,10 +102,6 @@ impl CropSelection {
                 {
                     self.close_path();
                 }
-            } else if *self.crop_shape != Shape::Rectangle
-                && ui.available_size_before_wrap().x > 200.
-            {
-                ui.weak(format!("{} · PNG / WebP", tr("Transparency")));
             }
         });
     }

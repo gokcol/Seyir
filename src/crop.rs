@@ -912,13 +912,27 @@ impl CropSelection {
                     }
                 });
                 let frame = self.frame(size);
-                let footer = ActionButton::height(ctx) + 66.;
+                // Keep the preview and touch targets steady when the hint changes.
+                let hint_height = ui.text_style_height(&egui::TextStyle::Small);
+                let footer =
+                    ActionButton::height(ctx) + 56. + hint_height + ui.spacing().item_spacing.y;
                 let preview = vec2(
                     width,
                     (available.y - (ui.cursor().top() - top) - footer).clamp(66., 550.),
                 );
                 self.preview(ui, texture, size, preview, &frame);
-                ui.add_space(10.);
+                ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+                    ui.set_min_height(hint_height);
+                    if self.has_shaped_crop() {
+                        let formats = if self.separate_crops() {
+                            "PNG"
+                        } else {
+                            "PNG / WebP"
+                        };
+                        let hint = format!("{} · {formats}", tr("Transparency"));
+                        ui.label(egui::RichText::new(hint).small().weak());
+                    }
+                });
 
                 let (changed, bounds) = self.pending_crop(size);
                 let mut action = None;

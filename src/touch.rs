@@ -5,8 +5,14 @@ use eframe::egui::{
     Context, Event, PointerButton, Pos2, RawInput, TouchDeviceId, TouchId, TouchPhase,
 };
 
+#[cfg(target_os = "macos")]
+#[path = "mac_touch.rs"]
+mod mac;
+
 #[derive(Default)]
 pub(crate) struct TouchInput {
+    #[cfg(target_os = "macos")]
+    display: mac::Display,
     contacts: Vec<(TouchDeviceId, TouchId, Pos2)>,
     blocked: bool,
     mouse_distance: Option<f32>,
@@ -24,7 +30,17 @@ fn primary_button(event: &Event) -> Option<bool> {
 }
 
 impl TouchInput {
+    pub(crate) fn new(_creation: &eframe::CreationContext<'_>) -> Self {
+        let input = Self::default();
+        #[cfg(target_os = "macos")]
+        input.display.install(_creation);
+        input
+    }
+
     pub(crate) fn prepare(&mut self, ctx: &Context, input: &mut RawInput) {
+        #[cfg(target_os = "macos")]
+        self.display.append(ctx, input);
+
         let start = input.events.iter().any(|e| {
             matches!(
                 e,

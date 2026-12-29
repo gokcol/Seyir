@@ -607,6 +607,8 @@ fn mouse_touch_and_escape_only_dismiss_the_active_dialog() {
     enum Input {
         Mouse,
         Touch,
+        #[cfg(target_os = "macos")]
+        Display,
         Escape,
     }
     let temp = tempfile::tempdir().unwrap();
@@ -621,7 +623,13 @@ fn mouse_touch_and_escape_only_dismiss_the_active_dialog() {
     let original = std::fs::read(&files[0]).unwrap();
     let mut failed = vec![];
     for case in cases() {
-        for method in [Input::Mouse, Input::Touch, Input::Escape] {
+        for method in [
+            Input::Mouse,
+            Input::Touch,
+            #[cfg(target_os = "macos")]
+            Input::Display,
+            Input::Escape,
+        ] {
             let esc = method == Input::Escape;
             // A persistent sidebar is not a modal and does not own Escape.
             if esc && matches!(case.name, "Folder browser" | "Properties" | "Quick Grid") {
@@ -710,7 +718,7 @@ fn mouse_touch_and_escape_only_dismiss_the_active_dialog() {
                     frame(&mut v, primary_touch(Start, pos));
                     frame(&mut v, primary_touch(Move, end));
                     frame(&mut v, primary_touch(End, end));
-                } else {
+                } else if method == Input::Mouse {
                     frame(&mut v, vec![Event::PointerMoved(pos)]);
                     for pressed in [true, false] {
                         frame(
@@ -723,6 +731,16 @@ fn mouse_touch_and_escape_only_dismiss_the_active_dialog() {
                             }],
                         );
                     }
+                }
+                #[cfg(target_os = "macos")]
+                if method == Input::Display {
+                    // Contact and lift can both arrive before the next redraw.
+                    v.touch_input
+                        .queue_mac_contact(1, egui::TouchPhase::Start, pos);
+                    v.touch_input
+                        .queue_mac_contact(1, egui::TouchPhase::End, pos);
+                    frame(&mut v, vec![]);
+                    frame(&mut v, vec![]);
                 }
             }
             let dismissed = match case.name {
