@@ -44,6 +44,7 @@ impl Command {
     fn topics(self) -> &'static [&'static str] {
         use Command::*;
         match self {
+            Shortcuts => &["Keyboard Shortcuts"],
             LightColor => &[
                 "Filter",
                 "Brightness",
@@ -131,6 +132,8 @@ impl Command {
             History | Recents => Glyph::List,
             Playback | Settings => Glyph::Settings,
             Shortcuts => Glyph::Keyboard,
+            News => Glyph::Enhance,
+            Updates => Glyph::Refresh,
             Save | SaveAs | SaveProject | Tool(ViewTool::SaveEditable | ViewTool::SaveLocal) => {
                 Glyph::Save
             }
@@ -244,6 +247,8 @@ fn results(v: &Viewer, ctx: &egui::Context, query: &str) -> Vec<(Command, String
         ZoomLock,
         Animation,
         Shortcuts,
+        News,
+        Updates,
         About,
         Filmstrip,
         FolderBrowser,
@@ -550,6 +555,18 @@ fn command_rows_show_the_bound_keys_and_metadata_opens_for_the_current_file() {
     );
     let _ = ctx.run(Default::default(), |_| {});
     assert_eq!(Command::Pick.shortcut_hint(&v, &ctx), "P");
+    assert!(matches!(
+        results(&v, &ctx, "keyboard shortcuts").first(),
+        Some((Command::Shortcuts, _))
+    ));
+    assert!(matches!(
+        results(&v, &ctx, "What’s New").first(),
+        Some((Command::News, _))
+    ));
+    assert!(matches!(
+        results(&v, &ctx, v.updates.edition.check_label()).first(),
+        Some((Command::Updates, _))
+    ));
     assert_eq!(Command::Tool(ViewTool::Grid).shortcut_hint(&v, &ctx), "G");
     assert_eq!(
         Command::SaveAs.shortcut_hint(&v, &ctx),

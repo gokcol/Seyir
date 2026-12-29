@@ -184,7 +184,7 @@ enum Reply {
         keep_view: bool,
     },
     #[cfg(windows)]
-    Review(crate::review::Review),
+    Edition(updates::Edition),
     Bediz(Option<bool>),
     Sent(Result<String, String>),
 }
@@ -662,8 +662,6 @@ pub struct Viewer {
     settings_open: bool,
     bindings: shortcuts::Bindings,
     settings_tab: SettingsTab,
-    #[cfg(windows)]
-    review: crate::review::Review,
     updates: updates::State,
     news: whats_new::Notice,
     loop_browsing: bool,
@@ -833,13 +831,11 @@ impl Viewer {
         #[cfg(windows)]
         if !cfg!(test) {
             let notify = post(tx.clone(), ctx.clone());
-            std::thread::spawn(move || notify(Reply::Review(crate::review::Review::detect())));
+            std::thread::spawn(move || notify(Reply::Edition(updates::Edition::detect())));
         }
         let mut viewer = Self {
             #[cfg(mac_app_store)]
             store: store_browser::StoreBrowser::new(),
-            #[cfg(windows)]
-            review: Default::default(),
             menu_bar: None,
             incoming,
             browse: browse::Browse::load(),
@@ -1374,7 +1370,7 @@ impl Viewer {
                     self.receive_image_edit(ctx, result, keep_view);
                 }
                 #[cfg(windows)]
-                Reply::Review(state) => self.review = state,
+                Reply::Edition(edition) => self.updates.set_edition(edition),
                 Reply::Bediz(compatibility) => self.bediz = compatibility,
                 Reply::Sent(result) => self.report(result),
                 _ => {}
@@ -3198,11 +3194,21 @@ impl Viewer {
             .frame(crate::theme::floating(ctx).inner_margin(16))
             .show(ctx, |ui| {
                 ui.set_width((ctx.content_rect().width() - 56.).clamp(260., 360.));
-                panel_ui::dialog_heading(ui, tr("Keyboard Shortcuts"));
+                panel_ui::dialog_heading(ui, tr("Help & tutorials"));
                 ui.add_space(8.);
                 egui::ScrollArea::vertical()
                     .max_height((ctx.content_rect().height() - 136.).max(100.))
                     .show(ui, |ui| {
+                        for (title, text) in [
+                            ("Find a command…", "Type a tool name such as Blur or Resize to open it directly. Use the arrow keys to move through the results and Enter to choose."),
+                            ("Adjust Image", "In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky."),
+                            ("Layers", "Group areas and objects in Applied adjustments. Each keeps its own settings."),
+                            ("Edit and save", "Choose File → Saved Edit to keep a local copy of your changes. When you reopen the photo, use the same menu to restore or delete that copy. The original file stays intact."),
+                        ] {
+                            ui.collapsing(tr(title),|ui|crate::i18n::paragraph(ui,text,false));
+                        }
+                        ui.add_space(8.);
+                        ui.heading(tr("Keyboard Shortcuts"));
                         let section = |ui: &mut egui::Ui, name, items: &[(&str, &str)]| {
                             ui.strong(tr(name));
                             ui.separator();
@@ -3295,22 +3301,6 @@ impl Viewer {
             });
         if response.should_close() {
             self.shortcuts_open = false;
-        }
-    }
-
-    #[cfg(windows)]
-    fn review_button(&mut self, ui: &mut egui::Ui) {
-        if ui
-            .add(ActionButton::new(
-                Glyph::Star(true),
-                "Rate Seyir in Microsoft Store",
-            ))
-            .clicked()
-        {
-            match updates::open_review() {
-                Ok(()) => self.review.dismiss(),
-                Err(error) => self.report(Err(error)),
-            }
         }
     }
 
@@ -3416,16 +3406,6 @@ impl Viewer {
                             slideshow::options(ui, &mut slideshow.presentation);
                             return None;
                         }
-                        #[cfg(windows)]
-                        if self.review == crate::review::Review::Due {
-                            ui.horizontal(|ui| {
-                                self.review_button(ui);
-                                if ui.add(ActionButton::new(Glyph::Close, "Dismiss")).clicked() {
-                                    self.review.dismiss();
-                                }
-                            });
-                            ui.separator();
-                        }
                         picking_language = language.picker(ui);
                         self.bindings.settings(ui);
                         ui.separator();
@@ -3486,6 +3466,7 @@ impl Viewer {
                 ui.horizontal(|ui| {
                     if dialog_button(ui, Glyph::Info, "About Seyir", false).clicked() {
                         self.about = Some(about::Page::Overview);
+                        ui.close();
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if dialog_button(ui, Glyph::Check, "Done", true).clicked() {
@@ -4334,6 +4315,17 @@ impl eframe::App for Viewer {
         }
         self.poll_picker(ctx);
         self.receive(ctx);
+        #[cfg(not(mac_app_store))]
+        {
+            let idle = !self.image_dialog_open()
+                && !self.has_preview_editor()
+                && !self.settings_open
+                && self.slideshow.is_none()
+                && !self.editing_image
+                && !self.saving_image
+                && !self.loading;
+            self.updates.check.tick(ctx, frame, idle);
+        }
         self.watch_tick(ctx);
         self.external_tick(ctx);
         // Queue Finder opens and drops while a modal or write owns the current image.
@@ -4419,7 +4411,7 @@ impl eframe::App for Viewer {
         } else if self.pending_leave.is_some() {
             self.unsaved_prompt(ctx);
         } else if let Some(page) = self.about {
-            self.show_about(ctx, frame, page);
+            self.show_about(ctx, page);
         } else if self.shortcuts_open {
             self.show_shortcuts(ctx);
         } else if self.settings_open {
@@ -5088,6 +5080,29 @@ impl Viewer {
         if menu_item(ui, Icon::Settings, "Settings…", true, &shortcut) {
             self.settings_open = true;
         }
+        submenu(ui, Icon::Info, "Help", |ui| self.help_menu(ui));
+        #[cfg(not(mac_app_store))]
+        if self.updates.check.badge() && self.release_badge(ui) {
+            ui.close();
+        }
+    }
+
+    #[cfg(not(mac_app_store))]
+    fn release_badge(&mut self, ui: &mut egui::Ui) -> bool {
+        ui.horizontal(|ui| {
+            if ui
+                .add(panel_ui::ActionButton::new(Glyph::Close, "Dismiss").compact(true))
+                .clicked()
+            {
+                self.updates.check.dismiss();
+            }
+            if ui.link(tr("Update available")).clicked() {
+                self.about = Some(about::Page::Updates);
+                return true;
+            }
+            false
+        })
+        .inner
     }
 
     fn properties_action(&mut self, ui: &mut egui::Ui) {

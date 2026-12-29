@@ -33,16 +33,7 @@ pub(crate) const APP_NAME: &str = if cfg!(mac_app_store) {
 };
 #[cfg(any(windows, test))]
 mod launch_group;
-#[cfg(any(windows, test))]
-mod review;
 mod theme;
-#[cfg_attr(
-    all(
-        target_os = "macos",
-        any(mac_app_store, not(feature = "github-updates"))
-    ),
-    path = "updates/offline.rs"
-)]
 mod updates;
 mod viewer;
 mod work;

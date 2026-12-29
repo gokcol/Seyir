@@ -131,6 +131,11 @@ impl Viewer {
                 self.tools.search = Some(Default::default());
             }
         }
+        #[cfg(not(mac_app_store))]
+        if self.updates.check.badge() && available.y >= height + 56. {
+            ui.add_space(6.);
+            ui.allocate_ui(vec2(width.min(210.), 40.), |ui| self.release_badge(ui));
+        }
         if shortcuts {
             ui.add_space(11.);
             ui.allocate_ui_with_layout(

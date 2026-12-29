@@ -65,6 +65,8 @@ enum Command {
     Recents,
     Area(super::region_effect::Mode, &'static str),
     Shortcuts,
+    News,
+    Updates,
     About,
     #[cfg(target_os = "macos")]
     Quit,
@@ -90,6 +92,13 @@ impl Command {
             return true;
         }
         v.native_commands_available()
+            || (matches!(
+                self,
+                Self::Shortcuts | Self::News | Self::About | Self::Updates
+            ) && (v.about.is_some() || v.shortcuts_open)
+                && v.pending_leave.is_none()
+                && !v.external.confirming()
+                && v.picker.is_none())
             || (matches!(self, Self::Tool(super::view_tools::Tool::Adjustments))
                 && v.region_editor_open()
                 && v.preview_exit.is_none()
@@ -100,7 +109,11 @@ impl Command {
     }
 
     fn label(self, viewer: &Viewer, ctx: &egui::Context) -> &'static str {
-        crate::i18n::native(self.source_label(viewer, ctx))
+        match crate::i18n::native(self.source_label(viewer, ctx)) {
+            // Escape the mnemonic marker only for the native menus.
+            "Help & tutorials" => "Help && tutorials",
+            label => label,
+        }
     }
 
     fn source_label(self, viewer: &Viewer, ctx: &egui::Context) -> &'static str {
@@ -181,7 +194,9 @@ impl Command {
             Self::Search => "Find a command…",
             Self::Recents => "Recently viewed",
             Self::Area(_, label) => label,
-            Self::Shortcuts => "Keyboard Shortcuts…",
+            Self::Shortcuts => "Help & tutorials",
+            Self::News => "What’s New",
+            Self::Updates => viewer.updates.edition.check_label(),
             Self::About => "About Seyir",
             Self::Fit => "Fit Image",
             Self::Actual => "Actual Pixels",
@@ -241,7 +256,12 @@ impl Command {
             Self::Compare => !show && ((picture && v.file.is_some()) || v.reference.is_some()),
             Self::Animation => !show && v.animation.is_some() && !v.has_pixel_edits(),
             Self::ZoomLock => !show,
-            Self::Shortcuts | Self::About | Self::Settings | Self::Playback => true,
+            Self::Shortcuts
+            | Self::News
+            | Self::Updates
+            | Self::About
+            | Self::Settings
+            | Self::Playback => true,
             Self::Tool(tool) => tool.enabled(v),
             Self::Pick => picture && v.file.is_some() && !show,
             Self::AllPicks => !show && !v.browse.picks.is_empty(),
@@ -388,8 +408,19 @@ impl Command {
                     v.paste_image(ctx);
                 }
             }
-            Self::Shortcuts => v.shortcuts_open = true,
-            Self::About => v.about = Some(super::about::Page::Overview),
+            Self::Shortcuts => {
+                v.about = None;
+                v.shortcuts_open = true;
+            }
+            Self::News | Self::About => {
+                v.shortcuts_open = false;
+                v.about = Some(if matches!(self, Self::News) {
+                    super::about::Page::News
+                } else {
+                    super::about::Page::Overview
+                });
+            }
+            Self::Updates => v.open_updates(ctx),
             Self::Fit => v.canvas.fit(),
             Self::Actual => v.canvas.set_zoom(1.),
             Self::Zoom(factor) => v.canvas.step_zoom(factor),
@@ -517,7 +548,7 @@ impl MenuBar {
         {
             let app = Submenu::new("Seyir", true);
             let hide = SystemItem::hide(Some(crate::i18n::native("Hide Seyir")));
-            self.add(&app, &[About], v, ctx)?;
+            self.add(&app, &[About, News, Updates], v, ctx)?;
             app.append(&separator())?;
             self.add(&app, &[Settings], v, ctx)?;
             app.append_items(&[
@@ -637,6 +668,7 @@ impl MenuBar {
         self.add(&help, &[Search, Shortcuts], v, ctx)?;
         #[cfg(windows)]
         {
+            self.add(&help, &[News, Updates], v, ctx)?;
             help.append(&separator())?;
             self.add(&help, &[About], v, ctx)?;
         }
@@ -732,6 +764,25 @@ impl Viewer {
         self.menu_bar = Some(menu);
         self.sync_native_menu(ctx);
         Ok(())
+    }
+
+    pub(super) fn help_menu(&mut self, ui: &mut egui::Ui) {
+        use crate::chrome::{Icon, menu_item};
+        use Command::*;
+        ui.set_width(226.);
+        for (command, icon, key) in [
+            (Shortcuts, Icon::Menu, "F1"),
+            (News, Icon::File, ""),
+            (Updates, Icon::History, ""),
+            (About, Icon::Info, ""),
+        ] {
+            if matches!(command, About) {
+                ui.separator();
+            }
+            if menu_item(ui, icon, command.source_label(self, ui.ctx()), true, key) {
+                command.run(self, ui.ctx());
+            }
+        }
     }
 
     fn native_commands_available(&self) -> bool {
@@ -899,6 +950,66 @@ impl Drop for MenuBar {
 mod tests {
     use super::*;
     use crate::{OpenQueue, decode::Decoded};
+
+    #[test]
+    fn information_commands_keep_their_labels_shortcuts_and_edit_state() {
+        use Command::*;
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        v.file = Some("test.jpg".into());
+        v.canvas.angle = 23.;
+        assert_eq!(Shortcuts.shortcut().unwrap().key(), Code::F1);
+        assert_eq!(
+            Settings.shortcut(),
+            Some(Accelerator::new(CMD_OR_CTRL, Code::Comma))
+        );
+        let labels = [
+            "Help & tutorials",
+            "What’s New",
+            v.updates.edition.check_label(),
+            "About Seyir",
+        ];
+        for (command, expected) in [Shortcuts, News, Updates, About].into_iter().zip(labels) {
+            assert_eq!(command.label(&v, &ctx).replace("&&", "&"), expected);
+            assert!(command.available(&v) && command.enabled(&v, &ctx, false));
+        }
+        let out = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| v.help_menu(ui));
+        });
+        let text = out
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(t) => Some(t.galley.text()),
+                _ => None,
+            })
+            .filter(|text| labels.contains(text))
+            .collect::<Vec<_>>();
+        assert_eq!(text, labels);
+        About.run(&mut v, &ctx);
+        assert_eq!(v.about, Some(super::super::about::Page::Overview));
+        assert!(Shortcuts.available(&v) && !Settings.available(&v));
+        Shortcuts.run(&mut v, &ctx);
+        assert!(v.shortcuts_open && v.about.is_none());
+        assert!(News.available(&v));
+        News.run(&mut v, &ctx);
+        assert_eq!(v.about, Some(super::super::about::Page::News));
+        assert!(!v.shortcuts_open);
+        #[cfg(not(mac_app_store))]
+        {
+            assert!(!v.updates.check.requested);
+            Updates.run(&mut v, &ctx);
+            assert!(v.updates.check.requested);
+            assert_eq!(v.about, Some(super::super::about::Page::Updates));
+        }
+        Shortcuts.run(&mut v, &ctx);
+        assert!(v.shortcuts_open && v.about.is_none());
+        assert_eq!(v.file.as_deref(), Some(std::path::Path::new("test.jpg")));
+        assert_eq!(v.canvas.angle, 23.);
+    }
 
     #[test]
     fn create_collage_command_opens_the_editor_without_choosing_photos() {

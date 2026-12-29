@@ -7,24 +7,27 @@ use super::{
 use crate::{i18n::tr, theme};
 use eframe::egui::{self, Align, Color32, Layout, Rect, RichText, Sense, Stroke, Ui, Vec2, vec2};
 
-const CREDIT: &str = "Image viewer by Orhan Gökçöl";
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+use crate::updates::{BUILD, VERSION};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Page {
     Overview,
     News,
+    #[cfg(not(mac_app_store))]
+    Updates,
 }
 
 fn version() -> String {
+    version_with(tr)
+}
+
+fn version_with(tr: fn(&str) -> &str) -> String {
+    let mut label = format!("{} {VERSION} · {} {BUILD}", tr("Version"), tr("Build"));
     if cfg!(feature = "preview") {
         let number = option_env!("SEYIR_PREVIEW_NUMBER").unwrap_or("");
-        format!("{VERSION} · {} {number}", tr("Preview"))
-            .trim_end()
-            .to_owned()
-    } else {
-        VERSION.to_owned()
+        label.push_str(format!(" · {} {number}", tr("Preview")).trim_end());
     }
+    label
 }
 
 // Draw the ridges as strips so the horizon stays smooth at any display scale.
@@ -147,44 +150,15 @@ fn landscape(ui: &Ui, rect: Rect) {
     }
 }
 
-fn heading(ui: &mut Ui, icon: egui::TextureId, height: f32) -> bool {
-    let diameter = (height * 0.62).min(96.);
-    let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-    let scene = Rect::from_min_max(area.min, area.max - vec2(0., diameter * 0.5 - 6.));
-    landscape(ui, scene);
-    let center = scene.center_bottom() - vec2(0., 6.);
-    let mark = Rect::from_center_size(center, Vec2::splat(diameter));
-    ui.painter().rect_filled(
-        mark.shrink(2.).translate(vec2(0., 2.)),
-        24,
-        Color32::from_black_alpha(30),
-    );
-    ui.painter().image(
-        icon,
-        mark,
-        Rect::from_min_size(egui::Pos2::ZERO, Vec2::splat(1.)),
-        Color32::WHITE,
-    );
-    let rect = Rect::from_center_size(area.right_top() + vec2(-22., 22.), Vec2::splat(28.));
-    let close = ui.interact(rect, ui.id().with("about-close"), Sense::click());
-    close.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tr("Close")));
-    ui.painter().circle_filled(
-        rect.center(),
-        13.,
-        Color32::from_black_alpha(if close.hovered() || close.has_focus() {
-            160
-        } else {
-            88
-        }),
-    );
-    panel_ui::glyph(ui, rect.shrink(6.), Glyph::Close, Color32::WHITE);
-    close.on_hover_text(tr("Close")).clicked()
-}
-
 fn version_button(ui: &mut Ui) {
     let version = version();
     let os = if cfg!(windows) { "Windows" } else { "macOS" };
-    let info = format!("Seyir {version} · {os} · {}", std::env::consts::ARCH);
+    // The clipboard needs logical Unicode order even in a right-to-left UI.
+    let info = format!(
+        "Seyir {} · {os} · {}",
+        version_with(crate::i18n::native),
+        std::env::consts::ARCH
+    );
     let id = ui.id().with("copy-version");
     let now = ui.input(|i| i.time);
     let copied = ui
@@ -196,13 +170,17 @@ fn version_button(ui: &mut Ui) {
         Color32::from_rgb(0, 103, 107)
     };
     let button = egui::Button::new((
-        RichText::new(version).strong().color(ink).size(13.),
+        RichText::new(if copied { tr("Copied") } else { &version })
+            .strong()
+            .color(ink)
+            .size(13.),
         egui::Atom::custom(id, Vec2::splat(15.)),
     ))
     .fill(ui.visuals().window_fill().lerp_to_gamma(ink, 0.11))
     .stroke(Stroke::NONE)
     .corner_radius(15)
-    .min_size(vec2(106., 29.))
+    .wrap()
+    .min_size(vec2(106., if theme::touch(ui.ctx()) { 40. } else { 29. }))
     .atom_ui(ui);
     if let Some(rect) = button.rect(id) {
         panel_ui::glyph(
@@ -212,6 +190,13 @@ fn version_button(ui: &mut Ui) {
             ink,
         );
     }
+    button.response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::Button,
+            true,
+            format!("{} · {info}", tr("Copy version")),
+        )
+    });
     if button
         .response
         .on_hover_text(format!("{}\n{info}", tr("Copy version")))
@@ -224,126 +209,236 @@ fn version_button(ui: &mut Ui) {
     }
 }
 
-impl Viewer {
-    pub(super) fn show_about(&mut self, ctx: &egui::Context, frame: &eframe::Frame, page: Page) {
-        let bounds = ctx.content_rect();
-        let max_width = if page == Page::News {
-            whats_new::WELCOME_WIDTH
+// The row is one button, including its icon and both lines of text.
+fn action_row(ui: &mut Ui, icon: Glyph, label: &str, detail: &str, external: bool) -> bool {
+    let width = ui.available_width();
+    let ink = ui.visuals().text_color();
+    let accent = if ui.visuals().dark_mode {
+        Color32::from_rgb(126, 227, 215)
+    } else {
+        Color32::from_rgb(0, 103, 107)
+    };
+    let line = |text: &str, size, color| {
+        ui.painter().layout(
+            tr(text).into(),
+            egui::FontId::proportional(size),
+            color,
+            (width - 82.).max(50.),
+        )
+    };
+    let title = line(label, 15., ink);
+    let sub = line(detail, 12.5, ui.visuals().weak_text_color());
+    let height = title.size().y + 3. + sub.size().y;
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(width, (height + 14.).max(52.)), Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::Button,
+            true,
+            format!("{} · {}", tr(label), tr(detail)),
+        )
+    });
+    if response.gained_focus() {
+        response.scroll_to_me(None);
+    }
+    let painter = ui.painter();
+    let base = ui.visuals().window_fill();
+    painter.rect_filled(
+        rect,
+        10,
+        base.lerp_to_gamma(
+            accent,
+            if response.hovered() || response.has_focus() {
+                0.14
+            } else {
+                0.05
+            },
+        ),
+    );
+    if response.has_focus() {
+        painter.rect_stroke(rect, 10, (1.5, accent), egui::StrokeKind::Inside);
+    }
+    let tile = Rect::from_center_size(rect.left_center() + vec2(25., 0.), Vec2::splat(32.));
+    painter.rect_filled(tile, 9, base.lerp_to_gamma(accent, 0.15));
+    panel_ui::glyph(ui, tile.shrink(6.), icon, accent);
+    let top = rect.left_center() + vec2(51., -height * 0.5);
+    let below = top + vec2(0., title.size().y + 3.);
+    painter.galley(top, title, ink);
+    painter.galley(below, sub, ink);
+    panel_ui::glyph(
+        ui,
+        Rect::from_center_size(rect.right_center() - vec2(16., 0.), Vec2::splat(16.)),
+        if external {
+            Glyph::Reveal
         } else {
-            380.
-        };
-        let width = (bounds.width() - 48.).clamp(260., max_width);
-        let height = (bounds.height() - 44.).max(236.);
+            Glyph::Chevron
+        },
+        accent,
+    );
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
+}
+
+impl Viewer {
+    pub(super) fn open_updates(&mut self, ctx: &egui::Context) {
+        #[cfg(not(mac_app_store))]
+        {
+            self.shortcuts_open = false;
+            self.about = Some(Page::Updates);
+            self.updates.check.requested = true;
+        }
+        #[cfg(mac_app_store)]
+        if !crate::updates::open_apple() {
+            self.report(Err(tr("Unable to open Mac App Store.").to_owned()));
+        }
+        ctx.request_repaint();
+    }
+
+    fn feedback(&self, ui: &mut Ui) {
+        let edition = self.updates.edition;
+        if let Some((title, detail)) = edition.feedback()
+            && action_row(ui, Glyph::Star(false), title, detail, true)
+        {
+            edition.open_feedback(ui.ctx());
+        }
+    }
+
+    pub(super) fn show_about(&mut self, ctx: &egui::Context, page: Page) {
+        let bounds = ctx.content_rect();
+        let width = (bounds.width() - 46.).clamp(180., 400.);
         let response = egui::Modal::new(egui::Id::new(("about-seyir", page)))
-            .frame(theme::floating(ctx).corner_radius(20).inner_margin(9))
+            .frame(theme::floating(ctx).corner_radius(18).inner_margin(14))
             .show(ctx, |ui| {
                 ui.set_width(width);
-                ui.spacing_mut().item_spacing = vec2(8., 4.);
-                if page == Page::News {
-                    self.about_news(ui, height);
-                    return;
+                ui.spacing_mut().item_spacing = vec2(7., 6.);
+                let start = ui.cursor().top();
+                if page == Page::Overview {
+                    let mut bg = ui.painter().clone();
+                    // Paint a faint version of Seyir's landscape behind the identity.
+                    let rect = ui.available_rect_before_wrap();
+                    bg.set_clip_rect(rect.intersect(ui.clip_rect()));
+                    let banner = Rect::from_min_size(rect.min, vec2(width, 96.));
+                    landscape(ui, banner);
+                    bg.rect_filled(banner, 12, ui.visuals().window_fill().gamma_multiply(0.88));
+                    egui::Frame::new().inner_margin(8).show(ui, |ui| {
+                        panel_ui::dialog_header(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                if width >= 270. {
+                                    ui.image((
+                                        self.app_icon.id(),
+                                        Vec2::splat(if width < 340. { 48. } else { 64. }),
+                                    ));
+                                }
+                                ui.vertical(|ui| {
+                                    ui.spacing_mut().item_spacing.y = 2.;
+                                    ui.label(RichText::new("Seyir").size(23.).strong());
+                                    ui.label(tr("Photo viewing and editing"));
+                                    version_button(ui);
+                                });
+                            });
+                        });
+                    });
+                } else {
+                    panel_ui::dialog_header(ui, |ui| {
+                        if panel_ui::dialog_button(ui, Glyph::Previous, "Back", false).clicked() {
+                            self.about = Some(Page::Overview);
+                        }
+                    });
                 }
-                // Keep the controls within reach on a short window, even during a check.
-                let footer = if theme::touch(ctx) { 44. } else { 34. };
-                let banner = (height - 268. - footer).clamp(72., 169.);
-                if heading(ui, self.app_icon.id(), banner) {
-                    ui.close();
-                }
-                let body = height - banner - footer - ui.spacing().item_spacing.y;
+                let footer = if theme::touch(ctx) { 58. } else { 48. };
+                let remaining =
+                    (bounds.height() - 48. - (ui.cursor().top() - start) - footer).max(40.);
                 egui::ScrollArea::vertical()
-                    .id_salt("about-details")
-                    .max_height(body)
-                    .min_scrolled_height(body)
+                    .id_salt(("information", page))
+                    .max_height(remaining)
+                    .min_scrolled_height(0.)
                     .auto_shrink([false, true])
-                    .show(ui, |ui| self.about_details(ui, frame));
-                panel_ui::close_footer(ui);
+                    .show(ui, |ui| match page {
+                        Page::Overview => self.about_details(ui),
+                        Page::News => {
+                            if whats_new::card(ui, false) == whats_new::Action::Language {
+                                self.settings_tab = SettingsTab::Interface;
+                                self.settings_open = true;
+                                ui.close();
+                            }
+                            whats_new::history(ui);
+                            self.feedback(ui);
+                        }
+                        #[cfg(not(mac_app_store))]
+                        Page::Updates => {
+                            ui.heading(tr("Updates"));
+                            ui.weak(format!("Seyir · {}", version()));
+                            ui.separator();
+                            self.updates.check.show(ui);
+                        }
+                    });
+                ui.separator();
+                ui.allocate_ui_with_layout(
+                    vec2(width, 0.),
+                    Layout::right_to_left(Align::Center),
+                    |ui| {
+                        if panel_ui::dialog_button(ui, Glyph::Check, "Close", true).clicked() {
+                            ui.close();
+                        }
+                        ui.allocate_ui_with_layout(
+                            vec2(ui.available_width(), 0.),
+                            Layout::left_to_right(Align::Center),
+                            |ui| {
+                                ui.weak(tr(self.updates.edition.label()));
+                            },
+                        );
+                    },
+                );
             });
         if response.should_close() {
             self.about = None;
         }
     }
 
-    fn about_details(&mut self, ui: &mut Ui, frame: &eframe::Frame) {
-        let width = ui.available_width();
-        ui.vertical_centered(|ui| {
-            ui.label(RichText::new("Seyir").size(31.).strong());
-            let size = theme::caption_size(ui, tr(CREDIT), 14., width - 12.);
-            ui.label(RichText::new(tr(CREDIT)).size(size).weak());
-            ui.add_space(4.);
-            version_button(ui);
-            self.updates.show(ui, frame);
-        });
-        ui.add_space(8.);
-        ui.allocate_ui_with_layout(
-            vec2(width, 38.),
-            Layout::left_to_right(Align::Center),
-            |ui| {
-                let side = (width - 8.) * 0.5;
-                let action = |ui: &mut Ui, label: &str, glyph| {
-                    let label = tr(label);
-                    let size = theme::caption_size(ui, label, 13., side - 42.);
-                    let id = ui.id().with(label);
-                    let button = egui::Button::new((
-                        egui::Atom::custom(id, Vec2::splat(17.)),
-                        RichText::new(label).size(size),
-                    ))
-                    .min_size(vec2(side, 38.))
-                    .corner_radius(11)
-                    .atom_ui(ui);
-                    if let Some(rect) = button.rect(id) {
-                        panel_ui::glyph(ui, rect, glyph, ui.visuals().text_color());
-                    }
-                    button.response.clicked()
-                };
-                if action(ui, "What’s new", Glyph::Enhance) {
-                    self.about = Some(Page::News);
-                }
-                if action(ui, "Keyboard Shortcuts", Glyph::Keyboard) {
-                    self.shortcuts_open = true;
-                    ui.close();
-                }
-            },
-        );
-
-        #[cfg(windows)]
-        if self.review != crate::review::Review::Unavailable {
-            ui.vertical_centered(|ui| self.review_button(ui));
+    fn about_details(&mut self, ui: &mut Ui) {
+        if action_row(
+            ui,
+            Glyph::Enhance,
+            "What’s New",
+            "Highlights of this version",
+            false,
+        ) {
+            self.about = Some(Page::News);
         }
-        #[cfg(mac_app_store)]
-        ui.vertical_centered(|ui| {
+        let edition = self.updates.edition;
+        if action_row(
+            ui,
+            Glyph::Refresh,
+            edition.check_label(),
+            edition.check_detail(),
+            cfg!(mac_app_store),
+        ) {
+            self.open_updates(ui.ctx());
+        }
+        self.feedback(ui);
+        ui.horizontal_wrapped(|ui| {
+            if ui.link(tr("Help & tutorials")).clicked() {
+                self.shortcuts_open = true;
+                ui.close();
+            }
+            ui.weak("·");
+            #[cfg(mac_app_store)]
             if ui.link(tr("Privacy & Support")).clicked() && !crate::mac_store::open_support() {
                 self.report(Err("gokcol@gmail.com".into()));
                 ui.close();
             }
-        });
-    }
-
-    fn about_news(&mut self, ui: &mut Ui, height: f32) {
-        ui.horizontal(|ui| {
-            if panel_ui::dialog_button(ui, Glyph::Previous, "Back", false).clicked() {
-                self.about = Some(Page::Overview);
+            #[cfg(not(mac_app_store))]
+            {
+                ui.hyperlink_to(tr("Support"), "https://github.com/gokcol/Seyir/issues");
+                ui.weak("·");
+                ui.hyperlink_to(
+                    tr("Privacy"),
+                    "https://github.com/gokcol/Seyir/blob/main/PRIVACY.md",
+                );
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if panel_ui::close_button(ui).clicked() {
-                    ui.close();
-                }
-                #[cfg(all(target_os = "macos", feature = "github-updates", not(mac_app_store)))]
-                ui.hyperlink_to(tr("Release notes"), crate::updates::RELEASES_URL);
-            });
         });
-        egui::ScrollArea::vertical()
-            .id_salt("about-highlights")
-            .max_height(height - 90.)
-            .min_scrolled_height(height - 90.)
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
-                if whats_new::card(ui, false) == whats_new::Action::Language {
-                    self.settings_tab = SettingsTab::Interface;
-                    self.settings_open = true;
-                    ui.close();
-                }
-            });
-        panel_ui::close_footer(ui);
+        ui.small(tr("Image viewer by Orhan Gökçöl"));
     }
 }
 
@@ -368,7 +463,7 @@ mod tests {
                     events,
                     ..Default::default()
                 },
-                |ctx| v.show_about(ctx, &eframe::Frame::_new_kittest(), v.about.unwrap()),
+                |ctx| v.show_about(ctx, v.about.unwrap()),
             )
         };
         let click = |v: &mut Viewer, label: &str| {
@@ -397,9 +492,16 @@ mod tests {
         v.about = Some(Page::Overview);
         assert!(v.image_dialog_open());
         let out = click(&mut v, &version());
-        assert!(out.platform_output.commands.iter().any(|c| matches!(c,egui::OutputCommand::CopyText(s) if s.contains(VERSION) && s.contains(std::env::consts::ARCH) && !s.contains("private.png"))));
+        assert!(out.platform_output.commands.iter().any(|c| matches!(c,egui::OutputCommand::CopyText(s) if s.contains(&version()) && s.contains(std::env::consts::ARCH) && !s.contains("private.png"))));
         assert_eq!(v.about, Some(Page::Overview));
-        click(&mut v, tr("What’s new"));
+        let copied = frame(&mut v, vec![]);
+        assert!(
+            copied
+                .shapes
+                .iter()
+                .any(|s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()==tr("Copied")))
+        );
+        click(&mut v, tr("What’s New"));
         assert_eq!(v.about, Some(Page::News));
         assert!(!v.settings_open);
         frame(&mut v, vec![]);
@@ -409,21 +511,174 @@ mod tests {
                 .iter()
                 .any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text()==label))
         };
-        assert!(shows(tr("What’s new")));
+        assert!(shows(tr("What’s New")));
         assert!(shows(&format!("SEYIR   /   {VERSION}")));
-        assert_eq!(
-            shows(tr("Release notes")),
-            cfg!(all(
-                target_os = "macos",
-                feature = "github-updates",
-                not(mac_app_store)
-            ))
+        assert!(
+            !news
+                .platform_output
+                .commands
+                .iter()
+                .any(|cmd| matches!(cmd, egui::OutputCommand::OpenUrl(_)))
         );
+        #[cfg(not(mac_app_store))]
+        assert!(!v.updates.check.requested);
         click(&mut v, tr("Back"));
         assert_eq!(v.about, Some(Page::Overview));
-        click(&mut v, tr("Keyboard Shortcuts"));
+        #[cfg(not(mac_app_store))]
+        {
+            click(&mut v, tr("Check for Updates…"));
+            assert_eq!(v.about, Some(Page::Updates));
+            assert!(v.updates.check.requested);
+            click(&mut v, tr("Back"));
+            assert_eq!(v.about, Some(Page::Overview));
+        }
+        click(&mut v, tr("Help & tutorials"));
+        assert_eq!(v.file.as_deref(), Some(std::path::Path::new("private.png")));
         assert!(v.about.is_none() && v.shortcuts_open);
         assert_eq!(v.canvas.angle, 90.);
+    }
+
+    #[test]
+    fn tab_and_enter_open_local_notes_and_escape_returns_to_the_photo() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        v.about = Some(Page::Overview);
+        v.file = Some("portrait.jpg".into());
+        v.canvas.angle = 17.;
+        let draw = |v: &mut Viewer, key: Option<egui::Key>| {
+            let events = key
+                .into_iter()
+                .flat_map(|key| {
+                    [true, false].map(|pressed| egui::Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    })
+                })
+                .collect();
+            let out = ctx.run(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ctx| v.show_about(ctx, v.about.unwrap()),
+            );
+            assert!(out.platform_output.commands.is_empty());
+            let tree = out.platform_output.accesskit_update.unwrap();
+            tree.nodes
+                .iter()
+                .find_map(|(id, n)| {
+                    (*id == tree.focus).then(|| n.label().unwrap_or_default().to_owned())
+                })
+                .unwrap_or_default()
+        };
+        for _ in 0..3 {
+            draw(&mut v, None);
+        }
+        let mut focused = vec![];
+        for _ in 0..12 {
+            draw(&mut v, Some(egui::Key::Tab));
+            let label = draw(&mut v, None);
+            let notes = label.starts_with("What’s New");
+            focused.push(label);
+            if notes {
+                break;
+            }
+        }
+        assert!(
+            focused.last().unwrap().starts_with("What’s New"),
+            "{focused:?}"
+        );
+        draw(&mut v, Some(egui::Key::Enter));
+        assert_eq!(v.about, Some(Page::News));
+        draw(&mut v, None);
+        draw(&mut v, None);
+        draw(&mut v, Some(egui::Key::Escape));
+        assert!(v.about.is_none());
+        assert_eq!(
+            v.file.as_deref(),
+            Some(std::path::Path::new("portrait.jpg"))
+        );
+        assert_eq!(v.canvas.angle, 17.);
+        #[cfg(not(mac_app_store))]
+        assert!(!v.updates.check.requested);
+    }
+
+    #[test]
+    fn short_windows_with_large_text_keep_the_footer_and_close_button_on_screen() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(354., 280.));
+        for dark in [false, true] {
+            ctx.set_theme(if dark {
+                egui::Theme::Dark
+            } else {
+                egui::Theme::Light
+            });
+            theme::apply(&ctx, v.layout);
+            ctx.style_mut(|s| {
+                for font in s.text_styles.values_mut() {
+                    font.size *= 1.35;
+                }
+            });
+            for lang in [
+                Language::English,
+                Language::German,
+                Language::Turkish,
+                Language::Greek,
+            ] {
+                lang.activate();
+                for page in [
+                    Page::Overview,
+                    Page::News,
+                    #[cfg(not(mac_app_store))]
+                    Page::Updates,
+                ] {
+                    v.about = Some(page);
+                    let mut draw = || {
+                        ctx.run(
+                            egui::RawInput {
+                                screen_rect: Some(screen),
+                                ..Default::default()
+                            },
+                            |ctx| v.show_about(ctx, page),
+                        )
+                    };
+                    for _ in 0..3 {
+                        draw();
+                    }
+                    let out = draw();
+                    let tree = out.platform_output.accesskit_update.unwrap();
+                    let buttons = tree
+                        .nodes
+                        .iter()
+                        .filter(|(_, node)| {
+                            node.role() == egui::accesskit::Role::Button
+                                && node.label() == Some(tr("Close"))
+                        })
+                        .filter_map(|(_, node)| node.bounds())
+                        .collect::<Vec<_>>();
+                    assert_eq!(buttons.len(), 2, "{lang:?} {page:?}");
+                    for b in buttons {
+                        assert!(
+                            b.x0 >= 0. && b.y0 >= 0. && b.x1 <= 354. && b.y1 <= 280.,
+                            "{lang:?} {page:?} {b:?}"
+                        );
+                    }
+                }
+            }
+        }
+        Language::English.activate();
     }
 
     #[test]
@@ -441,7 +696,7 @@ mod tests {
                     screen_rect: Some(screen),
                     ..Default::default()
                 },
-                |ctx| v.show_about(ctx, &eframe::Frame::_new_kittest(), v.about.unwrap()),
+                |ctx| v.show_about(ctx, v.about.unwrap()),
             )
         };
         for style in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
@@ -464,7 +719,7 @@ mod tests {
                 assert!(!labels.contains(&concat!("Seyir ", env!("CARGO_PKG_VERSION"))));
                 #[cfg(mac_app_store)]
                 {
-                    assert!(!labels.contains(&tr("Check for Updates")));
+                    assert!(!labels.contains(&tr("Check for Updates…")));
                     assert!(labels.iter().any(|s| s.contains("Mac App Store")));
                     assert!(!labels.iter().any(|s| s.contains("GitHub")));
                 }
@@ -474,14 +729,11 @@ mod tests {
                 );
                 for label in [
                     "Seyir",
-                    tr(CREDIT),
+                    tr("Photo viewing and editing"),
                     &version(),
-                    #[cfg(any(windows, all(feature = "github-updates", not(mac_app_store))))]
-                    tr("Check for Updates"),
-                    tr("What’s new"),
-                    tr("Keyboard Shortcuts"),
-                    #[cfg(mac_app_store)]
-                    tr("Privacy & Support"),
+                    tr(v.updates.edition.check_label()),
+                    tr("What’s New"),
+                    tr("Close"),
                 ] {
                     let bounds = out
                         .shapes

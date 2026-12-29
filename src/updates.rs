@@ -1,327 +1,248 @@
-//! Release discovery runs off the UI thread. The user opens the update source.
-use crate::i18n::tr;
-use crate::viewer::panel_ui::{Glyph, dialog_button};
+//! Distribution policy shared by the app menu, command search and information cards.
 use eframe::egui;
-use std::{sync::mpsc, thread};
-
-#[cfg(target_os = "macos")]
-mod github;
-#[cfg(target_os = "windows")]
-mod windows;
-#[cfg(windows)]
-pub(crate) use windows::{open_review, store_install};
-
-#[cfg(target_os = "macos")]
-pub(crate) const RELEASES_URL: &str = "https://github.com/gokcol/Seyir/releases";
-#[cfg(any(windows, test))]
-const STORE_PRODUCT_ID: &str = "9N817551Z1JQ";
 
 mod version;
 pub(crate) use version::version_number;
+pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub(crate) const BUILD: &str = env!("SEYIR_BUILD");
 
-#[derive(Debug)]
-enum Update {
-    Current,
-    #[cfg(target_os = "macos")]
-    Available {
-        version: String,
-        url: String,
-    },
-    #[cfg(any(windows, test))]
-    StoreUpdateAvailable,
-    #[cfg(any(windows, test))]
-    StoreInstallRequired,
+#[cfg(not(mac_app_store))]
+mod checks;
+#[cfg(all(not(mac_app_store), feature = "github-updates"))]
+mod github;
+#[cfg(windows)]
+mod windows;
+
+#[cfg(all(not(mac_app_store), any(windows, feature = "github-updates")))]
+use checks::Update;
+#[cfg(not(mac_app_store))]
+const PROJECT: &str = "https://github.com/gokcol/Seyir";
+#[cfg(not(mac_app_store))]
+const RELEASES_URL: &str = "https://github.com/gokcol/Seyir/releases";
+#[cfg(any(windows, all(test, not(mac_app_store))))]
+const STORE_PRODUCT_ID: &str = "9N817551Z1JQ";
+#[cfg(any(windows, test))]
+const PACKAGE: &str = "OrhanGkl.SeyirImageViewer";
+#[cfg(any(windows, test))]
+const PUBLISHER: &str = "CN=A9F0208B-CC43-472D-AE82-9FE4556DC935";
+
+// Apple's archive record is 6850062629 (io.github.gokcol.seyir.store).
+// No public product page yet. Enable the review row only after verifying it.
+#[cfg(mac_app_store)]
+const PUBLIC_APPLE_ID: Option<u64> = None;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Edition {
+    #[cfg(mac_app_store)]
+    Apple,
+    #[cfg(not(mac_app_store))]
+    Direct,
+    #[cfg(any(windows, all(test, not(mac_app_store))))]
+    Microsoft,
+    #[cfg(any(windows, all(test, not(mac_app_store))))]
+    Sideloaded,
+    #[cfg(windows)]
+    Identifying,
 }
 
-type CheckResult = Result<Update, String>;
-
-#[derive(Default)]
-pub(crate) struct State {
-    pending: Option<mpsc::Receiver<CheckResult>>,
-    result: Option<CheckResult>,
-    #[cfg(target_os = "windows")]
-    open_error: Option<String>,
+#[cfg(any(windows, test))]
+fn eligible(name: &str, publisher: &str, signed_by_store: bool, development: bool) -> bool {
+    signed_by_store && !development && name == PACKAGE && publisher == PUBLISHER
 }
 
-impl State {
-    fn start(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
-        let ctx = ctx.clone();
-        let (sender, receiver) = mpsc::channel();
-        #[cfg(target_os = "windows")]
-        let parent = {
-            use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-            self.open_error = None;
-            frame
-                .window_handle()
-                .ok()
-                .and_then(|handle| match handle.as_raw() {
-                    RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
-                    _ => None,
-                })
-        };
-        #[cfg(not(target_os = "windows"))]
-        let _ = frame;
-        self.result = None;
-        match thread::Builder::new()
-            .name("seyir-update-check".into())
-            .spawn(move || {
-                #[cfg(target_os = "macos")]
-                let result = github::check();
-                #[cfg(target_os = "windows")]
-                let result = windows::check(parent);
-                let _ = sender.send(result);
-                ctx.request_repaint();
-            }) {
-            Ok(_) => self.pending = Some(receiver),
-            Err(_) => self.result = Some(Err("Could not start the update check.".into())),
+impl Edition {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            #[cfg(mac_app_store)]
+            Self::Apple => "Mac App Store",
+            #[cfg(not(mac_app_store))]
+            Self::Direct => "Direct download",
+            #[cfg(any(windows, all(test, not(mac_app_store))))]
+            Self::Microsoft => "Microsoft Store",
+            #[cfg(any(windows, all(test, not(mac_app_store))))]
+            Self::Sideloaded => "Windows package",
+            #[cfg(windows)]
+            Self::Identifying => "Windows",
         }
     }
 
-    fn poll(&mut self) {
-        let Some(receiver) = &self.pending else {
-            return;
-        };
-        self.result = Some(match receiver.try_recv() {
-            Ok(result) => result,
-            Err(mpsc::TryRecvError::Empty) => return,
-            Err(mpsc::TryRecvError::Disconnected) => {
-                Err("The update check stopped. Try again.".into())
-            }
-        });
-        self.pending = None;
-    }
-
-    #[cfg(any(windows, test))]
-    fn store_button(&self, ui: &mut egui::Ui) -> Option<String> {
-        if self.pending.is_some() || !matches!(self.result, Some(Ok(Update::StoreUpdateAvailable)))
+    pub(crate) fn check_label(self) -> &'static str {
+        #[cfg(mac_app_store)]
         {
-            return None;
+            "Open Mac App Store"
         }
-        ui.add_space(6.);
-        dialog_button(ui, Glyph::Reveal, "View Seyir in Microsoft Store", true)
-            .clicked()
-            .then(|| format!("ms-windows-store://pdp/?ProductId={STORE_PRODUCT_ID}"))
+        #[cfg(not(mac_app_store))]
+        {
+            "Check for Updates…"
+        }
     }
 
-    pub(crate) fn show(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
-        self.poll();
-        #[cfg(target_os = "macos")]
-        let source = "GitHub Releases";
-        #[cfg(target_os = "windows")]
-        let source = "Microsoft Store";
-        ui.small(format!("{} · {source}", tr("Update source")));
-        ui.add_space(3.);
-        if self.pending.is_some() {
-            ui.spinner();
-            ui.label(tr("Checking for updates…"));
-        } else if dialog_button(ui, Glyph::Refresh, "Check for Updates", true).clicked() {
-            self.start(ui.ctx(), frame);
+    pub(crate) fn check_detail(self) -> &'static str {
+        match self {
+            #[cfg(mac_app_store)]
+            Self::Apple => "Updates are managed by the App Store",
+            #[cfg(not(mac_app_store))]
+            Self::Direct => "Check GitHub releases",
+            #[cfg(any(windows, all(test, not(mac_app_store))))]
+            Self::Microsoft => "Check through Microsoft Store",
+            #[cfg(any(windows, all(test, not(mac_app_store))))]
+            Self::Sideloaded => "Windows package",
+            #[cfg(windows)]
+            Self::Identifying => "Windows",
         }
+    }
 
-        if let Some(result) = &self.result {
-            ui.add_space(6.);
-            match result {
-                Ok(Update::Current) => {
-                    ui.label(tr("Seyir is up to date."));
-                }
-                #[cfg(target_os = "macos")]
-                Ok(Update::Available { version, .. }) => {
-                    ui.strong(format!("{} · Seyir {version}", tr("Update available")));
-                }
-                #[cfg(any(windows, test))]
-                Ok(Update::StoreUpdateAvailable) => {
-                    ui.strong(tr("A Seyir update is available in Microsoft Store."));
-                }
-                #[cfg(any(windows, test))]
-                Ok(Update::StoreInstallRequired) => {
-                    crate::i18n::paragraph(
-                        ui,
-                        "In-app update detection requires a Microsoft Store installation of Seyir.",
-                        false,
+    pub(crate) fn feedback(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            #[cfg(mac_app_store)]
+            Self::Apple => {
+                PUBLIC_APPLE_ID.map(|_| ("Rate on the Mac App Store", "Share your experience"))
+            }
+            #[cfg(not(mac_app_store))]
+            Self::Direct => Some(("Star on GitHub", "Open the project page")),
+            #[cfg(any(windows, all(test, not(mac_app_store))))]
+            Self::Microsoft => Some(("Rate on Microsoft Store", "Share your experience")),
+            #[cfg(any(windows, all(test, not(mac_app_store))))]
+            Self::Sideloaded => None,
+            #[cfg(windows)]
+            Self::Identifying => None,
+        }
+    }
+
+    pub(crate) fn open_feedback(self, ctx: &egui::Context) {
+        match self {
+            #[cfg(mac_app_store)]
+            Self::Apple => {
+                if let Some(id) = PUBLIC_APPLE_ID {
+                    let link = format!("https://apps.apple.com/app/id{id}?action=write-review");
+                    let url = objc2_foundation::NSURL::URLWithString(
+                        &objc2_foundation::NSString::from_str(&link),
                     );
-                }
-                Err(message) => {
-                    ui.colored_label(ui.visuals().error_fg_color, message);
+                    if !url.is_some_and(|url| {
+                        objc2_app_kit::NSWorkspace::sharedWorkspace().openURL(&url)
+                    }) {
+                        ctx.open_url(egui::OpenUrl::new_tab(format!(
+                            "https://apps.apple.com/app/id{id}"
+                        )));
+                    }
                 }
             }
+            #[cfg(not(mac_app_store))]
+            Self::Direct => ctx.open_url(egui::OpenUrl::new_tab(PROJECT)),
+            #[cfg(any(windows, all(test, not(mac_app_store))))]
+            Self::Microsoft => open_microsoft(ctx, true),
+            #[cfg(any(windows, all(test, not(mac_app_store))))]
+            Self::Sideloaded => (),
+            #[cfg(windows)]
+            Self::Identifying => (),
         }
+    }
+}
 
-        #[cfg(target_os = "macos")]
-        if let Some(Ok(Update::Available { url, .. })) = &self.result
-            && dialog_button(ui, Glyph::Reveal, "View release", true).clicked()
-        {
-            ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+#[cfg(any(windows, all(test, not(mac_app_store))))]
+fn store_uri(review: bool) -> String {
+    let action = if review { "review" } else { "pdp" };
+    format!("ms-windows-store://{action}/?ProductId={STORE_PRODUCT_ID}")
+}
+
+#[cfg(any(windows, all(test, not(mac_app_store))))]
+fn open_microsoft(ctx: &egui::Context, review: bool) {
+    #[cfg(windows)]
+    if windows::open_store_uri(&store_uri(review)).is_ok() {
+        return;
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = store_uri(review);
+    }
+    ctx.open_url(egui::OpenUrl::new_tab(format!(
+        "https://apps.microsoft.com/detail/{STORE_PRODUCT_ID}"
+    )));
+}
+
+#[cfg(mac_app_store)]
+pub(crate) fn open_apple() -> bool {
+    use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::NSString;
+    let workspace = NSWorkspace::sharedWorkspace();
+    workspace
+        .URLForApplicationWithBundleIdentifier(&NSString::from_str("com.apple.AppStore"))
+        .is_some_and(|url| workspace.openURL(&url))
+}
+
+pub(crate) struct State {
+    pub(crate) edition: Edition,
+    #[cfg(not(mac_app_store))]
+    pub(crate) check: checks::Check,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        #[cfg(mac_app_store)]
+        let edition = Edition::Apple;
+        #[cfg(not(any(windows, mac_app_store)))]
+        let edition = Edition::Direct;
+        #[cfg(windows)]
+        let edition = if cfg!(test) {
+            Edition::Direct
+        } else {
+            Edition::Identifying
+        };
+        Self {
+            edition,
+            #[cfg(not(mac_app_store))]
+            check: checks::Check::new(edition),
         }
-        #[cfg(target_os = "windows")]
-        {
-            if let Some(uri) = self.store_button(ui) {
-                self.open_error = windows::open_store_uri(&uri).err();
-            }
-            if let Some(message) = &self.open_error {
-                ui.colored_label(ui.visuals().error_fg_color, message);
-            }
-        }
+    }
+}
+
+#[cfg(windows)]
+impl State {
+    pub(crate) fn set_edition(&mut self, edition: Edition) {
+        self.edition = edition;
+        let requested = self.check.requested;
+        self.check = checks::Check::new(edition);
+        self.check.requested = requested;
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::i18n::Language;
-    use egui::{Event, Modifiers, PointerButton, Shape};
-
-    // Exercise the same button as Windows without launching an external app.
-    fn check_button(state: &State, label: &str, expected: &str) {
-        let ctx = egui::Context::default();
-        crate::theme::install_ui_font(&ctx, false);
-        let frame = |events| {
-            let mut link = None;
-            let out = ctx.run(
-                egui::RawInput {
-                    events,
-                    ..Default::default()
-                },
-                |ctx| {
-                    egui::CentralPanel::default().show(ctx, |ui| {
-                        ui.set_width(264.);
-                        link = state.store_button(ui);
-                    });
-                },
-            );
-            (out, link)
-        };
-        let (out, link) = frame(vec![]);
-        assert!(
-            link.is_none(),
-            "Checking must never launch the Store automatically"
-        );
-        let pos = out
-            .shapes
-            .iter()
-            .find_map(|s| match &s.shape {
-                Shape::Text(t) if t.galley.text() == tr(label) => {
-                    assert!(!t.galley.elided, "{}", tr(label));
-                    Some(t.pos + t.galley.size() * 0.5)
-                }
-                _ => None,
-            })
-            .unwrap_or_else(|| panic!("Missing {}", tr(label)));
-        let button = |pressed| Event::PointerButton {
-            pos,
-            pressed,
-            button: PointerButton::Primary,
-            modifiers: Modifiers::NONE,
-        };
-        assert!(
-            frame(vec![Event::PointerMoved(pos), button(true)])
-                .1
-                .is_none()
-        );
-        assert_eq!(frame(vec![button(false)]).1.as_deref(), Some(expected));
-    }
-
-    fn no_store_button(state: &State) {
-        let ctx = egui::Context::default();
-        let _ = ctx.run(Default::default(), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                let before = ui.cursor();
-                assert!(state.store_button(ui).is_none());
-                assert_eq!(before, ui.cursor());
-            });
-        });
+    #[test]
+    fn only_recognize_the_production_store_identity() {
+        assert!(eligible(PACKAGE, PUBLISHER, true, false));
+        assert!(!eligible("Other", PUBLISHER, true, false));
+        assert!(!eligible(PACKAGE, "CN=Other", true, false));
+        assert!(!eligible(PACKAGE, PUBLISHER, false, false));
+        assert!(!eligible(PACKAGE, PUBLISHER, true, true));
     }
 
     #[test]
-    fn store_update_opens_seyir_product_page_in_all_languages() {
-        let (sender, receiver) = mpsc::channel();
-        let mut state = State {
-            pending: Some(receiver),
-            ..Default::default()
-        };
-        state.poll();
-        no_store_button(&state);
-        sender.send(Ok(Update::StoreUpdateAvailable)).unwrap();
-        state.poll();
-        assert!(state.pending.is_none());
-        for &language in Language::ALL {
-            language.activate();
-            check_button(
-                &state,
-                "View Seyir in Microsoft Store",
-                "ms-windows-store://pdp/?ProductId=9N817551Z1JQ",
-            );
-        }
-        Language::English.activate();
-    }
-
-    #[test]
-    fn manual_check_status_and_retry_do_not_launch_an_update_source() {
-        let ctx = egui::Context::default();
-        let frame = eframe::Frame::_new_kittest();
-        let draw = |state: &mut State| {
-            let mut labels = Vec::new();
-            let output = ctx.run(Default::default(), |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    ui.set_width(380.);
-                    ui.vertical_centered(|ui| state.show(ui, &frame));
-                });
-            });
-            assert!(
-                !output
-                    .platform_output
-                    .commands
-                    .iter()
-                    .any(|command| matches!(command, egui::OutputCommand::OpenUrl(_)))
-            );
-            for shape in output.shapes {
-                if let Shape::Text(t) = shape.shape {
-                    labels.push(t.galley.text().to_string());
-                }
-            }
-            labels
-        };
-        let mut state = State::default();
-        let initial = draw(&mut state);
-        assert!(state.pending.is_none());
-        assert!(initial.iter().any(|s| s == tr("Check for Updates")));
-        let (tx, rx) = mpsc::channel();
-        state.pending = Some(rx);
-        let pending = draw(&mut state);
-        assert!(pending.iter().any(|s| s == tr("Checking for updates…")));
-        assert!(!pending.iter().any(|s| s == tr("Check for Updates")));
-        tx.send(Err("Offline".into())).unwrap();
-        let failed = draw(&mut state);
-        assert!(failed.iter().any(|s| s == "Offline"));
-        assert!(failed.iter().any(|s| s == tr("Check for Updates")));
-        state.result = Some(Ok(Update::Current));
-        let current = draw(&mut state);
-        assert!(current.iter().any(|s| s == tr("Seyir is up to date.")));
-        assert!(!current.iter().any(|s| s == tr("View release")));
-        #[cfg(target_os = "macos")]
+    fn edition_actions() {
+        #[cfg(mac_app_store)]
         {
-            state.result = Some(Ok(Update::Available {
-                version: "9.0.0".into(),
-                url: format!("{RELEASES_URL}/tag/v9.0.0"),
-            }));
-            let available = draw(&mut state);
-            assert!(available.iter().any(|s| s.contains("9.0.0")));
-            assert!(available.iter().any(|s| s == tr("View release")));
+            let apple = State::default().edition;
+            assert_eq!(apple.label(), "Mac App Store");
+            assert_eq!(apple.check_label(), "Open Mac App Store");
+            assert!(apple.feedback().is_none());
         }
-    }
-
-    #[test]
-    fn no_store_link_without_a_confirmed_update() {
-        for result in [
-            None,
-            Some(Ok(Update::Current)),
-            Some(Ok(Update::StoreInstallRequired)),
-            Some(Err("Offline".into())),
-        ] {
-            let state = State {
-                result,
-                ..Default::default()
-            };
-            no_store_button(&state);
+        #[cfg(not(mac_app_store))]
+        {
+            assert_eq!(Edition::Direct.feedback().unwrap().0, "Star on GitHub");
+            assert_eq!(
+                Edition::Microsoft.feedback().unwrap().0,
+                "Rate on Microsoft Store"
+            );
+            assert!(Edition::Sideloaded.feedback().is_none());
+            assert_eq!(
+                store_uri(true),
+                "ms-windows-store://review/?ProductId=9N817551Z1JQ"
+            );
+            assert_eq!(
+                store_uri(false),
+                "ms-windows-store://pdp/?ProductId=9N817551Z1JQ"
+            );
         }
     }
 }

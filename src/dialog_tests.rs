@@ -41,7 +41,7 @@ fn cases() -> Vec<Case> {
         }
     };
     let about = |v: &mut Viewer, ctx: &Context| {
-        v.show_about(ctx, &eframe::Frame::_new_kittest(), v.about.unwrap());
+        v.show_about(ctx, v.about.unwrap());
     };
     vec![
         case(
@@ -168,6 +168,14 @@ fn cases() -> Vec<Case> {
             "Close",
             &["Back"],
             |v, _| v.about = Some(about::Page::News),
+            about,
+        ),
+        #[cfg(not(mac_app_store))]
+        case(
+            "Updates",
+            "Close",
+            &["Back"],
+            |v, _| v.about = Some(about::Page::Updates),
             about,
         ),
         case(
@@ -539,6 +547,7 @@ fn dialogs_keep_a_visible_exit_and_their_commit_actions() {
                     case.name,
                     "About"
                         | "What’s new"
+                        | "Updates"
                         | "Shortcuts"
                         | "Folder tools"
                         | "Thumbnail properties"

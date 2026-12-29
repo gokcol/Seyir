@@ -2,7 +2,7 @@
 use super::panel_ui::{self, Glyph};
 use crate::{
     i18n::{self, tr},
-    updates::version_number,
+    updates::{VERSION, version_number},
 };
 use eframe::egui::{self, Align, Layout, RichText, Ui, vec2};
 use std::{
@@ -11,29 +11,57 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
-const TITLE: &str = "What’s new";
+const TITLE: &str = "What’s New";
 const LANGUAGES: &str = "Choose from 23 languages";
 pub(super) const WELCOME_WIDTH: f32 = 536.;
 
-// Keep the heading identical to the command, then show how it helps on a real photo.
 const HIGHLIGHTS: [(Glyph, &str, &str); 3] = [
     (
-        Glyph::Keyboard,
-        "Find a command…",
+        Glyph::Enhance,
+        "New",
         "Search for Curves, file size or EXIF to find the right tool.",
     ),
     (
         Glyph::Stack,
-        "Adjust Image",
-        "Hover over a group to see its tools. Floating panels leave more room for your selection.",
-    ),
-    (
-        Glyph::Undo,
-        "Recover edits",
+        "Improved",
         "After an interruption, reopen the same .seyir project to recover your changes.",
     ),
+    (
+        Glyph::Check,
+        "Fixed",
+        "Floating panels move out of the way of your selection when there’s room.",
+    ),
 ];
+
+const HISTORY: [(&str, &[&str]); 3] = [
+    (
+        "4.8.0",
+        &[
+            "Adjust a single color or grade shadows, midtones and highlights.",
+            "Paint light or shade on a photo or a selection.",
+            "Repeat an effect, copy a stack or blend a layer with the photo.",
+        ],
+    ),
+    (
+        "4.7.0",
+        &["Group areas and objects in Applied adjustments. Each keeps its own settings."],
+    ),
+    (
+        "4.6.0",
+        &["Try a gradient, a blurred photo or colors from your collage."],
+    ),
+];
+
+pub(super) fn history(ui: &mut Ui) {
+    ui.strong(tr("Earlier"));
+    for (version, notes) in HISTORY {
+        egui::CollapsingHeader::new(format!("Seyir {version}")).show(ui, |ui| {
+            for text in notes {
+                i18n::paragraph(ui, text, false);
+            }
+        });
+    }
+}
 
 #[derive(Default)]
 pub(super) enum Notice {
@@ -279,6 +307,52 @@ mod tests {
         i18n::Language,
         viewer::{SettingsTab, Viewer},
     };
+
+    #[test]
+    fn earlier_releases_expand_offline_and_start_collapsed() {
+        let ctx = egui::Context::default();
+        let draw = |events| {
+            ctx.run(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, history);
+                },
+            )
+        };
+        let out = draw(vec![]);
+        let pos = |out: &egui::FullOutput, label: &str| {
+            out.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == label => {
+                    Some(t.visual_bounding_rect().center())
+                }
+                _ => None,
+            })
+        };
+        for (version, notes) in HISTORY {
+            assert!(pos(&out, notes[0]).is_none());
+            let target = pos(&draw(vec![]), &format!("Seyir {version}")).unwrap();
+            for pressed in [true, false] {
+                draw(vec![
+                    egui::Event::PointerMoved(target),
+                    egui::Event::PointerButton {
+                        pos: target,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ]);
+            }
+            for _ in 0..15 {
+                draw(vec![]);
+            }
+            let after = draw(vec![]);
+            assert!(after.platform_output.commands.is_empty());
+            assert!(pos(&after, notes[0]).is_some(), "{version}");
+        }
+    }
 
     #[test]
     fn first_install_skips_news_and_upgrades_show_it_only_once() {

@@ -22,7 +22,7 @@ Seyir stores your preferences and paths for up to 12 recently opened images in p
 
 If you turn on **Save thumbnails on disk**, Seyir stores small image previews in the local `thumbnails-v1` folder under the application data directory. The previews can reveal image content. Their filenames are derived from the source path, file size, modification time and thumbnail size. The cache is off by default. Private browsing bypasses it. Turning the option off stops further use. Choose **Settings → Interface → View → Clear thumbnail cache** to remove the stored previews.
 
-Seyir stores the paths of photos you mark as Picks in a local file named `picks`. Picking a photo leaves the image file unchanged. Seyir also remembers window size and position, favourite folders, the last image viewed in up to 256 folders, and interface choices such as language and filmstrip visibility. The local file `whats-new-version` stores the version number used to show release highlights once after an update. The Microsoft Store edition uses two empty local files to time and dismiss a rating invitation. It checks the age of the first marker and the presence of the dismissal marker. Seyir sends no usage history to the developer. Choosing the rating link opens Microsoft Store, where you decide whether to submit a review.
+Seyir stores the paths of photos you mark as Picks in a local file named `picks`. Picking a photo leaves the image file unchanged. Seyir also remembers window size and position, favourite folders, the last image viewed in up to 256 folders, and interface choices such as language and filmstrip visibility. The local file `whats-new-version` stores the version number used to show release highlights once after an update. Seyir sends no usage history to the developer.
 
 Seyir saves display preferences for up to 128 folders in `folder-views.json` and the paths of chosen stack covers in `best-shots.json`. Private browsing pauses these saves. Named export presets in `export-presets.json` include your metadata preference. Named selection presets in `selection-presets.json` store the name, adjustment settings, feathering and gradient direction. They contain no photo pixels or source paths. **Copy edits** holds whole-image adjustments in memory inside Seyir. My Stickers saves local PNG copies in `Stickers`. Remove a sticker from its context menu. A collage project or recovery draft with a watermark includes its own copy of the artwork. Clearing recent images leaves these items in place. Recent colors stay in memory. The last editable group of image areas stays available in memory while you work.
 
@@ -56,9 +56,11 @@ If you choose **Edit in Bediz**, Seyir sends your selected image to a compatible
 
 ## Update checks and external links
 
-On macOS, choosing **Check for Updates** contacts GitHub’s public release API. GitHub receives ordinary connection information, including your IP address and Seyir’s update-check user agent. A Microsoft Store installation of Seyir uses Microsoft’s Store service to check for updates to its package. Seyir does not include images, image metadata, or recent file paths in update requests.
+**What’s New** and the tutorials are bundled with Seyir. Reading them works offline. **Check for Updates…** in a direct download on Mac or Windows contacts GitHub’s public release API. GitHub receives ordinary connection information, including your IP address and Seyir’s update-check user agent. Microsoft Store copies use Microsoft’s Store service to check their own package. The Mac App Store edition leaves updates to Apple and makes no independent checks. Update requests exclude photos, metadata, project contents and file paths.
 
-External links open their destination in the browser or Microsoft Store. Those services process requests under their own privacy policies. Seyir’s update checker only runs when requested and lets you open the update source yourself.
+Automatic checks in supported editions are off by default. If you enable them, Seyir checks at most once per 24 hours. It stores your choice and the time of the last attempt locally, including attempts that failed. You can turn checks off in **Updates**. Your operating system’s own Store preferences remain separate.
+
+Links to the project, Store, support and privacy pages open only when you choose them. These services handle requests under their own privacy policies. Seyir does not track link clicks or submit ratings.
 
 ## Contact
 

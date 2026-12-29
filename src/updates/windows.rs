@@ -1,6 +1,6 @@
 //! Query the Microsoft Store for updates to the current Store package.
 
-use super::{STORE_PRODUCT_ID, Update};
+use super::{Edition, Update};
 use std::{
     thread,
     time::{Duration, Instant},
@@ -16,7 +16,9 @@ use windows::{
         Storage::Packaging::Appx::GetCurrentPackageFullName,
         System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize},
         UI::{
-            Shell::{IInitializeWithWindow, ShellExecuteW},
+            Shell::{
+                IInitializeWithWindow, SEE_MASK_FLAG_NO_UI, SHELLEXECUTEINFOW, ShellExecuteExW,
+            },
             WindowsAndMessaging::SW_SHOWNORMAL,
         },
     },
@@ -56,7 +58,7 @@ pub(super) fn check(parent: Option<isize>) -> Result<Update, String> {
 
 fn query(parent: Option<isize>) -> windows::core::Result<Update> {
     let package = Package::Current()?;
-    if package.SignatureKind()? != PackageSignatureKind::Store || package.IsDevelopmentMode()? {
+    if !store_package(&package)? {
         return Ok(Update::StoreInstallRequired);
     }
     let family = package.Id()?.FamilyName()?;
@@ -90,64 +92,69 @@ fn query(parent: Option<isize>) -> windows::core::Result<Update> {
     Ok(Update::Current)
 }
 
-/// Called only on the discovery worker, never on the window thread.
-pub(crate) fn store_install() -> bool {
-    // Package identity cannot change during the lifetime of a process.
-    // Never activate a WinRT factory in an unpackaged process, and never
-    // reactivate one after the discovery worker's apartment shuts down.
-    static STORE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *STORE.get_or_init(|| packaged().unwrap_or(false) && detect_store())
-}
-
-fn detect_store() -> bool {
-    // SAFETY: The dedicated worker balances initialization with the RAII guard.
-    if unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.is_err() {
-        return false;
-    }
-    let _apartment = WinRtApartment;
-    Package::Current().is_ok_and(|package| {
-        package.SignatureKind().ok() == Some(PackageSignatureKind::Store)
-            && package.IsDevelopmentMode().ok() == Some(false)
-            && package
-                .Id()
-                .and_then(|id| id.Name())
-                .is_ok_and(|name| name == "OrhanGkl.SeyirImageViewer")
-    })
-}
-
-pub(crate) fn open_review() -> Result<(), String> {
-    open_store_uri(&format!(
-        "ms-windows-store://review/?ProductId={STORE_PRODUCT_ID}"
+fn store_package(package: &Package) -> windows::core::Result<bool> {
+    let id = package.Id()?;
+    Ok(super::eligible(
+        &id.Name()?.to_string_lossy(),
+        &id.Publisher()?.to_string_lossy(),
+        package.SignatureKind()? == PackageSignatureKind::Store,
+        package.IsDevelopmentMode()?,
     ))
+}
+
+impl Edition {
+    // Run once off the UI thread. An identity failure must never send a
+    // packaged installation to the GitHub updater.
+    pub(crate) fn detect() -> Self {
+        // Package identity is fixed for the lifetime of the process.
+        static EDITION: std::sync::OnceLock<Edition> = std::sync::OnceLock::new();
+        *EDITION.get_or_init(Self::detect_package)
+    }
+
+    fn detect_package() -> Self {
+        match packaged() {
+            Ok(false) => return Self::Direct,
+            Err(_) => return Self::Sideloaded,
+            Ok(true) => {}
+        }
+        // SAFETY: This worker balances WinRT initialization with RoUninitialize.
+        if unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.is_err() {
+            return Self::Sideloaded;
+        }
+        let _apartment = WinRtApartment;
+        if Package::Current()
+            .and_then(|p| store_package(&p))
+            .unwrap_or(false)
+        {
+            Self::Microsoft
+        } else {
+            Self::Sideloaded
+        }
+    }
 }
 
 pub(super) fn open_store_uri(url: &str) -> Result<(), String> {
     let uri = HSTRING::from(url);
-    // SAFETY: This opens a fixed Store URI through its registered handler, with no command arguments.
-    let result = unsafe {
-        ShellExecuteW(
-            None,
-            w!("open"),
-            PCWSTR(uri.as_ptr()),
-            PCWSTR::null(),
-            PCWSTR::null(),
-            SW_SHOWNORMAL,
-        )
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_FLAG_NO_UI,
+        lpVerb: w!("open"),
+        lpFile: PCWSTR(uri.as_ptr()),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
     };
-    if result.0 as isize > 32 {
-        Ok(())
-    } else {
-        Err("Could not open Microsoft Store.".into())
-    }
+    // SAFETY: The fixed URI and verb live through the call. If there is
+    // no registered handler, the caller opens the official web listing.
+    unsafe { ShellExecuteExW(&mut info) }.map_err(|_| "Could not open Microsoft Store.".into())
 }
 
 #[test]
 fn repeated_store_discovery_on_fresh_threads() {
     let identity = packaged().unwrap();
-    let run = || thread::spawn(store_install).join().unwrap();
+    let run = || thread::spawn(Edition::detect).join().unwrap();
     let expected = run();
     if !identity {
-        assert!(!expected);
+        assert_eq!(expected, Edition::Direct);
         assert!(matches!(check(None), Ok(Update::StoreInstallRequired)));
     }
     for _ in 0..8 {

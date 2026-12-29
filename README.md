@@ -26,7 +26,9 @@ A project preserves the current Adjust Image composition. Slider movements are g
 
 **Saved Edit → Save Editable Version** uses the same `.seyir` format for a copy linked to the original photo on this device. Open that photo and choose **Restore Editable Version**. While you work on that version, the command changes to **Re-edit Adjustments…** and opens your latest applied steps. **Apply** updates the working image. Choose **Save Editable Version** again to keep changes, including deletions, the next time you open the photo. Older `.areas` versions are still readable and convert to `.seyir` when you save them.
 
-## What’s new in Seyir 5.0.0 (build 105)
+## What’s new in Seyir 5.0.0 (build 106)
+
+- **Help and updates** — Press **F1** for tutorials and shortcuts. Open **About Seyir** to copy the version and build, read **What’s New** offline or check for updates. Daily checks are optional.
 
 - **Browse** — Returning to a photo can reuse its display texture after checking that the file is unchanged. When memory runs low Seyir releases older decoded photos first. While dragging a slider, the preview can skip outdated work between layers. Apply still renders every visible adjustment at full resolution.
 - **Adjust Image** — The floating tools make room for the detached **Applied adjustments** panel and your selection when space allows. Drag a panel to choose a position and double-click its grip to return to automatic placement.
@@ -169,7 +171,7 @@ Choose **Preview changes** to check each file. **Save as Copy** writes changed f
 
 Seyir works on the file on disk. Save any pending photo edits first if you want them in the result. JPEG, PNG and WebP files up to 128 MiB are supported. Metadata changes preserve the compressed image data, including JPEG scans, without re-encoding. Archive entries, multi-picture JPEGs and unsafe metadata layouts may need to be exported first.
 
-Open **About Seyir** to check for updates or read **What’s new**. On Windows, a direct link to Seyir in Microsoft Store appears when an update is available.
+Open **About Seyir** to check for updates or read **What’s new**. On Microsoft Store installations, a direct link to Seyir in the Store appears when an update is available.
 
 ## What’s new in Seyir 3.9.0 (build 77)
 
@@ -431,11 +433,15 @@ To build a standalone local Mac preview, run `sh scripts/preview-macos.sh`. The 
 
 Open **Settings** from **More Tools**, or with **⌘+,** on macOS or **Ctrl+,** on Windows. **Interface → Appearance** offers **System** (the default), **Light**, and **Dark**. System follows the operating system as it changes. The choice applies immediately and is remembered across launches. **Interface** also switches among six layouts and controls the folder and properties panels. **Floating Controls** provides an icon-only dock. Open **More Tools** with the **☰** button at the right end of the toolbar or floating dock. In **Tool Rail**, look just below the Seyir logo. Hover over the button for a short tip. Image Properties starts off by default. **Playback** sets folder and slideshow transitions independently, along with the slideshow interval and looping.
 
-After an update, the start screen shows **What’s new** once in your selected language. Opening a photo directly leaves the card for your next visit to the start screen. You can close it with × or revisit the highlights in **About Seyir → What’s new**. Select **Choose from 23 languages** to go to the language picker.
+### Help and updates
 
-Open **About Seyir** from the Seyir menu on Mac, the Help menu on Windows, or the bottom of **Settings**. Choose **Check for Updates** under the installed version to run a manual check. The standalone Mac edition checks GitHub Releases and includes a **Release notes** link under **What’s new**. The Mac App Store edition relies on Apple for updates and has no manual check. On Windows, update detection requires a Microsoft Store installation. If an update is available, **View Seyir in Microsoft Store** opens Seyir’s page in the Store app.
+Press **F1** or open **Help → Help & tutorials** for keyboard shortcuts and short guides to finding tools, adjusting photos, using layers and saving edits. Use the **Seyir** menu on Mac, **Help** on Windows, or **☰ → Help** on either platform to open **About Seyir**, **What’s New** or the update action. Command search also finds these actions. **Settings** still links to **About Seyir**. Click the version to copy the product, version and build details.
 
-The Microsoft Store edition has a **Rate Seyir** link in **About Seyir**. After one week a dismissible link also appears in Interface settings. It never opens a review window automatically.
+**What’s New** includes highlights and expandable notes for previous versions, all available offline. After an update, the start screen shows the highlights once in your language. Opening a photo directly leaves the card for your next visit to the start screen. Close it with × or choose **Choose from 23 languages** to open language settings.
+
+**Check for Updates…** checks GitHub Releases for direct Mac and Windows downloads, including portable copies. Microsoft Store installs check through Microsoft. Other Windows packages explain when Store checks are unavailable. The Mac App Store edition offers **Open Mac App Store** and leaves updates to Apple.
+
+Where available, **Check automatically once a day** starts off. You can enable it in **Updates**. A small dismissible message lets you review an available update on the start screen or in **☰**. Seyir never installs an update itself. **About Seyir** and **What’s New** offer an optional link to star the GitHub project or review the Microsoft Store edition.
 
 ## Formats
 
