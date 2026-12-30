@@ -37,7 +37,7 @@ pub(crate) struct CropSet {
 }
 
 // Relative to the combined output, so Copy Edits can replay at another size.
-#[derive(Default, Clone, PartialEq)]
+#[derive(Default, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct CropMask(Arc<[(Rect, Arc<CropShape>)]>);
 
 impl CropSet {
@@ -69,6 +69,32 @@ impl CropSet {
 }
 
 impl CropMask {
+    pub(crate) fn valid(&self) -> bool {
+        let unit = Rect::from_min_max(Pos2::ZERO, pos2(1., 1.));
+        !self.0.is_empty()
+            && self.0.len() <= 4096
+            && self.0.iter().all(|(rect, shape)| {
+                rect.is_positive()
+                    && unit.contains_rect(*rect)
+                    && crop_shape::valid(shape, Some(*rect), Preset::Free)
+            })
+    }
+    pub(crate) fn reopen(&self, [x, y, r, b]: [f64; 4]) -> CropSelection {
+        let mut editor = CropSelection::new(0.);
+        let outer = Rect::from_min_max(pos2(x as f32, y as f32), pos2(r as f32, b as f32));
+        let point = |p: Pos2| outer.min + p.to_vec2() * outer.size();
+        editor.multi.others = self
+            .0
+            .iter()
+            .map(|(rect, shape)| Slot {
+                rect: Rect::from_min_max(point(rect.min), point(rect.max)),
+                shape: shape.clone(),
+                preset: Preset::Free,
+            })
+            .collect();
+        editor.take_crop(0);
+        editor
+    }
     pub(crate) fn single(shape: Arc<CropShape>) -> Self {
         Self(Arc::new([(
             Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),

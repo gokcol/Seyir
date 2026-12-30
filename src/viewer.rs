@@ -56,6 +56,7 @@ mod thumbnail_menu;
 use folder_nav::Visit;
 #[path = "viewer_edit.rs"]
 mod image_edit;
+pub(crate) use image_edit::Operation as ProjectOperation;
 #[path = "light_color.rs"]
 pub(crate) mod light_color;
 #[path = "magnifier.rs"]
@@ -146,6 +147,7 @@ mod sharing;
 #[path = "slideshow.rs"]
 mod slideshow;
 enum Reply {
+    ProjectRendered(u64, Result<Box<image_edit::steps::Rendered>, String>),
     OpenedProject(u64, Result<Box<edit_project::Opened>, String>),
     SavedProject(u64, Result<PathBuf, String>),
     Menu(muda::MenuId),
@@ -305,6 +307,7 @@ enum PickKind {
     Batch,
     PrivacyCopies,
     CropFolder,
+    FrameFolder(animation::Extraction),
     EditOpen,
     EditSave,
     EditFolder,
@@ -1365,6 +1368,9 @@ impl Viewer {
                         Err(error) => self.report(Err(error)),
                     }
                 }
+                Reply::ProjectRendered(token, result) if token == self.image_request => {
+                    self.finish_project_render(ctx, result)
+                }
                 Reply::ImageEdited {
                     token,
                     result,
@@ -1899,6 +1905,7 @@ impl Viewer {
                 | PickKind::Batch
                 | PickKind::PrivacyCopies
                 | PickKind::CropFolder
+                | PickKind::FrameFolder(_)
         ) {
             "Choose destination folder"
         } else {
@@ -1990,6 +1997,7 @@ impl Viewer {
                     }
                     PickKind::Destination => self.transfer_to_folder(ctx, path),
                     PickKind::CropFolder => self.export_crops(ctx, path),
+                    PickKind::FrameFolder(job) => job.start(self, ctx, path),
                     PickKind::SaveAs(image, size, sharing, ext) => {
                         self.save_as(ctx, image, size, sharing, path, ext)
                     }
@@ -5357,6 +5365,7 @@ impl Viewer {
             self.selection_bar(ui);
         }
         let Some(reference) = &self.reference else {
+            self.animation_controls(ui.ctx(), ui.available_rect_before_wrap());
             self.image_pane(ui, quiet);
             return;
         };
@@ -7145,6 +7154,13 @@ mod tests {
         assert!(!viewer.browser);
     }
 
+    fn label(output: &egui::FullOutput, text: &str) -> Option<egui::Pos2> {
+        output.shapes.iter().find_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.text() == text => Some(t.pos + t.galley.size() / 2.),
+            _ => None,
+        })
+    }
+
     // Locate the three equal strokes in the rendered toolbar, including floating areas.
     fn hamburger(output: &egui::FullOutput) -> egui::Pos2 {
         let bars: Vec<_> = output
@@ -7278,14 +7294,6 @@ mod tests {
             pressed,
             modifiers: egui::Modifiers::NONE,
         };
-        let label = |output: &egui::FullOutput, label: &str| {
-            output.shapes.iter().find_map(|shape| match &shape.shape {
-                egui::Shape::Text(text) if text.galley.job.text == label => {
-                    Some(text.pos + text.galley.size() * 0.5)
-                }
-                _ => None,
-            })
-        };
 
         frame(vec![]);
         let output = frame(vec![]);
@@ -7311,7 +7319,7 @@ mod tests {
         for command in [
             "File",
             "View",
-            "Edit Image",
+            "Edit",
             "Collage",
             "Manage Images",
             "Picks",
@@ -7478,14 +7486,6 @@ mod tests {
             pressed,
             modifiers: egui::Modifiers::NONE,
         };
-        let label = |output: &egui::FullOutput, value: &str| {
-            output.shapes.iter().find_map(|s| match &s.shape {
-                egui::Shape::Text(t) if t.galley.job.text == value => {
-                    Some(t.pos + t.galley.size() / 2.)
-                }
-                _ => None,
-            })
-        };
         let frame = |viewer: &mut Viewer, events| {
             ctx.run(
                 egui::RawInput {
@@ -7497,16 +7497,21 @@ mod tests {
             )
         };
         let check_menu = |output: &egui::FullOutput| {
+            for old in ["Edit Image", "Adjust Image…", "Resize Image…"] {
+                assert!(label(output, old).is_none(), "old menu label {old}");
+            }
             let names = [
-                "Adjust Image…",
+                "Adjust…",
+                "Full Image · Selected Area",
                 "Light & Color…",
                 "Crop…",
-                "Resize Image…",
+                "Resize…",
+                "Perspective…",
                 "Flip Horizontal",
                 "Flip Vertical",
-                "Rotation",
                 "90° left",
                 "0.0°",
+                "Edit History",
                 "Edit in Bediz",
             ];
             let positions = names.map(|name| {
@@ -7537,7 +7542,7 @@ mod tests {
             viewer.layout = layout;
             frame(&mut viewer, vec![]);
             let output = frame(&mut viewer, vec![]);
-            assert!(label(&output, "Edit Image ▾").is_none());
+            assert!(label(&output, "Edit").is_none());
             let rotate = output
                 .shapes
                 .iter()
@@ -7586,8 +7591,8 @@ mod tests {
                 assert!(label(&output, name).is_none());
             }
             assert!(label(&output, "Picks").is_some());
-            let [edit, collage, manage] = ["Edit Image", "Collage", "Manage Images"]
-                .map(|name| label(&output, name).unwrap());
+            let [edit, collage, manage] =
+                ["Edit", "Collage", "Manage Images"].map(|name| label(&output, name).unwrap());
             assert!(edit.y < collage.y && collage.y < manage.y);
             for (item, commands) in [
                 (
@@ -7614,10 +7619,7 @@ mod tests {
                         "Recent Projects",
                     ][..],
                 ),
-                (
-                    edit,
-                    &["Adjust Image…", "Light & Color…", "Crop…", "Resize Image…"][..],
-                ),
+                (edit, &["Adjust…", "Light & Color…", "Crop…", "Resize…"][..]),
             ] {
                 frame(&mut viewer, vec![egui::Event::PointerMoved(item)]);
                 // Moving back up the menu closes the previous popup before sizing its sibling.
@@ -7625,6 +7627,9 @@ mod tests {
                     frame(&mut viewer, vec![]);
                 }
                 let sub = frame(&mut viewer, vec![]);
+                if item == edit {
+                    check_menu(&sub);
+                }
                 for name in commands {
                     let at =
                         label(&sub, name).unwrap_or_else(|| panic!("{layout:?} missing {name}"));
@@ -7672,7 +7677,7 @@ mod tests {
         ] {
             assert!(label(&output, removed).is_none(), "{removed}");
         }
-        for name in ["Copy Image", "Edit Image", "Add to Collage", "View", "Redo"] {
+        for name in ["Copy Image", "Edit", "Add to Collage", "View", "Redo"] {
             assert!(
                 stage.contains(label(&output, name).unwrap_or_else(|| panic!("missing {name}")))
             );
@@ -7693,7 +7698,7 @@ mod tests {
         ] {
             assert!(label(&viewed, name).is_none(), "{name}");
         }
-        let edit = label(&output, "Edit Image").unwrap();
+        let edit = label(&output, "Edit").unwrap();
         assert!(edit.y < label(&output, "Add to Collage").unwrap().y);
         frame(&mut viewer, vec![egui::Event::PointerMoved(edit)]);
         frame(&mut viewer, vec![]);
@@ -7726,6 +7731,81 @@ mod tests {
     }
 
     #[test]
+    fn both_edit_menus_open_adjust_from_either_line_and_keep_the_color_shortcut() {
+        use crate::crop::command_position;
+        use egui::{Event, PointerButton, Pos2, Rect, vec2};
+
+        for from_image in [true, false] {
+            for command in ["Adjust…", "Full Image · Selected Area", "Light & Color…"] {
+                let ctx = egui::Context::default();
+                ctx.enable_accesskit();
+                let mut v = Viewer::new(
+                    &eframe::CreationContext::_new_kittest(ctx.clone()),
+                    OpenQueue::default(),
+                );
+                v.layout = Layout::StudioDesk;
+                v.browser = false;
+                let photo = Arc::new(Decoded {
+                    pixels: RgbaImage::new(240, 160),
+                    format: "PNG".into(),
+                });
+                v.picture = Some((photo.clone(), load_texture(&ctx, "test", &photo.pixels)));
+                v.original = Some(photo.clone());
+                let stage = Rect::from_min_size(Pos2::ZERO, vec2(1024., 760.));
+                let mut frame = |events| {
+                    ctx.run(
+                        egui::RawInput {
+                            screen_rect: Some(stage),
+                            events,
+                            ..Default::default()
+                        },
+                        |ctx| v.workspace(ctx),
+                    )
+                };
+                let click = |pos, button, pressed| Event::PointerButton {
+                    pos,
+                    button,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                };
+                frame(vec![]);
+                let base = frame(vec![]);
+                let (origin, button) = if from_image {
+                    (stage.center(), PointerButton::Secondary)
+                } else {
+                    (hamburger(&base), PointerButton::Primary)
+                };
+                frame(vec![
+                    Event::PointerMoved(origin),
+                    click(origin, button, true),
+                ]);
+                frame(vec![click(origin, button, false)]);
+                frame(vec![]);
+                let edit = command_position(&frame(vec![]), "Edit").unwrap();
+                frame(vec![Event::PointerMoved(edit)]);
+                frame(vec![]);
+                let submenu = frame(vec![]);
+                let at = label(&submenu, command).expect("visible command");
+                assert!(command_position(&submenu, "Adjust…").is_some());
+                assert!(command_position(&submenu, "Full Image · Selected Area").is_none());
+                frame(vec![
+                    Event::PointerMoved(at),
+                    click(at, PointerButton::Primary, true),
+                ]);
+                frame(vec![click(at, PointerButton::Primary, false)]);
+                assert!(!egui::Popup::is_any_open(&ctx));
+                assert!(
+                    v.region_editor_open(),
+                    "{command} via image menu: {from_image}"
+                );
+                assert!(v.crop.as_ref().unwrap().selection.full_image());
+                assert_eq!(v.color_session().is_some(), command == "Light & Color…");
+                assert!(Arc::ptr_eq(&photo, &v.picture.as_ref().unwrap().0));
+            }
+        }
+    }
+
+    #[test]
     fn image_group_labels_fit_short_windows_in_both_themes_and_all_languages() {
         use crate::i18n::Language;
         use egui::{Event, Pos2, Rect, vec2};
@@ -7747,7 +7827,9 @@ mod tests {
             }),
             texture,
         ));
-        // Include the extra Re-edit Areas and Saved Edit rows after an area edit.
+        // Exercise the tallest menu with saved adjustments and edits to copy and paste.
+        v.edit_history.recipe = Arc::new(vec![image_edit::Operation::Flip(true)]);
+        v.copied_edits = v.edit_history.recipe.clone();
         v.file = Some("sample.png".into());
         v.original = v.picture.as_ref().map(|(image, _)| image.clone());
         v.start_region_effect(&ctx, region_effect::Mode::Select);
@@ -7815,7 +7897,7 @@ mod tests {
                 );
                 for (key, first, last) in [
                     ("View", "Fit Image", "Always on Top"),
-                    ("Edit Image", "Adjust Image…", "Saved Edit"),
+                    ("Edit", "Adjust…", "Saved Edit"),
                     ("Collage", "Create from Picks…", "Recent Projects"),
                     ("Manage Images", "Copy Image", "Move to Trash"),
                 ] {
@@ -7825,6 +7907,25 @@ mod tests {
                         frame(&mut v, vec![]);
                     }
                     let out = frame(&mut v, vec![]);
+                    if key == "Edit" {
+                        let (full, area) = (tr("Full Image"), tr("Selected Area"));
+                        let hint = if lang.rtl() {
+                            format!("{area} · {full}")
+                        } else {
+                            format!("{full} · {area}")
+                        };
+                        let target = label(&out, &hint);
+                        assert!(label(&out, first).y < target.y);
+                        assert!(target.y < label(&out, "Light & Color…").y);
+                        for name in [
+                            "Resize…",
+                            "Re-edit Adjustments…",
+                            "Copy edits",
+                            "Paste edits",
+                        ] {
+                            label(&out, name);
+                        }
+                    }
                     for command in [first, last] {
                         let center = label(&out, command);
                         assert!(
@@ -7881,12 +7982,7 @@ mod tests {
                 })
                 .to_vec()
         };
-        let has = |output: &egui::FullOutput, label| {
-            output
-                .shapes
-                .iter()
-                .any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.job.text == label))
-        };
+        let has = |output: &egui::FullOutput, name: &str| label(output, name).is_some();
         // Only the canvas participates in the stage's tab order.
         frame(&mut viewer, 0., vec![]);
         frame(&mut viewer, 0.1, key(Key::F10, Modifiers::SHIFT));
@@ -7894,17 +7990,21 @@ mod tests {
         frame(&mut viewer, 0.2, key(Key::Tab, Modifiers::NONE));
         frame(&mut viewer, 0.3, key(Key::F10, Modifiers::SHIFT));
         let menu = frame(&mut viewer, 0.4, vec![]);
-        assert!(has(&menu, "Edit Image"));
+        assert!(has(&menu, "Edit"));
         frame(&mut viewer, 0.41, key(Key::Escape, Modifiers::NONE));
         assert!(!egui::Popup::is_any_open(&ctx));
         frame(&mut viewer, 0.42, key(Key::F10, Modifiers::SHIFT));
         assert!(egui::Popup::is_any_open(&ctx));
         frame(&mut viewer, 0.5, key(Key::ArrowRight, Modifiers::NONE));
         let edit = frame(&mut viewer, 0.6, vec![]);
+        assert!(has(&edit, "Adjust…"));
+        assert!(has(&edit, "Full Image · Selected Area"));
         assert!(has(&edit, "Crop…"));
-        assert!(has(&edit, "Resize Image…"));
+        assert!(has(&edit, "Resize…"));
         frame(&mut viewer, 0.7, key(Key::Enter, Modifiers::NONE));
-        assert!(viewer.crop.take().is_some());
+        assert!(viewer.region_editor_open());
+        assert!(viewer.color_session().is_none());
+        viewer.crop = None;
         assert!(!egui::Popup::is_any_open(&ctx));
         viewer.editing_image = false;
 
@@ -7943,7 +8043,7 @@ mod tests {
         assert!(egui::Popup::is_any_open(&ctx));
         frame(&mut viewer, 8.1, primary_touch(TouchPhase::End, point));
         let held = frame(&mut viewer, 8.2, vec![]);
-        assert!(has(&held, "Edit Image") && has(&held, "Copy Image"));
+        assert!(has(&held, "Edit") && has(&held, "Copy Image"));
         assert!(viewer.crop.is_none());
         frame(&mut viewer, 8.3, key(Key::Escape, Modifiers::NONE));
 
@@ -7958,7 +8058,7 @@ mod tests {
         assert_eq!(viewer.image_menu_anchor, Some(start));
         frame(&mut viewer, 9.65, vec![touch(4, TouchPhase::End, jitter)]);
         let held = frame(&mut viewer, 9.7, vec![]);
-        assert!(has(&held, "Edit Image") && has(&held, "Copy Image"));
+        assert!(has(&held, "Edit") && has(&held, "Copy Image"));
         frame(&mut viewer, 9.8, key(Key::Escape, Modifiers::NONE));
         assert!(!egui::Popup::is_any_open(&ctx));
         frame(&mut viewer, 9.9, vec![]);
@@ -7972,24 +8072,23 @@ mod tests {
         frame(&mut viewer, 10.65, primary_touch(TouchPhase::End, point));
         assert!(egui::Popup::is_any_open(&ctx), "closed on release");
         let held = frame(&mut viewer, 10.7, vec![]);
-        let edit = held
-            .shapes
-            .iter()
-            .find_map(|s| match &s.shape {
-                egui::Shape::Text(t) if t.galley.text() == "Edit Image" => {
-                    Some(t.pos + t.galley.size() * 0.5)
-                }
-                _ => None,
-            })
-            .expect("menu remains open after lift");
+        let edit = label(&held, "Edit").expect("menu remains open after lift");
         frame(&mut viewer, 10.75, primary_touch(TouchPhase::Start, edit));
         frame(&mut viewer, 10.8, primary_touch(TouchPhase::End, edit));
-        assert!(has(&frame(&mut viewer, 10.9, vec![]), "Adjust Image…"));
+        let opened = frame(&mut viewer, 10.9, vec![]);
+        assert!(has(&opened, "Adjust…"));
+        let hint = label(&opened, "Full Image · Selected Area").unwrap();
+        frame(&mut viewer, 11., primary_touch(TouchPhase::Start, hint));
+        frame(&mut viewer, 11.1, primary_touch(TouchPhase::End, hint));
+        assert!(viewer.region_editor_open());
+        assert!(!egui::Popup::is_any_open(&ctx));
     }
 
     #[test]
     fn more_tools_undoes_rotation_from_the_image_context_menu() {
+        use crate::crop::command_position;
         let ctx = egui::Context::default();
+        ctx.enable_accesskit();
         let creation = eframe::CreationContext::_new_kittest(ctx.clone());
         let mut viewer = Viewer::new(&creation, OpenQueue::default());
         viewer.layout = Layout::FloatingControls;
@@ -8020,14 +8119,6 @@ mod tests {
             pressed,
             modifiers: egui::Modifiers::NONE,
         };
-        let label = |output: &egui::FullOutput, label: &str| {
-            output.shapes.iter().find_map(|shape| match &shape.shape {
-                egui::Shape::Text(text) if text.galley.job.text == label => {
-                    Some(text.pos + text.galley.size() * 0.5)
-                }
-                _ => None,
-            })
-        };
         let popup_id = egui::Id::new("seyir-options");
 
         frame(vec![]);
@@ -8043,7 +8134,7 @@ mod tests {
             }]);
         }
         let output = frame(vec![]);
-        let edit = label(&output, "Edit Image").unwrap();
+        let edit = label(&output, "Edit").unwrap();
         frame(vec![egui::Event::PointerMoved(edit)]);
         frame(vec![]);
         let output = frame(vec![]);
@@ -8053,15 +8144,31 @@ mod tests {
         frame(vec![click(left, false)]);
         assert!(egui::Popup::is_any_open(&ctx));
         let output = frame(vec![]);
+        let reset = command_position(&output, "Reset rotation").unwrap();
+        let right = label(&output, "90° right").unwrap();
+        assert!(left.x < reset.x && reset.x < right.x);
+        frame(vec![egui::Event::PointerMoved(reset), click(reset, true)]);
+        frame(vec![click(reset, false)]);
+        let reset = frame(vec![]);
+        assert!(label(&reset, "0.0°").is_some());
+        assert_eq!(label(&reset, "90° left"), Some(left));
+        assert_eq!(label(&reset, "90° right"), Some(right));
+        frame(vec![egui::Event::PointerMoved(left), click(left, true)]);
+        frame(vec![click(left, false)]);
+        let output = frame(vec![]);
+        let angle = label(&output, "−90.0°")
+            .or_else(|| label(&output, "-90.0°"))
+            .unwrap();
         let rail = output
             .shapes
             .iter()
             .find_map(|s| match &s.shape {
                 egui::Shape::Rect(r)
                     if r.rect.width() > 90.
-                        && r.rect.width() < 110.
                         && r.rect.height() < 12.
-                        && r.rect.center().y > left.y =>
+                        && r.rect.left() < left.x
+                        && r.rect.right() > left.x
+                        && (r.rect.center().y - angle.y).abs() < 2. =>
                 {
                     Some(r.rect)
                 }

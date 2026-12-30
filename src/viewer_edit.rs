@@ -12,6 +12,8 @@ mod crop_export;
 mod history;
 #[path = "paste_edits.rs"]
 mod paste;
+#[path = "project_steps.rs"]
+pub(super) mod steps;
 
 enum AreaTransfer {
     Insert(image::RgbaImage),
@@ -19,6 +21,7 @@ enum AreaTransfer {
 }
 
 pub(super) struct CropSession {
+    revision: Option<steps::Revision>,
     export: Option<crop_export::Export>,
     import: Option<std::sync::mpsc::Receiver<Result<AreaTransfer, String>>>,
     // Re-edit starts from the group's original photo. Copy Edits must also
@@ -37,6 +40,7 @@ impl CropSession {
     ) -> Self {
         Self {
             export: None,
+            revision: None,
             preview,
             texture,
             selection,
@@ -69,6 +73,7 @@ impl CropSession {
     pub(super) fn snapshot(&self) -> Self {
         Self {
             export: None,
+            revision: None,
             import: None,
             base_recipe: self.base_recipe.clone(),
             preview: self.preview.clone(),
@@ -84,8 +89,8 @@ type Editable = Option<(std::sync::Weak<Decoded>, Box<CropSession>)>;
 // A recipe contains only global operations. Pixel data, metadata and inserted
 // content stay on their original photo. The current canvas angle is appended
 // on Copy, or folded into the next operation that rasterizes it.
-#[derive(Clone)]
-pub(super) enum Operation {
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub(crate) enum Operation {
     Color(super::light_color::Adjustments),
     Filter {
         look: super::light_color::Adjustments,
@@ -98,6 +103,21 @@ pub(super) enum Operation {
     Perspective(super::perspective::Correction),
 }
 type Recipe = Arc<Vec<Operation>>;
+impl Operation {
+    pub(crate) fn valid(&self) -> bool {
+        match self {
+            Self::Color(a) => a.valid(),
+            Self::Filter { look, values } => look.valid() && values.valid(),
+            Self::Rotate(a) => a.is_finite() && a.abs() <= 360.,
+            Self::Resize(size) => output::scaled_dimensions((1, 1), *size).is_ok(),
+            Self::Flip(_) => true,
+            Self::Crop([x, y, r, b], mask) => {
+                *x >= 0. && *y >= 0. && x < r && y < b && *r <= 1. && *b <= 1. && mask.valid()
+            }
+            Self::Perspective(c) => c.valid(),
+        }
+    }
+}
 
 fn crop_rect((w, h): (u32, u32), [l, t, r, b]: [f64; 4]) -> (u32, u32, u32, u32) {
     let scale = |v: f64, n: u32| (v * f64::from(n)).round() as u32;
@@ -160,6 +180,7 @@ enum EditStep {
         picture: StoredPicture,
         editable: Editable,
         recipe: Recipe,
+        project: Option<steps::Chain>,
         canvas: Box<Canvas>,
     },
 }
@@ -192,7 +213,10 @@ impl EditStep {
         match self {
             Self::Rotation(_) => 0,
             Self::Pixels {
-                picture, editable, ..
+                picture,
+                editable,
+                project,
+                ..
             } => {
                 let frame = match picture {
                     StoredPicture::Live((im, tex)) => bytes(im, tex.byte_size()),
@@ -201,6 +225,9 @@ impl EditStep {
                     }
                 };
                 frame
+                    + project
+                        .as_ref()
+                        .map_or(0, |p| bytes(&p.source, 0) + p.insert_bytes())
                     + editable.as_ref().map_or(0, |(_, s)| {
                         bytes(&s.preview, s.texture.byte_size()) + s.selection.history_bytes()
                     })
@@ -214,6 +241,7 @@ impl EditStep {
         view: &mut Canvas,
         applied: &mut Recipe,
         areas: &mut Editable,
+        chain: &mut Option<steps::Chain>,
         ctx: Option<&egui::Context>,
     ) -> Result<(), String> {
         match self {
@@ -222,6 +250,7 @@ impl EditStep {
                 picture,
                 editable,
                 canvas,
+                project,
                 recipe,
                 ..
             } => {
@@ -254,6 +283,7 @@ impl EditStep {
                 let StoredPicture::Live(picture) = picture else {
                     unreachable!()
                 };
+                std::mem::swap(project, chain);
                 std::mem::swap(recipe, applied);
                 std::mem::swap(editable, areas);
                 std::mem::swap(picture, current);
@@ -271,9 +301,13 @@ pub(super) struct EditHistory {
     redo: VecDeque<EditStep>,
     rotation_start: Option<f32>,
     history_open: bool,
+    project_tab: bool,
+    revise: Option<(usize, Operation)>,
+    pub(super) project: Option<steps::Chain>,
+    replacing: Option<steps::Chain>,
     paste: Option<paste::Dialog>,
     truncated: bool,
-    recipe: Recipe,
+    pub(super) recipe: Recipe,
     pending: Option<(&'static str, Recipe)>,
     applying: Option<Box<CropSession>>,
     pub(super) editable: Editable,
@@ -348,6 +382,7 @@ impl EditHistory {
                             .as_ref()
                             .map(|(image, session)| (image.clone(), Box::new(session.snapshot()))),
                         recipe: self.recipe.clone(),
+                        project: self.project.clone(),
                         canvas: Box::new(view),
                     },
                 );
@@ -496,6 +531,7 @@ impl Viewer {
             self.editing_image = true;
             self.crop = Some(CropSession {
                 export: None,
+                revision: None,
                 import: None,
                 base_recipe: self.edit_history.recipe.clone(),
                 preview: image.clone(),
@@ -901,6 +937,22 @@ impl Viewer {
                 ),
             );
         }
+        if let Some(revision) = crop.revision.take() {
+            let steps = if area {
+                vec![steps::adjustment(&crop.selection)]
+            } else {
+                let (_, recipe) = self.edit_history.pending.as_ref().unwrap();
+                recipe
+                    .iter()
+                    .skip(self.edit_history.recipe.len())
+                    .cloned()
+                    .map(crate::crop::editable::Step::transform)
+                    .collect()
+            };
+            self.edit_history.pending = None;
+            self.revise_project(ctx, revision.replace(steps));
+            return;
+        }
         self.edit_history.applying = area.then(|| {
             crop.selection
                 .prepare_composition(ctx, &crop.preview.pixels);
@@ -1026,8 +1078,13 @@ impl Viewer {
             .pending
             .take()
             .unwrap_or_else(|| ("Revert to Original", Recipe::default()));
+        if result.is_err() {
+            self.edit_history.replacing = None;
+        }
         match result {
             Ok(loaded) => {
+                let new_project = self.next_project(&areas, label, &next_recipe);
+                let project = std::mem::replace(&mut self.edit_history.project, new_project);
                 let same_frame = areas.is_some()
                     && self.picture.as_ref().is_some_and(|(old, _)| {
                         canvas::oriented_size(old.pixels.dimensions(), self.canvas.angle)
@@ -1059,6 +1116,7 @@ impl Viewer {
                     let recipe = std::mem::replace(&mut self.edit_history.recipe, next_recipe);
                     self.edit_history.record(EditStep::Pixels {
                         label,
+                        project,
                         editable,
                         recipe,
                         picture: StoredPicture::Live(picture),
@@ -1119,6 +1177,7 @@ impl Viewer {
                 &mut self.canvas,
                 &mut history.recipe,
                 &mut history.editable,
+                &mut history.project,
                 history.context.as_ref(),
             ) {
                 from.push_back(step);
@@ -3390,6 +3449,7 @@ fn large_history_releases_old_textures_and_restores_the_pixels() {
     for n in 0..3 {
         history.record(EditStep::Pixels {
             label: "Flip",
+            project: None,
             picture: StoredPicture::Live(make(n)),
             editable: None,
             recipe: Default::default(),
@@ -3414,6 +3474,7 @@ fn large_history_releases_old_textures_and_restores_the_pixels() {
                 &mut Canvas::default(),
                 &mut history.recipe,
                 &mut history.editable,
+                &mut history.project,
                 history.context.as_ref(),
             )
             .unwrap();

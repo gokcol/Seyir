@@ -63,6 +63,18 @@ pub(super) fn thumbnail(path: &Path, max_edge: u32) -> Result<RgbaImage, String>
     })
 }
 
+pub(super) fn preview(path: &Path) -> Option<([u32; 2], RgbaImage)> {
+    with_file(path, |decoder, deadline| {
+        let size = oriented_dimensions(decoder)?;
+        if !super::preview_size(size) {
+            return Ok(None);
+        }
+        Ok(Some((size, pixels(decoder, Some(1024), deadline)?)))
+    })
+    .ok()
+    .flatten()
+}
+
 pub(super) fn dimensions(path: &Path) -> Result<[u32; 2], String> {
     with_file(path, |decoder, _| oriented_dimensions(decoder))
 }

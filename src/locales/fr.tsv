@@ -42,6 +42,9 @@ Quit Seyir	Quitter Seyir
 Undo	Annuler
 Redo	Rétablir
 Revert to Original	Revenir à l’original
+Edit	Modifier
+Adjust…	Ajuster…
+Resize…	Redimensionner…
 Edit Image	Modifier l’image
 Copy	Copier
 Copy Image	Copier l’image
@@ -1202,3 +1205,11 @@ Single image	Image unique
 Separate images	Images séparées
 Save Crops…	Enregistrer les découpes…
 Save these crops before closing?	Enregistrer ces découpes avant de fermer ?
+Header	En-tête
+Footer	Pied de page
+Previous frame	Image précédente de l’animation
+Next frame	Image suivante de l’animation
+Export frames…	Exporter les images…
+Project steps	Étapes du projet
+Group bursts, RAW + JPEG pairs and edited copies.	Regrouper les rafales, les paires RAW + JPEG et les copies modifiées.
+Check system support for this format or try a PNG or JPEG copy.	Vérifiez la prise en charge de ce format par le système ou essayez une copie PNG ou JPEG.

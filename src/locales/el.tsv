@@ -42,6 +42,9 @@ Quit Seyir	Τερματισμός Seyir
 Undo	Αναίρεση
 Redo	Επανάληψη
 Revert to Original	Επαναφορά στο πρωτότυπο
+Edit	Επεξεργασία
+Adjust…	Ρύθμιση…
+Resize…	Αλλαγή μεγέθους…
 Edit Image	Επεξεργασία εικόνας
 Copy	Αντιγραφή
 Copy Image	Αντιγραφή εικόνας
@@ -1202,3 +1205,11 @@ Single image	Μία εικόνα
 Separate images	Ξεχωριστές εικόνες
 Save Crops…	Αποθήκευση αποκομμάτων…
 Save these crops before closing?	Να αποθηκευτούν τα αποκόμματα πριν από το κλείσιμο;
+Header	Κεφαλίδα
+Footer	Υποσέλιδο
+Previous frame	Προηγούμενο καρέ
+Next frame	Επόμενο καρέ
+Export frames…	Εξαγωγή καρέ…
+Project steps	Βήματα έργου
+Group bursts, RAW + JPEG pairs and edited copies.	Ομαδοποίηση ριπών, ζευγών RAW + JPEG και επεξεργασμένων αντιγράφων.
+Check system support for this format or try a PNG or JPEG copy.	Ελέγξτε αν το σύστημα υποστηρίζει αυτήν τη μορφή ή δοκιμάστε ένα αντίγραφο PNG ή JPEG.

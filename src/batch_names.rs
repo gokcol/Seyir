@@ -212,25 +212,43 @@ impl<'a> Writer<'a> {
         sources: &[PathBuf],
         encode: impl FnOnce() -> Result<Vec<u8>, String>,
     ) -> Result<bool, String> {
+        self.stream(path, sources, |file| {
+            let bytes = encode()?;
+            file.write_all(&bytes).map_err(|e| e.to_string())
+        })
+    }
+
+    pub fn stream(
+        &mut self,
+        path: PathBuf,
+        sources: &[PathBuf],
+        write: impl FnOnce(&mut fs::File) -> Result<(), String>,
+    ) -> Result<bool, String> {
         let Some((dest, existing)) = self.resolve(path)? else {
             return Ok(false);
         };
         if self.cancel.load(Ordering::Relaxed) {
             return Ok(false);
         }
-        let bytes = encode()?;
-        if self.cancel.load(Ordering::Relaxed) {
+        let mut size = 0;
+        let result = output::write_file(&dest, existing, |f| {
+            write(f)?;
+            size = f.metadata().map_err(|e| e.to_string())?.len();
+            if self.cancel.load(Ordering::Relaxed) {
+                return Err(tr("Cancel").into());
+            }
+            Ok(())
+        });
+        if result.is_err() && self.cancel.load(Ordering::Relaxed) {
             return Ok(false);
         }
-        output::write_file(&dest, existing, |f| {
-            f.write_all(&bytes).map_err(|e| e.to_string())
-        })?;
+        result?;
         self.protected.insert(fingerprint(&dest));
         let input = sources
             .iter()
             .filter_map(|p| crate::archive::byte_len(p))
             .sum::<u64>();
-        let _ = self.tx.send(Progress::Bytes(input, bytes.len() as u64));
+        let _ = self.tx.send(Progress::Bytes(input, size));
         Ok(true)
     }
 }

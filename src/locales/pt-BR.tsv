@@ -42,6 +42,9 @@ Quit Seyir	Sair do Seyir
 Undo	Desfazer
 Redo	Refazer
 Revert to Original	Voltar ao original
+Edit	Editar
+Adjust…	Ajustar…
+Resize…	Redimensionar…
 Edit Image	Editar imagem
 Copy	Copiar
 Copy Image	Copiar imagem
@@ -1202,3 +1205,11 @@ Single image	Imagem única
 Separate images	Imagens separadas
 Save Crops…	Salvar recortes…
 Save these crops before closing?	Salvar estes recortes antes de fechar?
+Header	Cabeçalho
+Footer	Rodapé
+Previous frame	Quadro anterior
+Next frame	Próximo quadro
+Export frames…	Exportar quadros…
+Project steps	Etapas do projeto
+Group bursts, RAW + JPEG pairs and edited copies.	Agrupar sequências, pares RAW + JPEG e cópias editadas.
+Check system support for this format or try a PNG or JPEG copy.	Confira se o sistema aceita este formato ou tente uma cópia em PNG ou JPEG.

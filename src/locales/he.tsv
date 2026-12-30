@@ -42,6 +42,9 @@ Quit Seyir	יציאה מ־Seyir
 Undo	ביטול פעולה
 Redo	ביצוע חוזר
 Revert to Original	שחזור המקור
+Edit	עריכה
+Adjust…	התאמה…
+Resize…	שינוי גודל…
 Edit Image	עריכת תמונה
 Copy	העתקה
 Copy Image	העתקת תמונה
@@ -1202,3 +1205,11 @@ Single image	תמונה אחת
 Separate images	תמונות נפרדות
 Save Crops…	שמירת החיתוכים…
 Save these crops before closing?	לשמור את החיתוכים לפני הסגירה?
+Header	כותרת עליונה
+Footer	כותרת תחתונה
+Previous frame	הפריים הקודם
+Next frame	הפריים הבא
+Export frames…	ייצוא פריימים…
+Project steps	שלבי הפרויקט
+Group bursts, RAW + JPEG pairs and edited copies.	קיבוץ תמונות ברצף, צמדי RAW + JPEG ועותקים ערוכים.
+Check system support for this format or try a PNG or JPEG copy.	יש לבדוק את תמיכת המערכת בתבנית זו או לנסות עותק PNG או JPEG.

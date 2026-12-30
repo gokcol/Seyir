@@ -75,6 +75,25 @@ fn saved_at(
     if file == saved {
         return decode::decode(&file).map(Some);
     }
+    if let Some((pixels, steps)) = crate::crop::editable::read_sequence(&file)
+        .map_err(|_| tr("Invalid saved edit").to_string())?
+    {
+        use crate::viewer::image_edit::steps::Chain;
+        let source = std::sync::Arc::new(decode::Decoded {
+            pixels,
+            format: original.format.clone(),
+        });
+        let chain = Chain {
+            source,
+            steps: std::sync::Arc::new(steps),
+        };
+        let rendered = chain.render(&egui::Context::default(), 1024, None)?;
+        let image = rendered.image;
+        drop(rendered.chain);
+        return std::sync::Arc::try_unwrap(image)
+            .map(Some)
+            .map_err(|_| tr("Invalid saved edit").to_owned());
+    }
     let data = std::fs::File::open(&file).map_err(|e| e.to_string())?;
     let (base, selection) = crate::crop::editable::read(data, &egui::Context::default())
         .map_err(|_| tr("Invalid saved edit").to_owned())?;
@@ -563,7 +582,17 @@ mod tests {
             &std::collections::HashMap::from([(old, Some(new.clone()))]),
         )
         .unwrap();
+        let version = local_edits::location(root, &new, &base).with_extension("seyir");
         assert_eq!(source_at(&new, root, base).unwrap().pixels, expected);
+        let steps = [
+            editable::Step::Adjust(std::sync::Arc::new(editable::Snapshot::capture(
+                &editor, true,
+            ))),
+            editable::Step::transform(crate::viewer::ProjectOperation::Rotate(90.)),
+        ];
+        editable::save_sequence(version, &src, &steps, true).unwrap();
+        let saved = source_at(&new, root, decode::decode(&new).unwrap()).unwrap();
+        assert_eq!(saved.pixels, image::imageops::rotate90(&expected));
     }
 
     #[test]

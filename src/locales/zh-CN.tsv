@@ -42,6 +42,9 @@ Quit Seyir	退出 Seyir
 Undo	撤销
 Redo	重做
 Revert to Original	还原为原图
+Edit	编辑
+Adjust…	调整…
+Resize…	调整大小…
 Edit Image	编辑图片
 Copy	复制
 Copy Image	复制图片
@@ -1202,3 +1205,11 @@ Single image	单张图片
 Separate images	多张独立图片
 Save Crops…	保存裁剪结果…
 Save these crops before closing?	关闭前保存这些裁剪结果吗？
+Header	页眉
+Footer	页脚
+Previous frame	上一帧
+Next frame	下一帧
+Export frames…	导出帧…
+Project steps	项目步骤
+Group bursts, RAW + JPEG pairs and edited copies.	将连拍照片、RAW + JPEG 照片对和编辑过的副本分组。
+Check system support for this format or try a PNG or JPEG copy.	请检查系统是否支持此格式，或尝试使用 PNG 或 JPEG 副本。

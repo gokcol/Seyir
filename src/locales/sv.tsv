@@ -42,6 +42,9 @@ Quit Seyir	Avsluta Seyir
 Undo	Ångra
 Redo	Gör om
 Revert to Original	Återgå till originalet
+Edit	Redigera
+Adjust…	Justera…
+Resize…	Ändra storlek…
 Edit Image	Redigera bild
 Copy	Kopiera
 Copy Image	Kopiera bild
@@ -1202,3 +1205,11 @@ Single image	En bild
 Separate images	Separata bilder
 Save Crops…	Spara utsnitt…
 Save these crops before closing?	Vill du spara utsnitten innan du stänger?
+Header	Sidhuvud
+Footer	Sidfot
+Previous frame	Föregående bildruta
+Next frame	Nästa bildruta
+Export frames…	Exportera bildrutor…
+Project steps	Projektsteg
+Group bursts, RAW + JPEG pairs and edited copies.	Gruppera bildserier, RAW + JPEG-par och redigerade kopior.
+Check system support for this format or try a PNG or JPEG copy.	Kontrollera om systemet stöder formatet eller prova en PNG- eller JPEG-kopia.

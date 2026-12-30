@@ -42,6 +42,9 @@ Quit Seyir	Avslutt Seyir
 Undo	Angre
 Redo	Gjør om
 Revert to Original	Gå tilbake til originalen
+Edit	Rediger
+Adjust…	Juster…
+Resize…	Endre størrelse…
 Edit Image	Rediger bilde
 Copy	Kopier
 Copy Image	Kopier bilde
@@ -1202,3 +1205,11 @@ Single image	Ett bilde
 Separate images	Separate bilder
 Save Crops…	Lagre utsnitt…
 Save these crops before closing?	Vil du lagre utsnittene før du lukker?
+Header	Topptekst
+Footer	Bunntekst
+Previous frame	Forrige bilde i animasjonen
+Next frame	Neste bilde i animasjonen
+Export frames…	Eksporter bilder…
+Project steps	Prosjekttrinn
+Group bursts, RAW + JPEG pairs and edited copies.	Grupper bildeserier, RAW + JPEG-par og redigerte kopier.
+Check system support for this format or try a PNG or JPEG copy.	Kontroller at systemet støtter dette formatet eller prøv en PNG- eller JPEG-kopi.

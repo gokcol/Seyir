@@ -42,6 +42,9 @@ Quit Seyir	Lopeta Seyir
 Undo	Kumoa
 Redo	Tee uudelleen
 Revert to Original	Palauta alkuperäinen
+Edit	Muokkaa
+Adjust…	Säädä…
+Resize…	Muuta kokoa…
 Edit Image	Muokkaa kuvaa
 Copy	Kopioi
 Copy Image	Kopioi kuva
@@ -1202,3 +1205,11 @@ Single image	Yksi kuva
 Separate images	Erilliset kuvat
 Save Crops…	Tallenna rajaukset…
 Save these crops before closing?	Tallennetaanko rajaukset ennen sulkemista?
+Header	Ylätunniste
+Footer	Alatunniste
+Previous frame	Edellinen ruutu
+Next frame	Seuraava ruutu
+Export frames…	Vie ruudut…
+Project steps	Projektin vaiheet
+Group bursts, RAW + JPEG pairs and edited copies.	Ryhmittele kuvasarjat, RAW + JPEG -parit ja muokatut kopiot.
+Check system support for this format or try a PNG or JPEG copy.	Tarkista järjestelmän tuki tälle muodolle tai kokeile PNG- tai JPEG-kopiota.

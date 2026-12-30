@@ -8,8 +8,8 @@ use panel_ui::{ActionButton, Glyph};
 
 const FULL: [Pos2; 4] = [pos2(0., 0.), pos2(1., 0.), pos2(1., 1.), pos2(0., 1.)];
 
-#[derive(Clone, Copy, PartialEq)]
-pub(super) struct Correction {
+#[derive(Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Correction {
     // Clockwise from top left in the rotated image's unit rectangle.
     points: [Pos2; 4],
     angle: f32,
@@ -51,15 +51,28 @@ impl Projection {
 }
 
 impl Correction {
+    pub(super) fn valid(&self) -> bool {
+        self.angle.is_finite()
+            && self.angle.abs() <= 360.
+            && self
+                .points
+                .iter()
+                .all(|p| Rect::from_min_max(FULL[0], FULL[2]).contains(*p))
+            && Self::convex(&self.points)
+    }
+
+    fn convex(points: &[Pos2; 4]) -> bool {
+        (0..4).all(|i| {
+            let u = points[(i + 1) % 4] - points[i];
+            let v = points[(i + 2) % 4] - points[i];
+            u.x * v.y - u.y * v.x > 0.0001
+        })
+    }
     fn move_corner(&mut self, index: usize, to: Pos2) {
         let mut points = self.points;
         points[index] = to.clamp(Pos2::ZERO, pos2(1., 1.));
         // Never let an edge collapse or fold over the opposite edge.
-        if (0..4).all(|i| {
-            let u = points[(i + 1) % 4] - points[i];
-            let v = points[(i + 2) % 4] - points[i];
-            u.x * v.y - u.y * v.x > 0.0001
-        }) {
+        if Self::convex(&points) {
             self.points = points;
         }
     }
@@ -113,6 +126,10 @@ fn bounded(dims: (u32, u32), limit: u32) -> (u32, u32) {
 }
 
 pub(super) struct Session {
+    revision: Option<(
+        super::image_edit::steps::Revision,
+        (std::sync::Arc<super::Decoded>, egui::TextureHandle),
+    )>,
     edit: Correction,
     preview: Option<(Correction, egui::TextureHandle)>,
     grab_offset: Vec2,
@@ -291,10 +308,25 @@ impl Viewer {
         self.stop_slideshow(ctx);
         self.editing_image = true;
         self.perspective = Some(Session {
+            revision: None,
             edit: Correction {
                 points: FULL,
                 angle: self.canvas.angle,
             },
+            preview: None,
+            grab_offset: Vec2::ZERO,
+        });
+    }
+
+    pub(super) fn revise_perspective(
+        &mut self,
+        revision: super::image_edit::steps::Revision,
+        photo: (std::sync::Arc<super::Decoded>, egui::TextureHandle),
+        edit: Correction,
+    ) {
+        self.perspective = Some(Session {
+            revision: Some((revision, photo)),
+            edit,
             preview: None,
             grab_offset: Vec2::ZERO,
         });
@@ -315,7 +347,11 @@ impl Viewer {
             )
             .frame(theme::floating(ctx).inner_margin(14))
             .show(ctx, |ui| {
-                let apply = session.show(ui, &source.pixels, texture);
+                let source = session
+                    .revision
+                    .as_ref()
+                    .map_or_else(|| (source.clone(), texture.clone()), |(_, p)| p.clone());
+                let apply = session.show(ui, &source.0.pixels, &source.1);
                 anchor.handle(ui);
                 apply
             });
@@ -328,8 +364,15 @@ impl Viewer {
         } else if !modal.inner {
             return;
         }
-        let edit = self.perspective.take().expect("open perspective").edit;
-        self.apply_perspective(ctx, edit);
+        let session = self.perspective.take().expect("open perspective");
+        if let Some((revision, _)) = session.revision {
+            let step = crate::crop::editable::Step::transform(
+                super::image_edit::Operation::Perspective(session.edit),
+            );
+            self.revise_project(ctx, revision.replace(vec![step]));
+        } else {
+            self.apply_perspective(ctx, session.edit)
+        }
     }
 }
 

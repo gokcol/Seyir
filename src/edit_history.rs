@@ -1,8 +1,113 @@
 //! A chronological view over the existing bounded undo/redo stacks. A history
 //! row names the operation that led to that state, even after its pixels swap.
+use super::{Arc, Size, steps::Chain};
 use super::{EditHistory, EditStep, Operation, Viewer, egui};
-use crate::i18n::tr;
+use crate::{crop::editable::Step, i18n::tr};
+
 use crate::viewer::panel_ui::{self, ActionButton, Glyph};
+
+enum Change {
+    Edit(usize),
+    Remove(usize),
+    Apply(usize, Arc<Operation>),
+}
+
+fn step_rows(
+    ui: &mut egui::Ui,
+    chain: &Chain,
+    editing: &mut Option<(usize, Operation)>,
+) -> Option<Change> {
+    let mut change = None;
+    for (index, step) in chain.steps.iter().enumerate() {
+        ui.push_id(index, |ui| {
+            let (icon, name, details) = match step.operation() {
+                None => (Glyph::Light, "Adjust Image", String::new()),
+                Some(op) => (
+                    match op {
+                        Operation::Rotate(_) => Glyph::TurnRight,
+                        Operation::Crop(..) => Glyph::Crop,
+                        Operation::Flip(_) => Glyph::Swap,
+                        Operation::Resize(_) => Glyph::Resize,
+                        Operation::Perspective(_) => Glyph::Polygon,
+                        _ => Glyph::Color,
+                    },
+                    op.label(),
+                    match op {
+                        Operation::Rotate(a) => format!("{a:.1}°"),
+                        Operation::Resize(Size::Percent(p)) => format!("{p}%"),
+                        Operation::Resize(Size::Fit { width, height }) => {
+                            format!("{width} × {height}")
+                        }
+                        _ => String::new(),
+                    },
+                ),
+            };
+            ui.horizontal(|ui| {
+                ui.label(format!("{}.", index + 1));
+                let title = if details.is_empty() {
+                    tr(name).to_owned()
+                } else {
+                    format!("{} · {details}", tr(name))
+                };
+                let width = ui.available_width() - ActionButton::height(ui.ctx()) - 12.;
+                ui.allocate_ui(egui::vec2(width, ActionButton::height(ui.ctx())), |ui| {
+                    if ui.add(ActionButton::row(icon, &title)).clicked() {
+                        match step.operation() {
+                            Some(
+                                op @ (Operation::Rotate(_)
+                                | Operation::Resize(_)
+                                | Operation::Flip(_)),
+                            ) => *editing = Some((index, op.clone())),
+                            _ => change = Some(Change::Edit(index)),
+                        }
+                    }
+                });
+                if ui
+                    .add(ActionButton::new(Glyph::Trash, "Remove").compact(true))
+                    .clicked()
+                {
+                    change = Some(Change::Remove(index))
+                }
+            });
+            if let Some((i, op)) = editing
+                && *i == index
+            {
+                ui.horizontal_wrapped(|ui| {
+                    match op {
+                        Operation::Rotate(angle) => {
+                            ui.add(egui::DragValue::new(angle).range(-360.0..=360.).suffix("°"));
+                        }
+                        Operation::Flip(h) => {
+                            ui.selectable_value(h, true, tr("Flip Horizontal"));
+                            ui.selectable_value(h, false, tr("Flip Vertical"));
+                        }
+                        Operation::Resize(Size::Fit { width, height }) => {
+                            ui.add(egui::DragValue::new(width).range(1..=32768));
+                            ui.label("×");
+                            ui.add(egui::DragValue::new(height).range(1..=32768).suffix(" px"));
+                        }
+                        Operation::Resize(size) => {
+                            if *size == Size::Original {
+                                *size = Size::Percent(100)
+                            }
+                            if let Size::Percent(p) = size {
+                                ui.add(egui::DragValue::new(p).range(1..=3200).suffix("%"));
+                            }
+                        }
+                        _ => {}
+                    };
+                    if ui
+                        .add(ActionButton::new(Glyph::Check, "Apply").primary())
+                        .clicked()
+                    {
+                        change = Some(Change::Apply(index, Arc::new(op.clone())))
+                    }
+                });
+            }
+        });
+    }
+    change
+}
 
 impl Operation {
     pub(super) fn label(&self) -> &'static str {
@@ -44,14 +149,26 @@ impl Viewer {
             self.stop_slideshow(ctx);
             self.edit_history.finish_rotation(self.canvas.angle);
             self.edit_history.history_open = true;
+            self.edit_history.project_tab = false;
+            self.edit_history.revise = None;
         }
     }
 
+    pub(in crate::viewer) fn open_project_steps(&mut self, ctx: &egui::Context) {
+        self.open_history(ctx);
+        self.edit_history.project_tab = true;
+    }
     pub(in crate::viewer) fn show_history(&mut self, ctx: &egui::Context) {
         if !self.history_open() {
             return;
         }
-        let history = &self.edit_history;
+        let chain = if self.edit_history.project.is_some() || self.canvas.angle != 0. {
+            self.project_sequence()
+        } else {
+            None
+        };
+        let mut change = None;
+        let history = &mut self.edit_history;
         let current = history.undo.len();
         let mut target = None;
         let modal = egui::Modal::new("edit-history".into())
@@ -62,13 +179,32 @@ impl Viewer {
                     ui,
                     Glyph::Undo,
                     "Edit History",
-                    Some(tr("Choose a step to return to it.")),
+                    if history.project_tab {
+                        None
+                    } else {
+                        Some(tr("Choose a step to return to it."))
+                    },
                 );
+                if chain.is_some() {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.selectable_value(&mut history.project_tab, false, tr("Edit History"));
+                        ui.selectable_value(&mut history.project_tab, true, tr("Project steps"));
+                    });
+                }
                 ui.separator();
                 egui::ScrollArea::vertical()
-                    .max_height((ctx.content_rect().height() - 160.).clamp(80., 360.))
+                    .max_height(
+                        (ctx.content_rect().height() - if chain.is_some() { 215. } else { 160. })
+                            .clamp(70., 360.),
+                    )
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
+                        if let Some(chain) = &chain
+                            && history.project_tab
+                        {
+                            change = step_rows(ui, chain, &mut history.revise);
+                            return;
+                        }
                         let last = current + history.redo.len();
                         for (index, label) in (0..=last).rev().zip(history.rows().rev()) {
                             let (icon, key) = match index.cmp(&current) {
@@ -87,7 +223,19 @@ impl Viewer {
                 ui.separator();
                 panel_ui::close_footer(ui);
             });
-        if let Some(index) = target {
+        if let (Some(mut chain), Some(change)) = (chain, change) {
+            match change {
+                Change::Edit(i) => self.render_steps(ctx, chain, Some(i)),
+                Change::Remove(i) => {
+                    Arc::make_mut(&mut chain.steps).remove(i);
+                    self.revise_project(ctx, chain)
+                }
+                Change::Apply(i, op) => {
+                    Arc::make_mut(&mut chain.steps)[i] = Step::Transform(op);
+                    self.revise_project(ctx, chain)
+                }
+            }
+        } else if let Some(index) = target {
             self.edit_history.history_open = false;
             self.traverse_edit_history(index > current, index.abs_diff(current));
         } else if modal.should_close() {
@@ -101,6 +249,56 @@ mod tests {
     use super::*;
     use crate::viewer::{Decoded, load_texture};
     use std::sync::Arc;
+
+    #[test]
+    fn transform_controls_fit_compact_windows_in_every_language() {
+        let ctx = egui::Context::default();
+        let chain = Chain {
+            source: Arc::new(Decoded {
+                pixels: image::RgbaImage::new(5, 10),
+                format: "PNG".into(),
+            }),
+            steps: Arc::new(vec![
+                Step::transform(Operation::Resize(Size::Fit {
+                    width: 10000,
+                    height: 20000,
+                })),
+                Step::transform(Operation::Rotate(90.)),
+                Step::transform(Operation::Flip(false)),
+            ]),
+        };
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(374., 400.));
+        for &lang in crate::i18n::Language::ALL {
+            lang.activate();
+            for dark in [true, false] {
+                ctx.set_visuals(if dark {
+                    egui::Visuals::dark()
+                } else {
+                    egui::Visuals::light()
+                });
+                ctx.data_mut(|d| d.insert_temp("touch-ui".into(), dark));
+                for (i, step) in chain.steps.iter().enumerate() {
+                    let mut edited = Some((i, step.operation().unwrap().clone()));
+                    let _ = ctx.run(
+                        egui::RawInput {
+                            screen_rect: Some(screen),
+                            ..Default::default()
+                        },
+                        |ctx| {
+                            egui::CentralPanel::default().show(ctx, |ui| {
+                                assert!(step_rows(ui, &chain, &mut edited).is_none());
+                                assert!(
+                                    screen.contains_rect(ui.min_rect()),
+                                    "{lang:?} {:?}",
+                                    ui.min_rect()
+                                );
+                            });
+                        },
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn edit_history_marks_truncated_start_and_limits_stack() {

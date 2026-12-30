@@ -33,6 +33,119 @@ fn burst(a: &Entry, b: &Entry) -> bool {
             .zip(b.taken)
             .is_some_and(|(x, y)| (x - y).num_seconds().abs() <= 2 && x.date() == y.date())
 }
+// Link only visible files in the same folder. No pixel reads or cloud downloads.
+// A related file can have no EXIF or a different sort position. Attach it to
+// the original before grouping consecutive exposures, never by adjacency alone.
+fn related(entries: &[Entry], order: &[usize]) -> HashMap<usize, Vec<usize>> {
+    use std::path::Path;
+    let mut files = HashMap::<(&Path, String), Vec<usize>>::new();
+    for &i in order {
+        let e = &entries[i];
+        if !e.directory
+            && !e.online_only
+            && let (Some(dir), Some(name)) =
+                (e.path.parent(), e.path.file_stem().and_then(|x| x.to_str()))
+        {
+            files
+                .entry((dir, name.nfc().collect::<String>().to_lowercase()))
+                .or_default()
+                .push(i);
+        }
+    }
+    let mut parent = HashMap::new();
+    let ext = |i: usize| {
+        entries[i]
+            .path
+            .extension()
+            .and_then(|x| x.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase()
+    };
+    for ((dir, stem), items) in &files {
+        let raw = items.iter().find(|&&i| crate::decode::camera_raw(&ext(i)));
+        if let Some(&raw) = raw {
+            for &i in items {
+                if matches!(ext(i).as_str(), "jpeg" | "jpg" | "jpe") {
+                    parent.insert(i, raw);
+                }
+            }
+        }
+        // Require a matching original and an explicit suffix. Never strip a
+        // camera's numeric sequence or group unqualified same-stem formats.
+        let numbered = stem
+            .rsplit_once(' ')
+            .filter(|(_, n)| n.parse::<u32>().is_ok())
+            .map_or(stem.as_str(), |(s, _)| s);
+        if let Some(original) = [
+            "-edited",
+            "_edited",
+            " edited",
+            "-edit",
+            "_edit",
+            " copy",
+            "-enhanced",
+            "-resized",
+        ]
+        .iter()
+        .find_map(|suffix| numbered.strip_suffix(suffix))
+        .and_then(|base| files.get(&(*dir, base.to_owned())))
+        {
+            for &i in items {
+                if !crate::decode::camera_raw(&ext(i)) {
+                    let source = original
+                        .iter()
+                        .copied()
+                        .find(|&o| ext(o) == ext(i))
+                        .unwrap_or(original[0]);
+                    parent.insert(i, source);
+                }
+            }
+        }
+    }
+    let mut children = HashMap::<usize, Vec<usize>>::new();
+    for &i in order {
+        let mut root = i;
+        while let Some(&next) = parent.get(&root) {
+            root = next;
+        }
+        if root != i {
+            children.entry(root).or_default().push(i);
+        }
+    }
+    children
+}
+
+fn stack_order(entries: &[Entry], order: &mut Vec<usize>) -> Vec<usize> {
+    let mut children = related(entries, order);
+    let attached: HashSet<_> = children.values().flatten().copied().collect();
+    let mut groups = Vec::<Vec<usize>>::new();
+    let mut last = HashMap::new();
+    for &i in order.iter().filter(|i| !attached.contains(i)) {
+        let dir = entries[i].path.parent();
+        let index = match last.get(&dir).copied() {
+            Some((prev, group)) if burst(&entries[prev], &entries[i]) => group,
+            _ => {
+                groups.push(Vec::new());
+                groups.len() - 1
+            }
+        };
+        last.insert(dir, (i, index));
+        groups[index].push(i);
+        if let Some(siblings) = children.remove(&i) {
+            groups[index].extend(siblings);
+        }
+    }
+    order.clear();
+    groups
+        .into_iter()
+        .map(|g| {
+            let n = g.len();
+            order.extend(g);
+            n
+        })
+        .collect()
+}
+
 impl Groups {
     pub fn index(&self, items: &[usize], i: usize) -> Option<usize> {
         if self.reverse.is_empty() {
@@ -62,18 +175,19 @@ impl Groups {
         if !indices.iter().is_sorted_by_key(key) {
             indices.sort_by_key(key);
         }
+        let lengths = if self.stacks {
+            stack_order(entries, &mut indices)
+        } else {
+            Vec::new()
+        };
+        let mut spans = lengths.into_iter();
         let mut visible = Vec::with_capacity(indices.len());
         let mut i = 0;
         let mut previous = None;
         while i < indices.len() {
             let start = i;
             let first = &entries[indices[start]];
-            i += 1;
-            if self.stacks {
-                while i < indices.len() && burst(&entries[indices[i - 1]], &entries[indices[i]]) {
-                    i += 1;
-                }
-            }
+            i += spans.next().unwrap_or(1);
             if self.period != 0 {
                 self.dates.record(first, visible.len(), i - start);
                 let (online, std::cmp::Reverse(taken)) = order(first);
@@ -257,4 +371,34 @@ fn choosing_and_removing_a_stack_cover_keeps_the_collapsed_members_out_of_select
     view = None;
     g.filter(&entries, &mut view);
     assert_eq!(view.unwrap(), [0, 3]);
+}
+
+#[test]
+fn raw_pairs_and_edits_stack_across_date_order_without_hiding_unrelated_files() {
+    let mut entries = [
+        "a/IMG_1-edited.png",
+        "b/IMG_1.jpg",
+        "a/IMG_1.JPG",
+        "a/IMG_10.jpg",
+        "a/IMG_1.CR3",
+        "a/IMG_1 copy 2.jpg",
+        "a/IMG_1-edit.jpg",
+    ]
+    .map(|p| Entry::selected(p.into()));
+    entries[6].online_only = true;
+    let mut groups = Groups {
+        stacks: true,
+        ..Default::default()
+    };
+    let mut order = None;
+    groups.filter(&entries, &mut order);
+    assert_eq!(order.unwrap(), [1, 3, 4, 6]);
+    assert_eq!(groups.bursts[&2], [4, 0, 2, 5]);
+    groups.expanded.insert(entries[4].path.clone());
+    let mut order = None;
+    groups.filter(&entries, &mut order);
+    assert_eq!(order.unwrap(), [1, 3, 4, 0, 2, 5, 6]);
+    let mut order = Some(vec![0, 1, 5]);
+    groups.filter(&entries, &mut order);
+    assert_eq!(order.unwrap(), [0, 1, 5]);
 }

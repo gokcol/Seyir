@@ -40,7 +40,9 @@ pub(crate) enum Icon {
     RotateLeft,
     LightColor,
     Area,
+    Pencil,
     Crop,
+    Resize,
     Perspective,
     History,
     FlipHorizontal,
@@ -466,6 +468,15 @@ pub(crate) fn focus_first_menu_item(ui: &Ui) {
     ui.data_mut(|data| data.insert_temp(id, true));
 }
 
+const LABEL_LEFT: f32 = 28.;
+const RIGHT_PADDING: f32 = 7.;
+const EDIT_MENU_WIDTH: f32 = 204.;
+
+// Leave enough room for the parent and its submenu on a small display.
+fn max_menu_width(ui: &Ui) -> f32 {
+    ((ui.ctx().content_rect().width() - 64.) * 0.5).max(EDIT_MENU_WIDTH)
+}
+
 fn menu_button(
     ui: &mut Ui,
     icon: Icon,
@@ -475,8 +486,6 @@ fn menu_button(
     checked: Option<bool>,
 ) -> Response {
     let label = tr(label);
-    const LABEL_LEFT: f32 = 28.;
-    const RIGHT_PADDING: f32 = 7.;
     let visuals = ui.visuals();
     let surface = visuals.window_fill();
     let tone = icon.ink(ui);
@@ -500,9 +509,8 @@ fn menu_button(
         },
         |key| key.size().x + 21.,
     );
-    // Leave enough room for the parent and its submenu on a small display.
     // Wrap long translations without truncating commands or shortcut badges.
-    let max_width = ((ui.ctx().content_rect().width() - 64.) * 0.5).max(204.);
+    let max_width = max_menu_width(ui);
     let text = ui.painter().layout(
         label.into(),
         FontId::proportional(13.),
@@ -659,11 +667,9 @@ pub(crate) fn submenu_enabled<R>(
         .map(|popup| popup.inner)
 }
 
-const EDIT_IMAGE: &str = "Edit Image";
-
 pub(crate) fn edit_menu(ui: &mut Ui, enabled: bool, content: impl FnOnce(&mut Ui, bool)) {
     use egui::containers::menu::{MenuState, SubMenu};
-    let Some(row) = submenu_button(ui, Icon::Crop, EDIT_IMAGE, enabled) else {
+    let Some(row) = submenu_button(ui, Icon::Pencil, "Edit", enabled) else {
         return;
     };
     let shortcut = row.has_focus()
@@ -685,7 +691,81 @@ pub(crate) fn edit_menu(ui: &mut Ui, enabled: bool, content: impl FnOnce(&mut Ui
         .show(ui, &row, |ui| content(ui, focus));
 }
 
-const EDIT_MENU_WIDTH: f32 = 169.;
+// The two targets describe one workspace. Keep both lines in the same hit
+// target and tab stop, including when a translation wraps.
+fn adjust_button(ui: &mut Ui, enabled: bool, compact: bool) -> Response {
+    use crate::viewer::panel_ui::{Glyph, glyph};
+
+    let label = tr("Adjust…");
+    let mut targets = [tr("Full Image"), tr("Selected Area")];
+    if crate::i18n::current().rtl() {
+        targets.reverse();
+    }
+    let available = max_menu_width(ui) - LABEL_LEFT - RIGHT_PADDING;
+    let tone = Icon::Pencil.ink(ui);
+    let surface = ui.visuals().window_fill();
+    let muted = ui.visuals().weak_text_color();
+    let title = ui
+        .painter()
+        .layout(label.into(), FontId::proportional(14.), tone, available);
+    let hint = ui.painter().layout(
+        targets.join(" · "),
+        FontId::proportional(12.),
+        muted,
+        available,
+    );
+    let height = title.size().y + 2. + hint.size().y;
+    let padding = if compact { 8. } else { 16. };
+    let width = EDIT_MENU_WIDTH.max(LABEL_LEFT + title.size().x.max(hint.size().x) + RIGHT_PADDING);
+    ui.set_width(width);
+    let size = vec2(width, (height + padding).max(44.));
+    let (rect, response) = ui
+        .add_enabled_ui(enabled, |ui| ui.allocate_exact_size(size, Sense::click()))
+        .inner;
+    let active = response.enabled();
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, active, label));
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        use crate::i18n::native;
+        node.set_description(format!(
+            "{} · {}",
+            native("Full Image"),
+            native("Selected Area")
+        ));
+    });
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        let (fill, ink) = theme::selected_tool_colors(surface, tone, ui.visuals().text_color());
+        let hot =
+            response.hovered() || response.has_focus() || response.is_pointer_button_down_on();
+        if active {
+            painter.rect_filled(
+                rect,
+                5,
+                if hot {
+                    surface.lerp_to_gamma(tone, 0.16)
+                } else {
+                    fill
+                },
+            );
+            if response.has_focus() {
+                painter.rect_stroke(rect, 5, Stroke::new(1_f32, tone), StrokeKind::Inside);
+            }
+        }
+        let disabled = surface.lerp_to_gamma(muted, 0.72);
+        let icon = Rect::from_center_size(rect.left_center() + vec2(13., 0.), Vec2::splat(20.));
+        glyph(
+            ui,
+            icon,
+            Glyph::Filter,
+            if active { tone } else { disabled },
+        );
+        let at = rect.left_center() + vec2(LABEL_LEFT, -height / 2.);
+        let below = at + vec2(0., title.size().y + 2.);
+        painter.galley_with_override_text_color(at, title, if active { ink } else { disabled });
+        painter.galley_with_override_text_color(below, hint, if active { muted } else { disabled });
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
 
 pub(crate) fn edit_panel(
     ui: &mut Ui,
@@ -695,14 +775,13 @@ pub(crate) fn edit_panel(
     scope: MenuScope,
 ) -> Option<EditAction> {
     let accent = Icon::Rotate.ink(ui);
-    ui.set_width(EDIT_MENU_WIDTH);
-    let gap = if ui.ctx().content_rect().height() < 520. {
-        1.
-    } else {
-        4.
+    // Leave room for Copy, Paste, Re-edit and Saved Edit even at minimum height.
+    let compact = ui.ctx().content_rect().height() < 580.;
+    ui.spacing_mut().item_spacing = vec2(5., if compact { 0. } else { 4. });
+    let separator = |ui: &mut Ui| {
+        ui.add(egui::Separator::default().spacing(if compact { 3. } else { 6. }));
     };
-    ui.spacing_mut().item_spacing = vec2(5., gap);
-    let adjust = menu_button(ui, Icon::Area, "Adjust Image…", tools.enabled, "", None);
+    let adjust = adjust_button(ui, tools.enabled, compact);
     if focus_first && tools.enabled {
         adjust.request_focus();
     }
@@ -713,69 +792,29 @@ pub(crate) fn edit_panel(
     if menu_item(ui, Icon::LightColor, "Light & Color…", tools.enabled, "") {
         return Some(EditAction::LightColor);
     }
+    separator(ui);
     if menu_item(ui, Icon::Crop, "Crop…", tools.enabled, "") {
         return Some(EditAction::Crop);
     }
-    if menu_item(ui, Icon::Fit, "Resize Image…", tools.enabled, "") {
+    if menu_item(ui, Icon::Resize, "Resize…", tools.enabled, "") {
         return Some(EditAction::Resize);
     }
     if menu_item(ui, Icon::Perspective, "Perspective…", tools.enabled, "") {
         return Some(EditAction::Perspective);
     }
-    if tools.can_reedit && menu_item(ui, Icon::Area, "Re-edit Adjustments…", true, "") {
-        return Some(EditAction::Reedit);
+    if let Some(action) = tools.show(ui) {
+        return Some(action);
     }
-    if tools.can_copy_edits && menu_item(ui, Icon::Copy, "Copy edits", true, "") {
-        return Some(EditAction::CopyEdits);
-    }
-    if tools.can_paste_edits && menu_item(ui, Icon::Edit, "Paste edits", true, "") {
-        return Some(EditAction::PasteEdits);
-    }
-    let action = ui
-        .with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
-            ui.spacing_mut().item_spacing.y = 2.;
-            tools.show(ui)
-        })
-        .inner;
-    if menu_item(ui, Icon::History, "Edit History", tools.enabled, "") {
-        return Some(EditAction::History);
-    }
-    let revert = |ui: &mut Ui| {
-        ui.separator();
-        menu_item(
-            ui,
-            Icon::Undo,
-            "Revert to Original",
-            tools.enabled && tools.can_revert,
-            "",
-        )
-    };
-    if scope == MenuScope::Main && revert(ui) {
-        return Some(EditAction::Revert);
-    }
-    ui.separator();
-    let rotation_label = ui
-        .horizontal(|ui| {
-            let label = ui.label(egui::RichText::new(tr("Rotation")).strong().size(14.));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                use crate::viewer::panel_ui::{ActionButton, Glyph};
-                let button = ActionButton::new(Glyph::Refresh, "Reset rotation");
-                let button = button.compact(button.width(ui) > ui.available_width());
-                let active = tools.enabled && canvas.angle != 0.;
-                let reset = match scope {
-                    MenuScope::Main => ui.add_enabled(active, button),
-                    MenuScope::Image => ui.add_visible(active, button),
-                };
-                if reset.clicked() {
-                    canvas.angle = 0.;
-                }
-            });
-            label.id
-        })
-        .inner;
-
-    let button_width = (EDIT_MENU_WIDTH - ui.spacing().item_spacing.x) * 0.5;
+    separator(ui);
     ui.horizontal(|ui| {
+        use crate::viewer::panel_ui::{ActionButton, Glyph};
+        // Reserve the centre for Reset so the quarter turns and slider stay
+        // under the pointer when the first rotation makes Reset available.
+        let reset = ActionButton::new(Glyph::Refresh, "Reset rotation")
+            .compact(true)
+            .quiet();
+        let button_width =
+            (ui.available_width() - reset.width(ui) - 2. * ui.spacing().item_spacing.x) * 0.5;
         let left = Tile::new(Icon::RotateLeft, "90° left")
             .enabled(tools.enabled)
             .caption(true)
@@ -786,6 +825,12 @@ pub(crate) fn edit_panel(
         }
         if left.clicked() {
             canvas.rotate_by(-90.);
+        }
+        if ui
+            .add_visible(tools.enabled && canvas.angle != 0., reset)
+            .clicked()
+        {
+            canvas.angle = 0.;
         }
         if Tile::new(Icon::Rotate, "90° right")
             .enabled(tools.enabled)
@@ -814,11 +859,11 @@ pub(crate) fn edit_panel(
                     .show_value(false)
                     .trailing_fill(true),
             )
-            .labelled_by(rotation_label);
+            .on_hover_text(tr("Rotation"));
         if crate::theme::repeat_click(ui, &slider) {
             canvas.angle = 0.;
         }
-        ui.add_sized(
+        let value = ui.add_sized(
             value_size,
             egui::DragValue::new(&mut canvas.angle)
                 .range(-180.0..=180.0)
@@ -826,23 +871,46 @@ pub(crate) fn edit_panel(
                 .speed(0.2)
                 .fixed_decimals(1)
                 .suffix("°"),
-        )
-        .labelled_by(rotation_label);
-    });
-    // Keep the slider stationary as the first rotation makes Revert available.
-    if scope == MenuScope::Image {
-        if tools.can_revert && revert(ui) {
-            return Some(EditAction::Revert);
+        );
+        for id in [slider.id, value.id] {
+            ui.ctx()
+                .accesskit_node_builder(id, |node| node.set_label(crate::i18n::native("Rotation")));
         }
-        if matches!(
+    });
+    // Rotation can change the available history actions. Keep those below the slider.
+    separator(ui);
+    if menu_item(ui, Icon::History, "Edit History", tools.enabled, "") {
+        return Some(EditAction::History);
+    }
+    if tools.can_reedit && menu_item(ui, Icon::Area, "Re-edit Adjustments…", true, "") {
+        return Some(EditAction::Reedit);
+    }
+    if tools.can_copy_edits && menu_item(ui, Icon::Copy, "Copy edits", true, "") {
+        return Some(EditAction::CopyEdits);
+    }
+    if tools.can_paste_edits && menu_item(ui, Icon::Edit, "Paste edits", true, "") {
+        return Some(EditAction::PasteEdits);
+    }
+    if (scope == MenuScope::Main || tools.can_revert)
+        && menu_item(
+            ui,
+            Icon::Undo,
+            "Revert to Original",
+            tools.enabled && tools.can_revert,
+            "",
+        )
+    {
+        return Some(EditAction::Revert);
+    }
+    if scope == MenuScope::Image
+        && matches!(
             tools.bediz,
             BedizCommand::Unavailable | BedizCommand::Clipboard { busy: true }
-        ) {
-            return action;
-        }
+        )
+    {
+        return None;
     }
-    ui.separator();
-    action.or_else(|| tools.bediz.show(ui, canvas.angle))
+    tools.bediz.show(ui, canvas.angle)
 }
 
 pub(crate) fn paint_collage(painter: &Painter, rect: Rect, ink: Color32) {
@@ -940,6 +1008,7 @@ impl Icon {
             | Self::Fit
             | Self::FitWidth
             | Self::FitHeight
+            | Self::Resize
             | Self::Magnifier
             | Self::Focus
             | Self::Grid
@@ -956,6 +1025,7 @@ impl Icon {
             | Self::RotateLeft
             | Self::LightColor
             | Self::Area
+            | Self::Pencil
             | Self::Crop
             | Self::History
             | Self::Perspective
@@ -1242,6 +1312,11 @@ impl Icon {
                 line(&[(3., 7.), (17., 7.), (17., 21.)]);
                 line(&[(17., 7.), (20.5, 3.5)]);
             }
+            Self::Resize => {
+                outline(3., 3., 21., 21.);
+                line(&[(6.5, 17.5), (16.5, 7.5)]);
+                line(&[(10., 7.5), (16.5, 7.5), (16.5, 14.)]);
+            }
             Self::FlipHorizontal | Self::FlipVertical => {
                 let transform = |(x, y)| {
                     if matches!(self, Self::FlipVertical) {
@@ -1294,6 +1369,17 @@ impl Icon {
                 outline(8.1, 8.1, 20.5, 20.5);
                 line(&[(17., 11.5), (11.5, 17.)]);
                 line(&[(11.5, 13.), (11.5, 17.), (15.5, 17.)]);
+            }
+            Self::Pencil => {
+                line(&[
+                    (3., 21.),
+                    (4.5, 15.5),
+                    (16.5, 3.5),
+                    (20.5, 7.5),
+                    (8.5, 19.5),
+                    (3., 21.),
+                ]);
+                line(&[(14., 6.), (18., 10.)]);
             }
             Self::Edit => {
                 line(&[
@@ -1548,7 +1634,10 @@ mod tests {
                 assert!((150. ..=180.).contains(&width), "submenu width {width}");
             }
             let width = rotate.response.rect.width();
-            assert!((170. ..=190.).contains(&width), "Rotate width {width}");
+            assert!(
+                (EDIT_MENU_WIDTH..=EDIT_MENU_WIDTH + 20.).contains(&width),
+                "Edit width {width}"
+            );
         });
     }
 
@@ -1567,7 +1656,7 @@ mod tests {
                 },
                 |ctx| {
                     egui::TopBottomPanel::top("bediz-test").show(ctx, |ui| {
-                        let anchor = ui.button(tr("Edit Image"));
+                        let anchor = ui.button(tr("Edit"));
                         egui::Popup::menu(&anchor).open(true).show(|ui| {
                             action = edit_panel(
                                 ui,

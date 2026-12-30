@@ -42,6 +42,9 @@ Quit Seyir	Seyir’den çık
 Undo	Geri al
 Redo	Yinele
 Revert to Original	Özgüne dön
+Edit	Düzenle
+Adjust…	Ayarla…
+Resize…	Boyutlandır…
 Edit Image	Resmi düzenle
 Copy	Kopyala
 Copy Image	Resmi kopyala
@@ -1202,3 +1205,11 @@ Single image	Tek görüntü
 Separate images	Ayrı görüntüler
 Save Crops…	Kırpılanları kaydet…
 Save these crops before closing?	Kapatmadan önce kırpılan görüntüler kaydedilsin mi?
+Header	Üst bilgi
+Footer	Alt bilgi
+Previous frame	Önceki kare
+Next frame	Sonraki kare
+Export frames…	Kareleri dışa aktar…
+Project steps	Proje adımları
+Group bursts, RAW + JPEG pairs and edited copies.	Seri çekimleri, RAW + JPEG çiftlerini ve düzenlenen kopyaları grupla.
+Check system support for this format or try a PNG or JPEG copy.	Sistemin bu biçimi desteklediğini kontrol edin veya bir PNG ya da JPEG kopyası deneyin.

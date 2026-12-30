@@ -42,6 +42,9 @@ Quit Seyir	إنهاء Seyir
 Undo	تراجع
 Redo	إعادة
 Revert to Original	استعادة الأصل
+Edit	تحرير
+Adjust…	ضبط…
+Resize…	تغيير الحجم…
 Edit Image	تعديل الصورة
 Copy	نسخ
 Copy Image	نسخ الصورة
@@ -1202,3 +1205,11 @@ Single image	صورة واحدة
 Separate images	صور منفصلة
 Save Crops…	حفظ الاقتصاصات…
 Save these crops before closing?	هل تريد حفظ هذه الاقتصاصات قبل الإغلاق؟
+Header	رأس الصفحة
+Footer	تذييل الصفحة
+Previous frame	الإطار السابق
+Next frame	الإطار التالي
+Export frames…	تصدير الإطارات…
+Project steps	خطوات المشروع
+Group bursts, RAW + JPEG pairs and edited copies.	تجميع اللقطات المتتابعة وأزواج RAW + JPEG والنسخ المعدّلة.
+Check system support for this format or try a PNG or JPEG copy.	تحقق من دعم النظام لهذا التنسيق أو جرّب نسخة بصيغة PNG أو JPEG.

@@ -99,6 +99,15 @@ impl TouchInput {
             };
             match phase {
                 TouchPhase::Start => {
+                    // A pen can repeat its contact-start while switching from
+                    // hover to pressure. A repeated id is not a second finger.
+                    if self
+                        .contacts
+                        .iter()
+                        .any(|&(d, i, _)| (d, i) == (device_id, id))
+                    {
+                        continue;
+                    }
                     cancel |= !self.contacts.is_empty();
                     self.contacts.push((device_id, id, pos));
                     if !pressed {
@@ -181,4 +190,29 @@ impl TouchInput {
         }
         self.blocked = !self.contacts.is_empty();
     }
+}
+
+#[test]
+fn repeated_pen_contact_is_a_single_tap_even_when_press_and_release_share_a_frame() {
+    use crate::canvas::touch_events::touch;
+    let ctx = Context::default();
+    let mut input = TouchInput::default();
+    let at = Pos2::new(30., 20.);
+    let mut raw = RawInput {
+        events: vec![
+            touch(5, TouchPhase::Start, at),
+            touch(5, TouchPhase::Start, at),
+            touch(5, TouchPhase::End, at),
+        ],
+        ..Default::default()
+    };
+    input.prepare(&ctx, &mut raw);
+    assert_eq!(
+        raw.events
+            .iter()
+            .filter_map(primary_button)
+            .collect::<Vec<_>>(),
+        [true, false]
+    );
+    assert!(!input.blocked && input.contacts.is_empty());
 }

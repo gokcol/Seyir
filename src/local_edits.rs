@@ -1,4 +1,5 @@
 //! A manually saved working version. Opening the source always starts on the original.
+use super::image_edit::{Operation, steps::Chain};
 use super::panel_ui::{ActionButton, Glyph};
 use super::{
     Decoded, ExportImage, Loaded, Reply, Viewer, bytes_label, panel_ui, path_name, post, reveal,
@@ -67,6 +68,7 @@ pub(super) struct Update {
     version: Version,
     editor: Option<Box<super::image_edit::CropSession>>,
     restored: Option<Loaded>,
+    sequence: Option<(Chain, Arc<Vec<Operation>>)>,
 }
 
 struct Probe {
@@ -277,7 +279,8 @@ fn store_editable(
     ctx: &egui::Context,
     base: &Path,
     previous: Option<&Version>,
-    session: &super::image_edit::CropSession,
+    session: Option<&super::image_edit::CropSession>,
+    chain: Option<&Chain>,
 ) -> Result<Version, Box<dyn std::error::Error>> {
     let changed = tr("The saved edit changed. Try again.");
     match Version::editable(base) {
@@ -293,12 +296,22 @@ fn store_editable(
     if let Some(old) = legacy {
         editable::read(fs::File::open(&old.path)?, ctx)?;
     }
-    let path = editable::save_project(
-        base.with_extension("seyir"),
-        &session.preview.pixels,
-        &session.selection,
-        previous.is_some_and(|v| !v.legacy()),
-    )?;
+    let path = if let Some(chain) = chain {
+        editable::save_sequence(
+            base.with_extension("seyir"),
+            &chain.source.pixels,
+            &chain.steps,
+            previous.is_some_and(|v| !v.legacy()),
+        )?
+    } else {
+        let session = session.ok_or("No editable version")?;
+        editable::save_project(
+            base.with_extension("seyir"),
+            &session.preview.pixels,
+            &session.selection,
+            previous.is_some_and(|v| !v.legacy()),
+        )?
+    };
     let saved = Version::read(path)?;
     if let Some(old) = legacy {
         // Do not leave a fallback that would reappear after deleting the
@@ -616,10 +629,15 @@ impl Viewer {
         let (Some(root), Some(image)) = (self.local.root.clone(), self.output_image()) else {
             return;
         };
-        let session = if save {
-            if !self.can_reedit() {
-                return;
-            }
+        if save && !self.can_save_project() {
+            return;
+        }
+        let chain = if save && (self.canvas.angle != 0. || self.edit_history.project.is_some()) {
+            self.project_sequence()
+        } else {
+            None
+        };
+        let session = if save && chain.is_none() {
             self.edit_history
                 .editable
                 .as_ref()
@@ -639,15 +657,43 @@ impl Viewer {
             language.activate();
             let process = || -> Result<Update, Box<dyn std::error::Error>> {
                 let path = location(&root, &image.path, &image.original);
-                if let Some(session) = session {
+                if save {
                     fs::create_dir_all(&root)?;
                     Ok(Update {
-                        version: store_editable(&ctx, &path, previous.as_ref(), &session)?,
+                        sequence: None,
+                        version: store_editable(
+                            &ctx,
+                            &path,
+                            previous.as_ref(),
+                            session.as_ref(),
+                            chain.as_ref(),
+                        )?,
                         restored: None,
                         editor: None,
                     })
                 } else {
                     let version = Version::editable(&path)?;
+                    if !version.legacy()
+                        && let Some((pixels, steps)) = editable::read_sequence(&version.path)?
+                    {
+                        let chain = Chain {
+                            source: Arc::new(Decoded {
+                                pixels,
+                                format: image.original.format.clone(),
+                            }),
+                            steps: Arc::new(steps),
+                        };
+                        let r = chain.render(&ctx, max_side, None)?;
+                        if Version::editable(&path)? != version {
+                            return Err(tr("The saved edit changed. Try again.").into());
+                        }
+                        return Ok(Update {
+                            version,
+                            sequence: Some((r.chain, r.recipe)),
+                            editor: r.editor,
+                            restored: Some(Loaded::new(r.image, max_side)),
+                        });
+                    }
                     let (pixels, selection) = if version.legacy() {
                         editable::read(fs::File::open(&version.path)?, &ctx)?
                     } else {
@@ -676,6 +722,7 @@ impl Viewer {
                     let editor =
                         super::image_edit::CropSession::restored(base.image, texture, selection);
                     Ok(Update {
+                        sequence: None,
                         version,
                         editor: Some(Box::new(editor)),
                         restored: Some(loaded(rendered)),
@@ -705,6 +752,7 @@ impl Viewer {
         std::thread::spawn(move || {
             let result = if save {
                 store(&root, &image).map(|version| Update {
+                    sequence: None,
                     version,
                     editor: None,
                     restored: None,
@@ -717,6 +765,7 @@ impl Viewer {
                         let mut data = decode::decode(&version.path)?;
                         data.format = image.original.format.clone();
                         Ok(Update {
+                            sequence: None,
                             version,
                             editor: None,
                             restored: Some(Loaded::new(Arc::new(data), max_side)),
@@ -751,6 +800,13 @@ impl Viewer {
                 self.update_badge();
                 if let Some(loaded) = update.restored {
                     self.receive_image_edit(ctx, Ok(loaded), false);
+                    if let Some((chain, recipe)) = update.sequence {
+                        self.edit_history.project = Some(chain);
+                        self.edit_history.recipe = recipe;
+                        if update.editor.is_none() {
+                            self.open_project_steps(ctx)
+                        }
+                    }
                     if let Some(session) = update.editor
                         && let Some((pic, _)) = &self.picture
                     {
@@ -1071,7 +1127,9 @@ mod tests {
         fs::write(&project, b"not my edit").unwrap();
         assert_eq!(Version::editable(&base).unwrap().path, project);
         let session = &v.edit_history.editable.as_ref().unwrap().1;
-        assert!(store_editable(&ctx, &base, v.local.editable.as_ref(), session).is_err());
+        assert!(
+            store_editable(&ctx, &base, v.local.editable.as_ref(), Some(session), None).is_err()
+        );
         assert_eq!(fs::read(&project).unwrap(), b"not my edit");
         assert_eq!(fs::read(&legacy).unwrap(), data);
         fs::remove_file(&project).unwrap();
@@ -1088,6 +1146,39 @@ mod tests {
     }
 
     #[test]
+    fn saved_transform_sequence_reopens_from_the_photo_without_touching_its_pixels() {
+        let root = tempfile::tempdir().unwrap();
+        let photo = root.path().join("Frame.png");
+        image::RgbaImage::from_fn(13, 7, |x, y| image::Rgba([x as u8, y as u8, 80, 255]))
+            .save(&photo)
+            .unwrap();
+        let original = fs::read(&photo).unwrap();
+        let ctx = egui::Context::default();
+        let mut v = open(&ctx, &photo);
+        v.canvas.angle = 90.;
+        v.flip_image(&ctx, false);
+        wait(&mut v, &ctx);
+        let expected = v.picture.as_ref().unwrap().0.clone();
+        Tool::SaveEditable.run(&mut v, &ctx);
+        wait(&mut v, &ctx);
+        assert!(v.local_editable_current(), "{}", v.status);
+        drop(v);
+        let mut v = open(&ctx, &photo);
+        let start = std::time::Instant::now();
+        while v.local.editable.is_none() {
+            v.receive(&ctx);
+            assert!(start.elapsed().as_secs() < 5);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        Tool::RestoreEditable.run(&mut v, &ctx);
+        wait(&mut v, &ctx);
+        assert!(v.history_open() && v.local_editable_current());
+        assert_eq!(v.project_sequence().unwrap().steps.len(), 2);
+        assert_eq!(v.picture.unwrap().0.pixels, expected.pixels);
+        assert_eq!(fs::read(photo).unwrap(), original);
+    }
+
+    #[test]
     fn local_edits_survive_reopen_are_undoable_and_never_replace_originals() {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("photo.png");
@@ -1100,11 +1191,17 @@ mod tests {
         let mut v = open(&ctx, &path);
         assert!(actions(&v).is_empty());
         v.canvas.angle = 90.;
-        assert_eq!(actions(&v), ["Save Edited Version"]);
+        assert_eq!(
+            actions(&v),
+            ["Save Edited Version", "Save Editable Version"]
+        );
         Tool::SaveLocal.run(&mut v, &ctx);
         wait(&mut v, &ctx);
         assert!(v.local_is_current(), "{}", v.status);
-        assert_eq!(actions(&v), ["Delete Saved Version"]);
+        assert_eq!(
+            actions(&v),
+            ["Delete Saved Version", "Save Editable Version"]
+        );
         assert!(!v.guard_edits(super::super::Destination::Close));
         drop(v);
         let mut v = open(&ctx, &path);
@@ -1174,7 +1271,8 @@ mod tests {
             [
                 "Save Edited Version",
                 "Restore Edited Version",
-                "Delete Saved Version"
+                "Delete Saved Version",
+                "Save Editable Version"
             ]
         );
         Tool::DeleteLocal.run(&mut v, &ctx);
@@ -1200,7 +1298,10 @@ mod tests {
         fs::remove_file(&saved).unwrap();
         v.delete_saved_edit();
         assert!(v.error);
-        assert_eq!(actions(&v), ["Save Edited Version"]);
+        assert_eq!(
+            actions(&v),
+            ["Save Edited Version", "Save Editable Version"]
+        );
         assert_eq!(v.canvas.angle, 180.);
         assert!(path.exists());
     }

@@ -28,6 +28,16 @@ pub(super) fn thumbnail(path: &Path, max_edge: u32) -> Result<RgbaImage, String>
     read_source(file_source(path)?.as_ref(), Some(max_edge))
 }
 
+pub(super) fn preview(path: &Path) -> Option<([u32; 2], RgbaImage)> {
+    let source = file_source(path).ok()?;
+    let size = oriented_dimensions(&source).ok()?;
+    super::preview_size(size).then(|| {
+        read_source(&source, Some(1024))
+            .ok()
+            .map(|image| (size, image))
+    })?
+}
+
 pub(super) fn dimensions(path: &Path) -> Result<[u32; 2], String> {
     oriented_dimensions(file_source(path)?.as_ref())
 }

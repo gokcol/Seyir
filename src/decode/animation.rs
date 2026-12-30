@@ -12,10 +12,75 @@ use std::{
     time::Duration,
 };
 
-pub(crate) fn stream(
+#[cfg(test)]
+fn stream(
     path: &Path,
     format: &str,
     mut emit: impl FnMut(RgbaImage, Duration) -> bool,
+) -> Result<(), String> {
+    play(path, format, false, |_, _, image, delay| {
+        delay.is_zero() || emit(image, delay)
+    })
+}
+
+// Count compressed frame records without decompressing their pixels or
+// interpreting data inside a compressed block as another frame.
+fn count_frames(bytes: &[u8], format: &str) -> Option<usize> {
+    let mut count = 0;
+    if format == "GIF" {
+        let table = |flags: u8| {
+            if flags & 128 != 0 {
+                6usize << (flags & 7)
+            } else {
+                0
+            }
+        };
+        let mut i = 13 + table(*bytes.get(10)?);
+        loop {
+            match *bytes.get(i)? {
+                0x3b => return Some(count),
+                0x21 => i += 2,
+                0x2c => {
+                    count += 1;
+                    i += 11 + table(*bytes.get(i + 9)?);
+                }
+                _ => return None,
+            }
+            loop {
+                let n = *bytes.get(i)? as usize;
+                i += n + 1;
+                if n == 0 {
+                    break;
+                }
+            }
+        }
+    }
+    let png = format == "APNG";
+    let mut i = if png { 8 } else { 12 };
+    while i < bytes.len() {
+        let chunk = bytes.get(i..i + 8)?;
+        let size = if png {
+            if &chunk[4..] == b"fcTL" {
+                count += 1;
+            }
+            u32::from_be_bytes(chunk[..4].try_into().ok()?) as usize + 12
+        } else {
+            if &chunk[..4] == b"ANMF" {
+                count += 1;
+            }
+            let n = u32::from_le_bytes(chunk[4..].try_into().ok()?) as usize;
+            n + (n & 1) + 8
+        };
+        i = i.checked_add(size)?;
+    }
+    Some(count)
+}
+
+pub(crate) fn play(
+    path: &Path,
+    format: &str,
+    once: bool,
+    mut emit: impl FnMut(usize, usize, RgbaImage, Duration) -> bool,
 ) -> Result<(), String> {
     let bytes = if crate::archive::parent(path).is_some() {
         crate::archive::read(path)?
@@ -34,6 +99,7 @@ pub(crate) fn stream(
         }
         read_bounded(file, MAX_FILE_BYTES)?
     };
+    let total = count_frames(&bytes, format).unwrap_or(0);
     let mut pass = 0;
     let mut delay = Duration::ZERO;
     // Recreate the decoder for each pass instead of retaining all decoded frames.
@@ -67,11 +133,10 @@ pub(crate) fn stream(
         for frame in &mut frames {
             let frame = frame.map_err(|e| e.to_string())?;
             let next = Duration::from(frame.delay()).max(Duration::from_millis(10));
-            // The ordinary decoder already put frame one on screen.
-            if pass != 0 || count != 0 {
+            {
                 let mut image = DynamicImage::ImageRgba8(frame.into_buffer());
                 image.apply_orientation(orientation);
-                if !emit(image.into_rgba8(), delay) {
+                if !emit(count + 1, total, image.into_rgba8(), delay) {
                     return Ok(());
                 }
             }
@@ -79,7 +144,7 @@ pub(crate) fn stream(
             delay = next;
         }
         pass += 1;
-        if count < 2 || matches!(loops, LoopCount::Finite(limit) if pass >= limit.get()) {
+        if once || count < 2 || matches!(loops, LoopCount::Finite(limit) if pass >= limit.get()) {
             return Ok(());
         }
     }

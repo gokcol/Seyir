@@ -42,6 +42,9 @@ Quit Seyir	Zakończ Seyir
 Undo	Cofnij
 Redo	Ponów
 Revert to Original	Przywróć oryginał
+Edit	Edycja
+Adjust…	Dostosuj…
+Resize…	Zmień rozmiar…
 Edit Image	Edytuj obraz
 Copy	Kopiuj
 Copy Image	Kopiuj obraz
@@ -1202,3 +1205,11 @@ Single image	Jeden obraz
 Separate images	Osobne obrazy
 Save Crops…	Zapisz kadry…
 Save these crops before closing?	Zapisać te kadry przed zamknięciem?
+Header	Nagłówek
+Footer	Stopka
+Previous frame	Poprzednia klatka
+Next frame	Następna klatka
+Export frames…	Eksportuj klatki…
+Project steps	Etapy projektu
+Group bursts, RAW + JPEG pairs and edited copies.	Grupuj serie zdjęć, pary RAW + JPEG i edytowane kopie.
+Check system support for this format or try a PNG or JPEG copy.	Sprawdź obsługę formatu w systemie lub wypróbuj kopię PNG lub JPEG.

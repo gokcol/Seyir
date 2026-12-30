@@ -42,6 +42,9 @@ Quit Seyir	Seyir を終了
 Undo	元に戻す
 Redo	やり直す
 Revert to Original	元の画像に戻す
+Edit	編集
+Adjust…	調整…
+Resize…	サイズ変更…
 Edit Image	画像を編集
 Copy	コピー
 Copy Image	画像をコピー
@@ -1202,3 +1205,11 @@ Single image	1 枚の画像
 Separate images	個別の画像
 Save Crops…	切り抜きを保存…
 Save these crops before closing?	閉じる前に切り抜きを保存しますか？
+Header	ヘッダー
+Footer	フッター
+Previous frame	前のフレーム
+Next frame	次のフレーム
+Export frames…	フレームを書き出す…
+Project steps	プロジェクトの手順
+Group bursts, RAW + JPEG pairs and edited copies.	連写、RAW + JPEG のペア、編集済みのコピーをグループ化します。
+Check system support for this format or try a PNG or JPEG copy.	この形式をシステムがサポートしているか確認するか、PNG または JPEG のコピーをお試しください。

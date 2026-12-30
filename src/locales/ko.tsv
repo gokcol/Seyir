@@ -42,6 +42,9 @@ Quit Seyir	Seyir 종료
 Undo	실행 취소
 Redo	다시 실행
 Revert to Original	원본으로 복원
+Edit	편집
+Adjust…	조정…
+Resize…	크기 변경…
 Edit Image	이미지 편집
 Copy	복사
 Copy Image	이미지 복사
@@ -1202,3 +1205,11 @@ Single image	이미지 한 장
 Separate images	개별 이미지
 Save Crops…	자른 이미지 저장…
 Save these crops before closing?	닫기 전에 자른 이미지를 저장하시겠습니까?
+Header	머리글
+Footer	바닥글
+Previous frame	이전 프레임
+Next frame	다음 프레임
+Export frames…	프레임 내보내기…
+Project steps	프로젝트 단계
+Group bursts, RAW + JPEG pairs and edited copies.	연사 사진, RAW + JPEG 쌍 및 편집한 사본을 그룹화합니다.
+Check system support for this format or try a PNG or JPEG copy.	시스템이 이 형식을 지원하는지 확인하거나 PNG 또는 JPEG 사본으로 시도하세요.

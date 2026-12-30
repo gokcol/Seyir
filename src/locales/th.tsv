@@ -42,6 +42,9 @@ Quit Seyir	ออกจาก Seyir
 Undo	เลิกทำ
 Redo	ทำซ้ำ
 Revert to Original	คืนค่ารูปต้นฉบับ
+Edit	แก้ไข
+Adjust…	ปรับแต่ง…
+Resize…	ปรับขนาด…
 Edit Image	แก้ไขรูปภาพ
 Copy	คัดลอก
 Copy Image	คัดลอกรูปภาพ
@@ -1202,3 +1205,11 @@ Single image	ภาพเดียว
 Separate images	แยกเป็นหลายภาพ
 Save Crops…	บันทึกภาพที่ครอบตัด…
 Save these crops before closing?	บันทึกภาพที่ครอบตัดก่อนปิดหรือไม่
+Header	หัวกระดาษ
+Footer	ท้ายกระดาษ
+Previous frame	เฟรมก่อนหน้า
+Next frame	เฟรมถัดไป
+Export frames…	ส่งออกเฟรม…
+Project steps	ขั้นตอนของโครงการ
+Group bursts, RAW + JPEG pairs and edited copies.	จัดกลุ่มภาพถ่ายต่อเนื่อง คู่ RAW + JPEG และสำเนาที่แก้ไข
+Check system support for this format or try a PNG or JPEG copy.	ตรวจสอบว่าระบบรองรับรูปแบบนี้หรือลองใช้สำเนา PNG หรือ JPEG

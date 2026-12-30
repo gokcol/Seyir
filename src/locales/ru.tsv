@@ -42,6 +42,9 @@ Quit Seyir	Выйти из Seyir
 Undo	Отменить
 Redo	Повторить
 Revert to Original	Вернуть оригинал
+Edit	Правка
+Adjust…	Настроить…
+Resize…	Изменить размер…
 Edit Image	Изменить изображение
 Copy	Копировать
 Copy Image	Копировать изображение
@@ -1202,3 +1205,11 @@ Single image	Одно изображение
 Separate images	Отдельные изображения
 Save Crops…	Сохранить фрагменты…
 Save these crops before closing?	Сохранить эти фрагменты перед закрытием?
+Header	Верхний колонтитул
+Footer	Нижний колонтитул
+Previous frame	Предыдущий кадр
+Next frame	Следующий кадр
+Export frames…	Экспортировать кадры…
+Project steps	Этапы проекта
+Group bursts, RAW + JPEG pairs and edited copies.	Группировать серии, пары RAW + JPEG и изменённые копии.
+Check system support for this format or try a PNG or JPEG copy.	Проверьте, поддерживает ли система этот формат, или попробуйте копию в PNG или JPEG.

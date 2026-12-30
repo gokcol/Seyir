@@ -166,6 +166,22 @@ pub(super) fn sheet_bytes(
     names: bool,
     cancel: &AtomicBool,
 ) -> Result<Vec<u8>, String> {
+    let paper = sheet_page(group, names, false, cancel)?;
+    Sharing::default().encoded(
+        output::Format::Png,
+        &paper,
+        0.,
+        Size::Original,
+        (Path::new(""), &paper),
+    )
+}
+
+pub(super) fn sheet_page(
+    group: &[PathBuf],
+    names: bool,
+    dates: bool,
+    cancel: &AtomicBool,
+) -> Result<image::RgbaImage, String> {
     use super::super::collage::render::{Theme, title_image};
     use image::{Rgba, RgbaImage, imageops};
     let mut paper = RgbaImage::from_pixel(2480, 3508, Rgba([255; 4]));
@@ -175,7 +191,7 @@ pub(super) fn sheet_bytes(
         }
         let x = 385 + (idx % 4) as i64 * 570;
         let y = 104 + (idx / 4) as i64 * 660;
-        let height = if names { 554 } else { 616 };
+        let height = 616 - u32::from(names) * 62 - u32::from(dates) * 56;
         let small =
             decode::thumbnail(path, 620).map_err(|e| format!("{} · {e}", path_name(path)))?;
         let photo = imageops::thumbnail(
@@ -221,19 +237,29 @@ pub(super) fn sheet_bytes(
             let line = image::DynamicImage::ImageRgba8(pixels)
                 .resize(525, 60, imageops::FilterType::Lanczos3)
                 .into_rgba8();
-            imageops::overlay(&mut paper, &line, x - i64::from(line.width()) / 2, y + 565);
+            imageops::overlay(
+                &mut paper,
+                &line,
+                x - i64::from(line.width()) / 2,
+                y + i64::from(height) + 10,
+            );
+        }
+        if dates && let Some(taken) = crate::metadata::date_taken(path) {
+            let pixels = title_image(
+                &taken.format("%Y-%m-%d").to_string(),
+                Theme::White,
+                [73, 84, 99],
+            )?;
+            let line = image::DynamicImage::ImageRgba8(pixels)
+                .resize(500, 51, imageops::FilterType::Lanczos3)
+                .into_rgba8();
+            imageops::overlay(&mut paper, &line, x - i64::from(line.width()) / 2, y + 570);
         }
     }
     if cancel.load(Ordering::Relaxed) {
         return Err(tr("Cancel").into());
     }
-    Sharing::default().encoded(
-        output::Format::Png,
-        &paper,
-        0.,
-        Size::Original,
-        (Path::new(""), &paper),
-    )
+    Ok(paper)
 }
 
 #[test]

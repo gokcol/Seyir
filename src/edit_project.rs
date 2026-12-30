@@ -1,8 +1,9 @@
 //! Portable Adjust Image projects. They deliberately have no backing image
 //! path: exporting or replacing a JPEG must never overwrite a project.
 use super::{
-    Decoded, Destination, PickKind, Picker, Reply, Viewer, image_edit::CropSession, load_texture,
-    path_name, post,
+    Decoded, Destination, PickKind, Picker, Reply, Viewer,
+    image_edit::{CropSession, Operation, steps::Chain},
+    load_texture, path_name, post,
 };
 use crate::{canvas, crop::editable, i18n::tr, metadata::Revision};
 use eframe::egui;
@@ -30,8 +31,8 @@ pub(super) fn default_folder() -> PathBuf {
 pub(super) struct Document {
     pub path: PathBuf,
     saved: Weak<Decoded>,
-    // Re-edit shares this immutable source across Apply and Undo. Resize,
-    // Flip and other pixel operations start a distinct, flattened group.
+    angle: f32,
+    // Never overwrite a project from an unrelated original, including after Undo.
     base: Weak<Decoded>,
     revision: Revision,
 }
@@ -39,7 +40,9 @@ pub(super) struct Document {
 pub(super) struct Opened {
     document: Document,
     result: Arc<Decoded>,
-    editor: Box<CropSession>,
+    editor: Option<Box<CropSession>>,
+    project: Option<Chain>,
+    recipe: Arc<Vec<Operation>>,
     offer: Option<super::recovery::Draft>,
 }
 
@@ -72,6 +75,37 @@ impl Document {
 fn load(ctx: &egui::Context, path: PathBuf, max_side: u32) -> Result<Opened, String> {
     let before =
         revision(&path).ok_or_else(|| tr("Unable to open the edit project.").to_owned())?;
+    if let Some((pixels, steps)) = editable::read_sequence(&path)
+        .map_err(|_| tr("Unable to open the edit project.").to_owned())?
+    {
+        if revision(&path).as_ref() != Some(&before) {
+            return Err(tr(CHANGED).into());
+        }
+        let source = Arc::new(Decoded {
+            pixels,
+            format: "Seyir".into(),
+        });
+        let base = Arc::downgrade(&source);
+        let chain = Chain {
+            source,
+            steps: Arc::new(steps),
+        };
+        let rendered = chain.render(ctx, max_side, None)?;
+        return Ok(Opened {
+            document: Document {
+                path,
+                saved: Arc::downgrade(&rendered.image),
+                angle: 0.,
+                base,
+                revision: before,
+            },
+            result: rendered.image,
+            editor: rendered.editor,
+            project: Some(rendered.chain),
+            recipe: rendered.recipe,
+            offer: None,
+        });
+    }
     let (pixels, selection) = editable::open_project(&path, ctx)?;
     if revision(&path).as_ref() != Some(&before) {
         return Err(tr(CHANGED).into());
@@ -95,27 +129,33 @@ fn load(ctx: &egui::Context, path: PathBuf, max_side: u32) -> Result<Opened, Str
         document: Document {
             path,
             saved: Arc::downgrade(&result),
+            angle: 0.,
             base: Arc::downgrade(&base),
             revision: before,
         },
         result,
-        editor: Box::new(CropSession::restored(base, texture, selection)),
+        editor: Some(Box::new(CropSession::restored(base, texture, selection))),
+        project: None,
+        recipe: Arc::default(),
         offer: None,
     })
 }
 
 impl Viewer {
     pub(super) fn project_current(&self) -> bool {
-        self.canvas.angle == 0.
-            && self.edit_project.as_ref().is_some_and(|doc| {
-                self.picture.as_ref().is_some_and(|(picture, _)| {
+        self.edit_project.as_ref().is_some_and(|doc| {
+            self.canvas.angle == doc.angle
+                && self.picture.as_ref().is_some_and(|(picture, _)| {
                     std::ptr::eq(doc.saved.as_ptr(), Arc::as_ptr(picture))
                 })
-            })
+        })
     }
 
     pub(super) fn can_save_project(&self) -> bool {
-        self.can_reedit() && self.picker.is_none() && self.slideshow.is_none()
+        self.can_transform_image()
+            && (self.can_reedit() || self.edit_history.project.is_some() || self.canvas.angle != 0.)
+            && self.picker.is_none()
+            && self.slideshow.is_none()
     }
 
     // Check the filesystem when leaving or recovering, never on each frame.
@@ -129,8 +169,8 @@ impl Viewer {
 
     fn project_filename(&self, folder: &Path) -> String {
         if let Some(doc) = &self.edit_project
-            && let Some((_, session)) = &self.edit_history.editable
-            && (!doc.same_group(session)
+            && let Some(project) = self.project_sequence()
+            && (!doc.base.ptr_eq(&Arc::downgrade(&project.source))
                 || revision(&doc.path).is_some_and(|current| current != doc.revision))
         {
             return super::sharing::suggest_name(
@@ -210,14 +250,14 @@ impl Viewer {
         if !self.can_save_project() {
             return;
         }
-        let Some((_, session)) = self.edit_history.editable.as_ref() else {
+        let Some(project) = self.project_sequence() else {
             return;
         };
         let target = revision(&path);
         if let (Some(doc), Some(existing)) = (&self.edit_project, &target)
             && (path == doc.path || existing == &doc.revision)
         {
-            if !doc.same_group(session) {
+            if !doc.base.ptr_eq(&Arc::downgrade(&project.source)) {
                 self.report(Err(tr("Choose a new filename.").into()));
                 return;
             }
@@ -226,7 +266,14 @@ impl Viewer {
                 return;
             }
         }
-        let session = session.snapshot();
+        let legacy = if self.canvas.angle == 0. && self.edit_history.project.is_none() {
+            self.edit_history
+                .editable
+                .as_ref()
+                .map(|(_, s)| s.snapshot())
+        } else {
+            None
+        };
         let token = self.image_request;
         let send = post(self.sender.clone(), ctx.clone());
         let replace = path.extension().is_some() && target.is_some();
@@ -236,8 +283,10 @@ impl Viewer {
             language.activate();
             let result = if replace && revision(&path) != target {
                 Err(tr(CHANGED).into())
-            } else {
+            } else if let Some(session) = legacy {
                 editable::save_project(path, &session.preview.pixels, &session.selection, replace)
+            } else {
+                editable::save_sequence(path, &project.source.pixels, &project.steps, replace)
             };
             send(Reply::SavedProject(token, result));
         });
@@ -261,15 +310,19 @@ impl Viewer {
                     tr("Edit project saved"),
                     path_name(&path)
                 )));
-                if let Some((picture, session)) = &mut self.edit_history.editable {
+                if let Some((_, session)) = &mut self.edit_history.editable {
                     // Re-editing immediately should match reopening the file.
                     // Never lock the working copy when a save fails or is cancelled.
                     editable::lock_project_areas(&mut session.selection);
+                }
+                if let (Some((picture, _)), Some(chain)) = (&self.picture, self.project_sequence())
+                {
                     self.edit_project = Some(Document {
                         revision,
                         path,
-                        saved: picture.clone(),
-                        base: Arc::downgrade(&session.preview),
+                        saved: Arc::downgrade(picture),
+                        angle: self.canvas.angle,
+                        base: Arc::downgrade(&chain.source),
                     });
                 }
                 if self.pending_leave.is_some() {
@@ -321,16 +374,22 @@ impl Viewer {
                     document,
                     result,
                     editor,
+                    project,
+                    recipe,
                     offer,
                 } = *opened;
                 self.show_paste(ctx, result.clone());
                 self.edit_project = Some(document);
-                self.edit_history.editable = Some((Arc::downgrade(&result), editor));
+                self.edit_history.editable = editor.map(|s| (Arc::downgrade(&result), s));
+                self.edit_history.project = project;
+                self.edit_history.recipe = recipe;
                 if offer.is_some() && !self.browse.private {
                     // Show the saved image first. Never silently apply a draft.
                     self.recovery.offer = offer;
-                } else {
+                } else if self.can_reedit() {
                     self.reedit(ctx);
+                } else {
+                    self.open_project_steps(ctx);
                 }
             }
             Err(e) => self.report(Err(e)),
@@ -448,7 +507,7 @@ mod tests {
     }
 
     #[test]
-    fn a_new_group_after_flip_saves_a_copy_and_undo_restores_project_identity() {
+    fn flip_and_subsequent_adjustment_keep_the_earlier_group_and_undo_restores_project_identity() {
         let ctx = egui::Context::default();
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("Photo.seyir");
@@ -456,7 +515,7 @@ mod tests {
         let original = fs::read(&path).unwrap();
         v.flip_image(&ctx, true);
         wait(&mut v, &ctx);
-        assert!(v.image_changed() && !v.can_save_project());
+        assert!(v.image_changed() && v.can_save_project());
         v.step_edit_history(false);
         assert!(v.project_current() && !v.image_changed());
         assert_eq!(v.project_filename(folder.path()), "Photo.seyir");
@@ -468,16 +527,115 @@ mod tests {
         click_dialog(&mut v, &ctx, Viewer::show_crop, tr("Apply all changes"));
         wait(&mut v, &ctx);
         assert!(v.can_save_project() && v.image_changed());
-        let copy = folder.path().join(v.project_filename(folder.path()));
-        assert_ne!(copy, path);
-        v.save_edit_project(&ctx, path.clone());
-        wait(&mut v, &ctx);
-        assert!(v.error && v.image_changed());
-        assert_eq!(fs::read(&path).unwrap(), original);
+        assert_eq!(v.project_filename(folder.path()), "Photo.seyir");
+        let copy = folder.path().join("New.seyir");
         v.save_edit_project(&ctx, copy.clone());
         wait(&mut v, &ctx);
         assert!(v.project_current() && !v.image_changed());
-        assert_eq!(editable::open_project(&copy, &ctx).unwrap().0, flipped);
+        assert_eq!(fs::read(&path).unwrap(), original);
+        let before = v.picture.as_ref().unwrap().0.clone();
+        let opened = load(&ctx, copy.clone(), 1024).unwrap();
+        assert_eq!(opened.result.pixels, before.pixels);
+        assert_eq!(opened.editor.as_ref().unwrap().preview.pixels, flipped);
+        let chain = opened.project.unwrap();
+        assert_eq!(chain.steps.len(), 3);
+        assert_eq!(chain.source.pixels[(1, 0)], Rgba([1, 20, 10, 255]));
+        // A separately loaded source must not overwrite the open document.
+        let same_file = v.edit_history.project.replace(chain);
+        v.save_edit_project(&ctx, copy.clone());
+        wait(&mut v, &ctx);
+        assert!(v.error && !v.saving_image);
+        v.edit_history.project = same_file;
+        let mut next = v.project_sequence().unwrap();
+        Arc::make_mut(&mut next.steps).remove(0);
+        v.revise_project(&ctx, next);
+        wait(&mut v, &ctx);
+        assert_ne!(v.picture.as_ref().unwrap().0.pixels, before.pixels);
+        v.step_edit_history(false);
+        assert!(v.project_current());
+        assert_eq!(v.project_sequence().unwrap().steps.len(), 3);
+        v.step_edit_history(true);
+        v.save_edit_project(&ctx, copy.clone());
+        wait(&mut v, &ctx);
+        assert!(v.project_current(), "{}", v.status);
+        let updated = load(&ctx, copy, 1024).unwrap();
+        assert_eq!(updated.project.unwrap().steps.len(), 2);
+        assert_eq!(updated.result.pixels, v.picture.as_ref().unwrap().0.pixels);
+    }
+
+    #[test]
+    fn rotation_only_and_four_crop_shapes_remain_editable_after_reopening() {
+        use crate::crop::editable::Step;
+        let folder = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let path = folder.path().join("Cutouts.seyir");
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            Default::default(),
+        );
+        let source = RgbaImage::from_fn(100, 200, |x, y| Rgba([x as u8, y as u8, 15, 255]));
+        v.accept_paste(&ctx, source.clone());
+        v.canvas.angle = 90.;
+        v.save_edit_project(&ctx, path.clone());
+        wait(&mut v, &ctx);
+        assert!(v.project_current());
+        assert_eq!(
+            load(&ctx, path.clone(), 1024).unwrap().result.pixels,
+            image::imageops::rotate90(&source)
+        );
+        let mut crop = CropSelection::new(0.);
+        crop.test_multi_crop();
+        let set = crop.crop_set([200, 100]).unwrap();
+        let mask = set.mask();
+        let crate::crop::CropAction::Apply {
+            x,
+            y,
+            width,
+            height,
+        } = set.bounds
+        else {
+            panic!()
+        };
+        let bounds = [
+            x as f64 / 200.,
+            y as f64 / 100.,
+            (x + width) as f64 / 200.,
+            (y + height) as f64 / 100.,
+        ];
+        let mut p = v.project_sequence().unwrap();
+        Arc::make_mut(&mut p.steps).extend([
+            Step::transform(Operation::Crop(bounds, mask)),
+            Step::transform(Operation::Resize(super::super::Size::Percent(50))),
+            Step::transform(Operation::Flip(false)),
+        ]);
+        v.revise_project(&ctx, p);
+        wait(&mut v, &ctx);
+        assert_eq!(
+            v.picture.as_ref().unwrap().0.pixels.dimensions(),
+            (width.div_ceil(2), height.div_ceil(2))
+        );
+        v.save_edit_project(&ctx, path.clone());
+        wait(&mut v, &ctx);
+        assert!(v.project_current(), "{}", v.status);
+        assert!(editable::is_edit_project(&path));
+        let reopened = load(&ctx, path.clone(), 1024).unwrap();
+        assert_eq!(reopened.result.pixels, v.picture.as_ref().unwrap().0.pixels);
+        let p = reopened.project.unwrap();
+        assert_eq!(p.source.pixels, source);
+        assert_eq!(p.steps.len(), 4);
+        let prepared = p.render(&ctx, 1024, Some(1)).unwrap();
+        let sel = prepared.editor.unwrap().selection;
+        let restored = sel.crop_set([200, 100]).unwrap();
+        assert!(restored.parts == set.parts);
+        let data = fs::read(&path).unwrap();
+        for damaged in [
+            &data[..15],
+            &data[..data.len() / 2],
+            &[&data[..], b"bad"].concat()[..],
+        ] {
+            fs::write(&path, damaged).unwrap();
+            assert!(load(&ctx, path.clone(), 1024).is_err());
+        }
     }
 
     #[test]

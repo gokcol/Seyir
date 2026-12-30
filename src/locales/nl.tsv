@@ -42,6 +42,9 @@ Quit Seyir	Seyir afsluiten
 Undo	Ongedaan maken
 Redo	Opnieuw
 Revert to Original	Origineel herstellen
+Edit	Bewerken
+Adjust…	Aanpassen…
+Resize…	Grootte wijzigen…
 Edit Image	Afbeelding bewerken
 Copy	Kopiëren
 Copy Image	Afbeelding kopiëren
@@ -1202,3 +1205,11 @@ Single image	Eén afbeelding
 Separate images	Aparte afbeeldingen
 Save Crops…	Uitsneden opslaan…
 Save these crops before closing?	Deze uitsneden opslaan voor het sluiten?
+Header	Koptekst
+Footer	Voettekst
+Previous frame	Vorig frame
+Next frame	Volgend frame
+Export frames…	Frames exporteren…
+Project steps	Projectstappen
+Group bursts, RAW + JPEG pairs and edited copies.	Groepeer reeksen, RAW + JPEG-paren en bewerkte kopieën.
+Check system support for this format or try a PNG or JPEG copy.	Controleer of het systeem deze indeling ondersteunt of probeer een PNG- of JPEG-kopie.

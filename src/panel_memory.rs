@@ -39,6 +39,7 @@ impl Geometry {
 struct State {
     saved: Option<Geometry>,
     last: Option<Rect>,
+    bounds: Option<Rect>,
     moved: bool,
 }
 
@@ -79,8 +80,14 @@ impl Panel {
         let (down, up) = ctx.input(|i| (i.pointer.primary_down(), i.pointer.primary_released()));
         let save = ctx.data_mut(|data| {
             let state = data.get_temp_mut_or_default::<State>(egui::Id::new(self.name));
+            // Window resizes and content changes also move the top left.
+            // Persist only a deliberate move or resize inside a stable viewport.
+            let stable = state.bounds.replace(self.bounds) == Some(self.bounds);
             let changed = state.last.replace(rect).is_some_and(|old| old != rect);
-            state.moved |= changed && (down || up);
+            if !stable {
+                state.moved = false;
+            }
+            state.moved |= stable && changed && (down || up);
             if !down && std::mem::take(&mut state.moved) {
                 state.saved = Some(Geometry::capture(self.bounds, rect));
                 state.saved
@@ -220,4 +227,53 @@ fn dragging_one_dialog_leaves_the_other_centered_and_restores_on_reopen() {
     );
     assert_eq!(frame("test-copy", vec![]), start);
     assert_eq!(frame(resize, vec![]), moved);
+}
+
+#[test]
+fn viewport_resize_preserves_docked_position_while_pointer_is_pressed() {
+    let ctx = egui::Context::default();
+    let name = "test-panel-resize";
+    let initial = Rect::from_min_size(Pos2::ZERO, egui::vec2(1200., 820.));
+    let rect = Rect::from_min_size(egui::pos2(860., 80.), egui::vec2(340., 600.));
+    let saved = Geometry::capture(initial, rect);
+    let key = egui::Id::new(name);
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            key,
+            State {
+                saved: Some(saved),
+                bounds: Some(initial),
+                last: Some(rect),
+                ..Default::default()
+            },
+        )
+    });
+    let small = Rect::from_min_size(Pos2::ZERO, egui::vec2(560., 328.));
+    let at = small.right_bottom();
+    let events = vec![
+        egui::Event::PointerMoved(at),
+        egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: Default::default(),
+        },
+    ];
+    let _ = ctx.run(
+        egui::RawInput {
+            screen_rect: Some(small),
+            events,
+            ..Default::default()
+        },
+        |ctx| {
+            let panel = Panel::new(ctx, name, small, Pos2::ZERO, Vec2::ZERO);
+            assert!(small.contains_rect(panel.rect));
+            panel.remember(ctx, panel.rect);
+        },
+    );
+    assert!(!ctx.data(|d| d.get_temp::<State>(key).unwrap().moved));
+    assert_eq!(
+        Panel::new(&ctx, name, initial, Pos2::ZERO, Vec2::ZERO).rect,
+        rect
+    );
 }

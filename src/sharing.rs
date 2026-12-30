@@ -247,7 +247,10 @@ enum Progress {
     File(Result<(), String>),
     Done,
 }
+#[path = "sheet_pdf.rs"]
+mod pdf;
 pub(super) struct Batch {
+    pdf: pdf::Options,
     delivery: delivery::Delivery,
     destination: ExportFolder,
     paths: Vec<PathBuf>,
@@ -385,13 +388,31 @@ impl Batch {
         let numbers = self.delivery.numbers.clone();
         let limit = self.limit();
         let sheet = self.sheet;
+        let pdf = self.pdf.clone();
         let filenames = self.filenames;
         let paths = self.paths.clone();
         let cancel = self.cancel.clone();
         let template = self.delivery.template.clone();
         let sources = self.delivery.originals.clone();
         std::thread::spawn(move || {
-            if zip && !sheet {
+            if sheet && pdf.enabled {
+                let mut writer = names::Writer::new(&ctx, &tx, &cancel, &sources);
+                let result = writer.stream(folder.join("Contact Sheet.pdf"), &paths, |f| {
+                    pdf.write(f, &paths, filenames, &cancel)
+                });
+                match result {
+                    Ok(true) => {
+                        let _ = tx.send(Progress::File(Ok(())));
+                    }
+                    Ok(false) if cancel.load(Ordering::Relaxed) => {}
+                    Ok(false) => {
+                        let _ = tx.send(Progress::Skipped);
+                    }
+                    Err(e) => {
+                        let _ = tx.send(Progress::File(Err(e)));
+                    }
+                }
+            } else if zip && !sheet {
                 delivery::run_archive(
                     &plan,
                     &paths,
@@ -467,7 +488,17 @@ impl Batch {
         });
         ui.separator();
         if self.sheet {
-            ui.checkbox(&mut self.filenames, tr("File names"));
+            ui.horizontal_wrapped(|ui| {
+                ui.selectable_value(&mut self.pdf.enabled, false, "PNG");
+                ui.selectable_value(&mut self.pdf.enabled, true, "PDF");
+                ui.separator();
+                ui.checkbox(&mut self.filenames, tr("File names"));
+            });
+            if self.pdf.enabled {
+                self.pdf
+                    .ui(ui, self.paths.len().div_ceil(presets::PER_PAGE));
+                return;
+            }
             ui.label(format!(
                 "A4 · 2480 × 3508 · {} × PNG",
                 self.paths.len().div_ceil(presets::PER_PAGE)
@@ -622,6 +653,7 @@ impl Viewer {
             preview: Default::default(),
             pos: 0,
             sheet: false,
+            pdf: Default::default(),
             filenames: true,
             plan: Plan {
                 edited: false,
@@ -745,7 +777,9 @@ impl Viewer {
                         }
                     }
                     let count = batch.saved + batch.delivery.skipped + batch.errors.len();
-                    let total = if batch.sheet {
+                    let total = if batch.sheet && batch.pdf.enabled {
+                        1
+                    } else if batch.sheet {
                         batch.paths.len().div_ceil(presets::PER_PAGE)
                     } else {
                         batch.paths.len()

@@ -529,7 +529,7 @@ pub(crate) struct RegionEffect {
 }
 
 // Stable edit parameters only. Texture handles, tooltips and caches are transient.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct SavedEffect {
     #[serde(default)]
     pub(crate) mask: area_shape::MaskEdit,

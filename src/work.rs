@@ -30,10 +30,12 @@ pub(crate) fn bounded_read<T: Send + 'static>(
         .fetch_update(Relaxed, Relaxed, |n| (n < 24).then_some(n + 1))
         .map_err(|_| "Image decoders are busy. Try again shortly.")?;
     let slot = Slot;
+    let language = crate::i18n::current();
     let (tx, rx) = std::sync::mpsc::sync_channel(1);
     thread::Builder::new()
         .name("image-read".into())
         .spawn(move || {
+            language.activate();
             let _slot = slot;
             let _ = tx.send(read());
         })
@@ -234,6 +236,8 @@ impl ImageCache {
                     "Download this file to your device and retry."
                 } else if !crate::archive::source(path).exists() {
                     "Check that the folder or drive is available."
+                } else if cause.contains(crate::i18n::tr(decode::CODEC_HINT)) {
+                    return cause;
                 } else {
                     "Check that the image is complete and readable."
                 };

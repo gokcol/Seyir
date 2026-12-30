@@ -19,6 +19,7 @@ const MAGIC: &[u8; 8] = b"SEYAREA1";
 const LAYERED: &[u8; 8] = b"SEYAREA2";
 // Older readers must never silently drop range masks or blend modes.
 const ADVANCED: &[u8; 8] = b"SEYAREA3";
+const SEQUENCE: &[u8; 8] = b"SEYAREA4";
 const LIMIT: usize = 512 * 1024 * 1024;
 const MAX_HEADER: usize = 16 * 1024 * 1024;
 // Include dimensions and zlib overhead for incompressible bitmap data.
@@ -33,7 +34,7 @@ pub(crate) fn project_extension(path: &Path) -> bool {
 fn signature(file: &mut impl Read) -> bool {
     let mut bytes = [0; 8];
     file.read_exact(&mut bytes).is_ok()
-        && (bytes == *MAGIC || bytes == *LAYERED || bytes == *ADVANCED)
+        && (bytes == *MAGIC || bytes == *LAYERED || bytes == *ADVANCED || bytes == *SEQUENCE)
 }
 
 // Collages share this extension but use ZIP. Route by the eight-byte signature
@@ -80,10 +81,23 @@ pub(crate) fn open_project(
 }
 
 pub(crate) fn save_project(
-    mut path: PathBuf,
+    path: PathBuf,
     base: &RgbaImage,
     editor: &CropSelection,
     overwrite_confirmed: bool,
+) -> Result<PathBuf, String> {
+    if editor.active >= editor.areas.len() {
+        return Err(tr("Unable to save the edit project.").into());
+    }
+    save_file(path, overwrite_confirmed, |file| {
+        write_document(file, Some(base), editor, true)
+    })
+}
+
+fn save_file(
+    mut path: PathBuf,
+    overwrite_confirmed: bool,
+    write: impl FnOnce(&mut File) -> Result<()>,
 ) -> Result<PathBuf, String> {
     let inferred = path.extension().is_none();
     if inferred {
@@ -97,27 +111,20 @@ pub(crate) fn save_project(
     // Confirmation applies only to the exact path chosen. Never replace a
     // collage, unrelated file or malformed header, even after confirmation.
     if target.is_some()
-        && (inferred
-            || !overwrite_confirmed
-            || project_file(&path)
-                .and_then(|file| read_plan(file, true))
-                .is_err())
+        && (inferred || !overwrite_confirmed || project_file(&path).and_then(check_header).is_err())
     {
         return Err(tr("Choose a new filename.").into());
-    }
-    if editor.active >= editor.areas.len() {
-        return Err(failed.into());
     }
     // Same-volume staging, sync, revision check and atomic persist. A new
     // destination stays no-clobber even if another app writes it meanwhile.
     output::write_file(&path, target, |file| {
-        write_document(file, Some(base), editor, true).map_err(|_| failed.to_owned())
+        write(file).map_err(|_| failed.to_owned())
     })
     .map_err(|_| failed.to_owned())?;
     Ok(path)
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Plan {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     layers: Vec<(usize, std::sync::Arc<Layer>)>,
@@ -185,37 +192,7 @@ fn write_document(
     editor: &CropSelection,
     lock_positions: bool,
 ) -> Result<()> {
-    let mut images = Vec::new();
-    let mut plan = Plan {
-        layers: if editor.custom_layers() {
-            editor
-                .layer_starts()
-                .map(|i| (i, editor.areas[i].layer.clone()))
-                .collect()
-        } else {
-            Vec::new()
-        },
-        full: editor.areas.first().is_some_and(|a| a.full),
-        looks: editor.areas.iter().map(|a| a.look).collect(),
-        names: editor.areas.iter().map(|a| a.name.clone()).collect(),
-        locked: editor
-            .areas
-            .iter()
-            .map(|a| lock_positions || a.locked)
-            .collect(),
-        angle: editor.angle(),
-        active: editor.active,
-        trim: editor.photo_crop,
-        areas: vec![],
-    };
-    for a in &editor.areas {
-        let (effect, insert) = a.effect.save_effect();
-        plan.areas
-            .push((a.visible, a.rect, effect, insert.is_some()));
-        if let Some(img) = insert {
-            images.push(img);
-        }
-    }
+    let Snapshot { plan, images } = Snapshot::capture(editor, lock_positions);
     if !plan.valid(editor.is_area_editor()) {
         return Err(BAD.into());
     }
@@ -237,8 +214,18 @@ fn write_document(
     let mut out = flate2::write::ZlibEncoder::new(file, flate2::Compression::fast());
     out.write_all(&(header.len() as u32).to_le_bytes())?;
     out.write_all(&header)?;
+    write_images(
+        out,
+        base.into_iter().chain(images.iter().map(|p| p.as_ref())),
+    )
+}
+
+fn write_images<'a, W: Write>(
+    mut out: flate2::write::ZlibEncoder<W>,
+    images: impl Iterator<Item = &'a RgbaImage>,
+) -> Result<()> {
     let mut budget = LIMIT;
-    for image in base.into_iter().chain(images.iter().map(|p| p.as_ref())) {
+    for image in images {
         let (w, h) = image.dimensions();
         crate::decode::validate_dimensions(w, h)?;
         if image.as_raw().len() != w as usize * h as usize * 4 {
@@ -319,59 +306,235 @@ pub(crate) fn read_draft(
         finish(r)?;
         return Ok((base, editor));
     }
-    let template = RegionEffect::new(ctx, pixels, plan.angle, Mode::Select)?;
-    let mut layers = plan.layers.into_iter().peekable();
-    let mut current = std::sync::Arc::<Layer>::default();
-    for (visible, rect, saved, has_image) in plan.areas {
-        if let Some((_, group)) = layers.next_if(|(idx, _)| *idx == editor.areas.len()) {
-            current = group;
+    let mut snapshot = Snapshot {
+        plan,
+        images: vec![],
+    };
+    snapshot.load_images(&mut r, &mut budget)?;
+    finish(r)?;
+    editor = snapshot.restore(ctx, pixels)?;
+    Ok((base, editor))
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct Snapshot {
+    plan: Plan,
+    #[serde(skip)]
+    images: Vec<Arc<RgbaImage>>,
+}
+impl Snapshot {
+    pub(crate) fn capture(editor: &CropSelection, lock_positions: bool) -> Self {
+        let mut images = Vec::new();
+        let mut plan = Plan {
+            layers: if editor.custom_layers() {
+                editor
+                    .layer_starts()
+                    .map(|i| (i, editor.areas[i].layer.clone()))
+                    .collect()
+            } else {
+                Vec::new()
+            },
+            full: editor.areas.first().is_some_and(|a| a.full),
+            looks: editor.areas.iter().map(|a| a.look).collect(),
+            names: editor.areas.iter().map(|a| a.name.clone()).collect(),
+            locked: editor
+                .areas
+                .iter()
+                .map(|a| lock_positions || a.locked)
+                .collect(),
+            angle: editor.angle(),
+            active: editor.active,
+            trim: editor.photo_crop,
+            areas: vec![],
+        };
+        for a in &editor.areas {
+            let (effect, insert) = a.effect.save_effect();
+            plan.areas
+                .push((a.visible, a.rect, effect, insert.is_some()));
+            if let Some(img) = insert {
+                images.push(img);
+            }
         }
-        let img = has_image.then(|| bitmap(&mut r, &mut budget)).transpose()?;
-        let mut effect = template.restore_effect(ctx, saved, img)?;
-        // Build 99 stored confined strokes in image coordinates only.
-        effect.bind_healing(rect);
-        let full = plan.full && editor.areas.is_empty();
-        if full
-            && (rect != Rect::from_min_max(Pos2::ZERO, pos2(1., 1.))
-                || effect.shape != crate::viewer::region_effect::Shape::Rectangle
-                || effect.rotation != 0.
-                || effect.mode().insert()
-                || effect.feather != 0
-                || !effect.mask.empty())
-        {
-            return Err(BAD.into());
+
+        Self { plan, images }
+    }
+    pub(crate) fn valid(&self) -> bool {
+        self.plan.valid(true)
+    }
+    pub(crate) fn bytes(&self) -> usize {
+        self.images.iter().map(|im| im.as_raw().len()).sum()
+    }
+    fn load_images(&mut self, r: &mut impl Read, budget: &mut usize) -> Result<()> {
+        for (_, _, _, present) in &self.plan.areas {
+            if *present {
+                self.images.push(Arc::new(bitmap(r, budget)?));
+            }
         }
-        editor.areas.push(Area {
-            layer: if full { Layer::base() } else { current.clone() },
-            full,
-            look: plan
-                .looks
-                .get(editor.areas.len())
-                .copied()
-                .flatten()
-                .filter(|l| l.matches(effect.color())),
-            name: plan
-                .names
-                .get(editor.areas.len())
-                .map(|s| s.chars().take(48).collect())
-                .unwrap_or_default(),
-            locked: full
-                || plan
-                    .locked
+        Ok(())
+    }
+    pub(crate) fn restore(&self, ctx: &egui::Context, pixels: &RgbaImage) -> Result<CropSelection> {
+        let plan = self.plan.clone();
+        let mut editor = CropSelection::new(plan.angle);
+        let mut images = self.images.iter();
+        let template = RegionEffect::new(ctx, pixels, plan.angle, Mode::Select)?;
+        let mut layers = plan.layers.into_iter().peekable();
+        let mut current = std::sync::Arc::<Layer>::default();
+        for (visible, rect, saved, has_image) in plan.areas {
+            if let Some((_, group)) = layers.next_if(|(idx, _)| *idx == editor.areas.len()) {
+                current = group;
+            }
+            let img = has_image
+                .then(|| images.next().map(|p| p.as_ref().clone()).ok_or(BAD))
+                .transpose()?;
+            let mut effect = template.restore_effect(ctx, saved, img)?;
+            // Build 99 stored confined strokes in image coordinates only.
+            effect.bind_healing(rect);
+            let full = plan.full && editor.areas.is_empty();
+            if full
+                && (rect != Rect::from_min_max(Pos2::ZERO, pos2(1., 1.))
+                    || effect.shape != crate::viewer::region_effect::Shape::Rectangle
+                    || effect.rotation != 0.
+                    || effect.mode().insert()
+                    || effect.feather != 0
+                    || !effect.mask.empty())
+            {
+                return Err(BAD.into());
+            }
+            editor.areas.push(Area {
+                layer: if full { Layer::base() } else { current.clone() },
+                full,
+                look: plan
+                    .looks
                     .get(editor.areas.len())
                     .copied()
-                    .unwrap_or(false),
-            rect,
-            visible,
-            effect,
-        });
+                    .flatten()
+                    .filter(|l| l.matches(effect.color())),
+                name: plan
+                    .names
+                    .get(editor.areas.len())
+                    .map(|s| s.chars().take(48).collect())
+                    .unwrap_or_default(),
+                locked: full
+                    || plan
+                        .locked
+                        .get(editor.areas.len())
+                        .copied()
+                        .unwrap_or(false),
+                rect,
+                visible,
+                effect,
+            });
+        }
+
+        editor.active = plan.active;
+        editor.prepare_composition(ctx, pixels);
+        editor.photo_crop = plan.trim;
+        editor.reveal = Some(plan.active);
+        Ok(editor)
     }
-    finish(r)?;
-    editor.active = plan.active;
-    editor.prepare_composition(ctx, pixels);
-    editor.photo_crop = plan.trim;
-    editor.reveal = Some(plan.active);
-    Ok((base, editor))
+}
+
+// The fourth format stores one source bitmap followed only by inserted art.
+// Earlier versions reject its signature instead of flattening away later steps.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub(crate) enum Step {
+    Transform(Arc<crate::viewer::ProjectOperation>),
+    Adjust(Arc<Snapshot>),
+}
+impl Step {
+    pub(crate) fn transform(op: crate::viewer::ProjectOperation) -> Self {
+        Self::Transform(Arc::new(op))
+    }
+    pub(crate) fn operation(&self) -> Option<&crate::viewer::ProjectOperation> {
+        if let Step::Transform(op) = self {
+            Some(op.as_ref())
+        } else {
+            None
+        }
+    }
+    pub(crate) fn valid(&self) -> bool {
+        match self {
+            Self::Adjust(snapshot) => snapshot.valid(),
+            Self::Transform(operation) => operation.valid(),
+        }
+    }
+}
+fn check_header(mut file: File) -> Result<()> {
+    use std::io::Seek;
+    let mut magic = [0; 8];
+    file.read_exact(&mut magic)?;
+    if magic == *SEQUENCE {
+        read_sequence_header(file)?;
+    } else {
+        file.rewind()?;
+        read_plan(file, true)?;
+    }
+    Ok(())
+}
+
+fn read_sequence_header(file: File) -> Result<(Vec<Step>, Decoder<File>)> {
+    let mut input = Decoder::new(BufReader::new(file));
+    let size = number(&mut input)? as usize;
+    if size > MAX_HEADER {
+        return Err(BAD.into());
+    }
+    let mut bytes = vec![0; size];
+    input.read_exact(&mut bytes)?;
+    let steps: Vec<Step> = serde_json::from_slice(&bytes)?;
+    if steps.len() > 256 || !steps.iter().all(Step::valid) {
+        return Err(BAD.into());
+    }
+    Ok((steps, input))
+}
+
+pub(crate) fn read_sequence(path: &Path) -> Result<Option<(RgbaImage, Vec<Step>)>> {
+    let mut file = project_file(path)?;
+    let mut magic = [0; 8];
+    file.read_exact(&mut magic)?;
+    if magic != *SEQUENCE {
+        return Ok(None);
+    }
+    let (mut steps, mut input) = read_sequence_header(file)?;
+    let mut budget = LIMIT;
+    let source = bitmap(&mut input, &mut budget)?;
+    for step in &mut steps {
+        if let Step::Adjust(snapshot) = step {
+            Arc::get_mut(snapshot)
+                .ok_or(BAD)?
+                .load_images(&mut input, &mut budget)?;
+        }
+    }
+    finish(input)?;
+    Ok(Some((source, steps)))
+}
+
+pub(crate) fn save_sequence(
+    path: PathBuf,
+    base: &RgbaImage,
+    steps: &[Step],
+    replace: bool,
+) -> Result<PathBuf, String> {
+    save_file(path, replace, |file| {
+        if steps.len() > 256 || !steps.iter().all(Step::valid) {
+            return Err(BAD.into());
+        }
+        let header = serde_json::to_vec(steps)?;
+        if header.len() > MAX_HEADER {
+            return Err(BAD.into());
+        }
+        file.write_all(SEQUENCE)?;
+        let mut out = flate2::write::ZlibEncoder::new(file, flate2::Compression::fast());
+        out.write_all(&(header.len() as u32).to_le_bytes())?;
+        out.write_all(&header)?;
+        let inserts = steps
+            .iter()
+            .filter_map(|step| match step {
+                Step::Adjust(s) => Some(s.images.iter().map(AsRef::as_ref)),
+                _ => None,
+            })
+            .flatten();
+        write_images(out, std::iter::once(base).chain(inserts))
+    })
 }
 
 #[test]

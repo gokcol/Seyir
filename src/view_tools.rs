@@ -145,7 +145,7 @@ impl Tool {
         }
         match self {
             Self::SaveEditable => {
-                v.can_reedit()
+                v.can_save_project()
                     && v.file.is_some()
                     && v.original.is_some()
                     && (!v.local_editable_current() || v.legacy_editable())

@@ -42,6 +42,9 @@ Quit Seyir	Thoát Seyir
 Undo	Hoàn tác
 Redo	Làm lại
 Revert to Original	Khôi phục ảnh gốc
+Edit	Chỉnh sửa
+Adjust…	Điều chỉnh…
+Resize…	Đổi kích thước…
 Edit Image	Chỉnh sửa ảnh
 Copy	Sao chép
 Copy Image	Sao chép ảnh
@@ -1202,3 +1205,11 @@ Single image	Một ảnh
 Separate images	Các ảnh riêng
 Save Crops…	Lưu ảnh đã cắt…
 Save these crops before closing?	Lưu các ảnh đã cắt trước khi đóng?
+Header	Đầu trang
+Footer	Chân trang
+Previous frame	Khung hình trước
+Next frame	Khung hình tiếp theo
+Export frames…	Xuất khung hình…
+Project steps	Các bước dự án
+Group bursts, RAW + JPEG pairs and edited copies.	Nhóm ảnh chụp liên tiếp, cặp RAW + JPEG và bản sao đã chỉnh sửa.
+Check system support for this format or try a PNG or JPEG copy.	Kiểm tra xem hệ thống có hỗ trợ định dạng này hay thử dùng bản sao PNG hoặc JPEG.

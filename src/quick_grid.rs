@@ -344,7 +344,10 @@ impl Viewer {
                                     }
                                 }
                                 ui.separator();
-                                ui.checkbox(&mut grid.groups.stacks, tr("Photo Stacks"));
+                                ui.checkbox(&mut grid.groups.stacks, tr("Photo Stacks"))
+                                    .on_hover_text(tr(
+                                        "Group bursts, RAW + JPEG pairs and edited copies.",
+                                    ));
                                 if dates_ready && grid.groups.period != 0 {
                                     ui.separator();
                                     jump = grid.groups.dates.submenu(ui);

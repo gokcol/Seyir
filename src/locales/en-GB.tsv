@@ -42,6 +42,9 @@ Quit Seyir	Quit Seyir
 Undo	Undo
 Redo	Redo
 Revert to Original	Revert to Original
+Edit	Edit
+Adjust…	Adjust…
+Resize…	Resize…
 Edit Image	Edit Image
 Copy	Copy
 Copy Image	Copy Image
@@ -1202,3 +1205,11 @@ Single image	Single image
 Separate images	Separate images
 Save Crops…	Save Crops…
 Save these crops before closing?	Save these crops before closing?
+Header	Header
+Footer	Footer
+Previous frame	Previous frame
+Next frame	Next frame
+Export frames…	Export frames…
+Project steps	Project steps
+Group bursts, RAW + JPEG pairs and edited copies.	Group bursts, RAW + JPEG pairs and edited copies.
+Check system support for this format or try a PNG or JPEG copy.	Check system support for this format or try a PNG or JPEG copy.

@@ -189,6 +189,10 @@ pub(crate) fn progressive(path: &Path, len: u64) -> Option<([u32; 2], RgbaImage)
     .ok()
     .flatten()
 }
+fn preview_size([w, h]: [u32; 2]) -> bool {
+    u64::from(w) * u64::from(h) >= 16_000_000 && validate_dimensions(w, h).is_ok()
+}
+
 fn early_image(path: &Path, len: u64) -> Option<([u32; 2], RgbaImage)> {
     #[cfg(windows)]
     use self::windows as native;
@@ -202,20 +206,11 @@ fn early_image(path: &Path, len: u64) -> Option<([u32; 2], RgbaImage)> {
         return None;
     }
     // Skip a second trip through the native codec for ordinary small files.
-    let [w, h] = if len < 512 * 1024 {
-        let dims = raster_dimensions(path)?;
-        if u64::from(dims[0]) * u64::from(dims[1]) < 16_000_000 {
-            return None;
-        }
-        dims
-    } else {
-        native::dimensions(path).ok()?
-    };
-    if u64::from(w) * u64::from(h) < 16_000_000 {
+    if len < 512 * 1024 && !preview_size(raster_dimensions(path)?) {
         return None;
     }
-    validate_dimensions(w, h).ok()?;
-    Some(([w, h], native::thumbnail(path, 1024).ok()?))
+    // Query dimensions and scale through a single native decoder instance.
+    native::preview(path)
 }
 pub(crate) fn thumbnail(path: &Path, max_edge: u32) -> Result<RgbaImage, String> {
     if online_only(path) {
@@ -523,6 +518,10 @@ fn looks_like_svg(probe: &[u8]) -> bool {
         || (text.starts_with("<?xml") || text.starts_with("<!--")) && text.contains("<svg")
 }
 
+pub(crate) fn camera_raw(extension: &str) -> bool {
+    native_label(&[], Some(extension)) == Some("Camera RAW")
+}
+
 fn native_label(probe: &[u8], extension: Option<&str>) -> Option<&'static str> {
     // ISO BMFF major brand is at offset 8; skip the minor version at 12.
     if probe.get(4..8) == Some(b"ftyp")
@@ -593,6 +592,9 @@ fn raster_name(format: ImageFormat) -> &'static str {
     }
 }
 
+pub(crate) const CODEC_HINT: &str =
+    "Check system support for this format or try a PNG or JPEG copy.";
+
 fn platform_image(bytes: &[u8], format: &str) -> Result<RgbaImage, String> {
     #[cfg(target_os = "macos")]
     let result = macos::decode(bytes);
@@ -603,7 +605,7 @@ fn platform_image(bytes: &[u8], format: &str) -> Result<RgbaImage, String> {
         let _ = bytes;
         Err("This platform has no native image decoder.".into())
     };
-    result.map_err(|error| format!("{format} uses an installed system codec. {error}"))
+    result.map_err(|error| format!("{format} · {}\n{error}", crate::i18n::tr(CODEC_HINT)))
 }
 
 pub(crate) fn decode_svg(bytes: &[u8]) -> Result<RgbaImage, String> {
