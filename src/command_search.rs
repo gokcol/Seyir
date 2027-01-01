@@ -132,6 +132,7 @@ impl Command {
             History | Recents => Glyph::List,
             Playback | Settings => Glyph::Settings,
             Shortcuts => Glyph::Keyboard,
+            FeatureGuide => Glyph::Reveal,
             News => Glyph::Enhance,
             Updates => Glyph::Refresh,
             Save | SaveAs | SaveProject | Tool(ViewTool::SaveEditable | ViewTool::SaveLocal) => {
@@ -247,6 +248,7 @@ fn results(v: &Viewer, ctx: &egui::Context, query: &str) -> Vec<(Command, String
         ZoomLock,
         Animation,
         Shortcuts,
+        FeatureGuide,
         News,
         Updates,
         About,
@@ -530,6 +532,15 @@ fn nested_search_respects_context_and_accepts_localized_and_english_terms() {
     ));
     for &language in Language::ALL {
         language.activate();
+        for query in [crate::i18n::native("Feature Guide"), "feature guide"] {
+            assert!(
+                matches!(
+                    results(&v, &ctx, query).first(),
+                    Some((Command::FeatureGuide, _))
+                ),
+                "{language:?} {query}"
+            );
+        }
         for query in [crate::i18n::native("Curves"), "curves"] {
             assert!(
                 results(&v, &ctx, query).iter().any(|(cmd, label)| matches!(

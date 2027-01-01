@@ -60,6 +60,8 @@ If you choose **Edit in Bediz**, Seyir sends your selected image to a compatible
 
 Automatic checks in supported editions are off by default. If you enable them, Seyir checks at most once per 24 hours. It stores your choice and the time of the last attempt locally, including attempts that failed. You can turn checks off in **Updates**. Your operating system’s own Store preferences remain separate.
 
+**Feature Guide** opens the public guide at seyir.gokcol.online in your default browser only when you choose it. Seyir passes only the guide address to the browser. It includes no photo, file path or edit details.
+
 Links to the project, Store, support and privacy pages open only when you choose them. These services handle requests under their own privacy policies. Seyir does not track link clicks or submit ratings.
 
 ## Contact

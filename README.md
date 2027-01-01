@@ -26,8 +26,9 @@ A project can preserve adjustments and transformations in order. Open **Edit →
 
 **Saved Edit → Save Editable Version** uses the same `.seyir` format for a copy linked to the original photo on this device. Open that photo and choose **Restore Editable Version**. While you work on that version, the command changes to **Re-edit Adjustments…** and opens your latest applied steps. **Apply** updates the working image. Choose **Save Editable Version** again to keep changes, including deletions, the next time you open the photo. Older `.areas` versions are still readable and convert to `.seyir` when you save them.
 
-## What’s new in Seyir 5.0.0 (build 110)
+## What’s new in Seyir 5.0.0 (build 111)
 
+- **Help → Feature Guide** opens the [illustrated guide](https://seyir.gokcol.online/features.html) in your browser while your photo and edits stay open in Seyir.
 - **Edit → Adjust…** opens the same workspace from the photo’s right-click menu and the hamburger menu. Choose **Full Image** or **Selected Area** there. **Light & Color…** remains a direct shortcut.
 - **Project steps** let you revisit adjustments alongside crops, rotations and resizes after reopening a `.seyir` project.
 - **Animation** lets you step through frames and export a range as individual images.
@@ -449,7 +450,11 @@ Open **Settings** from **More Tools**, or with **⌘+,** on macOS or **Ctrl+,** 
 
 ### Help and updates
 
-Press **F1** or open **Help → Help & tutorials** for keyboard shortcuts and short guides to finding tools, adjusting photos, using layers and saving edits. Use the **Seyir** menu on Mac, **Help** on Windows, or **☰ → Help** on either platform to open **About Seyir**, **What’s New** or the update action. Command search also finds these actions. **Settings** still links to **About Seyir**. Click the version to copy the product, version and build details.
+Choose **Help → Feature Guide** or **☰ → Help → Feature Guide** to open the [illustrated guide](https://seyir.gokcol.online/features.html) in your default browser. The guide is in English. You can also find the link in command search and at the top of **Help & tutorials**.
+
+Press **F1** or open **Help → Help & tutorials** for offline keyboard shortcuts and short guides to finding tools, adjusting photos, using layers and saving edits.
+
+Use the **Seyir** menu on Mac, **Help** on Windows, or **☰ → Help** on either platform to open **About Seyir**, **What’s New** or the update action. Command search also finds these actions. **Settings** still links to **About Seyir**. Click the version to copy the product, version and build details.
 
 **What’s New** includes highlights and expandable notes for previous versions, all available offline. After an update, the start screen shows the highlights once in your language. Opening a photo directly leaves the card for your next visit to the start screen. Close it with × or choose **Choose from 23 languages** to open language settings.
 

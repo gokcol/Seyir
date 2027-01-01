@@ -13,6 +13,7 @@ const TILE_CORNER: u8 = 5;
 #[derive(Clone, Copy)]
 pub(crate) enum Icon {
     File,
+    ExternalLink,
     OpenImage,
     OpenFolder,
     Picks,
@@ -1034,6 +1035,7 @@ impl Icon {
             | Self::Undo
             | Self::Redo => ([107, 61, 166], [203, 167, 255]),
             Self::File
+            | Self::ExternalLink
             | Self::ManageImages
             | Self::OpenImage
             | Self::Copy
@@ -1082,6 +1084,11 @@ impl Icon {
             }
         };
         match self {
+            Self::ExternalLink => {
+                line(&[(11., 5.), (4., 5.), (4., 20.), (19., 20.), (19., 13.)]);
+                line(&[(14., 4.), (20., 4.), (20., 10.)]);
+                line(&[(10., 14.), (20., 4.)]);
+            }
             Self::File => {
                 line(&[
                     (6., 3.),

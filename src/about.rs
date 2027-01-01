@@ -463,7 +463,13 @@ mod tests {
                     events,
                     ..Default::default()
                 },
-                |ctx| v.show_about(ctx, v.about.unwrap()),
+                |ctx| {
+                    if v.shortcuts_open {
+                        v.show_shortcuts(ctx);
+                    } else {
+                        v.show_about(ctx, v.about.unwrap());
+                    }
+                },
             )
         };
         let click = |v: &mut Viewer, label: &str| {
@@ -533,6 +539,11 @@ mod tests {
             assert_eq!(v.about, Some(Page::Overview));
         }
         click(&mut v, tr("Help & tutorials"));
+        let out = click(&mut v, tr("Feature Guide"));
+        assert!(out.platform_output.commands.iter().any(|command| matches!(
+            command, egui::OutputCommand::OpenUrl(link)
+                if link.url == super::super::native_menu::FEATURE_GUIDE_URL && link.new_tab
+        )));
         assert_eq!(v.file.as_deref(), Some(std::path::Path::new("private.png")));
         assert!(v.about.is_none() && v.shortcuts_open);
         assert_eq!(v.canvas.angle, 90.);

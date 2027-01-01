@@ -12,6 +12,8 @@ use std::{path::PathBuf, sync::Arc};
 mod command_search;
 pub(super) use command_search::Search;
 
+pub(super) const FEATURE_GUIDE_URL: &str = "https://seyir.gokcol.online/features.html";
+
 #[derive(Clone, Copy)]
 enum Command {
     Tool(super::view_tools::Tool),
@@ -65,6 +67,7 @@ enum Command {
     Recents,
     Area(super::region_effect::Mode, &'static str),
     Shortcuts,
+    FeatureGuide,
     News,
     Updates,
     About,
@@ -87,6 +90,10 @@ const ADJUSTMENTS: Command = Command::Tool(super::view_tools::Tool::Adjustments)
 
 impl Command {
     fn available(self, v: &Viewer) -> bool {
+        // The guide opens externally, so it can be consulted mid-edit.
+        if matches!(self, Self::FeatureGuide) {
+            return v.picker.is_none();
+        }
         #[cfg(target_os = "macos")]
         if matches!(self, Self::Quit) && v.has_preview_editor() && v.picker.is_none() {
             return true;
@@ -195,6 +202,7 @@ impl Command {
             Self::Recents => "Recently viewed",
             Self::Area(_, label) => label,
             Self::Shortcuts => "Help & tutorials",
+            Self::FeatureGuide => "Feature Guide",
             Self::News => "What’s New",
             Self::Updates => viewer.updates.edition.check_label(),
             Self::About => "About Seyir",
@@ -257,6 +265,7 @@ impl Command {
             Self::Animation => !show && v.animation.is_some() && !v.has_pixel_edits(),
             Self::ZoomLock => !show,
             Self::Shortcuts
+            | Self::FeatureGuide
             | Self::News
             | Self::Updates
             | Self::About
@@ -412,6 +421,7 @@ impl Command {
                 v.about = None;
                 v.shortcuts_open = true;
             }
+            Self::FeatureGuide => ctx.open_url(egui::OpenUrl::new_tab(FEATURE_GUIDE_URL)),
             Self::News | Self::About => {
                 v.shortcuts_open = false;
                 v.about = Some(if matches!(self, Self::News) {
@@ -665,7 +675,7 @@ impl MenuBar {
         slideshow.append(&separator())?;
         self.add(&slideshow, &[Playback], v, ctx)?;
         let help = self.submenu("&Help");
-        self.add(&help, &[Search, Shortcuts], v, ctx)?;
+        self.add(&help, &[Search, Shortcuts, FeatureGuide], v, ctx)?;
         #[cfg(windows)]
         {
             self.add(&help, &[News, Updates], v, ctx)?;
@@ -772,6 +782,7 @@ impl Viewer {
         ui.set_width(226.);
         for (command, icon, key) in [
             (Shortcuts, Icon::Menu, "F1"),
+            (FeatureGuide, Icon::ExternalLink, ""),
             (News, Icon::File, ""),
             (Updates, Icon::History, ""),
             (About, Icon::Info, ""),
@@ -968,11 +979,15 @@ mod tests {
         );
         let labels = [
             "Help & tutorials",
+            "Feature Guide",
             "What’s New",
             v.updates.edition.check_label(),
             "About Seyir",
         ];
-        for (command, expected) in [Shortcuts, News, Updates, About].into_iter().zip(labels) {
+        for (command, expected) in [Shortcuts, FeatureGuide, News, Updates, About]
+            .into_iter()
+            .zip(labels)
+        {
             assert_eq!(command.label(&v, &ctx).replace("&&", "&"), expected);
             assert!(command.available(&v) && command.enabled(&v, &ctx, false));
         }
@@ -1009,6 +1024,38 @@ mod tests {
         assert!(v.shortcuts_open && v.about.is_none());
         assert_eq!(v.file.as_deref(), Some(std::path::Path::new("test.jpg")));
         assert_eq!(v.canvas.angle, 23.);
+    }
+
+    #[test]
+    fn feature_guide_opens_only_the_public_url_and_keeps_edits() {
+        let ctx = egui::Context::default();
+        let mut v = Viewer::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            OpenQueue::default(),
+        );
+        v.file = Some("private.png".into());
+        let picture = Arc::new(Decoded {
+            pixels: image::RgbaImage::new(60, 40),
+            format: "PNG".into(),
+        });
+        v.picture = Some((
+            picture.clone(),
+            super::super::load_texture(&ctx, "test", &picture.pixels),
+        ));
+        v.start_region_effect(&ctx, super::super::region_effect::Mode::Blur);
+        assert!(v.region_editor_open());
+        assert!(Command::FeatureGuide.available(&v));
+        let out = ctx.run(Default::default(), |ctx| {
+            Command::FeatureGuide.run(&mut v, ctx)
+        });
+        assert!(matches!(
+            out.platform_output.commands.as_slice(),
+            [egui::OutputCommand::OpenUrl(link)]
+                if link.url == "https://seyir.gokcol.online/features.html" && link.new_tab
+        ));
+        assert!(v.region_editor_open());
+        assert!(Arc::ptr_eq(&picture, &v.picture.as_ref().unwrap().0));
+        assert_eq!(v.file.as_deref(), Some(std::path::Path::new("private.png")));
     }
 
     #[test]

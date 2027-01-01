@@ -3217,6 +3217,10 @@ impl Viewer {
                 egui::ScrollArea::vertical()
                     .max_height((ctx.content_rect().height() - 136.).max(100.))
                     .show(ui, |ui| {
+                        ui.add(egui::Hyperlink::from_label_and_url(
+                            tr("Feature Guide"), native_menu::FEATURE_GUIDE_URL,
+                        ).open_in_new_tab(true));
+                        ui.add_space(6.);
                         for (title, text) in [
                             ("Find a command…", "Type a tool name such as Blur or Resize to open it directly. Use the arrow keys to move through the results and Enter to choose."),
                             ("Adjust Image", "In Edit Area, click the sky with the wand. Refine the edges with the brush, then adjust Light & Color just in the sky."),
