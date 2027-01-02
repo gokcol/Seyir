@@ -379,6 +379,7 @@ struct ExportOptions {
 
 struct Slideshow {
     slide: slideshow::Slide,
+    controls: slideshow::Controls,
     current: SlideshowDefaults,
     paused: bool,
     advance_at: Option<f64>,
@@ -2338,6 +2339,7 @@ impl Viewer {
         self.reference = None;
         self.slideshow = Some(Slideshow {
             slide: Default::default(),
+            controls: Default::default(),
             current: self.slideshow_defaults,
             paused: false,
             advance_at: None,
@@ -2405,7 +2407,7 @@ impl Viewer {
     }
 
     fn slideshow_bar(&mut self, ui: &mut egui::Ui) {
-        use panel_ui::dialog_button;
+        let progress = self.image_position();
         let (can_previous, can_next) = (
             self.neighbor(false).is_some(),
             self.neighbor(true).is_some(),
@@ -2418,13 +2420,26 @@ impl Viewer {
         let mut direction = None;
         let mut stop = false;
         let mut toggle_play = false;
-        ui.horizontal_wrapped(|ui| {
-            ui.strong(tr("Slideshow"));
-            ui.separator();
+        ui.spacing_mut().interact_size.y = ActionButton::height(ui.ctx());
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.;
+            if let Some((index, count)) = progress {
+                ui.add_space(6.);
+                ui.label(
+                    RichText::new(format!("{index} / {count}"))
+                        .strong()
+                        .size(14.),
+                );
+                ui.add_space(6.);
+                ui.separator();
+            }
             if ui
                 .add_enabled(
                     can_previous,
-                    ActionButton::new(Glyph::Previous, "Previous image").compact(true),
+                    ActionButton::new(Glyph::Previous, "Previous image")
+                        .compact(true)
+                        .quiet()
+                        .key("←"),
                 )
                 .clicked()
             {
@@ -2437,25 +2452,76 @@ impl Viewer {
             } else {
                 (Glyph::Play, "Play")
             };
-            toggle_play = dialog_button(ui, icon, action, false)
-                .on_hover_text(tr("Space"))
+            toggle_play = ui
+                .add(
+                    ActionButton::new(icon, action)
+                        .compact(true)
+                        .primary()
+                        .key(tr("Space")),
+                )
                 .clicked();
             if ui
                 .add_enabled(
                     can_next,
-                    ActionButton::new(Glyph::Next, "Next image").compact(true),
+                    ActionButton::new(Glyph::Next, "Next image")
+                        .compact(true)
+                        .quiet()
+                        .key("→"),
                 )
                 .clicked()
             {
                 direction = Some(true);
             }
             ui.separator();
-            if slideshow_controls(ui, &mut show.current, "current-slideshow-transition") {
+            let settings = ui.add(
+                ActionButton::new(Glyph::Settings, "Slideshow")
+                    .compact(true)
+                    .quiet(),
+            );
+            let before = show.current;
+            egui::Popup::from_toggle_button_response(&settings)
+                .align(egui::RectAlign::TOP_END)
+                .gap(14.)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .frame(crate::theme::floating(ui.ctx()).inner_margin(14))
+                .show(|ui| {
+                    ui.set_width(284.);
+                    ui.spacing_mut().item_spacing.y = 9.;
+                    ui.strong(tr("Slideshow"));
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(tr("Interval"));
+                        ui.add(
+                            egui::DragValue::new(&mut show.current.seconds)
+                                .range(1..=60)
+                                .suffix(" s"),
+                        );
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        ui.checkbox(&mut show.current.repeat, tr("Loop"));
+                        ui.checkbox(&mut show.current.shuffle, tr("Shuffle"));
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(tr("Transition"));
+                        transition_picker(
+                            ui,
+                            "current-slideshow-transition",
+                            &mut show.current.transition,
+                        );
+                    });
+                    ui.separator();
+                    ui.strong(tr("Appearance"));
+                    slideshow::options(ui, &mut show.current.presentation);
+                });
+            if show.current != before {
                 show.advance_at = None;
             }
-            ui.separator();
-            stop = dialog_button(ui, Glyph::Close, "End Show", false)
-                .on_hover_text("Esc")
+            stop = ui
+                .add(
+                    ActionButton::new(Glyph::Close, "End Show")
+                        .compact(true)
+                        .quiet()
+                        .key("Esc"),
+                )
                 .clicked();
         });
         let enable_date = !date && show.current.presentation.date;
@@ -3048,10 +3114,12 @@ impl Viewer {
         if text_focused || egui::Popup::is_any_open(ctx) {
             return;
         }
-        if self.slideshow.is_some() {
+        if let Some(show) = &self.slideshow {
             if pressed(egui::Key::Escape) {
                 self.stop_slideshow(ctx);
-            } else if pressed(egui::Key::Space) && focused.is_none() {
+            } else if pressed(egui::Key::Space)
+                && (focused.is_none() || focused == show.controls.canvas)
+            {
                 self.toggle_slideshow_pause();
             } else {
                 self.browse_with_arrows(ctx);
@@ -4563,15 +4631,16 @@ impl Viewer {
         }
         if playing || fullscreen {
             if playing {
-                egui::TopBottomPanel::bottom("slideshow-controls")
-                    .frame(theme::bar(ctx, 7))
-                    .show(ctx, |ui| self.slideshow_bar(ui));
+                self.update_slideshow_controls(ctx);
             } else {
                 self.viewer_adjustments(ctx);
             }
             egui::CentralPanel::default()
                 .frame(egui::Frame::new().fill(theme::canvas(ctx)))
                 .show(ctx, |ui| self.image_stage(ui, !playing));
+            if playing {
+                self.show_slideshow_controls(ctx);
+            }
             return;
         }
         let window_width = ctx.content_rect().width();
@@ -5629,6 +5698,11 @@ impl Viewer {
             {
                 self.drag_original();
             }
+            if let Some(show) = &mut self.slideshow {
+                // Clicking the photo focuses it. Space should still operate playback,
+                // while Tab users can activate a focused player button normally.
+                show.controls.canvas = Some(canvas.id);
+            }
             let menu_id = egui::Popup::default_response_id(&canvas);
             self.tools.image_menu_id = Some(menu_id);
             let keyboard_open = canvas_input_allowed
@@ -6185,25 +6259,6 @@ fn neighbor_index(index: usize, count: usize, forward: bool, repeat: bool) -> Op
         (false, _) if repeat && count > 1 => Some(count - 1),
         _ => None,
     }
-}
-
-fn slideshow_controls(ui: &mut egui::Ui, settings: &mut SlideshowDefaults, id: &str) -> bool {
-    let before = *settings;
-    ui.label(tr("Interval"));
-    ui.add(
-        egui::DragValue::new(&mut settings.seconds)
-            .range(1..=60)
-            .suffix(" s"),
-    );
-    ui.checkbox(&mut settings.repeat, tr("Loop"));
-    ui.checkbox(&mut settings.shuffle, tr("Shuffle"));
-    ui.label(tr("Transition"));
-    transition_picker(ui, id, &mut settings.transition);
-    ui.menu_button(tr("Appearance"), |ui| {
-        ui.set_max_width(300.);
-        slideshow::options(ui, &mut settings.presentation);
-    });
-    *settings != before
 }
 
 pub(crate) fn scaled(image: &RgbaImage, maximum: u32) -> RgbaImage {
@@ -6767,6 +6822,7 @@ mod tests {
         viewer.file = Some(photos[3].clone());
         viewer.slideshow = Some(Slideshow {
             slide: Default::default(),
+            controls: Default::default(),
             current: SlideshowDefaults {
                 shuffle: true,
                 repeat: false,
@@ -6859,6 +6915,7 @@ mod tests {
 
         viewer.slideshow = Some(Slideshow {
             slide: Default::default(),
+            controls: Default::default(),
             current: SlideshowDefaults {
                 repeat: false,
                 ..SlideshowDefaults::default()

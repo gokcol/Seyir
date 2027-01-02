@@ -26,8 +26,9 @@ A project can preserve adjustments and transformations in order. Open **Edit →
 
 **Saved Edit → Save Editable Version** uses the same `.seyir` format for a copy linked to the original photo on this device. Open that photo and choose **Restore Editable Version**. While you work on that version, the command changes to **Re-edit Adjustments…** and opens your latest applied steps. **Apply** updates the working image. Choose **Save Editable Version** again to keep changes, including deletions, the next time you open the photo. Older `.areas` versions are still readable and convert to `.seyir` when you save them.
 
-## What’s new in Seyir 5.0.0 (build 111)
+## What’s new in Seyir 5.0.0 (build 112)
 
+- **Slideshow** keeps the photo at a steady size. Click, tap, press a key or move the pointer near the bottom to reveal the floating controls. They hide after three seconds and stay visible while paused. Press **Space** to pause or resume. The gear opens playback and appearance settings for the current show.
 - **Help → Feature Guide** opens the [illustrated guide](https://seyir.gokcol.online/features.html) in your browser while your photo and edits stay open in Seyir.
 - **Edit → Adjust…** opens the same workspace from the photo’s right-click menu and the hamburger menu. Choose **Full Image** or **Selected Area** there. **Light & Color…** remains a direct shortcut.
 - **Project steps** let you revisit adjustments alongside crops, rotations and resizes after reopening a `.seyir` project.

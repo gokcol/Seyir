@@ -4,6 +4,75 @@ use super::{InfoPane, Slideshow, Viewer, load_texture, path_name, tr};
 use crate::layout::{Backdrop, Presentation};
 use eframe::egui::{self, Color32, Rect, Vec2, vec2};
 use image::RgbaImage;
+use std::time::Duration;
+
+// A slide can change while the user is operating the player. Keep the
+// inactivity clock with the whole show, independent of slide timing.
+#[derive(Default)]
+pub(super) struct Controls {
+    pub(super) canvas: Option<egui::Id>,
+    visible_until: f64,
+    cursor_until: f64,
+    opacity: f32,
+}
+
+const IDLE: f64 = 3.;
+const FADE: f64 = 0.18;
+
+impl Controls {
+    fn update(&mut self, ctx: &egui::Context, paused: bool) {
+        let (now, activate, moving, bottom, held) = ctx.input(|i| {
+            let activate = i.raw.events.iter().any(|event| {
+                matches!(
+                    event,
+                    egui::Event::Key { pressed: true, .. }
+                        | egui::Event::PointerButton { pressed: true, .. }
+                        | egui::Event::Touch {
+                            phase: egui::TouchPhase::Start,
+                            ..
+                        }
+                )
+            });
+            let bottom = i
+                .pointer
+                .hover_pos()
+                .is_some_and(|p| p.y >= i.content_rect().bottom() - 90.);
+            (
+                i.time,
+                activate,
+                i.pointer.delta() != Vec2::ZERO,
+                bottom,
+                i.pointer.any_down(),
+            )
+        });
+        let interacting = paused || egui::Popup::is_any_open(ctx) || held;
+        if activate || interacting || (moving && bottom) {
+            self.visible_until = now + IDLE;
+        }
+        if moving || activate || interacting {
+            self.cursor_until = now + IDLE;
+        }
+        let remaining = self.visible_until - now;
+        let smooth = crate::theme::smooth(ctx);
+        self.opacity = if smooth {
+            (remaining / FADE).clamp(0., 1.) as f32
+        } else {
+            f32::from(remaining > 0.)
+        };
+        if !interacting {
+            if remaining > 0. {
+                let delay = if smooth {
+                    (remaining - FADE).max(0.)
+                } else {
+                    remaining
+                };
+                ctx.request_repaint_after(Duration::from_secs_f64(delay));
+            } else if self.cursor_until > now {
+                ctx.request_repaint_after(Duration::from_secs_f64(self.cursor_until - now));
+            }
+        }
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Slide {
@@ -130,6 +199,41 @@ fn date_label(info: &InfoPane) -> Option<String> {
 }
 
 impl Viewer {
+    pub(super) fn update_slideshow_controls(&mut self, ctx: &egui::Context) {
+        let Some(show) = self.slideshow.as_mut() else {
+            return;
+        };
+        show.controls.update(ctx, show.paused);
+    }
+
+    pub(super) fn show_slideshow_controls(&mut self, ctx: &egui::Context) {
+        let Some(show) = &self.slideshow else { return };
+        if self.image_dialog_open() || self.settings_open {
+            return;
+        }
+        let opacity = show.controls.opacity;
+        if opacity <= 0. {
+            if ctx
+                .input(|i| i.time >= show.controls.cursor_until && i.pointer.hover_pos().is_some())
+            {
+                ctx.set_cursor_icon(egui::CursorIcon::None);
+            }
+            return;
+        }
+        egui::Area::new("slideshow-controls".into())
+            .anchor(egui::Align2::CENTER_BOTTOM, vec2(0., -20.))
+            .order(egui::Order::Foreground)
+            .fade_in(false)
+            .movable(false)
+            .show(ctx, |ui| {
+                ui.multiply_opacity(opacity);
+                crate::theme::floating(ctx)
+                    .corner_radius(18)
+                    .inner_margin(8)
+                    .show(ui, |ui| self.slideshow_bar(ui));
+            });
+    }
+
     pub(super) fn request_slide_date(&self) {
         if self
             .slideshow
@@ -168,7 +272,7 @@ impl Viewer {
         job.wrap.max_width = (view.width() - 56.).max(1.);
         job.wrap.max_rows = 1;
         let galley = painter.layout_job(job);
-        let center = view.center_bottom() - vec2(0., 36.);
+        let center = view.center_bottom() - vec2(0., 36. + 72. * show.controls.opacity);
         let plate = Rect::from_center_size(center, galley.size() + Vec2::new(28., 14.));
         painter.rect_filled(plate, 12, Color32::from_black_alpha(184));
         painter.galley(center - galley.size() * 0.5, galley, Color32::WHITE);
@@ -181,31 +285,173 @@ mod tests {
     use crate::viewer::{Capture, Decoded, Entry, SlideshowDefaults};
     use std::sync::Arc;
 
-    #[test]
-    fn slideshow_caption_and_motion_are_optional_and_reset_after_playback() {
-        let ctx = egui::Context::default();
+    fn player(ctx: &egui::Context) -> Viewer {
         let mut viewer = Viewer::new(
             &eframe::CreationContext::_new_kittest(ctx.clone()),
             Default::default(),
         );
-        viewer.slideshow_defaults = SlideshowDefaults::default();
         let photo = Arc::new(Decoded {
             format: "PNG".into(),
             pixels: RgbaImage::new(480, 360),
         });
-        viewer.picture = Some((
-            photo.clone(),
-            load_texture(&ctx, "show-test", &photo.pixels),
-        ));
+        viewer.picture = Some((photo.clone(), load_texture(ctx, "show-test", &photo.pixels)));
         viewer.entries = ["scene.png", "another.png"]
             .map(|n| Entry::selected(n.into()))
             .into();
         viewer.file = Some("scene.png".into());
+        viewer.slideshow_defaults = SlideshowDefaults::default();
+        viewer.start_slideshow(ctx);
+        viewer
+    }
+
+    fn draw_player(
+        viewer: &mut Viewer,
+        ctx: &egui::Context,
+        time: f64,
+        events: Vec<egui::Event>,
+        smooth: bool,
+    ) -> egui::FullOutput {
+        ctx.run(
+            egui::RawInput {
+                time: Some(time),
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(680., 420.))),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                crate::theme::input_style(ctx, smooth);
+                viewer.shortcuts(ctx);
+                viewer.workspace(ctx);
+            },
+        )
+    }
+
+    fn text_position(out: &egui::FullOutput, label: &str) -> Option<egui::Pos2> {
+        out.shapes.iter().find_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.text() == label => Some(t.pos + t.galley.size() / 2.),
+            _ => None,
+        })
+    }
+
+    fn click(pos: egui::Pos2) -> Vec<egui::Event> {
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            pressed,
+            button: egui::PointerButton::Primary,
+            modifiers: egui::Modifiers::NONE,
+        };
+        vec![egui::Event::PointerMoved(pos), button(true), button(false)]
+    }
+
+    fn key(key: egui::Key) -> Vec<egui::Event> {
+        [true, false]
+            .map(|pressed| egui::Event::Key {
+                key,
+                pressed,
+                repeat: false,
+                physical_key: None,
+                modifiers: egui::Modifiers::NONE,
+            })
+            .into()
+    }
+
+    #[test]
+    fn slideshow_controls_float_without_resizing_or_stealing_space_after_a_click() {
+        for dark in [false, true] {
+            let ctx = egui::Context::default();
+            let mut v = player(&ctx);
+            ctx.set_theme(if dark {
+                egui::Theme::Dark
+            } else {
+                egui::Theme::Light
+            });
+            let draw = |v: &mut Viewer, t, events| draw_player(v, &ctx, t, events, dark);
+            let photo = egui::pos2(332., 176.);
+            let initial = draw(&mut v, 1., vec![egui::Event::PointerMoved(photo)]);
+            assert!(text_position(&initial, "1 / 2").is_none());
+            let bounds = v.canvas.upright_frame().unwrap();
+            draw(&mut v, 2., click(photo));
+            let visible = draw(&mut v, 2.1, vec![]);
+            assert!(text_position(&visible, "1 / 2").unwrap().y > 340.);
+            assert_eq!(v.canvas.upright_frame(), Some(bounds));
+            draw(&mut v, 3., key(egui::Key::Space));
+            assert!(v.slideshow.as_ref().unwrap().paused);
+            assert!(text_position(&draw(&mut v, 12., vec![]), "1 / 2").is_some());
+            draw(&mut v, 13., key(egui::Key::Space));
+            assert!(!v.slideshow.as_ref().unwrap().paused);
+            draw(&mut v, 15.93, vec![]);
+            let opacity = v.slideshow.as_ref().unwrap().controls.opacity;
+            if dark {
+                assert!(opacity > 0. && opacity < 1.);
+            } else {
+                assert_eq!(opacity, 1.);
+            }
+            let hidden = draw(&mut v, 16.1, vec![]);
+            assert!(text_position(&hidden, "1 / 2").is_none());
+            assert_eq!(hidden.platform_output.cursor_icon, egui::CursorIcon::None);
+            assert_eq!(v.canvas.upright_frame(), Some(bounds));
+            draw(&mut v, 17., key(egui::Key::H));
+            assert!(text_position(&draw(&mut v, 17.1, vec![]), "1 / 2").is_some());
+            draw(&mut v, 18., key(egui::Key::Escape));
+            assert!(v.slideshow.is_none());
+        }
+    }
+
+    #[test]
+    fn slideshow_touch_reveals_controls_and_an_open_popup_holds_them() {
+        let ctx = egui::Context::default();
+        let mut v = player(&ctx);
+        let draw = |v: &mut Viewer, t, events| draw_player(v, &ctx, t, events, false);
+        draw(&mut v, 0., vec![]);
+        let touch = |phase| egui::Event::Touch {
+            device_id: egui::TouchDeviceId(1),
+            id: egui::TouchId(1),
+            phase,
+            pos: egui::pos2(150., 144.),
+            force: None,
+        };
+        draw(&mut v, 1., vec![touch(egui::TouchPhase::Start)]);
+        draw(&mut v, 1.1, vec![touch(egui::TouchPhase::End)]);
+        let visible = draw(&mut v, 1.2, vec![]);
+        let position = text_position(&visible, "1 / 2").unwrap();
+        assert!(crate::theme::touch(&ctx));
+        let bar = ctx.memory(|m| m.area_rect("slideshow-controls")).unwrap();
+        assert!((bar.center().y - position.y).abs() < 3.);
+        let gear = egui::pos2(bar.right() - 74., bar.center().y);
+        draw(&mut v, 1.3, click(gear));
+        draw(&mut v, 1.4, vec![]);
+        assert!(egui::Popup::is_any_open(&ctx));
+        let settings = draw(&mut v, 8., vec![]);
+        for label in [
+            "1 / 2",
+            "Interval",
+            "Loop",
+            "Shuffle",
+            "Transition",
+            "Appearance",
+            "Background",
+            "File names",
+            "Date taken",
+            "Gentle pan and zoom",
+        ] {
+            assert!(text_position(&settings, label).is_some(), "{label}");
+        }
+        draw(&mut v, 9., key(egui::Key::Escape));
+        assert!(!egui::Popup::is_any_open(&ctx));
+        assert!(v.slideshow.is_some());
+        let faded = draw(&mut v, 13., vec![]);
+        assert!(text_position(&faded, "1 / 2").is_none());
+    }
+
+    #[test]
+    fn slideshow_caption_and_motion_are_optional_and_reset_after_playback() {
+        let ctx = egui::Context::default();
+        let mut viewer = player(&ctx);
+        let photo = viewer.picture.as_ref().unwrap().0.clone();
         viewer.info.overlay = Some(Capture {
             byte_len: 10,
             details: vec![("Date taken".into(), "2024:02:29 20:14:15".into())],
         });
-        viewer.start_slideshow(&ctx);
         let draw = |v: &mut Viewer| {
             ctx.run(
                 egui::RawInput {
